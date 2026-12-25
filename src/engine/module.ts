@@ -1,0 +1,291 @@
+// Loads the Blood module and gives its buffers names. Shared by the game and the tests.
+
+/** The module's exports, as game/frame.blood declares them. */
+interface Exports {
+  memory: WebAssembly.Memory
+  __wasm_call_ctors?: () => void
+  blood_alloc: (bytes: number, align: number) => number
+  blood_free: (at: number, bytes: number) => void
+  jp_state_size: () => number
+  jp_start: (state: number, seed: number, mode: number) => void
+  jp_guide: (state: number) => number
+  jp_drop_in: (state: number) => number
+  jp_build: (state: number, stage: number, size: number, rows: number) => number
+  jp_frame: (...args: number[]) => void
+  jp_texture: (kind: number, at: number, n: number) => void
+  jp_voice: (kind: number, hz: number, rate: number, at: number, n: number) => void
+  jp_prop: (kind: number, lod: number, ...out: number[]) => void
+  jp_body: (who: number, ...out: number[]) => void
+}
+
+export const TITLE = 0,
+  RIDING = 1,
+  OVER = 2,
+  PRACTICE = 3
+export const STRIP_FLOATS = 66150
+export const TRAIL_N = 512
+
+/** Offsets into the uniform block and draw list. They mirror game/frame.blood. */
+export const U = {
+  view: 0,
+  light: 16,
+  eye: 32,
+  sky: 36,
+  basis: 52,
+  org: 64,
+  patch: 68,
+  hole: 72,
+  misc: 76,
+  rider: 80,
+  fox: 284,
+  strips: 448,
+  hud: 520,
+  events: 560,
+  shade: 608,
+}
+export const D = { strips: 1, counts: 130, shadow: 178, puffs: 194, fox: 195, rects: 196 }
+export const KINDS = 16,
+  BINS = KINDS * 3
+
+/** What just happened, as game/state.blood numbers it. */
+export const E = {
+  pop: 1,
+  land: 2,
+  trick: 3,
+  bird: 4,
+  gate: 5,
+  crash: 6,
+  brush: 7,
+  close: 8,
+  slash: 9,
+  place: 10,
+  foxIn: 11,
+  foxJoy: 12,
+  fin: 13,
+  foxOut: 14,
+  slide: 15,
+  carve: 16,
+  butter: 17,
+} as const
+
+/** Bits of the `flags` argument of `Game.frame`. */
+export const JUMP = 1,
+  BACK = 2,
+  FRONT = 4,
+  SPIN_LEFT = 8,
+  SPIN_RIGHT = 16
+
+type Floats = Float32Array<ArrayBuffer>
+type BufferName = keyof typeof SIZES
+/** One event: its code, two details that depend on the code, and the points it earned. */
+export type GameEvent = [code: number, a: number, b: number, points: number]
+export interface Model {
+  verts: number
+  indices: number
+  v: Floats
+  ix: Uint16Array<ArrayBuffer>
+}
+export type Readout = Game['hud']
+
+const SIZES = {
+  uni: 640,
+  draws: 448,
+  inst: 3600 * 8,
+  puffs: 640 * 8,
+  patch: 8192,
+  trail: TRAIL_N * TRAIL_N * 2,
+  stage: STRIP_FLOATS * 2,
+}
+
+export async function load(source: BufferSource | Response | Promise<Response>) {
+  const module =
+    source instanceof Response || source instanceof Promise
+      ? await WebAssembly.compileStreaming(source)
+      : await WebAssembly.compile(source)
+  const instance = await WebAssembly.instantiate(module, {})
+  return new Game(instance.exports as unknown as Exports)
+}
+
+export class Game {
+  readonly e: Exports
+  private readonly at = {} as Record<BufferName, number>
+  private readonly state: number
+  private seen?: ArrayBuffer
+  uni!: Floats
+  inst!: Floats
+  puffs!: Floats
+  patch!: Floats
+  trail!: Floats
+  stage!: Floats
+  draws!: Int32Array<ArrayBuffer>
+
+  constructor(e: Exports) {
+    this.e = e
+    e.__wasm_call_ctors?.()
+    const bytes = e.jp_state_size()
+    this.state = this.alloc(bytes)
+    new Uint8Array(e.memory.buffer, this.state, bytes).fill(0)
+    for (const [name, n] of Object.entries(SIZES) as [BufferName, number][]) {
+      this.at[name] = this.alloc(n * 4)
+      new Uint8Array(e.memory.buffer, this.at[name], n * 4).fill(0)
+    }
+    this.refresh()
+  }
+
+  private alloc(bytes: number) {
+    const p = this.e.blood_alloc(bytes, 16) >>> 0
+    if (!p) throw new Error(`out of memory: ${bytes} bytes`)
+    return p
+  }
+
+  /** Views die when the module's memory grows, so rebuild them whenever the buffer changes. */
+  private refresh() {
+    const buffer = this.e.memory.buffer
+    if (this.seen === buffer) return
+    this.seen = buffer
+    const view = (name: BufferName) => new Float32Array(buffer, this.at[name], SIZES[name])
+    this.uni = view('uni')
+    this.inst = view('inst')
+    this.puffs = view('puffs')
+    this.patch = view('patch')
+    this.trail = view('trail')
+    this.stage = view('stage')
+    this.draws = new Int32Array(buffer, this.at.draws, SIZES.draws)
+  }
+
+  start(seed: number, mode: number) {
+    this.e.jp_start(this.state, seed, mode)
+  }
+  guide() {
+    return this.e.jp_guide(this.state)
+  }
+  dropIn() {
+    return this.e.jp_drop_in(this.state) === 1
+  }
+
+  /** @returns the finished strip, -1 when the budget ran out, -2 when the view is complete. */
+  build(rows: number) {
+    return this.e.jp_build(this.state, this.at.stage, SIZES.stage, rows)
+  }
+
+  frame(dt: number, steer: number, hold: number, flags: number, aspect: number, far: number, detail: number) {
+    const a = this.at
+    this.e.jp_frame(
+      this.state,
+      a.trail,
+      SIZES.trail,
+      dt,
+      steer,
+      hold,
+      flags,
+      aspect,
+      far,
+      detail,
+      a.uni,
+      SIZES.uni,
+      a.inst,
+      SIZES.inst,
+      a.puffs,
+      SIZES.puffs,
+      a.patch,
+      SIZES.patch,
+      a.draws,
+      SIZES.draws,
+    )
+    this.refresh()
+  }
+
+  /** Run `fill` on a scratch buffer and copy the result out. */
+  private scratch(bytes: number, fill: (at: number) => void) {
+    const p = this.alloc(bytes)
+    new Uint8Array(this.e.memory.buffer, p, bytes).fill(0)
+    fill(p)
+    const out = this.e.memory.buffer.slice(p, p + bytes)
+    this.e.blood_free(p, bytes)
+    this.refresh()
+    return out
+  }
+
+  texture(kind: number) {
+    const n = 256 * 256 * 4
+    return new Uint8Array(this.scratch(n, (p) => this.e.jp_texture(kind, p, n)))
+  }
+
+  voice(kind: number, hz: number, rate: number, seconds: number) {
+    const n = Math.floor(rate * seconds)
+    return new Float32Array(this.scratch(n * 4, (p) => this.e.jp_voice(kind, hz, rate, p, n)))
+  }
+
+  prop(kind: number, lod: number) {
+    return this.model((...out) => this.e.jp_prop(kind, lod, ...out), 10)
+  }
+  body(who: number) {
+    return this.model((...out) => this.e.jp_body(who, ...out), 13)
+  }
+
+  private model(call: (...out: number[]) => void, floats: number): Model {
+    const nv = 16384 * floats,
+      ni = 65536
+    const v = this.alloc(nv * 4),
+      ix = this.alloc(ni * 4),
+      sizes = this.alloc(16)
+    call(v, nv, ix, ni, sizes, 2)
+    const [verts, indices] = new Uint32Array(this.e.memory.buffer, sizes, 2)
+    if (verts * floats > nv || indices > ni) throw new Error('model too large')
+    const out = {
+      verts,
+      indices,
+      v: new Float32Array(this.e.memory.buffer, v, verts * floats).slice(),
+      ix: Uint16Array.from(new Uint32Array(this.e.memory.buffer, ix, indices)),
+    }
+    this.e.blood_free(v, nv * 4)
+    this.e.blood_free(ix, ni * 4)
+    this.e.blood_free(sizes, 16)
+    this.refresh()
+    return out
+  }
+
+  get hud() {
+    const h = this.uni,
+      o = U.hud
+    return {
+      mode: h[o],
+      score: h[o + 1],
+      flock: h[o + 2],
+      metres: h[o + 3],
+      speed: h[o + 4],
+      zone: h[o + 5],
+      fox: h[o + 6],
+      air: h[o + 7],
+      lean: h[o + 8],
+      tumble: h[o + 9],
+      clock: h[o + 10],
+      sink: h[o + 12],
+      best: h[o + 13],
+      u: h[o + 14],
+      dir: h[o + 15],
+      spin: h[o + 16],
+      flip: h[o + 17],
+      combo: h[o + 18],
+      comboLeft: h[o + 19],
+      press: h[o + 20],
+      grind: h[o + 21],
+      chain: h[o + 22],
+      laid: h[o + 23],
+      groom: h[o + 24],
+      park: h[o + 25],
+      twirl: h[o + 26],
+      following: h[o + 27],
+      gates: h[o + 28],
+      world: h[o + 29],
+    }
+  }
+
+  /** This frame's events. */
+  get events() {
+    const n = this.uni[U.hud + 11],
+      out: GameEvent[] = []
+    for (let i = 0; i < n; i++) out.push([...this.uni.subarray(U.events + i * 4, U.events + i * 4 + 4)] as GameEvent)
+    return out
+  }
+}

@@ -1,0 +1,36 @@
+[lint]
+typeAware = true
+ignorePatterns = ["src/routeTree.gen.ts", ".cloudflare/", "tools/browser/"]
+
+[lint.categories]
+correctness = "error"
+suspicious = "warn"
+perf = "warn"
+
+[lint.rules]
+# The page's elements and the module's memory have to be told their types somewhere.
+"@typescript-eslint/no-unsafe-type-assertion" = "off"
+# The tests nest one ride's readout inside another's.
+"@typescript-eslint/no-shadow" = "off"
+# Safari 15 has no toSorted, and every list sorted here is already a copy.
+"unicorn/no-array-sort" = "off"
+# These components render a handful of times a run, so a new function each time costs nothing.
+"react-perf/jsx-no-new-function-as-prop" = "off"
+# Workers take no target origin.
+"unicorn/require-post-message-target-origin" = "off"
+# The module's constructor export is called __wasm_call_ctors.
+"no-underscore-dangle" = "off"
+
+[fmt]
+printWidth = 120
+semi = false
+singleQuote = true
+ignorePatterns = [
+  "src/routeTree.gen.ts",
+  ".claude/",
+  ".cloudflare/",
+  ".playwright-mcp/",
+  "tools/shots/",
+  "tools/browser/",
+  "bun.lock",
+]

@@ -1,5 +1,5 @@
 /// Japow: a powder snowboarding game. The whole simulation compiles to one WebAssembly module with
-/// no host imports; `web/` draws the buffers it fills.
+/// no host imports; `src/engine/` draws the buffers it fills.
 Package {
     name: "japow"
     version: "0.1.0"

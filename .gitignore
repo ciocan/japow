@@ -1,5 +1,11 @@
 .blood/
 .DS_Store
 node_modules/
+dist/
+.cloudflare/
+.wrangler/
+.tanstack/
+.dev.vars*
+*.tsbuildinfo
 .playwright-mcp/
 tools/shots/

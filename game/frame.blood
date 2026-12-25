@@ -9,7 +9,7 @@ pub const INST_MAX: u64 = 3600
 pub const PATCH_U: f32 = 12.0       // size of the finely tessellated square, metres
 pub const PATCH_S: f32 = 13.0
 
-// Offsets into the uniform block. `web/render.js` mirrors these.
+// Offsets into the uniform block. `src/engine/module.ts` mirrors these.
 const U_VIEW: u64 = 0
 const U_LIGHT: u64 = 16
 const U_EYE: u64 = 32
