@@ -1,6 +1,6 @@
 # Japow
 
-A snowboarding game for phones, set in deep Hokkaido powder. The game is written in [Blood](https://github.com/anomalyco/blood) and compiled to a 261 KB WebAssembly module. A small WebGL2 page draws it.
+A snowboarding game for phones, set in deep Hokkaido powder. The game is written in [Blood](https://github.com/anomalyco/blood) and compiled to a 279 KB WebAssembly module. A small WebGL2 page draws it.
 
 ## Play
 
@@ -14,7 +14,7 @@ node tools/serve.mjs --lan    # also prints an address for phones on your networ
 | Carve | Slide left or right | Arrows or A, D |
 | Jump | Flick up, or tap | Up, W or space |
 | Flip | Flick up or down in the air | Up or down |
-| Spin | Slide in the air | Left or right |
+| Spin | Slide as you take off, and keep holding for more turns | Left or right as you take off |
 | Grab | Keep your thumb down in the air | Hold shift or up |
 | Press | Pull down on the snow and hold | Hold down or S |
 | Butter | Slide while you press | Left or right while you press |
@@ -35,6 +35,16 @@ Every mountain is new. A lap is 4.5 km through nine zones, in one of six orders,
 | Twilight pipe | 320 m | A cut half-pipe with walls 4 m high |
 
 On pressed snow at speed the rider lays a carve right down on the snow, in the duck-stance style of [Miratori](https://www.youtube.com/watch?v=9vZfW5lICMc). On the toe edge the chest lies along the snow and the back hand slides ahead. On the heel edge the rider sits just off the snow with the front hand planted. Between edges they stand tall. Swap edges within 2.6 seconds to link carves, and each link is worth more than the last. Butter or spin half a turn on the piste and the rider stays switch, and carves the mirror image for half as many points again. Tricks landed within 4 seconds of each other build a combo worth up to three times the points.
+
+## How it rides
+
+The physics are forces, checked by `tools/physics.mjs`:
+
+- The snow pushes square to its surface. That one force pulls the board down the hill, slows it up a kicker and turns a drop onto a steep landing into speed.
+- The edge pushes sideways only as hard as the lean can balance, so a turn at 60 km/h is wider than one at 30. In powder the board drifts a little, and the drift costs speed. At full lock you slow to about 9 m/s.
+- In the air there is only gravity and wind. Spins and flips start at take-off. After that the rider can tuck to turn faster or open up to turn slower, and does so to land straight.
+- The legs carry the body. They straighten to jump, reach for the snow before it comes, and fold by about 30 cm on landing. A jump from bent legs goes higher.
+- Rails and boxes are solid, and so are the sides of the jumps in the park. Get on from the ramp or from above. Running into the side is a fall.
 
 White birds are your lives and your score multiplier. A fall costs you up to two thirds of them, and a fall with none left ends the run. Ride near the fox until its paw prints fill up and it brings you three more.
 
@@ -58,7 +68,9 @@ If a phone cannot hold 60 frames a second, the page lowers resolution first, the
 
 - `blood test` covers the terrain, course, tracks, models and sounds.
 - `node tools/soak.mjs 12` rides the compiled module without a browser: nine kinds of player, 12 simulated minutes each. It fails on traps, NaNs, a rider who stops making progress, a flock count that does not match the birds in the air, a park player who never slides a rail, or a carver who cannot link four carves.
-- `node tools/contact.mjs` measures the gap between each part of the rider and the drawn snow through hard carves: from the start, right after a flip, and riding switch. It fails if the board, hand, hips or chest is not where it should be, or if the rider leaves the snow for over 2% of the time.
+- `node tools/contact.mjs` measures the gap between each part of the rider and the drawn snow through hard carves: from the start, right after a flip, and riding switch. It fails if the board, hand, hips or chest is not where it should be, or if the rider leaves the pressed snow for over 2% of the time.
+- `node tools/physics.mjs` measures how the rider moves and works back to the forces: turning against lean, gravity, flight path, energy, landings, spins, flips and leg travel.
+- `node tools/park.mjs` steers at rails, boxes and jumps from the side. It fails if the board ever passes through one, or if riding up a ramp no longer slides.
 - `tools/play.mjs`, `tour.mjs`, `long.mjs`, `gpu.mjs` and `pose.mjs` are functions that take a Playwright `page`. They cover real touch input and menus, a picture of every zone and new move, 20,000 frames in a row, GPU cost, and close-ups of both carves from three sides.
 
 Fonts are Mochiy Pop One and Zen Maru Gothic, under the SIL Open Font License in `web/fonts`.

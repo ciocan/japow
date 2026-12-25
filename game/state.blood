@@ -30,8 +30,15 @@ pub struct Rider {
     off: f32        // seconds since last touching the snow, for late jumps
     spin: f32
     spin_v: f32
+    twist: f32      // spin wound up at take-off, rad/s with the body tucked; nothing in the air can change it
+    shift: f32      // how far the legs have turned the board under the body
+    wind: f32       // the shoulders following the thumb, ready to throw a spin
     flip: f32
     flip_to: f32
+    flip_v: f32
+    eta: f32        // seconds until the snow, as the rider judges it
+    kick: f32       // seconds left of straightening the legs for a jump
+    crouch: f32     // how folded they were when it began
     grab: f32
     held: f32       // seconds grabbed this jump
     slash: f32      // seconds in the current deep turn

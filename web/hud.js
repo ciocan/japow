@@ -6,7 +6,7 @@ const PLACES = [['Powder bowl', '粉雪'], ['Birch glade', '白樺'], ['Pillow s
 const GRABS = ['', 'indy', 'mute', 'stalefish', 'melon', 'japan']
 // Shown the first two times a zone comes round.
 const TIPS = {
-  5: ['Tricks score double in here', 'Ride up a ramp to slide its rail'],
+  5: ['Tricks score double in here', 'Ride up a ramp to slide its rail', 'Slide as you take off to spin'],
   6: ['Lean hard, then swap edges to link carves', 'Pull down to press, then slide to butter', 'Butter half a turn to carve the mirror image'],
   8: ['Carve up a wall and flick at the top'],
 }

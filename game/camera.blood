@@ -59,6 +59,13 @@ pub fn Game.film(mut g: Game, dt: f32, aspect: f32, snap: bool) {
 
     c.p = p
     c.f = eye.sub(p).norm()
+    // However hard the turn, the rider stays in the picture: past two thirds of the way to its side, the lens follows.
+    let body = r.p.madd(r.up, 0.85 * cos(r.lean)).madd(v3(cos(r.dir), 0.0, sin(r.dir)), 0.85 * sin(r.lean)).sub(p)
+    let beside = c.f.cross(UP).norm()
+    let slant = std.f32.atan2(body.dot(beside), max(body.dot(c.f), 0.1))
+    let most = std.f32.atan(0.66 * c.tall * aspect)
+    let swung = (slant - clamp(slant, -most, most)) * (1.0 - c.orbit)
+    c.f = c.f.mul(cos(swung)).madd(beside, sin(swung)).norm()
     c.roll += (r.lean * 0.13 * (1.0 - c.orbit) - c.roll) * glide(snap, dt, 4.5)
     let right = c.f.cross(UP).norm()
     c.r = rotate(right, c.f, c.roll)

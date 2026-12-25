@@ -72,9 +72,10 @@ function carve(mountain, opening) {
     g.build(3); g.frame(1 / 60, steer, hold, flags, 0.46, 300, 1)
     h = g.hud
     if (h.mode === OVER) break
-    if (run && h.press > 0.95 && h.air === 0) for (const [part, { d }] of Object.entries(gaps())) (seen.press[part] ??= []).push(d)
+    if (run && h.press > 0.95 && h.air === 0 && h.groom > 0.9) for (const [part, { d }] of Object.entries(gaps())) (seen.press[part] ??= []).push(d)
     if (h.tumble > 0) { ready = opening === 'plain'; sent = false; continue }
     if (!run || !ready || clock < 0) continue
+    if (h.groom < 0.5) { air = h.air > 0; continue }     // off the side of the piste, in the powder
     if (h.air > 0) { count.off++; if (!air) count.hops++ } else count.on++
     air = h.air > 0
     if (t % 5 || air) continue
