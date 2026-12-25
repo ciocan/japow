@@ -1,0 +1,40 @@
+namespace japow
+
+// Two tiling 256 x 256 RGBA textures, painted once at start-up.
+
+const SIDE: u64 = 256
+
+priv fn byte(x: f32) -> u8 { (sat(x) * 255.0 + 0.5).to_u8() }
+
+/// Height of wind-packed snow at a texel: long ripples, then grain.
+priv fn crust(x: f32, y: f32) -> f32 {
+    let bend = tile_fbm(x, y, 3, 3, 70)
+    let ripple = tile_noise(x * 5.0 + bend * 2.0, y * 13.0 + bend * 3.0, 65, 80)
+    0.55 * tile_fbm(x, y, 6, 5, 90) + 0.20 * ripple + 0.16 * tile_noise(x * 64.0, y * 64.0, 64, 95)
+}
+
+/// Kind 0, snow: normal x, normal z, height, glint. Kind 1, vapour: cloud, wisp, billow, white noise.
+@export("jp_texture")
+pub fn texture(kind: u32, mut px: [u8]) {
+    if px.len() < 262144 { return }
+    let one = 1.0 / SIDE.to_f32()
+    for y in 0..SIDE {
+        for x in 0..SIDE {
+            let o = (y * SIDE + x) * 4
+            let u = x.to_f32() * one
+            let v = y.to_f32() * one
+            if kind == 0 {
+                let h = crust(u, v)
+                px[o] = byte(0.5 + (h - crust(u + one, v)) * 3.4)
+                px[o + 1] = byte(0.5 + (h - crust(u, v + one)) * 3.4)
+                px[o + 2] = byte(h)
+                px[o + 3] = byte(at(x.to_i32(), y.to_i32(), 99))
+            } else {
+                px[o] = byte(tile_fbm(u, v, 4, 6, 100) * 1.5 - 0.25)
+                px[o + 1] = byte(tile_fbm(u, v, 8, 5, 110) * 1.5 - 0.25)
+                px[o + 2] = byte(1.0 - 2.0 * abs(tile_fbm(u, v, 7, 4, 120) - 0.5) * 2.0)
+                px[o + 3] = byte(at(x.to_i32(), y.to_i32(), 130))
+            }
+        }
+    }
+}

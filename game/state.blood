@@ -1,0 +1,218 @@
+namespace japow
+
+// All of a run lives in one flat struct. The page allocates it once, zeroed, and hands it back on
+// every call, so nothing is allocated while riding.
+
+pub const TITLE: u32 = 0
+pub const RIDING: u32 = 1
+pub const OVER: u32 = 2
+
+pub const FLOCK_MAX: u32 = 12
+pub const BIRDS: u64 = 64
+pub const PERCHES: u64 = 16      // slots below this are kept for birds that follow the rider
+pub const PUFFS: u64 = 640
+pub const EVENTS: u64 = 12
+
+@derive(Copy, Default)
+@repr(C)
+pub struct Rider {
+    p: V3           // centre of the board's running surface
+    v: V3
+    up: V3          // smoothed snow normal
+    dir: f32        // direction of travel; 0 is straight down the mountain, + is right
+    lean: f32
+    lean_v: f32
+    squat: f32      // 0 standing, 1 fully folded
+    squat_v: f32
+    push: f32       // force from the snow, m/s^2
+    sink: f32       // how deep the board is riding
+    air: f32        // seconds since leaving the snow, 0 when on it
+    off: f32        // seconds since last touching the snow, for late jumps
+    spin: f32
+    spin_v: f32
+    flip: f32
+    flip_to: f32
+    grab: f32
+    held: f32       // seconds grabbed this jump
+    slash: f32      // seconds in the current deep turn
+    since: f32      // seconds since landing
+    tumble: f32     // seconds left of a fall
+    safe: f32       // seconds of grace after one
+    rolls: f32
+    hand: f32       // how far a hand is into the snow
+    groom: f32      // how pressed the snow underfoot is, smoothed
+    laid: f32       // 0..1, body laid out along the snow in a carve
+    press: f32      // 0..1, weight over the tail
+    pressed: f32    // seconds in this press
+    twirl: f32      // radians turned during it
+    facing: f32     // half turns the board already had when it left the snow
+    grab_kind: u32  // 1 indy, 2 mute, 3 stalefish, 4 melon, 5 japan
+    edge: f32       // side of the last clean carve, -1 or 1
+    arc: f32        // seconds on the current edge
+    peak: f32       // deepest lean of this carve
+    chain: f32      // carves linked so far
+    linked: f32     // seconds since the last one ended
+    grind: f32      // seconds on a rail, 0 when off
+    slid: f32       // seconds of that spent sideways
+    jib: u32        // 1 rail, 2 box
+    rail_a: V3
+    rail_b: V3
+    rail_spin: f32  // board angle it was caught at
+    clear: f32      // seconds before another rail can catch
+}
+
+@derive(Copy, Default)
+@repr(C)
+pub struct Bird {
+    p: V3
+    v: V3
+    yaw: f32
+    seed: f32
+    age: f32
+    state: u32      // 0 absent, 1 waiting, 2 in the flock, 3 leaving
+}
+
+@derive(Copy, Default)
+@repr(C)
+pub struct Fox {
+    p: V3
+    s: f32
+    lead: f32
+    dir: f32
+    beat: f32       // 0..1 through a bound
+    left: f32       // seconds remaining, 0 when absent
+    trust: f32      // 0..1, filled by riding its line
+    last: i32       // the zone it last visited
+}
+
+@derive(Copy, Default)
+@repr(C)
+pub struct Puff {
+    p: V3
+    v: V3
+    age: f32
+    life: f32
+    size: f32
+    grow: f32
+    seed: f32
+    kind: f32       // 0 powder, 1 crumb, 2 spark
+}
+
+@derive(Copy, Default)
+@repr(C)
+pub struct Camera {
+    p: V3
+    f: V3
+    r: V3
+    u: V3
+    back: V3        // smoothed offset from the rider
+    aim: V3         // smoothed look offset
+    y: f32          // smoothed rider height
+    tall: f32       // tan of half the vertical field of view
+    aspect: f32
+    shake: f32
+    roll: f32
+    orbit: f32
+}
+
+@repr(C)
+pub struct Game {
+    seed: i32
+    rng: u32
+    mode: u32
+    time: f32
+    clock: f32          // seconds in this mode
+    steer: f32          // -1..1 from the player
+    hold: f32           // 1 while a finger or key is down
+    jump: f32           // seconds a jump request stays live
+    flick: f32          // -1 or 1 while a flip is requested
+    score: f32
+    start: f32
+    flock: u32
+    best_flock: u32
+    sown: i32           // next strip to sow
+    zone: i32
+    spray: f32
+    crumbs: f32
+    dust: f32           // snow on the lens, 0..1
+    combo: f32          // tricks strung together
+    combo_t: f32        // seconds left to add another
+    park: f32           // 1 where tricks count double
+    piste: f32          // 1 on the long carving run
+    palm: V3            // where a hand last marked the snow
+    nputs: u64
+    nevents: u32
+    r: Rider
+    old: V3             // where the board last touched the snow
+    tail: [V3; 3]
+    tail_old: [V3; 3]
+    cam: Camera
+    fox: Fox
+    birds: [Bird; 64]
+    puffs: [Puff; 640]
+    events: [f32; 48]
+    lods: [u32; 2816]
+    grove: Grove
+    ground: Ground
+    trail: Trail
+}
+
+@overflow(wrap)
+pub fn Game.rand(mut g: Game) -> f32 {
+    let x = g.rng
+    x = x ^ (x << 13)
+    x = x ^ (x >> 17)
+    x = x ^ (x << 5)
+    g.rng = x
+    unit(x)
+}
+
+/// A random value in -1..1.
+pub fn Game.wild(mut g: Game) -> f32 { g.rand() * 2.0 - 1.0 }
+
+// What just happened, for sound, haptics and callouts.
+pub const POP: f32 = 1.0
+pub const LAND: f32 = 2.0
+pub const TRICK: f32 = 3.0
+pub const TWEET: f32 = 4.0
+pub const GATE: f32 = 5.0
+pub const CRASH: f32 = 6.0
+pub const BRUSH: f32 = 7.0
+pub const CLOSE: f32 = 8.0
+pub const SLASH: f32 = 9.0
+pub const PLACE: f32 = 10.0
+pub const FOX_IN: f32 = 11.0
+pub const FOX_JOY: f32 = 12.0
+pub const FIN: f32 = 13.0
+pub const FOX_OUT: f32 = 14.0
+pub const GRIND: f32 = 15.0
+pub const CARVE: f32 = 16.0
+pub const BUTTER: f32 = 17.0
+
+pub fn Game.tell(mut g: Game, code: f32, a: f32, b: f32, points: f32) {
+    let i = g.nevents.to_u64()
+    if i >= EVENTS { return }
+    g.events[i * 4] = code
+    g.events[i * 4 + 1] = a
+    g.events[i * 4 + 2] = b
+    g.events[i * 4 + 3] = points
+    g.nevents += 1
+}
+
+/// Bank points, multiplied by the flock. Returns what was added.
+pub fn Game.earn(mut g: Game, base: f32) -> f32 {
+    if g.mode != RIDING { return 0.0 }
+    let got = floor(base * (1.0 + g.flock.to_f32()))
+    g.score += got
+    got
+}
+
+pub const COMBO_S: f32 = 4.0
+
+/// Bank a trick. Tricks landed close together build a combo, and the park pays double.
+pub fn Game.trick(mut g: Game, base: f32) -> f32 {
+    if g.mode != RIDING { return 0.0 }
+    g.combo += 1.0
+    g.combo_t = COMBO_S
+    g.earn(base * (1.0 + 0.25 * min(g.combo - 1.0, 8.0)) * (1.0 + g.park))
+}

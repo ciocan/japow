@@ -1,0 +1,64 @@
+# Japow
+
+A snowboarding game for phones, set in deep Hokkaido powder. The game is written in [Blood](https://github.com/anomalyco/blood) and compiled to a 261 KB WebAssembly module. A small WebGL2 page draws it.
+
+## Play
+
+```sh
+node tools/serve.mjs          # http://localhost:4173, this machine only
+node tools/serve.mjs --lan    # also prints an address for phones on your network
+```
+
+| | Touch | Keys |
+|---|---|---|
+| Carve | Slide left or right | Arrows or A, D |
+| Jump | Flick up, or tap | Up, W or space |
+| Flip | Flick up or down in the air | Up or down |
+| Spin | Slide in the air | Left or right |
+| Grab | Keep your thumb down in the air | Hold shift or up |
+| Press | Pull down on the snow and hold | Hold down or S |
+| Butter | Slide while you press | Left or right while you press |
+| Slide a rail | Ride up its ramp, then slide to turn sideways | Left or right on the rail |
+
+Every mountain is new. A lap is 4.5 km through nine zones, in one of six orders, and each lap runs a little faster.
+
+| Zone | Length | What is there |
+|---|---|---|
+| Powder bowl | 340 m | Rollers and kickers |
+| Birch glade | 420 m | Close trees |
+| Pillow storm | 400 m | Snow-capped boulders in a blizzard |
+| Golden gully | 440 m | A natural half-pipe at sunset |
+| Lantern night | 480 m | Torii, stone lanterns and huts |
+| Fun park | 780 m | Pressed snow with jumps, rails and boxes. Tricks score double. Every second lap it opens at night |
+| Carving piste | 860 m | Pressed snow 62 m wide with no trees |
+| Snow monsters | 440 m | Firs buried in rime, and cornices to drop off |
+| Twilight pipe | 320 m | A cut half-pipe with walls 4 m high |
+
+On pressed snow at speed the rider lays a carve right down on the snow, in the duck-stance style of [Miratori](https://www.youtube.com/watch?v=9vZfW5lICMc). On the toe edge the chest lies along the snow and the back hand slides ahead. On the heel edge the rider sits just off the snow with the front hand planted. Between edges they stand tall. Swap edges within 2.6 seconds to link carves, and each link is worth more than the last. Butter or spin half a turn on the piste and the rider stays switch, and carves the mirror image for half as many points again. Tricks landed within 4 seconds of each other build a combo worth up to three times the points.
+
+White birds are your lives and your score multiplier. A fall costs you up to two thirds of them, and a fall with none left ends the run. Ride near the fox until its paw prints fill up and it brings you three more.
+
+## Build
+
+You need Blood 0.0.23, and LLVM and LLD with the wasm32 target (`brew install llvm lld`).
+
+```sh
+tools/build.sh         # check, test, build web/japow.wasm
+tools/build.sh fast    # skip the tests
+```
+
+## Where things are
+
+- `game/` is the game. `ride.blood` has the physics, `world.blood` the course and time of day, `ground.blood` the terrain, `trail.blood` the tracks, `flora.blood` and `body.blood` the models, `sound.blood` the instruments, and `frame.blood` everything exported to the page.
+- `web/` is the page. `render.js` and `shaders.js` draw, `module.js` names the buffers, and the rest is input, sound and the readout. Offsets in `module.js` must match `frame.blood`.
+
+If a phone cannot hold 60 frames a second, the page lowers resolution first, then tree distance and detail. The steps are `LEVELS` in `render.js`.
+
+## Tests
+
+- `blood test` covers the terrain, course, tracks, models and sounds.
+- `node tools/soak.mjs 12` rides the compiled module without a browser: nine kinds of player, 12 simulated minutes each. It fails on traps, NaNs, a rider who stops making progress, a flock count that does not match the birds in the air, a park player who never slides a rail, or a carver who cannot link four carves.
+- `node tools/contact.mjs` measures the gap between each part of the rider and the drawn snow through hard carves: from the start, right after a flip, and riding switch. It fails if the board, hand, hips or chest is not where it should be, or if the rider leaves the snow for over 2% of the time.
+- `tools/play.mjs`, `tour.mjs`, `long.mjs`, `gpu.mjs` and `pose.mjs` are functions that take a Playwright `page`. They cover real touch input and menus, a picture of every zone and new move, 20,000 frames in a row, GPU cost, and close-ups of both carves from three sides.
+
+Fonts are Mochiy Pop One and Zen Maru Gothic, under the SIL Open Font License in `web/fonts`.

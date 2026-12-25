@@ -1,0 +1,182 @@
+namespace japow
+
+pub const PI: f32 = 3.1415927
+pub const TAU: f32 = 6.2831855
+
+// ── Scalars ──────────────────────────────────────────────────────────────────
+
+@inline
+priv fn sin(x: f32) -> f32 { std.f32.sin(x) }
+@inline
+priv fn cos(x: f32) -> f32 { std.f32.cos(x) }
+@inline
+priv fn sqrt(x: f32) -> f32 { std.f32.sqrt(x) }
+@inline
+priv fn abs(x: f32) -> f32 { std.f32.abs(x) }
+@inline
+priv fn floor(x: f32) -> f32 { std.f32.floor(x) }
+@inline
+priv fn min(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
+@inline
+priv fn max(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+@inline
+priv fn clamp(x: f32, lo: f32, hi: f32) -> f32 { if x < lo { lo } else if x > hi { hi } else { x } }
+@inline
+priv fn sat(x: f32) -> f32 { clamp(x, 0.0, 1.0) }
+@inline
+priv fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+
+/// Hermite step from 0 at `a` to 1 at `b`. `a` may be larger than `b`.
+@inline
+priv fn ramp(a: f32, b: f32, x: f32) -> f32 {
+    let t = sat((x - a) / (b - a))
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Frame-rate independent approach factor.
+@inline
+priv fn ease(rate: f32, dt: f32) -> f32 { 1.0 - std.f32.exp(-rate * dt) }
+
+/// Wrap an angle into -PI..PI.
+priv fn wrap_angle(a: f32) -> f32 { a - TAU * floor(a / TAU + 0.5) }
+
+// ── Vectors ──────────────────────────────────────────────────────────────────
+
+/// Right-handed, +Y up. The mountain falls away along -Z.
+@derive(Copy, Default)
+@repr(C)
+pub struct V3 { x: f32, y: f32, z: f32 }
+
+pub const UP: V3 = V3 { x: 0.0, y: 1.0, z: 0.0 }
+
+@inline
+pub fn v3(x: f32, y: f32, z: f32) -> V3 { V3 { x, y, z } }
+@inline
+pub fn V3.add(a: V3, b: V3) -> V3 { v3(a.x + b.x, a.y + b.y, a.z + b.z) }
+@inline
+pub fn V3.sub(a: V3, b: V3) -> V3 { v3(a.x - b.x, a.y - b.y, a.z - b.z) }
+@inline
+pub fn V3.mul(a: V3, k: f32) -> V3 { v3(a.x * k, a.y * k, a.z * k) }
+/// a + b * k
+@inline
+pub fn V3.madd(a: V3, b: V3, k: f32) -> V3 { v3(a.x + b.x * k, a.y + b.y * k, a.z + b.z * k) }
+@inline
+pub fn V3.dot(a: V3, b: V3) -> f32 { a.x * b.x + a.y * b.y + a.z * b.z }
+@inline
+pub fn V3.cross(a: V3, b: V3) -> V3 {
+    v3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
+}
+@inline
+pub fn V3.len(a: V3) -> f32 { sqrt(a.dot(a)) }
+@inline
+pub fn V3.mix(a: V3, b: V3, t: f32) -> V3 {
+    v3(mix(a.x, b.x, t), mix(a.y, b.y, t), mix(a.z, b.z, t))
+}
+/// Unit vector, or `UP` when the input has no direction.
+pub fn V3.norm(a: V3) -> V3 {
+    let l = a.len()
+    if l > 0.000001 { a.mul(1.0 / l) } else { UP }
+}
+
+/// Three orthonormal columns.
+@derive(Copy)
+@repr(C)
+pub struct M3 { x: V3, y: V3, z: V3 }
+
+pub fn M3.apply(m: M3, v: V3) -> V3 { m.x.mul(v.x).madd(m.y, v.y).madd(m.z, v.z) }
+
+/// a * transpose(b): the rotation that carries frame `b` onto frame `a`.
+priv fn turn_onto(a: M3, b: M3) -> M3 {
+    M3 {
+        x: a.apply(v3(b.x.x, b.y.x, b.z.x)),
+        y: a.apply(v3(b.x.y, b.y.y, b.z.y)),
+        z: a.apply(v3(b.x.z, b.y.z, b.z.z)),
+    }
+}
+
+/// A frame whose y axis is `along` and whose z axis leans toward `hint`.
+priv fn frame_y(along: V3, hint: V3) -> M3 {
+    let y = along.norm()
+    let x = y.cross(hint).norm()
+    M3 { x, y, z: x.cross(y) }
+}
+
+/// Rotate `v` about the unit `axis`.
+priv fn rotate(v: V3, axis: V3, angle: f32) -> V3 {
+    let c = cos(angle)
+    let s = sin(angle)
+    v.mul(c).add(axis.cross(v).mul(s)).madd(axis, axis.dot(v) * (1.0 - c))
+}
+
+// ── Randomness ───────────────────────────────────────────────────────────────
+
+@overflow(wrap)
+@inline
+priv fn hash2(x: i32, y: i32) -> u32 {
+    let h: u32 = x.to_u32() * 374761393 + y.to_u32() * 668265263
+    h = (h ^ (h >> 13)) * 1274126177
+    h ^ (h >> 16)
+}
+
+@inline
+priv fn unit(h: u32) -> f32 { (h & 0xffffff).to_f32() * 0.00000005960465 }
+
+/// A stable value in 0..1 for lattice point (x, y) on `lane`.
+@overflow(wrap)
+@inline
+priv fn at(x: i32, y: i32, lane: i32) -> f32 { unit(hash2(x + lane * 7919, y - lane * 104729)) }
+
+/// Value noise in 0..1.
+priv fn noise(x: f32, y: f32) -> f32 {
+    let fx = floor(x)
+    let fy = floor(y)
+    let ix = fx.to_i32()
+    let iy = fy.to_i32()
+    let u = x - fx
+    let v = y - fy
+    let su = u * u * (3.0 - 2.0 * u)
+    let sv = v * v * (3.0 - 2.0 * v)
+    let a = unit(hash2(ix, iy))
+    let b = unit(hash2(ix + 1, iy))
+    let c = unit(hash2(ix, iy + 1))
+    let d = unit(hash2(ix + 1, iy + 1))
+    a + (b - a) * su + (c - a) * sv + (a - b - c + d) * su * sv
+}
+
+/// Value noise in 0..1 that repeats every `period` cells.
+priv fn tile_noise(x: f32, y: f32, period: i32, lane: i32) -> f32 {
+    let fx = floor(x)
+    let fy = floor(y)
+    let x0 = wrap_cell(fx.to_i32(), period)
+    let y0 = wrap_cell(fy.to_i32(), period)
+    let x1 = wrap_cell(x0 + 1, period)
+    let y1 = wrap_cell(y0 + 1, period)
+    let u = x - fx
+    let v = y - fy
+    let su = u * u * u * (u * (u * 6.0 - 15.0) + 10.0)
+    let sv = v * v * v * (v * (v * 6.0 - 15.0) + 10.0)
+    let a = at(x0, y0, lane)
+    let b = at(x1, y0, lane)
+    let c = at(x0, y1, lane)
+    let d = at(x1, y1, lane)
+    a + (b - a) * su + (c - a) * sv + (a - b - c + d) * su * sv
+}
+
+@inline
+priv fn wrap_cell(i: i32, period: i32) -> i32 { ((i % period) + period) % period }
+
+/// Tiling fractal noise in 0..1 over the unit square.
+priv fn tile_fbm(x: f32, y: f32, base: i32, octaves: i32, lane: i32) -> f32 {
+    let sum: f32 = 0.0
+    let gain: f32 = 0.5
+    let total: f32 = 0.0
+    let period = base
+    for o in 0..octaves {
+        let k = period.to_f32()
+        sum += tile_noise(x * k, y * k, period, lane + o) * gain
+        total += gain
+        gain *= 0.5
+        period *= 2
+    }
+    sum / total
+}

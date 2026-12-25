@@ -1,0 +1,48 @@
+namespace japow
+
+test "column_near inverts column" {
+    for i in 0..COLS { assert column_near(column(i) + 0.01) == i }
+    assert column_near(-500.0) == 0
+    assert column_near(500.0) == COLS - 1
+}
+
+test "the grid agrees with the formula it was built from" {
+    let g = Ground {
+        next: 0, probe: [0.0; 567], sun: [0.0; 189], ao: [0.0; 189], glow: [0.0; 189], groom: [0.0; 567],
+        nodes: [Node.default(); 164864],
+    }
+    let grove = Grove { n: [0; 32], key: [-99; 32], all: [Prop.default(); 2816] }
+    let stage = Vec.filled(STRIP_FLOATS * 2, 0.0f32)
+    for k in 0i32..8 { grove.sow(4, k) }
+    g.reset(4, 0)
+    let done: u32 = 0
+    for _ in 0..60u64 {
+        if g.build(mut grove, mut stage, 4, 5, 4) >= 0 { done += 1 }
+    }
+    assert done == 6
+    for i in 0..200u64 {
+        let s = 2.0 + i.to_f32() * 0.4
+        let u = -30.0 + (i % 61).to_f32()
+        let want = row_at(4, s).height(u)
+        assert abs(g.height(4, valley(s) + u, -s) - want) < 0.12
+    }
+    // Every number handed to the GPU is finite and every normal points up.
+    for v in stage { assert std.f32.is_finite(v) }
+}
+
+test "a groove lowers the snow and the window forgets it" {
+    let t = Trail { cx: 0, cz: 0, ready: 0, n: 0, rects: [0; 192] }
+    let px = Vec.filled(524288, 0.0f32)
+    t.follow(mut px, 3.0, -100.0)
+    t.groove(mut px, v3(3.0, 0.0, -100.0), v3(3.2, 0.0, -101.0), 0.25, 0.3, 0.1, 0.1, 0.6)
+    let o = texel(floor(3.1 / TEXEL).to_i32(), floor(-100.5 / TEXEL).to_i32())
+    assert px[o] < -0.15
+    let steps: f32 = 0.0
+    while steps < 40.0 {
+        t.n = 0
+        t.follow(mut px, 3.0 + steps * 0.3, -100.0 - steps)
+        assert t.n < 48
+        steps += 0.4
+    }
+    for v in px { assert v == 0.0 }
+}

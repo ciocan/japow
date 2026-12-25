@@ -1,0 +1,125 @@
+namespace japow
+
+test "the valley's slope matches its position" {
+    for i in 0..200u64 {
+        let s = i.to_f32() * 37.0
+        let est = (valley(s + 0.5) - valley(s - 0.5))
+        assert abs(est - valley_turn(s)) < 0.002
+    }
+}
+
+test "the mountain always falls away over 60 m" {
+    for i in 0..400u64 {
+        let s = i.to_f32() * 23.0
+        assert row_at(3, s + 60.0).height(0.0) < row_at(3, s).height(0.0) - 6.0
+    }
+}
+
+test "height has no cliffs on the rideable part" {
+    for i in 0..3000u64 {
+        let s = i.to_f32() * 0.93
+        let u = -20.0 + (i % 41).to_f32()
+        let step = abs(row_at(5, s + 0.25).height(u) - row_at(5, s).height(u))
+        assert step < 0.75
+    }
+}
+
+test "the natural line stays rideable and clear" {
+    let g = Grove { n: [0; 32], key: [0; 32], all: [Prop.default(); 2816] }
+    for k in 0i32..570 {
+        g.sow(7, k)
+        let slot = ring(k)
+        assert g.n[slot] <= 88
+        for i in 0..g.n[slot].to_u64() {
+            let p = g.all[slot * PER + i]
+            assert p.s >= k.to_f32() * STRIP_M - 0.01 && p.s < (k + 1).to_f32() * STRIP_M + 0.01
+            let off = abs(p.p.x - valley(p.s) - flow(7, p.s))
+            if p.kind == FIR || p.kind == BIRCH || p.kind == ROCK || p.kind == GHOST || p.kind == CAT || p.kind == FLOOD { assert off > 3.0 }
+        }
+    }
+}
+
+test "the key light stays above the horizon and is continuous" {
+    let last = sky_at(3, 0.0)
+    for i in 1..12000u64 {
+        let sky = sky_at(3, i.to_f32() * 0.8)
+        assert sky.dir.y > 0.02
+        assert abs(sky.dir.len() - 1.0) < 0.001
+        assert sky.sun.sub(last.sun).len() < 0.09
+        last = sky
+    }
+}
+
+test "every route visits every kind of zone once and fills the lap" {
+    let total: f32 = 0.0
+    for l in LENGTHS { total += l }
+    assert abs(total - LAP_M) < 0.01
+    for route in ROUTES {
+        let seen = [false; 9]
+        for kind in route {
+            assert !seen[kind]
+            seen[kind] = true
+        }
+        assert route[0] == BOWL && route[8] == SHRINE
+    }
+}
+
+test "spans join up, and different mountains take different routes" {
+    let varied = false
+    for seed in 1i32..40 {
+        let s: f32 = 0.0
+        for k in 0i32..27 {
+            let sp = span_at(seed, s + 0.5)
+            assert sp.k == k
+            assert abs(sp.from - s) < 0.01
+            if k < 26 { assert span_at(seed, s + sp.len + 0.5).kind == sp.next }
+            s += sp.len
+        }
+        if span_at(seed, 400.0).kind != span_at(1, 400.0).kind { varied = true }
+    }
+    assert varied
+}
+
+test "pressed snow is smooth and nothing stands on it" {
+    let smooth: u32 = 0
+    for i in 0..9000u64 {
+        let s = 100.0 + i.to_f32() * 0.5
+        if zone_at(9, s).piste < 0.99 { continue }
+        let a = row_at(9, s)
+        let b = row_at(9, s + 1.0)
+        let c = row_at(9, s + 2.0)
+        for j in 0..11u64 {
+            let u = -25.0 + 5.0 * j.to_f32()
+            assert a.groom(u) > 0.99
+            // Curvature a carving edge can follow at full speed.
+            assert abs(a.height(u) - 2.0 * b.height(u) + c.height(u)) < 0.09
+            assert open_ground(9, u, s) == false
+        }
+        smooth += 1
+    }
+    assert smooth > 1200
+}
+
+test "rails sit clear above the snow, on the park line, with a jump between them" {
+    let rails: u32 = 0
+    let jumps: u32 = 0
+    for seg in 2i32..160 {
+        let ks = kicks_at(5, seg.to_f32() * KICK_M + 1.0)
+        for i in 0..3u64 {
+            let k = ks[i]
+            if k.h <= 0.0 { continue }
+            if zone_at(5, k.s).park > 0.9 && k.jib == 0 { jumps += 1 }
+            if k.jib == 0 { continue }
+            rails += 1
+            assert k.s - k.len > seg.to_f32() * KICK_M && k.s + RAIL_M < (seg + 1).to_f32() * KICK_M
+            if i == 0 { assert abs(k.u - flow(5, k.s)) < 0.9 }
+            let (a, b) = rail_line(5, k)
+            for t in 1..10u64 {
+                let p = a.mix(b, t.to_f32() / 10.0)
+                let gap = p.y - row_at(5, -p.z).height(p.x - valley(-p.z))
+                assert gap > 0.18 && gap < 0.85
+            }
+        }
+    }
+    assert rails >= 12 && jumps >= 8
+}

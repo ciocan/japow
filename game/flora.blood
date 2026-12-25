@@ -1,0 +1,541 @@
+namespace japow
+
+// Everything that stands on the mountain, grown from hashes. `lod` 0 is close up, 2 is far off.
+
+const PITCH: V3 = V3 { x: 0.030, y: 0.066, z: 0.044 }
+const TRUNK: V3 = V3 { x: 0.085, y: 0.060, z: 0.048 }
+const CREAM: V3 = V3 { x: 0.56, y: 0.50, z: 0.43 }
+const TWIG: V3 = V3 { x: 0.17, y: 0.10, z: 0.085 }
+const SHU: V3 = V3 { x: 0.66, y: 0.075, z: 0.022 }
+const INK: V3 = V3 { x: 0.022, y: 0.020, z: 0.024 }
+const STONE: V3 = V3 { x: 0.24, y: 0.25, z: 0.26 }
+const WARM: V3 = V3 { x: 1.0, y: 0.52, z: 0.16 }
+const CEDAR: V3 = V3 { x: 0.075, y: 0.045, z: 0.030 }
+
+/// A Sakhalin fir under a winter's worth of snow, 9 m tall.
+priv fn fir(lod: u32) -> Mesh {
+    let m = Mesh.new()
+    if lod == 2 {
+        // Six stacked skirts read as boughs from far away.
+        for t in 0..6u32 {
+            let y = 1.0 + t.to_f32() * 1.35
+            let r = 1.95 * std.f32.pow(1.0 - t.to_f32() / 6.6, 0.85)
+            let top = m.vert(v3(0.0, y + 1.75, 0.0), UP, WHITE, SNOW)
+            let rim = m.count()
+            for j in 0..12u32 {
+                let a = j.to_f32() / 12.0 * TAU + t.to_f32()
+                let tip = j % 2 == 0
+                let rr = r * (if tip { 1.0 } else { 0.70 }) * (0.85 + 0.3 * at(j.to_i32(), t.to_i32(), 41))
+                let n = v3(sin(a), 0.75, cos(a)).norm()
+                m.vert(
+                    v3(sin(a) * rr, y - (if tip { 0.35 } else { 0.0 }), cos(a) * rr), n,
+                    if tip { WHITE } else { PITCH }, if tip { SNOW } else { NEEDLE },
+                )
+            }
+            for j in 0..12u32 { m.tri(top, rim + j, rim + (j + 1) % 12) }
+        }
+        return m
+    }
+    m.tube([v3(0.0, -0.4, 0.0), v3(0.04, 4.0, 0.0), v3(0.0, 8.7, 0.03)], [0.19, 0.12, 0.02],
+        if lod == 0 { 7 } else { 4 }, TRUNK, MATTE, false)
+    let whorls: u32 = if lod == 0 { 14 } else { 8 }
+    let segs: u32 = if lod == 0 { 4 } else { 2 }
+    for w in 0..whorls {
+        let t = w.to_f32() / whorls.to_f32()
+        let y = 0.85 + t * 7.9
+        let count: u32 = if lod == 0 { 8 - (t * 4.0).to_u32() } else { 6 - (t * 3.0).to_u32() }
+        for b in 0..count {
+            let id = (w * 16 + b).to_i32()
+            let a = (b.to_f32() + 0.5 * (w % 2).to_f32() + 0.5 * at(id, 1, 42)) / count.to_f32() * TAU
+            let len = (1.95 * std.f32.pow(1.0 - t, 0.8) + 0.28) * (0.82 + 0.36 * at(id, 2, 42))
+            bough(mut m, id, v3(0.0, y + 0.25 * at(id, 3, 42), 0.0), a, len, 0.40 + 0.35 * (1.0 - t), segs, lod)
+        }
+    }
+    // The leader wears a cap.
+    m.ball(v3(0.0, 8.50, 0.02), v3(0.23, 0.55, 0.23), 7, 4, -0.7, WHITE, SNOW)
+    m
+}
+
+/// A drooping bough: a pillow of snow on a fringe of dark needles.
+priv fn bough(mut m: Mesh, id: i32, o: V3, a: f32, len: f32, droop: f32, segs: u32, lod: u32) {
+    let out = v3(sin(a), 0.0, cos(a))
+    let side = v3(cos(a), 0.0, -sin(a))
+    let wide = if lod == 0 { len * 0.215 + 0.08 } else { len * 0.27 + 0.10 }
+    let first = m.count()
+    for i in 0..=segs {
+        let q = i.to_f32() / segs.to_f32()
+        let c = o.madd(out, len * q).madd(UP, len * (0.22 * sin(q * 2.2) - droop * q * q))
+        // Snow clumps on each spray of needles, so close boughs are lumpy.
+        let clump = if lod == 0 { 0.72 + 0.56 * at(id, i.to_i32(), 45) } else { 1.0 }
+        let w = wide * (0.18 + 0.95 * sin(sat(q * 0.86 + 0.10) * PI)) * clump
+        let puff = w * 0.52 + 0.03
+        let lean = out.mul(0.55 * q + 0.1).madd(UP, 1.0)
+        // Snow: edge, ridge, edge. Close up it has two more points to stay round.
+        m.vert(c.madd(side, -w * 0.88), side.mul(-1.0).add(lean.mul(0.35)).norm(), WHITE, SNOW)
+        if lod == 0 { m.vert(c.madd(side, -w * 0.5).madd(UP, puff * 0.78), lean.madd(side, -0.7).norm(), WHITE, SNOW) }
+        m.vert(c.madd(UP, puff), lean.norm(), WHITE, SNOW)
+        if lod == 0 { m.vert(c.madd(side, w * 0.5).madd(UP, puff * 0.78), lean.madd(side, 0.7).norm(), WHITE, SNOW) }
+        m.vert(c.madd(side, w * 0.88), side.add(lean.mul(0.35)).norm(), WHITE, SNOW)
+        // Needles hang below and past the snow, ragged.
+        let rag = 1.12 + (if lod == 0 { 0.85 } else { 0.42 }) * at(id, i.to_i32(), 43)
+        let sag = 0.07 + 0.10 * at(id, i.to_i32(), 44)
+        m.vert(c.madd(side, -w * rag).madd(UP, -sag), side.mul(-0.8).madd(UP, 0.35).norm(), PITCH, NEEDLE)
+        m.vert(c.madd(UP, -sag * 1.7).madd(out, 0.05), v3(0.0, -1.0, 0.0), PITCH.mul(0.6), NEEDLE)
+        m.vert(c.madd(side, w * rag).madd(UP, -sag), side.mul(0.8).madd(UP, 0.35).norm(), PITCH, NEEDLE)
+    }
+    let top: u32 = if lod == 0 { 5 } else { 3 }
+    let span = top + 3
+    for i in 0..segs {
+        let a0 = first + i * span
+        for j in 0..top - 1 { m.quad(a0 + j, a0 + j + 1, a0 + span + j + 1, a0 + span + j) }
+        let u0 = a0 + top
+        // Fringe between snow edge and needle edge, then the underside.
+        m.quad(u0, a0, a0 + span, u0 + span)
+        m.quad(a0 + top - 1, u0 + 2, u0 + span + 2, a0 + span + top - 1)
+        if lod == 0 {
+            m.quad(u0 + 1, u0, u0 + span, u0 + span + 1)
+            m.quad(u0 + 2, u0 + 1, u0 + span + 1, u0 + span + 2)
+        } else {
+            m.quad(u0 + 2, u0, u0 + span, u0 + span + 2)
+        }
+    }
+}
+
+/// Erman's birch: pale, crooked, bare, with snow along every limb.
+priv fn birch(lod: u32) -> Mesh {
+    let m = Mesh.new()
+    limb(mut m, 5, v3(0.0, -0.3, 0.0), v3(0.06, 1.0, 0.03), 7.6, 0.17, 0, lod)
+    m
+}
+
+priv fn limb(mut m: Mesh, id: i32, o: V3, dir: V3, len: f32, rad: f32, depth: u32, lod: u32) {
+    let segs: u64 = if depth == 0 { if lod == 0 { 6 } else if lod == 1 { 4 } else { 2 } }
+        else if depth == 1 { if lod == 0 { 4 } else { 2 } }
+        else if lod == 0 && depth == 2 { 3 } else { 1 }
+    let sides: u32 = if depth == 0 { if lod == 0 { 7 } else if lod == 1 { 5 } else { 3 } }
+        else if depth == 1 && lod == 0 { 5 } else { 3 }
+    let pts = [o; 7]
+    let rad_at = [rad; 7]
+    let p = o
+    let d = dir.norm()
+    let step = len / segs.to_f32()
+    let kinks = [d; 7]
+    for i in 1..=segs {
+        let e = (id * 7 + i.to_i32())
+        let bend = 0.34 * step * (if depth == 0 { 0.35 } else { 0.8 })
+        d = v3(
+            d.x + (at(e, 1, 51) - 0.5) * bend, d.y + (at(e, 2, 51) - 0.35) * bend * 0.8,
+            d.z + (at(e, 3, 51) - 0.5) * bend,
+        ).norm()
+        p = p.madd(d, step)
+        pts[i] = p
+        kinks[i] = d
+        rad_at[i] = rad * (1.0 - 0.86 * i.to_f32() / segs.to_f32())
+    }
+    let fat = if depth >= 2 { max(rad, 0.014) } else { rad }
+    for i in 0..=segs { rad_at[i] = max(rad_at[i], fat * 0.25) }
+    let col = CREAM.mix(TWIG, if depth == 0 { 0.0 } else if depth == 1 { 0.35 } else { 1.0 })
+    m.tube(pts[0..segs + 1], rad_at[0..segs + 1], sides, col, if depth < 2 { BARK } else { MATTE }, depth > 0)
+
+    let deepest: u32 = if lod == 0 { 3 } else if lod == 1 { 2 } else { 1 }
+    if depth >= deepest { return }
+    let kids: i32 = if depth == 0 { if lod == 2 { 9 } else { 11 } } else if depth == 1 { if lod == 0 { 5 } else { 3 } } else { 3 }
+    for c in 0..kids {
+        let e = id * 13 + c * 3 + depth.to_i32()
+        let t = if depth == 0 { 0.26 + 0.74 * (c.to_f32() + 0.5) / kids.to_f32() }
+            else { 0.30 + 0.70 * (c.to_f32() + 0.7) / kids.to_f32() }
+        let f = t * segs.to_f32()
+        let i = min_u64(f.to_u64(), segs - 1)
+        let base = pts[i].mix(pts[i + 1], f - i.to_f32())
+        let axis = kinks[i + 1]
+        let a = c.to_f32() * 2.4 + at(e, 1, 52) * 1.2
+        let fr = frame_y(axis, if abs(axis.y) > 0.9 { v3(1.0, 0.0, 0.0) } else { UP })
+        let out = fr.x.mul(sin(a)).madd(fr.z, cos(a))
+        let open = 0.75 + 0.45 * at(e, 2, 52)
+        let way = axis.mul(cos(open)).madd(out, sin(open)).madd(UP, 0.22)
+        let part = len * (if depth == 0 { 0.46 - 0.22 * t } else { 0.52 - 0.18 * t }) * (0.75 + 0.5 * at(e, 3, 52))
+        limb(mut m, e, base, way, part, rad * (if depth == 0 { 0.42 } else { 0.5 }) * (1.1 - 0.5 * t), depth + 1, lod)
+    }
+}
+
+priv fn rock() -> Mesh {
+    let m = Mesh.new()
+    m.ball(V3.default(), v3(1.0, 0.8, 0.9), 14, 9, -1.0, STONE, MATTE)
+    for i in 0..m.count().to_u64() {
+        let o = i * FLOATS
+        let n = v3(m.v[o + 3], m.v[o + 4], m.v[o + 5])
+        // Lumps, then a cap of snow wherever it can rest.
+        let q = noise(n.x * 2.1 + 9.0, n.z * 2.1 + n.y * 1.7) + 0.5 * noise(n.x * 5.0, n.y * 5.0 + n.z * 3.0 + 4.0)
+        let cap = ramp(0.25, 0.6, n.y)
+        let r = 0.55 + 0.55 * q + cap * 0.20
+        m.v[o] = n.x * r * 0.95
+        m.v[o + 1] = n.y * r * 0.72
+        m.v[o + 2] = n.z * r * 0.9
+        let c = STONE.mul(0.6 + 0.6 * q).mix(WHITE, cap)
+        m.v[o + 6] = c.x
+        m.v[o + 7] = c.y
+        m.v[o + 8] = c.z
+        m.v[o + 9] = if cap > 0.5 { SNOW } else { MATTE }
+    }
+    m
+}
+
+/// A paper lantern.
+priv fn chochin(mut m: Mesh, o: V3, r: f32) {
+    m.ball(o, v3(r, r * 1.25, r), 10, 7, -1.0, v3(1.0, 0.26, 0.07), LAMP)
+    m.slab(v3(o.x, o.y + r * 1.24, o.z), v3(r * 0.45, 0.025, r * 0.45), INK, MATTE)
+    m.slab(v3(o.x, o.y - r * 1.24, o.z), v3(r * 0.45, 0.025, r * 0.45), INK, MATTE)
+}
+
+/// The gate: 5.2 m between posts, 5.2 m high.
+priv fn torii(lod: u32) -> Mesh {
+    let m = Mesh.new()
+    let sides: u32 = if lod == 0 { 12 } else { 6 }
+    for i in 0..2u64 {
+        let x: f32 = if i == 0 { -2.6 } else { 2.6 }
+        m.tube([v3(x * 1.03, -0.6, 0.0), v3(x, 4.95, 0.0)], [0.21, 0.17], sides, SHU, GLOSS, false)
+        m.tube([v3(x * 1.03, -0.6, 0.0), v3(x * 1.025, 0.55, 0.0)], [0.26, 0.245], sides, INK, MATTE, false)
+        m.ball(v3(x * 1.025, 0.50, 0.0), v3(0.42, 0.26, 0.42), 8, 3, 0.0, WHITE, SNOW)
+    }
+    m.slab(v3(0.0, 3.95, 0.0), v3(3.15, 0.15, 0.085), SHU, GLOSS)
+    m.drift([v3(-2.35, 4.1, 0.0), v3(-0.9, 4.1, 0.0), v3(0.0, 4.1, 0.0), v3(0.9, 4.1, 0.0), v3(2.35, 4.1, 0.0)], 0.10, 0.10)
+    m.slab(v3(0.0, 4.48, 0.0), v3(0.16, 0.40, 0.06), INK, MATTE)
+    // The lintel curves up toward its ends under a long drift.
+    let top = [V3.default(); 9]
+    for i in 0..9u64 {
+        let x = (i.to_f32() / 8.0 - 0.5) * 7.5
+        top[i] = v3(x, 4.98 + 0.024 * x * x, 0.0)
+    }
+    for i in 0..8u64 {
+        let a = top[i]
+        let b = top[i + 1]
+        beam(mut m, a, b, 0.17, 0.0, 0.17, SHU, GLOSS)
+        beam(mut m, a.madd(UP, 0.17), b.madd(UP, 0.17), 0.25, 0.0, 0.12, INK, MATTE)
+    }
+    let snow = [V3.default(); 9]
+    for i in 0..9u64 { snow[i] = v3(top[i].x * 1.01, top[i].y + 0.27, 0.0) }
+    m.drift(snow, 0.30, 0.36)
+    // Straw rope with paper streamers, and two lanterns.
+    let rope = [V3.default(); 9]
+    for i in 0..9u64 {
+        let x = (i.to_f32() / 8.0 - 0.5) * 4.9
+        rope[i] = v3(x, 3.42 + 0.052 * x * x, 0.02)
+    }
+    m.tube(rope, [0.03, 0.05, 0.065, 0.075, 0.08, 0.075, 0.065, 0.05, 0.03], 6, v3(0.52, 0.38, 0.18), MATTE, false)
+    for i in 0..4u64 {
+        let x = (i.to_f32() - 1.5) * 0.95
+        let y = 3.36 + 0.052 * x * x
+        m.panel(v3(x - 0.07, y - 0.24, 0.03), v3(x + 0.07, y - 0.24, 0.03), v3(x + 0.07, y, 0.03), v3(x - 0.07, y, 0.03), WHITE, FLAP)
+        m.panel(v3(x, y - 0.46, 0.04), v3(x + 0.14, y - 0.46, 0.04), v3(x + 0.14, y - 0.22, 0.04), v3(x, y - 0.22, 0.04), WHITE, FLAP)
+    }
+    chochin(mut m, v3(-1.95, 3.42, 0.0), 0.21)
+    chochin(mut m, v3(1.95, 3.42, 0.0), 0.21)
+    m
+}
+
+/// A box along a-b, `half` deep, from y0 to y1 above the line.
+priv fn beam(mut m: Mesh, a: V3, b: V3, half: f32, y0: f32, y1: f32, col: V3, mat: f32) {
+    let z = v3(0.0, 0.0, half)
+    let lo = UP.mul(y0)
+    let hi = UP.mul(y1)
+    m.panel(a.add(z).add(lo), b.add(z).add(lo), b.add(z).add(hi), a.add(z).add(hi), col, mat)
+    m.panel(b.sub(z).add(lo), a.sub(z).add(lo), a.sub(z).add(hi), b.sub(z).add(hi), col, mat)
+    m.panel(a.sub(z).add(lo), b.sub(z).add(lo), b.add(z).add(lo), a.add(z).add(lo), col, mat)
+    m.panel(a.sub(z).add(lo), a.add(z).add(lo), a.add(z).add(hi), a.sub(z).add(hi), col, mat)
+    m.panel(b.add(z).add(lo), b.sub(z).add(lo), b.sub(z).add(hi), b.add(z).add(hi), col, mat)
+}
+
+/// A stone lantern in a snow hat.
+priv fn ishidoro() -> Mesh {
+    let m = Mesh.new()
+    m.band(0.44, -0.3, 0.40, 0.18, 6, STONE, MATTE)
+    m.band(0.40, 0.18, 0.17, 0.26, 6, STONE, MATTE)
+    m.band(0.17, 0.26, 0.15, 0.86, 8, STONE.mul(0.9), MATTE)
+    m.band(0.15, 0.86, 0.36, 0.98, 6, STONE, MATTE)
+    m.band(0.36, 0.98, 0.36, 1.05, 6, STONE, MATTE)
+    m.band(0.36, 1.05, 0.23, 1.05, 6, STONE, MATTE)
+    m.band(0.23, 1.05, 0.23, 1.40, 6, WARM, LAMP)
+    m.band(0.23, 1.40, 0.52, 1.42, 6, STONE.mul(0.7), MATTE)
+    m.band(0.52, 1.42, 0.50, 1.50, 6, STONE, MATTE)
+    m.ball(v3(0.0, 1.46, 0.0), v3(0.56, 0.50, 0.56), 12, 5, 0.0, WHITE, SNOW)
+    for j in 0..6u32 {
+        let a = j.to_f32() / 6.0 * TAU
+        m.slab(v3(sin(a) * 0.235, 1.22, cos(a) * 0.235), v3(0.022, 0.18, 0.022), STONE.mul(0.6), MATTE)
+    }
+    m.ball(v3(0.0, -0.05, 0.0), v3(0.75, 0.30, 0.75), 10, 3, 0.0, WHITE, SNOW)
+    m
+}
+
+/// A farmhouse with a metre of snow on the roof. The door faces +Z.
+priv fn hut() -> Mesh {
+    let m = Mesh.new()
+    m.slab(v3(0.0, 1.0, 0.0), v3(3.2, 1.7, 2.6), CEDAR, MATTE)
+    // Paper windows behind a lattice, on the front and both ends.
+    for i in 0..3u64 {
+        let x = (i.to_f32() - 1.0) * 1.9
+        m.panel(v3(x - 0.72, 0.75, 2.62), v3(x + 0.72, 0.75, 2.62), v3(x + 0.72, 2.2, 2.62), v3(x - 0.72, 2.2, 2.62), WARM, LAMP)
+        for j in 0..4u64 {
+            let bx = x - 0.72 + j.to_f32() * 0.48
+            m.slab(v3(bx, 1.47, 2.64), v3(0.03, 0.74, 0.02), CEDAR, MATTE)
+        }
+        m.slab(v3(x, 1.47, 2.64), v3(0.74, 0.025, 0.02), CEDAR, MATTE)
+        m.slab(v3(x, 1.85, 2.64), v3(0.74, 0.025, 0.02), CEDAR, MATTE)
+    }
+    for i in 0..2u64 {
+        let x: f32 = if i == 0 { -3.22 } else { 3.22 }
+        let d: f32 = if i == 0 { 0.7 } else { -0.7 }
+        m.panel(v3(x, 0.9, -d), v3(x, 0.9, d), v3(x, 2.1, d), v3(x, 2.1, -d), WARM.mul(0.8), LAMP)
+        // Gable ends.
+        let g = m.vert(v3(x * 0.99, 2.7, 2.6), v3(x, 0.0, 0.0).norm(), CEDAR, MATTE)
+        m.vert(v3(x * 0.99, 2.7, -2.6), v3(x, 0.0, 0.0).norm(), CEDAR, MATTE)
+        m.vert(v3(x * 0.99, 5.3, 0.0), v3(x, 0.0, 0.0).norm(), CEDAR, MATTE)
+        if i == 0 { m.tri(g, g + 2, g + 1) } else { m.tri(g, g + 1, g + 2) }
+    }
+    // Roof: a steep thatch wedge, then snow swept over it from eave to eave.
+    let eave: f32 = 3.5
+    for i in 0..2u64 {
+        let z: f32 = if i == 0 { eave } else { -eave }
+        let a = v3(-3.8, 2.25, z)
+        let b = v3(3.8, 2.25, z)
+        let c = v3(3.8, 5.55, 0.0)
+        let d = v3(-3.8, 5.55, 0.0)
+        if i == 0 { m.panel(a, b, c, d, CEDAR.mul(1.5), MATTE) } else { m.panel(b, a, d, c, CEDAR.mul(1.5), MATTE) }
+        if i == 0 { m.panel(b, a, d, c, CEDAR, MATTE) } else { m.panel(a, b, c, d, CEDAR, MATTE) }
+    }
+    let first = m.count()
+    for i in 0..9u32 {
+        let x = (i.to_f32() / 8.0 - 0.5) * 7.9
+        let end: f32 = if i == 0 || i == 8 { 0.15 } else { 1.0 }
+        for j in 0..13u32 {
+            let t = j.to_f32() / 12.0 * 2.0 - 1.0
+            let z = t * (eave + 0.14)
+            let roof = 5.55 - 3.3 * abs(z) / eave
+            let lift = 0.95 * end * sqrt(sat(1.0 - t * t * t * t)) + (if j == 6 { -0.18 } else { 0.0 })
+            let n = v3((i.to_f32() - 4.0) * (if end < 1.0 { 0.25 } else { 0.0 }), 1.0, ramp(0.0, 0.35, abs(t)) * (if t > 0.0 { 0.95 } else { -0.95 }))
+            m.vert(v3(x, roof + lift + 0.10 * noise(x * 0.9 + 3.0, z * 0.9 + 3.0) * end, z), n.norm(), WHITE, SNOW)
+        }
+    }
+    for i in 0..8u32 {
+        for j in 0..12u32 {
+            let a = first + i * 13 + j
+            m.quad(a, a + 1, a + 14, a + 13)
+        }
+    }
+    m.slab(v3(1.9, 5.4, -0.9), v3(0.32, 0.9, 0.32), STONE.mul(0.6), MATTE)
+    m.ball(v3(1.9, 6.28, -0.9), v3(0.42, 0.26, 0.42), 8, 3, 0.0, WHITE, SNOW)
+    m
+}
+
+/// Bamboo pole and pennant beside a kicker.
+priv fn pennant() -> Mesh {
+    let m = Mesh.new()
+    m.tube([v3(0.0, -0.5, 0.0), v3(0.0, 2.5, 0.0)], [0.026, 0.018], 6, v3(0.42, 0.36, 0.14), GLOSS, false)
+    for i in 0..4u64 {
+        let x0 = 0.02 + i.to_f32() * 0.19
+        let x1 = x0 + 0.19
+        let h0 = 0.27 * (1.0 - i.to_f32() / 4.4)
+        let h1 = 0.27 * (1.0 - (i.to_f32() + 1.0) / 4.4)
+        m.panel(v3(x0, 2.15 - h0, 0.0), v3(x1, 2.15 - h1, 0.0), v3(x1, 2.15 + h1, 0.0), v3(x0, 2.15 + h0, 0.0), SHU.mul(1.2), FLAP)
+    }
+    m
+}
+
+/// Shima-enaga, the long-tailed tit of Hokkaido: a snowball with a face. Beak toward -Z.
+priv fn enaga() -> Mesh {
+    let m = Mesh.new()
+    let fluff = v3(0.92, 0.92, 0.91)
+    m.ball(V3.default(), v3(0.165, 0.158, 0.172), 14, 10, -1.0, fluff, FUR)
+    for i in 0..m.count().to_u64() {
+        // A dark stripe down the back with a blush on either side; the rest is snow.
+        let o = i * FLOATS
+        let back = ramp(0.0, 0.06, m.v[o + 2]) * ramp(0.02, 0.07, m.v[o + 1])
+        let mid = 1.0 - ramp(0.035, 0.075, abs(m.v[o]))
+        let c = fluff.mix(v3(0.50, 0.36, 0.33), back * 0.8).mix(v3(0.05, 0.04, 0.045), back * mid)
+        m.v[o + 6] = c.x
+        m.v[o + 7] = c.y
+        m.v[o + 8] = c.z
+    }
+    for i in 0..2u64 {
+        let s: f32 = if i == 0 { -1.0 } else { 1.0 }
+        m.ball(v3(s * 0.062, 0.034, -0.150), v3(0.016, 0.018, 0.014), 7, 5, -1.0, v3(0.006, 0.006, 0.008), GLOSS)
+        // Wing: two blades the shader flaps about the shoulder, pale at the root and dark at the tip.
+        let a = v3(s * 0.13, 0.055, -0.07)
+        let b = v3(s * 0.27, 0.060, -0.06)
+        let c = v3(s * 0.27, 0.050, 0.10)
+        let d = v3(s * 0.12, 0.040, 0.10)
+        let e = v3(s * 0.40, 0.060, 0.00)
+        let f = v3(s * 0.36, 0.050, 0.09)
+        m.panel(a, b, c, d, v3(0.62, 0.55, 0.52), FLAP)
+        m.panel(b, e, f, c, v3(0.10, 0.08, 0.08), FLAP)
+    }
+    m.ball(v3(0.0, 0.012, -0.176), v3(0.011, 0.012, 0.022), 6, 4, -1.0, INK, GLOSS)
+    m.panel(v3(-0.018, 0.02, 0.14), v3(0.018, 0.02, 0.14), v3(0.028, 0.04, 0.40), v3(-0.028, 0.04, 0.40), INK, MATTE)
+    for s in [-1.0f32, 1.0] {
+        m.panel(v3(s * 0.018, 0.019, 0.15), v3(s * 0.032, 0.019, 0.15), v3(s * 0.044, 0.038, 0.38), v3(s * 0.028, 0.039, 0.39), v3(0.8, 0.8, 0.8), MATTE)
+    }
+    m
+}
+
+// ── Snow monsters ────────────────────────────────────────────────────────────
+
+/// Where the rime stands at height `t` (0..1) and bearing `a`. The crown hunches over one way.
+priv fn rime(t: f32, a: f32) -> V3 {
+    let x = sin(a)
+    let z = cos(a)
+    // Shoulders over a thick skirt, then a hooded head.
+    let body = 1.62 * (1.0 - 0.52 * t) * (0.80 + 0.20 * cos(t * 17.0 + 0.6))
+    let cap = sqrt(sat(1.0 - std.f32.pow(t, 7.0)))
+    let lump = 0.62 * noise(x * 1.7 + 5.0, z * 1.7 + t * 6.0) + 0.34 * noise(x * 4.1 + 9.0, z * 4.1 + t * 15.0)
+        + 0.15 * noise(x * 9.0 + 2.0, z * 9.0 + t * 34.0)
+    let r = body * cap * (0.55 + 0.85 * lump)
+    let hunch = 0.95 * t * t * t
+    v3(x * r + hunch, -0.25 + 6.5 * t - 0.45 * hunch, z * r + 0.35 * sin(t * 4.0))
+}
+
+/// Juhyo: a fir so deep in frozen rime that it looks like someone standing in the wind.
+priv fn juhyo(lod: u32) -> Mesh {
+    let m = Mesh.new()
+    let across: u32 = if lod == 0 { 26 } else if lod == 1 { 13 } else { 7 }
+    let rows: u32 = if lod == 0 { 30 } else if lod == 1 { 14 } else { 7 }
+    for j in 0..=rows {
+        for i in 0..across {
+            let t = j.to_f32() / rows.to_f32()
+            let a = i.to_f32() / across.to_f32() * TAU
+            let e: f32 = if lod == 0 { 0.02 } else { 0.05 }
+            let p = rime(t, a)
+            let du = rime(t, a + e * 4.0).sub(rime(t, a - e * 4.0))
+            let dv = rime(min(t + e, 0.999), a).sub(rime(max(t - e, 0.0), a))
+            let n = dv.cross(du)
+            // The crown closes to a point, where the cross product fades out.
+            let out = v3(sin(a), 0.25, cos(a))
+            n = if t > 0.985 || n.len() < 0.0001 { UP } else if n.dot(out) < 0.0 { n.mul(-1.0).norm() } else { n.norm() }
+            // Needles and dark air show in the hollows under each shoulder.
+            let r = sqrt((p.x - 0.95 * t * t * t) * (p.x - 0.95 * t * t * t) + p.z * p.z)
+            let hollow = ramp(0.95, 0.62, r / (1.62 * (1.0 - 0.52 * t))) * ramp(0.97, 0.85, t)
+            m.vert(p, n, WHITE.mix(v3(0.30, 0.40, 0.52), hollow * 0.75), SNOW)
+        }
+    }
+    for j in 0..rows {
+        for i in 0..across {
+            let a = j * across + i
+            let b = j * across + (i + 1) % across
+            m.quad(a, b, b + across, a + across)
+        }
+    }
+    m
+}
+
+// ── The park and the piste ───────────────────────────────────────────────────
+
+const STEEL: V3 = V3 { x: 0.36, y: 0.38, z: 0.41 }
+const YUZU: V3 = V3 { x: 0.92, y: 0.52, z: 0.06 }
+const SKY_BLUE: V3 = V3 { x: 0.10, y: 0.36, z: 0.72 }
+
+/// Rails and boxes start at the origin and run 9 m down -Z, with their tops at RAIL_UP.
+priv fn pipe_rail() -> Mesh {
+    let m = Mesh.new()
+    let top = RAIL_UP - 0.055
+    // Lacquered red, banded in white like a festival pole.
+    for i in 0..6u64 {
+        let z0 = -1.5 * i.to_f32()
+        m.tube([v3(0.0, top, z0), v3(0.0, top, z0 - 1.5)], [0.055, 0.055], 9, if i % 2 == 0 { SHU } else { WHITE.mul(0.9) }, GLOSS, false)
+    }
+    for end in [0.06f32, -9.06] { m.ball(v3(0.0, top, end), v3(0.075, 0.075, 0.075), 8, 6, -1.0, YUZU, GLOSS) }
+    for z in [-0.9f32, -3.3, -5.7, -8.1] {
+        m.slab(v3(0.0, top * 0.5 - 0.32, z), v3(0.035, top * 0.5 + 0.30, 0.05), STEEL, GLOSS)
+        m.ball(v3(0.0, -0.06, z), v3(0.34, 0.17, 0.42), 8, 3, 0.0, WHITE, SNOW)
+    }
+    m
+}
+
+priv fn fun_box() -> Mesh {
+    let m = Mesh.new()
+    for i in 0..6u64 {
+        let z = -0.75 - 1.5 * i.to_f32()
+        let col = if i % 3 == 0 { YUZU } else if i % 3 == 1 { WHITE.mul(0.92) } else { SKY_BLUE }
+        m.slab(v3(0.0, RAIL_UP - 0.03, z), v3(0.30, 0.03, 0.75), col, GLOSS)
+    }
+    m.slab(v3(0.0, 0.05, -4.5), v3(0.27, 0.42, 4.46), CEDAR.mul(2.6), MATTE)
+    for x in [-0.30f32, 0.30] {
+        m.tube([v3(x, RAIL_UP - 0.02, 0.0), v3(x, RAIL_UP - 0.02, -9.0)], [0.028, 0.028], 6, STEEL, GLOSS, false)
+        m.drift([v3(x * 1.25, -0.10, 0.0), v3(x * 1.25, -0.10, -2.4), v3(x * 1.25, -0.10, -4.8), v3(x * 1.25, -0.10, -9.0)], 0.30, 0.24)
+    }
+    m
+}
+
+/// A band of blue dye across the edge of a jump, so it can be seen coming.
+priv fn dyed_lip() -> Mesh {
+    let m = Mesh.new()
+    m.slab(v3(0.0, 0.0, 0.11), v3(1.0, 0.008, 0.07), v3(0.10, 0.40, 0.88), SNOW)
+    m.slab(v3(0.0, 0.0, 0.34), v3(1.0, 0.006, 0.025), v3(0.10, 0.40, 0.88), SNOW)
+    m
+}
+
+/// Four lamps on a mast, facing -Z.
+priv fn floodlight() -> Mesh {
+    let m = Mesh.new()
+    m.tube([v3(0.0, -0.5, 0.0), v3(0.0, 8.6, 0.0)], [0.13, 0.075], 8, STEEL.mul(0.7), GLOSS, false)
+    m.ball(v3(0.0, -0.05, 0.0), v3(0.7, 0.35, 0.7), 10, 3, 0.0, WHITE, SNOW)
+    m.slab(v3(0.0, 8.35, 0.0), v3(1.25, 0.05, 0.05), STEEL.mul(0.7), MATTE)
+    for i in 0..4u64 {
+        let x = (i.to_f32() - 1.5) * 0.72
+        m.slab(v3(x, 8.62, 0.02), v3(0.27, 0.22, 0.10), INK.mul(2.0), MATTE)
+        m.panel(v3(x + 0.23, 8.44, -0.10), v3(x - 0.23, 8.44, -0.10), v3(x - 0.23, 8.80, -0.13), v3(x + 0.23, 8.80, -0.13), v3(1.0, 0.93, 0.78), LAMP)
+        m.slab(v3(x, 8.90, 0.0), v3(0.29, 0.06, 0.14), WHITE, SNOW)
+    }
+    m
+}
+
+/// The piste basher, blade first toward -Z.
+priv fn snowcat() -> Mesh {
+    let m = Mesh.new()
+    m.slab(v3(0.0, 1.02, 0.35), v3(1.05, 0.42, 2.0), SHU, GLOSS)
+    m.slab(v3(0.0, 1.95, -0.75), v3(0.92, 0.62, 0.78), SHU.mul(0.9), GLOSS)
+    // Glass on all four sides of the cab.
+    m.slab(v3(0.0, 2.02, -0.75), v3(0.96, 0.36, 0.70), v3(0.03, 0.05, 0.07), GLOSS)
+    m.slab(v3(0.0, 2.02, -0.75), v3(0.84, 0.36, 0.82), v3(0.03, 0.05, 0.07), GLOSS)
+    m.slab(v3(0.0, 2.68, -0.70), v3(0.98, 0.13, 0.86), WHITE, SNOW)
+    m.ball(v3(0.55, 2.92, -0.5), v3(0.11, 0.13, 0.11), 8, 5, -1.0, v3(1.0, 0.42, 0.05), LAMP)
+    m.slab(v3(0.0, 1.52, 1.30), v3(0.95, 0.10, 0.95), WHITE, SNOW)
+    for side in [-1.0f32, 1.0] {
+        let x = side * 1.55
+        m.slab(v3(x, 0.44, 0.1), v3(0.48, 0.40, 2.05), INK.mul(1.6), MATTE)
+        m.tube([v3(x - 0.48, 0.44, -1.95), v3(x + 0.48, 0.44, -1.95)], [0.42, 0.42], 10, INK.mul(1.6), MATTE, false)
+        m.tube([v3(x - 0.48, 0.44, 2.15), v3(x + 0.48, 0.44, 2.15)], [0.42, 0.42], 10, INK.mul(1.6), MATTE, false)
+        for i in 0..8u64 { m.slab(v3(x, 0.86, -1.9 + 0.55 * i.to_f32()), v3(0.50, 0.035, 0.05), STEEL, GLOSS) }
+        m.slab(v3(side * 0.62, 1.34, -1.68), v3(0.14, 0.09, 0.03), v3(1.0, 0.9, 0.7), LAMP)
+        m.slab(v3(side * 0.75, 0.62, -2.35), v3(0.07, 0.07, 0.55), STEEL.mul(0.6), MATTE)
+    }
+    m.slab(v3(0.0, 0.62, -2.95), v3(2.15, 0.48, 0.06), YUZU, GLOSS)
+    m.slab(v3(0.0, 0.22, 2.95), v3(2.0, 0.16, 0.42), STEEL.mul(0.6), MATTE)
+    m
+}
+
+/// Bamboo marker at the edge of a pressed run.
+priv fn piste_pole() -> Mesh {
+    let m = Mesh.new()
+    m.tube([v3(0.0, -0.4, 0.0), v3(0.0, 1.35, 0.0)], [0.028, 0.026], 6, v3(0.42, 0.36, 0.14), GLOSS, false)
+    m.tube([v3(0.0, 1.35, 0.0), v3(0.0, 1.95, 0.0)], [0.040, 0.040], 7, v3(0.95, 0.22, 0.02), GLOSS, false)
+    m.ball(v3(0.0, 1.95, 0.0), v3(0.065, 0.06, 0.065), 7, 4, -0.2, WHITE, SNOW)
+    m
+}
+
+pub fn prop_mesh(kind: u32, lod: u32) -> Mesh {
+    match kind {
+        0 => fir(lod),
+        1 => birch(lod),
+        2 => rock(),
+        3 => torii(lod),
+        4 => ishidoro(),
+        5 => hut(),
+        6 => pennant(),
+        7 => enaga(),
+        8 => juhyo(lod),
+        9 => pipe_rail(),
+        10 => fun_box(),
+        11 => dyed_lip(),
+        12 => floodlight(),
+        13 => snowcat(),
+        _ => piste_pole(),
+    }
+}

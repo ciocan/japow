@@ -1,0 +1,148 @@
+namespace japow
+
+// Tracks in the snow: a 32 m square of signed displacement that wraps around the world, one texel
+// per 6.25 cm. Channel 0 is height change in metres, channel 1 how broken the surface is.
+
+pub const TRAIL_N: i32 = 512
+pub const TEXEL: f32 = 0.0625
+pub const RECTS: u64 = 48
+
+/// Which texels changed this frame, as (x, y, w, h).
+@repr(C)
+pub struct Trail {
+    cx: i32
+    cz: i32
+    ready: u32
+    n: u32
+    rects: [i32; 192]
+}
+
+priv fn Trail.mark(mut t: Trail, x: i32, y: i32, w: i32, h: i32) {
+    if w <= 0 || h <= 0 { return }
+    let n = t.n.to_u64()
+    if n + 1 >= RECTS {
+        // Out of room: refresh the whole texture instead.
+        t.n = 1
+        t.rects[0] = 0
+        t.rects[1] = 0
+        t.rects[2] = TRAIL_N
+        t.rects[3] = TRAIL_N
+        return
+    }
+    t.rects[n * 4] = x
+    t.rects[n * 4 + 1] = y
+    t.rects[n * 4 + 2] = w
+    t.rects[n * 4 + 3] = h
+    t.n += 1
+}
+
+/// Mark world texels x0..x1, z0..z1, splitting where they wrap.
+priv fn Trail.mark_span(mut t: Trail, x0: i32, z0: i32, x1: i32, z1: i32) {
+    let w = x1 - x0
+    let h = z1 - z0
+    let ax = wrap_cell(x0, TRAIL_N)
+    let az = wrap_cell(z0, TRAIL_N)
+    let w1 = if ax + w > TRAIL_N { TRAIL_N - ax } else { w }
+    let h1 = if az + h > TRAIL_N { TRAIL_N - az } else { h }
+    t.mark(ax, az, w1, h1)
+    t.mark(0, az, w - w1, h1)
+    t.mark(ax, 0, w1, h - h1)
+    t.mark(0, 0, w - w1, h - h1)
+}
+
+@inline
+priv fn texel(x: i32, z: i32) -> u64 {
+    // TRAIL_N is a power of two, so masking wraps negative coordinates too.
+    ((z & 511) * 512 + (x & 511)).to_u64() * 2
+}
+
+/// Move the window to follow the rider, wiping the snow that scrolls in.
+pub fn Trail.follow(mut t: Trail, mut px: [f32], x: f32, z: f32) {
+    let cx = floor(x / TEXEL).to_i32()
+    let cz = floor(z / TEXEL).to_i32()
+    let mx = cx - t.cx
+    let mz = cz - t.cz
+    let far = mx > 200 || mx < -200 || mz > 200 || mz < -200
+    if t.ready == 0 || far {
+        for p in mut px { p = 0.0 }
+        t.ready = 1
+        t.cx = cx
+        t.cz = cz
+        t.n = 0
+        t.mark(0, 0, TRAIL_N, TRAIL_N)
+        return
+    }
+    let half: i32 = 256
+    if mx != 0 {
+        let from = if mx > 0 { t.cx + half } else { cx - half }
+        let to = if mx > 0 { cx + half } else { t.cx - half }
+        for j in 0..TRAIL_N {
+            for i in from..to {
+                let o = texel(i, j)
+                px[o] = 0.0
+                px[o + 1] = 0.0
+            }
+        }
+        t.mark_span(from, 0, to, TRAIL_N)
+    }
+    if mz != 0 {
+        let from = if mz > 0 { t.cz + half } else { cz - half }
+        let to = if mz > 0 { cz + half } else { t.cz - half }
+        for j in from..to {
+            for i in 0..TRAIL_N {
+                let o = texel(i, j)
+                px[o] = 0.0
+                px[o + 1] = 0.0
+            }
+        }
+        t.mark_span(0, from, TRAIL_N, to)
+    }
+    t.cx = cx
+    t.cz = cz
+}
+
+/// Cut a trench along a segment. `left` and `right` are the heights of the snow thrown up beside it, over
+/// `spread` metres.
+pub fn Trail.groove(mut t: Trail, mut px: [f32], a: V3, b: V3, half: f32, deep: f32, left: f32, right: f32, spread: f32) {
+    let reach = half + spread + 0.02
+    let x0 = floor((min(a.x, b.x) - reach) / TEXEL).to_i32()
+    let x1 = floor((max(a.x, b.x) + reach) / TEXEL).to_i32() + 1
+    let z0 = floor((min(a.z, b.z) - reach) / TEXEL).to_i32()
+    let z1 = floor((max(a.z, b.z) + reach) / TEXEL).to_i32() + 1
+    if x1 - x0 > 160 || z1 - z0 > 160 { return }
+    let dx = b.x - a.x
+    let dz = b.z - a.z
+    let l2 = dx * dx + dz * dz
+    let l = max(sqrt(l2), 0.0001)
+    for j in z0..z1 {
+        for i in x0..x1 {
+            let rx = (i.to_f32() + 0.5) * TEXEL - a.x
+            let rz = (j.to_f32() + 0.5) * TEXEL - a.z
+            let k = if l2 > 0.00001 { clamp((rx * dx + rz * dz) / l2, 0.0, 1.0) } else { 0.0 }
+            let ex = rx - dx * k
+            let ez = rz - dz * k
+            let d = sqrt(ex * ex + ez * ez)
+            if d > reach { continue }
+            let grain = 0.75 + 0.5 * at(i, j, 3)
+            let o = texel(i, j)
+            if d < half {
+                let cut = -deep * (1.0 - ramp(0.55, 1.05, d / half) * 0.9)
+                if cut < px[o] { px[o] = mix(px[o], cut, 0.8) }
+                px[o + 1] = max(px[o + 1], 0.55 + 0.4 * grain * ramp(0.3, 1.0, d / half))
+            } else {
+                let side = if (dx * rz - dz * rx) / l > 0.0 { right } else { left }
+                let t1 = (d - half) / spread
+                let lump = side * sin(sat(t1) * PI) * grain
+                if px[o] > -0.03 { px[o] = max(px[o], lump) }
+                px[o + 1] = max(px[o + 1], (1.0 - sat(t1)) * sat(side * 9.0) * grain * 0.8)
+            }
+        }
+    }
+    t.mark_span(x0, z0, x1, z1)
+}
+
+/// A round dent: a landing, a fall, or a paw.
+pub fn Trail.dent(mut t: Trail, mut px: [f32], x: f32, z: f32, r: f32, deep: f32) {
+    let p = v3(x, 0.0, z)
+    t.groove(mut px, p, p, r, deep, deep * 0.3, deep * 0.3, 0.6)
+}

@@ -1,0 +1,503 @@
+namespace japow
+
+// The module's exports. The page owns every buffer and passes it in; Blood fills them.
+
+pub const UNI: u64 = 640            // floats in the uniform block
+pub const DRAWS: u64 = 440          // ints in the draw list
+pub const INST: u64 = 8             // floats per instance
+pub const INST_MAX: u64 = 3600
+pub const PATCH_U: f32 = 12.0       // size of the finely tessellated square, metres
+pub const PATCH_S: f32 = 13.0
+
+// Offsets into the uniform block. `web/render.js` mirrors these.
+const U_VIEW: u64 = 0
+const U_LIGHT: u64 = 16
+const U_EYE: u64 = 32
+const U_SKY: u64 = 36
+const U_BASIS: u64 = 52
+const U_ORG: u64 = 64
+const U_PATCH: u64 = 68
+const U_HOLE: u64 = 72
+const U_MISC: u64 = 76
+const U_RIDER: u64 = 80
+const U_FOX: u64 = 284
+const U_STRIPS: u64 = 448
+const U_HUD: u64 = 520
+const U_EVENTS: u64 = 560
+const U_SHADE: u64 = 608
+
+// Offsets into the draw list.
+const D_STRIPS: u64 = 1
+const D_COUNTS: u64 = 130
+const D_SHADOW: u64 = 175
+const D_PUFFS: u64 = 190
+const D_FOX: u64 = 191
+const D_RECTS: u64 = 192
+
+const BINS: u64 = 45               // KINDS * 3 levels of detail
+const ALL_BINS: u64 = 60           // and one list of shadow casters per kind
+
+@export("jp_state_size")
+pub fn state_size() -> u32 { std.mem.size_of<Game>().to_u32() }
+
+/// Reset for a new run. `mode` is TITLE or RIDING. Follow with `jp_build` until it returns -2.
+@export("jp_start")
+pub fn start(mut g: Game, seed: u32, mode: u32) {
+    g.seed = (seed % 997).to_i32()
+    g.rng = seed | 1
+    g.mode = mode
+    g.time = 0.0
+    g.clock = 0.0
+    g.steer = 0.0
+    g.hold = 0.0
+    g.jump = 0.0
+    g.flick = 0.0
+    g.score = 0.0
+    g.flock = 0
+    g.best_flock = 0
+    g.sown = 0
+    g.zone = 0
+    g.spray = 0.0
+    g.crumbs = 0.0
+    g.dust = 0.0
+    g.combo = 0.0
+    g.combo_t = 0.0
+    g.park = 0.0
+    g.piste = 0.0
+    g.nputs = 0
+    g.nevents = 0
+    for i in 0..BIRDS { g.birds[i] = Bird.default() }
+    for i in 0..PUFFS { g.puffs[i] = Puff.default() }
+    for i in 0..STRIPS {
+        g.grove.n[i] = 0
+        g.grove.key[i] = -99
+    }
+    g.fox = Fox { last: -1, ..Fox.default() }
+    g.trail.ready = 0
+    g.trail.n = 0
+    g.ground.reset(g.seed, 0)
+
+    let s: f32 = 42.0
+    let x = valley(s) + flow(g.seed, s)
+    let y = row_at(g.seed, s).height(flow(g.seed, s)) - 0.15
+    g.r = Rider { p: v3(x, y, -s), v: v3(0.0, -2.5, -7.0), up: UP, squat: 0.4, safe: 2.0, ..Rider.default() }
+    g.start = s
+    g.old = g.r.p
+    let (root, rest) = g.tail_root()
+    let from = root
+    for i in 0..3u64 {
+        from = from.madd(rest, TAIL_LEN[i])
+        g.tail[i] = from
+        g.tail_old[i] = from.madd(g.r.v, -STEP)
+    }
+    g.cam = Camera { y, tall: 0.6, orbit: if mode == TITLE { 1.0 } else { 0.0 }, ..Camera.default() }
+    for _ in 0..3u32 { g.hatch(g.r.p.add(v3(g.wild() * 2.0, 2.0, 1.0)), 2) }
+    g.flock = 3
+    g.best_flock = 3
+}
+
+/// Leave the title screen. Returns 1 when the run simply carries on from here, and 0 when the
+/// title has wandered too far down the mountain and the page should call `jp_start` instead.
+@export("jp_drop_in")
+pub fn drop_in(mut g: Game) -> u32 {
+    let s = -g.r.p.z
+    if g.mode != TITLE || s > 300.0 { return 0 }
+    g.mode = RIDING
+    g.clock = 0.0
+    g.start = s
+    g.score = 0.0
+    g.r.safe = 2.5
+    1
+}
+
+/// The steering a good rider would choose now. The tests use it to play well.
+@export("jp_guide")
+pub fn guide(mut g: Game) -> f32 { g.autopilot() }
+
+/// Build up to `budget` rows of mountain. Returns the strip now ready in `stage` (its half is the
+/// strip's parity), -1 when the budget ran out, or -2 when everything in view exists.
+@export("jp_build")
+pub fn build(mut g: Game, mut stage: [f32], budget: u32) -> i32 {
+    if stage.len() < STRIP_FLOATS * 2 { return -2 }
+    let last = floor(-g.r.p.z / STRIP_M).to_i32() + AHEAD
+    if g.ground.next > (last + 1) * CELLS { return -2 }
+    let k = floor(g.ground.next.to_f32() / CELLS.to_f32()).to_i32()
+    while g.sown <= k + 2 {
+        g.grove.sow(g.seed, g.sown)
+        let fresh = g.sown
+        g.perch(fresh)
+        g.sown += 1
+    }
+    // One call never crosses into the next strip, so sowing two ahead of `k` is enough.
+    let room = ((k + 1) * CELLS - g.ground.next).to_u32()
+    g.ground.build(mut g.grove, mut stage, g.seed, last, if budget < room { budget } else { room })
+}
+
+/// Advance by `dt` seconds and describe the picture. `flags`: 1 jump, 2 backflip, 4 front flip.
+/// `hold`: 1 while a thumb is down, 2 while it is pulled back to press the tail.
+/// `far` is the draw distance for props in metres and `detail` scales where models simplify.
+@export("jp_frame")
+pub fn frame(
+    mut g: Game, mut px: [f32], dt: f32, steer: f32, hold: f32, flags: u32, aspect: f32, far: f32, detail: f32,
+    mut uni: [f32], mut inst: [f32], mut puffs: [f32], mut patch: [f32], mut draws: [i32],
+) {
+    if px.len() < 524288 || uni.len() < UNI || inst.len() < INST_MAX * INST || puffs.len() < PUFFS * 8
+        || patch.len() < 8192 || draws.len() < DRAWS { return }
+    if !std.f32.is_finite(dt) || !std.f32.is_finite(steer) || !std.f32.is_finite(aspect) || !std.f32.is_finite(hold) { return }
+    let time = clamp(dt, 0.0005, 0.05)
+    g.nevents = 0
+    g.time += time
+    g.clock += time
+    g.hold = hold
+    g.steer = if g.mode == RIDING { clamp(steer, -1.0, 1.0) } else if g.mode == TITLE { g.autopilot() } else { 0.0 }
+    if g.mode == RIDING {
+        if (flags & 1) != 0 { g.jump = 0.12 }
+        if (flags & 2) != 0 && g.r.air > 0.05 { g.flick = 1.0 }
+        if (flags & 4) != 0 && g.r.air > 0.05 { g.flick = -1.0 }
+    }
+    if g.r.air == 0.0 { g.flick = 0.0 }
+
+    g.trail.n = 0
+    g.trail.follow(mut px, g.r.p.x, g.r.p.z)
+    let snap = g.cam.back.z == 0.0
+    // Equal substeps, never longer than STEP, so motion is smooth at any refresh rate.
+    let around = zone_at(g.seed, -g.r.p.z)
+    g.park = around.park
+    g.piste = around.piste
+    let n = std.f32.ceil(time / STEP - 0.01).to_u32()
+    let h = time / n.to_f32()
+    for _ in 0..n {
+        g.ride(mut px, h)
+        g.meet()
+    }
+    g.throw_snow(time)
+    g.drift(time)
+    g.fly(time)
+    g.chase(mut px, time)
+    g.film(time, clamp(aspect, 0.3, 4.0), snap)
+    g.dust = max(g.dust - time * 0.8, 0.0)
+    let span = span_at(g.seed, -g.r.p.z)
+    if span.k != g.zone {
+        g.zone = span.k
+        if g.mode == RIDING { g.tell(PLACE, span.kind.to_f32(), span.k.to_f32(), 0.0) }
+    }
+    g.show(mut uni, mut inst, mut puffs, mut patch, mut draws, clamp(far, 60.0, 440.0), clamp(detail, 0.3, 2.0))
+}
+
+priv fn put3(mut out: [f32], o: u64, v: V3, w: f32) {
+    out[o] = v.x
+    out[o + 1] = v.y
+    out[o + 2] = v.z
+    out[o + 3] = w
+}
+
+/// Column-major matrix taking a point p to (r.p*sx, u.p*sy, f.p*za + zb, w), with the camera at `eye`.
+priv fn put_view(mut out: [f32], o: u64, r: V3, u: V3, f: V3, eye: V3, sx: f32, sy: f32, za: f32, zb: f32, persp: bool) {
+    let rows = [r.mul(sx), u.mul(sy), f.mul(za), if persp { f } else { V3.default() }]
+    for i in 0..4u64 {
+        out[o + i] = rows[i].x
+        out[o + 4 + i] = rows[i].y
+        out[o + 8 + i] = rows[i].z
+        out[o + 12 + i] = -rows[i].dot(eye)
+    }
+    out[o + 14] += zb
+    if !persp { out[o + 15] = 1.0 }
+}
+
+@inline
+priv fn put_inst(mut out: [f32], n: u64, p: V3, scale: f32, yaw: f32, glow: f32, shake: f32, seed: f32) {
+    let o = n * INST
+    out[o] = p.x
+    out[o + 1] = p.y
+    out[o + 2] = p.z
+    out[o + 3] = scale
+    out[o + 4] = yaw
+    out[o + 5] = glow
+    out[o + 6] = shake
+    out[o + 7] = seed
+}
+
+priv fn Game.show(
+    mut g: Game, mut uni: [f32], mut inst: [f32], mut puffs: [f32], mut patch: [f32], mut draws: [i32], far: f32, detail: f32,
+) {
+    let r = g.r
+    let c = g.cam
+    let s = -r.p.z
+    // Positions leave here relative to a nearby multiple of 32 m, so they stay exact at any distance.
+    let org = v3(floor(r.p.x / 32.0) * 32.0, floor(r.p.y / 32.0) * 32.0, floor(r.p.z / 32.0) * 32.0)
+    let eye = c.p.sub(org)
+    let near: f32 = 0.12
+    let zfar: f32 = 900.0
+    let za = (zfar + near) / (zfar - near)
+    let zb = -2.0 * zfar * near / (zfar - near)
+    put_view(mut uni, U_VIEW, c.r, c.u, c.f, eye, 1.0 / (c.tall * c.aspect), 1.0 / c.tall, za, zb, true)
+
+    let sky = sky_at(g.seed, s)
+    let mid = v3(r.p.x + sin(r.dir * 0.6) * 15.0, r.p.y - 4.0, r.p.z - 15.0)
+    let lr = UP.cross(sky.dir).norm()
+    let lu = sky.dir.cross(lr)
+    let half: f32 = 30.0
+    // Step the shadow camera by whole texels so edges do not crawl.
+    let unit_m = 2.0 * half / 1024.0
+    let mx = floor(mid.dot(lr) / unit_m) * unit_m
+    let my = floor(mid.dot(lu) / unit_m) * unit_m
+    let mz = mid.dot(sky.dir)
+    let leye = lr.mul(mx).madd(lu, my).madd(sky.dir, mz + 60.0).sub(org)
+    put_view(mut uni, U_LIGHT, lr, lu, sky.dir.mul(-1.0), leye, 1.0 / half, 1.0 / half, 2.0 / 120.0, -1.0, false)
+
+    put3(mut uni, U_EYE, eye, g.time)
+    put3(mut uni, U_SKY, sky.dir, sky.night)
+    put3(mut uni, U_SKY + 4, sky.sun, sky.cloud)
+    put3(mut uni, U_SKY + 8, sky.zenith, sky.snowfall)
+    put3(mut uni, U_SKY + 12, sky.horizon, sky.fog)
+    put3(mut uni, U_BASIS, c.r, c.tall)
+    put3(mut uni, U_BASIS + 4, c.u, c.aspect)
+    put3(mut uni, U_BASIS + 8, c.f, 0.0)
+    put3(mut uni, U_ORG, org, s)
+    put3(mut uni, U_MISC, v3(g.dust, sqrt(r.v.dot(r.v)), r.lean), g.fox.trust)
+
+    // The fine patch of snow around the board.
+    let u0 = clamp(floor((r.p.x - valley(s) - PATCH_U * 0.5) * 10.0) * 0.1, -39.4, 27.0)
+    let s0 = max(floor((s - 8.0) * 10.0) * 0.1, 1.0)
+    let i0 = floor((u0 + 40.0) / CELL).to_u64()
+    let row0 = floor(s0 / CELL).to_i32()
+    let rz = -row0.to_f32() * CELL - org.z
+    put3(mut uni, U_PATCH, v3(u0 + 40.0 - i0.to_f32() * CELL, s0 - row0.to_f32() * CELL, rz), i0.to_f32())
+    put3(mut uni, U_HOLE, v3(u0 + 0.35, u0 + PATCH_U - 0.35, -(s0 + PATCH_S - 0.35) - org.z), -(s0 + 0.35) - org.z)
+    g.ground.window(mut patch, i0, row0, org)
+
+    g.pose_rider(mut uni, U_RIDER, org)
+    g.pose_shade(mut uni, U_SHADE, org)
+    let fox = g.fox.left > 0.0 && g.fox.lead < 29.9
+    if fox { g.pose_fox(mut uni, U_FOX, org) }
+    draws[D_FOX] = if fox { 1 } else { 0 }
+
+    // Strips of mountain in front of the camera.
+    let here = floor(s / STRIP_M).to_i32()
+    let strips: u64 = 0
+    for k in max_i32(here - 1, 0)..here + AHEAD + 1 {
+        if g.ground.next <= (k + 1) * CELLS { continue }
+        let zs = k.to_f32() * STRIP_M
+        let ys = strip_base(k)
+        let seen = false
+        for e in 0..10u64 {
+            let q = v3(valley(zs) + ((e % 5).to_f32() - 2.0) * 70.0, ys, -zs - (e / 5).to_f32() * STRIP_M)
+            if q.sub(c.p).dot(c.f) > -6.0 { seen = true }
+        }
+        if !seen { continue }
+        let away = (k - here).to_f32() / detail
+        let o = D_STRIPS + strips * 4
+        draws[o] = ring(k).to_i32()
+        draws[o + 1] = if abs(away) < 2.5 { 0 } else if away < 7.0 { 1 } else { 2 }
+        draws[o + 2] = if zs < s0 + PATCH_S && zs + STRIP_M > s0 { 1 } else { 0 }
+        draws[o + 3] = k
+        uni[U_STRIPS + strips * 2] = ys - org.y
+        uni[U_STRIPS + strips * 2 + 1] = -zs - org.z
+        strips += 1
+    }
+    draws[0] = strips.to_i32()
+
+    g.place(mut inst, mut draws, org, far, detail, lr, lu, mid)
+    g.place_puffs(mut puffs, mut draws, org)
+
+    draws[D_RECTS] = g.trail.n.to_i32()
+    for i in 0..g.trail.n.to_u64() * 4 { draws[D_RECTS + 1 + i] = g.trail.rects[i] }
+
+    // The page's readout.
+    let h = U_HUD
+    uni[h] = g.mode.to_f32()
+    uni[h + 1] = g.score
+    uni[h + 2] = g.flock.to_f32()
+    uni[h + 3] = s - g.start
+    uni[h + 4] = sqrt(r.v.x * r.v.x + r.v.z * r.v.z)
+    uni[h + 5] = span_at(g.seed, s).kind.to_f32()
+    uni[h + 6] = if g.fox.left > 1.6 { g.fox.trust } else { -1.0 }
+    uni[h + 7] = r.air
+    uni[h + 8] = r.lean
+    uni[h + 9] = r.tumble
+    uni[h + 10] = g.clock
+    uni[h + 11] = g.nevents.to_f32()
+    uni[h + 12] = r.sink
+    uni[h + 13] = g.best_flock.to_f32()
+    uni[h + 14] = r.p.x - valley(s)
+    uni[h + 15] = r.dir
+    uni[h + 16] = r.spin
+    uni[h + 17] = r.flip
+    uni[h + 18] = g.combo
+    uni[h + 19] = g.combo_t / COMBO_S
+    uni[h + 20] = r.press
+    uni[h + 21] = r.grind
+    uni[h + 22] = r.chain
+    uni[h + 23] = r.laid
+    uni[h + 24] = r.groom
+    uni[h + 25] = g.park
+    uni[h + 26] = r.twirl
+    let following: u32 = 0
+    for b in g.birds { if b.state == 2 { following += 1 } }
+    uni[h + 27] = following.to_f32()
+    for i in 0..EVENTS * 4 { uni[U_EVENTS + i] = g.events[i] }
+}
+
+priv fn max_i32(a: i32, b: i32) -> i32 { if a > b { a } else { b } }
+
+/// Whether a bird is close enough to draw, and near enough to the rider to cast a shadow.
+priv fn Game.spots(g: Game, b: Bird, mid: V3) -> (bool, bool) {
+    if b.state == 0 { return (false, false) }
+    let z = b.p.sub(g.cam.p).dot(g.cam.f)
+    (z > -1.0 && z < 170.0, b.p.sub(mid).len() < 40.0)
+}
+
+/// Half the height of a prop and the radius of a ball about that point which holds it.
+priv fn bulk(p: Prop) -> (f32, f32) {
+    match p.kind {
+        0 => (4.6 * p.scale, 5.15 * p.scale),
+        1 => (4.4 * p.scale, 4.93 * p.scale),
+        3 => (2.7 * p.scale, 4.8 * p.scale),
+        5 => (2.6, 6.0),
+        8 => (3.2 * p.scale, 3.9 * p.scale),
+        9 => (0.3, 9.6 * p.scale),
+        10 => (0.3, 9.6 * p.scale),
+        11 => (0.1, 1.3 * p.scale),
+        12 => (4.5, 5.2),
+        13 => (1.5, 4.6),
+        14 => (1.0, 1.3),
+        _ => (0.9, 1.2),
+    }
+}
+
+/// Cull props against the view, sort them by model and level of detail, then list shadow casters.
+priv fn Game.place(mut g: Game, mut inst: [f32], mut draws: [i32], org: V3, far: f32, detail: f32, lr: V3, lu: V3, mid: V3) {
+    let c = g.cam
+    let tx = c.tall * c.aspect
+    let kx = sqrt(1.0 + tx * tx)
+    let ky = sqrt(1.0 + c.tall * c.tall)
+    let counts = [0u32; 45]
+    let casters = [0u32; 15]
+    // Bits 0..7 hold model * 3 + lod + 1 when visible; bit 8 marks a shadow caster.
+    for slot in 0..STRIPS {
+        for i in 0..g.grove.n[slot].to_u64() {
+            let o = slot * PER + i
+            let p = g.grove.all[o]
+            let (tall, rad) = bulk(p)
+            let q = v3(p.p.x, p.p.y + tall, p.p.z)
+            let d = q.sub(c.p)
+            let z = d.dot(c.f)
+            let tag: u32 = 0
+            if z > -rad && z < far && abs(d.dot(c.r)) < z * tx + rad * kx && abs(d.dot(c.u)) < z * c.tall + rad * ky {
+                let lod: u32 = if z < 18.0 * detail { 0 } else if z < 80.0 * detail { 1 } else { 2 }
+                tag = p.kind * 3 + lod + 1
+                counts[(tag - 1).to_u64()] += 1
+            }
+            let m = q.sub(mid)
+            if abs(m.dot(lr)) < 30.0 + rad && abs(m.dot(lu)) < 30.0 + rad && p.kind != FLAG && p.kind != LIP && p.p.z < c.p.z + 14.0 {
+                tag = tag | 256
+                casters[p.kind.to_u64()] += 1
+            }
+            g.lods[o] = tag
+        }
+    }
+    for b in g.birds {
+        let (seen, shaded) = g.spots(b, mid)
+        if seen { counts[(BIRD * 3).to_u64()] += 1 }
+        if shaded { casters[BIRD.to_u64()] += 1 }
+    }
+
+    let place = [0u64; 60]
+    let sum: u64 = 0
+    for i in 0..BINS {
+        place[i] = sum
+        draws[D_COUNTS + i] = counts[i].to_i32()
+        sum += counts[i].to_u64()
+    }
+    for i in 0..KINDS {
+        place[BINS + i] = sum
+        draws[D_SHADOW + i] = casters[i].to_i32()
+        sum += casters[i].to_u64()
+    }
+    if sum > INST_MAX {
+        // Never write past the page's buffer; drop everything for a frame instead.
+        for i in 0..ALL_BINS { draws[D_COUNTS + i] = 0 }
+        return
+    }
+    for slot in 0..STRIPS {
+        for i in 0..g.grove.n[slot].to_u64() {
+            let o = slot * PER + i
+            let tag = g.lods[o]
+            if tag == 0 { continue }
+            let p = g.grove.all[o]
+            let q = p.p.sub(org)
+            let seed = p.yaw - floor(p.yaw)
+            // Things laid along a slope send its tilt where trees send their shake.
+            let shake = if (p.kind >= RAIL && p.kind <= LIP) || p.kind == CAT { p.tilt } else { p.shake }
+            if (tag & 255) != 0 {
+                let b = ((tag & 255) - 1).to_u64()
+                put_inst(mut inst, place[b], q, p.scale, p.yaw, p.glow, shake, seed)
+                place[b] += 1
+            }
+            if (tag & 256) != 0 {
+                let b = BINS + p.kind.to_u64()
+                put_inst(mut inst, place[b], q, p.scale, p.yaw, p.glow, shake, seed)
+                place[b] += 1
+            }
+        }
+    }
+    for i in 0..BIRDS {
+        let b = g.birds[i]
+        let (seen, shaded) = g.spots(b, mid)
+        let glow: f32 = if b.state == 1 { 0.35 } else { 0.0 }
+        for t in 0..2u64 {
+            if !(if t == 0 { seen } else { shaded }) { continue }
+            let at_bin = if t == 0 { (BIRD * 3).to_u64() } else { BINS + BIRD.to_u64() }
+            put_inst(mut inst, place[at_bin], b.p.sub(org), if b.state == 1 { 1.5 } else { 1.0 }, -b.yaw, glow, 0.0, b.seed)
+            place[at_bin] += 1
+        }
+    }
+}
+
+priv fn Game.place_puffs(mut g: Game, mut puffs: [f32], mut draws: [i32], org: V3) {
+    let n: u64 = 0
+    let c = g.cam
+    for p in g.puffs {
+        if p.age >= p.life { continue }
+        let d = p.p.sub(c.p)
+        if d.dot(c.f) < 0.15 { continue }
+        let t = p.age / p.life
+        let o = n * 8
+        let q = p.p.sub(org)
+        puffs[o] = q.x
+        puffs[o + 1] = q.y
+        puffs[o + 2] = q.z
+        puffs[o + 3] = p.size
+        puffs[o + 4] = t
+        puffs[o + 5] = p.seed
+        puffs[o + 6] = p.kind
+        puffs[o + 7] = 0.0
+        n += 1
+    }
+    draws[D_PUFFS] = n.to_i32()
+}
+
+// ── Models ───────────────────────────────────────────────────────────────────
+
+/// Copy a model out. `sizes` receives the vertex and index counts; if a buffer is too small nothing
+/// else is written.
+priv fn deliver(from_v: [f32], from_ix: [u32], floats: u64, mut v: [f32], mut ix: [u32], mut sizes: [u32]) {
+    if sizes.len() < 2 { return }
+    sizes[0] = (from_v.len() / floats).to_u32()
+    sizes[1] = from_ix.len().to_u32()
+    if v.len() < from_v.len() || ix.len() < from_ix.len() { return }
+    for i in 0..from_v.len() { v[i] = from_v[i] }
+    for i in 0..from_ix.len() { ix[i] = from_ix[i] }
+}
+
+@export("jp_prop")
+pub fn prop(kind: u32, lod: u32, mut v: [f32], mut ix: [u32], mut sizes: [u32]) {
+    let m = prop_mesh(kind, lod)
+    deliver(m.v, m.ix, FLOATS, mut v, mut ix, mut sizes)
+}
+
+@export("jp_body")
+pub fn body(who: u32, mut v: [f32], mut ix: [u32], mut sizes: [u32]) {
+    let m = sculpt(who)
+    deliver(m.v, m.ix, SKIN_FLOATS, mut v, mut ix, mut sizes)
+}

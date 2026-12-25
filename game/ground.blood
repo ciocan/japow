@@ -1,0 +1,294 @@
+namespace japow
+
+// The snow surface as a sheared grid. Columns follow the valley, rows are half a metre apart.
+// Rows are built a few per frame, far ahead of the rider, and kept in a ring for physics.
+
+pub const CELL: f32 = 0.5
+pub const CELLS: i32 = 32           // rows per strip
+pub const WING: u64 = 14            // widening columns on each side
+pub const INNER: u64 = 161          // half-metre columns, u = -40..40
+pub const COLS: u64 = 189
+pub const RING_ROWS: i32 = 1024
+pub const VERT: u64 = 10            // floats per vertex
+pub const STRIP_FLOATS: u64 = 66150 // 35 rows * COLS * VERT; the last two rows are skirts
+pub const AHEAD: i32 = 27           // strips kept in front of the rider
+
+/// One grid point: height, slope of the normal, and the light baked onto it.
+@derive(Copy, Default)
+@repr(C)
+pub struct Node { h: f32, nx: f32, nz: f32, ao: f32, glow: f32, sun: f32, groom: f32 }
+
+@repr(C)
+pub struct Ground {
+    next: i32               // the next row to emit
+    probe: [f32; 567]       // heights of the rows around `next`, a ring of three
+    sun: [f32; 189]
+    ao: [f32; 189]
+    glow: [f32; 189]
+    groom: [f32; 567]       // beside `probe`, how pressed each point is
+    nodes: [Node; 164864]   // INNER * RING_ROWS
+}
+
+pub fn column(i: u64) -> f32 {
+    if i < WING {
+        let k = (WING - i).to_f32()
+        return -40.0 - 1.2 * k - 0.65 * k * k
+    }
+    if i >= WING + INNER {
+        let k = (i - WING - INNER + 1).to_f32()
+        return 40.0 + 1.2 * k + 0.65 * k * k
+    }
+    (i - WING).to_f32() * CELL - 40.0
+}
+
+/// Height every vertex of strip `k` is stored relative to.
+pub fn strip_base(k: i32) -> f32 { -0.38 * STRIP_M * k.to_f32() }
+
+priv fn node_at(row: i32, i: u64) -> u64 { wrap_cell(row, RING_ROWS).to_u64() * INNER + i }
+priv fn probe_at(row: i32) -> u64 { wrap_cell(row, 3).to_u64() * COLS }
+
+priv fn Ground.survey(mut g: Ground, seed: i32, row: i32) {
+    let r = row_at(seed, row.to_f32() * CELL)
+    let o = probe_at(row)
+    for i in 0..COLS {
+        g.probe[o + i] = r.height(column(i))
+        g.groom[o + i] = r.groom(column(i))
+    }
+}
+
+pub fn Ground.reset(mut g: Ground, seed: i32, first: i32) {
+    g.next = first * CELLS
+    g.survey(seed, g.next - 1)
+    g.survey(seed, g.next)
+}
+
+// ── Baked light ──────────────────────────────────────────────────────────────
+
+priv fn shines(kind: u32) -> bool { (kind >= TORII && kind <= HUT) || kind == FLOOD }
+
+/// Lantern light reaching (x, z) from the props of strips k-1..k+1. Where floodlights are stronger
+/// the result is negative, which the shaders read as white light instead of orange.
+priv fn glow_on(grove: Grove, k: i32, x: f32, z: f32) -> f32 {
+    let sum: f32 = 0.0
+    let flood: f32 = 0.0
+    for d in -1i32..2 {
+        let slot = ring(k + d)
+        for i in 0..grove.n[slot].to_u64() {
+            let p = grove.all[slot * PER + i]
+            if shines(p.kind) {
+                let dx = p.p.x - x
+                let dz = p.p.z - z
+                // Floodlights throw their light across the run.
+                let d2 = dx * dx * (if p.kind == FLOOD { 0.36 } else { 1.0 }) + dz * dz
+                let reach: f32 = if p.kind == FLOOD { 570.0 } else { 200.0 }
+                if d2 < reach {
+                    let power: f32 = if p.kind == HUT { 2.4 } else if p.kind == FLOOD { 34.0 } else if p.kind == TORII { 0.8 } else { 1.0 }
+                    let core: f32 = if p.kind == HUT { 14.0 } else if p.kind == FLOOD { 48.0 } else { 0.5 }
+                    let got = power * (1.0 - d2 / reach) / (core + d2 * 0.42)
+                    if p.kind == FLOOD { flood += got } else { sum += got }
+                }
+            }
+        }
+    }
+    if flood > sum { -min(flood, 2.0) } else { min(sum, 2.0) }
+}
+
+/// Shadows, contact shade and lantern pools for one row, from every tree that can reach it.
+priv fn Ground.light(mut g: Ground, grove: Grove, seed: i32, row: i32) {
+    let s = row.to_f32() * CELL
+    let z = -s
+    let cx = valley(s)
+    for i in 0..COLS {
+        g.sun[i] = 1.0
+        g.ao[i] = 1.0
+        g.glow[i] = 0.0
+    }
+    let sky = sky_at(seed, s - 45.0)
+    let flat = sqrt(sky.dir.x * sky.dir.x + sky.dir.z * sky.dir.z)
+    let dx = -sky.dir.x / flat
+    let dz = -sky.dir.z / flat
+    let fall = max(sky.dir.y / flat + 0.38 * dz, 0.16)
+    let k = floor(s / STRIP_M).to_i32()
+    let lit = false
+    for step in -2i32..3 {
+        let slot = ring(k + step)
+        if grove.key[slot] != k + step { continue }
+        for n in 0..grove.n[slot].to_u64() {
+            let p = grove.all[slot * PER + n]
+            if shines(p.kind) { lit = true }
+            if p.kind != FIR && p.kind != BIRCH && p.kind != GHOST { continue }
+            let tall = if p.kind == FIR { 9.0 * p.scale } else if p.kind == GHOST { 6.2 * p.scale } else { 7.5 * p.scale }
+            let wide = if p.kind == FIR { 1.9 * p.scale } else if p.kind == GHOST { 1.7 * p.scale } else { 1.3 * p.scale }
+            let dense: f32 = if p.kind == BIRCH { 0.42 } else { 0.92 }
+            let reach = tall / fall
+            let tip = p.p.z + dz * reach
+            if z < min(p.p.z, tip) - wide || z > max(p.p.z, tip) + wide { continue }
+            let x0 = min(p.p.x, p.p.x + dx * reach) - wide - cx
+            let x1 = max(p.p.x, p.p.x + dx * reach) + wide - cx
+            let from = column_near(x0)
+            let to = min_u64(column_near(x1) + 2, COLS)
+            for i in from..to {
+                let rx = cx + column(i) - p.p.x
+                let rz = z - p.p.z
+                let t = (rx * dx + rz * dz) / reach
+                if t > -0.05 && t < 1.0 {
+                    let w = wide * (1.0 - max(t, 0.0)) + 0.1
+                    let side = abs(rx * dz - rz * dx)
+                    g.sun[i] *= 1.0 - dense * (1.0 - ramp(w * 0.6, w * 1.2 + 0.2, side))
+                }
+                let d2 = rx * rx + rz * rz
+                let hug = wide * 1.25
+                if d2 < hug * hug { g.ao[i] *= 1.0 - 0.42 * dense * (1.0 - d2 / (hug * hug)) }
+            }
+        }
+    }
+    if lit {
+        for i in WING..WING + INNER { g.glow[i] = glow_on(grove, k, cx + column(i), z) }
+    }
+}
+
+priv fn min_u64(a: u64, b: u64) -> u64 { if a < b { a } else { b } }
+
+/// Index of the last column at or left of `u`.
+priv fn column_near(u: f32) -> u64 {
+    if u >= -40.0 && u <= 40.0 { return WING + ((u + 40.0) / CELL).to_u64() }
+    let i: u64 = if u < 0.0 { 0 } else { WING + INNER - 1 }
+    while i + 1 < COLS && column(i + 1) <= u { i += 1 }
+    i
+}
+
+// ── Building ─────────────────────────────────────────────────────────────────
+
+/// Emit up to `budget` rows into `stage`, which holds two strips. Returns the strip that was just
+/// finished, or -1. Grove strips up to two ahead of the row must be sown.
+pub fn Ground.build(mut g: Ground, mut grove: Grove, mut stage: [f32], seed: i32, last: i32, budget: u32) -> i32 {
+    for _ in 0..budget {
+        let row = g.next
+        let k = floor(row.to_f32() / CELLS.to_f32()).to_i32()
+        // Strip `last` closes with the first row of the strip after it.
+        if row > (last + 1) * CELLS { return -1 }
+        g.survey(seed, row + 1)
+        g.light(grove, seed, row)
+        let local = row - k * CELLS
+        g.emit(mut stage, seed, row, k, local.to_u64())
+        if local == 0 { g.emit(mut stage, seed, row, k, 33) }
+        g.next = row + 1
+        if local == 0 {
+            // The same row closes the strip behind it.
+            g.emit(mut stage, seed, row, k - 1, 32)
+            g.emit(mut stage, seed, row, k - 1, 34)
+            let slot = ring(k - 1)
+            if grove.key[slot] == k - 1 {
+                for i in 0..grove.n[slot].to_u64() {
+                    let p = grove.all[slot * PER + i].p
+                    grove.all[slot * PER + i].glow = glow_on(grove, k - 1, p.x, p.z)
+                }
+            }
+            return k - 1
+        }
+    }
+    -1
+}
+
+/// Write one row as line `line` of strip `k`. Lines 33 and 34 are the lowered skirts.
+priv fn Ground.emit(mut g: Ground, mut stage: [f32], _seed: i32, row: i32, k: i32, line: u64) {
+    let s = row.to_f32() * CELL
+    let cx = valley(s)
+    let turn = valley_turn(s)
+    let here = probe_at(row)
+    let up = probe_at(row - 1)
+    let down = probe_at(row + 1)
+    let half: u64 = if wrap_cell(k, 2) == 1 { STRIP_FLOATS } else { 0 }
+    let drop: f32 = if line > 32 { 1.4 } else { 0.0 }
+    let y0 = strip_base(k) + drop
+    let z = k.to_f32() * STRIP_M - s
+    for i in 0..COLS {
+        let a = if i > 0 { i - 1 } else { 0 }
+        let b = if i + 1 < COLS { i + 1 } else { i }
+        let u = column(i)
+        let hu = (g.probe[here + b] - g.probe[here + a]) / (column(b) - column(a))
+        let hs = (g.probe[down + i] - g.probe[up + i]) / (2.0 * CELL)
+        let n = v3(-hu, 1.0, hs - hu * turn).norm()
+        let h = g.probe[here + i]
+        let o = half + (line * COLS + i) * VERT
+        stage[o] = cx + u
+        stage[o + 1] = h - y0
+        stage[o + 2] = z
+        stage[o + 3] = u
+        stage[o + 4] = n.x
+        stage[o + 5] = n.z
+        stage[o + 6] = g.sun[i]
+        stage[o + 7] = g.ao[i]
+        stage[o + 8] = g.glow[i]
+        stage[o + 9] = g.groom[here + i]
+        if line < 32 && i >= WING && i < WING + INNER {
+            g.nodes[node_at(row, i - WING)] = Node {
+                h, nx: n.x, nz: n.z, ao: g.ao[i], glow: g.glow[i], sun: g.sun[i], groom: g.groom[here + i],
+            }
+        }
+    }
+}
+
+// ── Queries ──────────────────────────────────────────────────────────────────
+
+/// The surface under a point: height and its world-space gradient.
+@derive(Copy)
+pub struct Spot { h: f32, dx: f32, dz: f32, u: f32, groom: f32 }
+
+/// Height at (x, z), read from the grid when it is loaded and from the formula otherwise.
+pub fn Ground.height(g: Ground, seed: i32, x: f32, z: f32) -> f32 {
+    let s = -z
+    let u = clamp(x - valley(s), -39.9, 39.4)
+    let fr = s / CELL
+    let row = floor(fr).to_i32()
+    if row + 1 >= g.next || row < g.next - RING_ROWS { return row_at(seed, s).height(u) }
+    let fu = (u + 40.0) / CELL
+    let i = fu.to_u64()
+    let tu = fu - i.to_f32()
+    let ts = fr - row.to_f32()
+    let a = node_at(row, i)
+    let b = node_at(row + 1, i)
+    mix(mix(g.nodes[a].h, g.nodes[a + 1].h, tu), mix(g.nodes[b].h, g.nodes[b + 1].h, tu), ts)
+}
+
+/// How pressed the snow is at the nearest grid point.
+priv fn Ground.pressed(g: Ground, seed: i32, x: f32, z: f32) -> f32 {
+    let u = clamp(x - valley(-z), -39.9, 39.4)
+    let row = floor(-z / CELL).to_i32()
+    if row >= g.next || row < g.next - RING_ROWS { return row_at(seed, -z).groom(u) }
+    g.nodes[node_at(row, ((u + 40.0) / CELL).to_u64())].groom
+}
+
+pub fn Ground.spot(g: Ground, seed: i32, x: f32, z: f32) -> Spot {
+    let e: f32 = 0.45
+    Spot {
+        h: g.height(seed, x, z),
+        dx: (g.height(seed, x + e, z) - g.height(seed, x - e, z)) / (2.0 * e),
+        dz: (g.height(seed, x, z + e) - g.height(seed, x, z - e)) / (2.0 * e),
+        u: x - valley(-z),
+        groom: g.pressed(seed, x, z),
+    }
+}
+
+/// Copy the grid around the rider for the finely tessellated patch. `out` is 32 x 64 RGBA texels:
+/// the top half is (height, nx, nz, ao), the bottom half (glow, sun, x, groom).
+pub fn Ground.window(g: Ground, mut out: [f32], i0: u64, row0: i32, org: V3) {
+    for j in 0..32u64 {
+        let row = row0 + j.to_i32()
+        let cx = valley(row.to_f32() * CELL)
+        for i in 0..32u64 {
+            let c = min_u64(i0 + i, INNER - 1)
+            let n = g.nodes[node_at(row, c)]
+            let o = (j * 32 + i) * 4
+            out[o] = n.h - org.y
+            out[o + 1] = n.nx
+            out[o + 2] = n.nz
+            out[o + 3] = n.ao
+            let q = o + 4096
+            out[q] = n.glow
+            out[q + 1] = n.sun
+            out[q + 2] = cx + c.to_f32() * CELL - 40.0 - org.x
+            out[q + 3] = n.groom
+        }
+    }
+}

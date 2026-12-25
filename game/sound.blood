@@ -1,0 +1,138 @@
+namespace japow
+
+// Every sound is synthesised here, once, into a buffer the page plays back.
+
+pub const KOTO: u32 = 0
+pub const CHIRP: u32 = 1
+pub const BELL: u32 = 2
+pub const THUMP: u32 = 3
+pub const HISS: u32 = 4
+pub const YIP: u32 = 5
+
+/// Fill `pcm` with one voice at `rate` samples a second. `hz` is the pitch where a voice has one.
+@export("jp_voice")
+pub fn voice(kind: u32, hz: f32, rate: f32, mut pcm: [f32]) {
+    if !(rate > 7999.0) || !(hz > 20.0) || !(hz < rate * 0.25) { return }
+    match kind {
+        0 => koto(hz, rate, mut pcm),
+        1 => chirp(hz, rate, mut pcm),
+        2 => bell(hz, rate, mut pcm),
+        3 => thump(rate, mut pcm),
+        4 => hiss(mut pcm),
+        5 => yip(hz, rate, mut pcm),
+        _ => (),
+    }
+    settle(mut pcm, if kind == HISS { 0 } else { 256 })
+}
+
+/// Scale to a peak of 0.9 and fade the last samples so nothing clicks.
+priv fn settle(mut pcm: [f32], fade: u64) {
+    let peak: f32 = 0.0001
+    for x in pcm { peak = max(peak, abs(x)) }
+    let n = pcm.len()
+    for i in 0..n {
+        let left = n - i
+        let k: f32 = if left < fade { left.to_f32() / fade.to_f32() } else { 1.0 }
+        pcm[i] *= 0.9 / peak * k
+    }
+}
+
+@inline
+priv fn hum(phase: f32) -> f32 { sin((phase - floor(phase)) * TAU) }
+
+/// Karplus-Strong: a burst of noise circulating in a string-length delay.
+priv fn koto(hz: f32, rate: f32, mut pcm: [f32]) {
+    let period = rate / hz
+    // The averaging filter below adds half a sample of delay.
+    let span = period - 0.5
+    let whole = floor(span).to_u64()
+    let part = span - whole.to_f32()
+    let damp = std.f32.pow(0.001, period / rate / (2.6 * std.f32.pow(330.0 / hz, 0.45)))
+    let soft: f32 = 0.0
+    // Plucked near the bridge: the string misses every seventh harmonic.
+    let notch = (period / 7.0).to_u64() + 1
+    for i in 0..pcm.len() {
+        let x: f32 = 0.0
+        if i < whole + 1 {
+            soft += (at(i.to_i32(), 0, 200) * 2.0 - 1.0 - soft) * 0.62
+            x = soft
+            if i >= notch { x -= 0.8 * pcm[i - notch] }
+        }
+        if i > whole + 2 {
+            let a = pcm[i - whole]
+            let b = pcm[i - whole - 1]
+            let c = pcm[i - whole - 2]
+            let y0 = a + (b - a) * part
+            let y1 = b + (c - b) * part
+            x += damp * 0.5 * (y0 + y1)
+        }
+        pcm[i] = x
+    }
+}
+
+/// "Juri-juri": three quick falling notes.
+priv fn chirp(hz: f32, rate: f32, mut pcm: [f32]) {
+    let phase: f32 = 0.0
+    for i in 0..pcm.len() {
+        let t = i.to_f32() / rate
+        let k = floor(t / 0.075)
+        let u = t / 0.075 - k
+        let live: f32 = if k < 3.0 { 1.0 } else { 0.0 }
+        phase += hz * (1.0 + 0.14 * k + 0.55 * (1.0 - u) * (1.0 - u) + 0.03 * sin(t * 520.0)) / rate
+        phase -= floor(phase)
+        pcm[i] = live * hum(phase) * ramp(0.0, 0.12, u) * ramp(1.0, 0.45, u) * (1.0 - 0.2 * k)
+    }
+}
+
+/// A small temple bell.
+priv fn bell(hz: f32, rate: f32, mut pcm: [f32]) {
+    let ratio: [f32; 6] = [0.5, 1.0, 1.183, 1.506, 2.0, 2.66]
+    let loud: [f32; 6] = [0.5, 1.0, 0.6, 0.4, 0.45, 0.3]
+    let fall: [f32; 6] = [0.6, 1.0, 1.4, 2.0, 2.6, 4.0]
+    for i in 0..pcm.len() {
+        let t = i.to_f32() / rate
+        let sum: f32 = 0.0
+        for j in 0..6u64 { sum += loud[j] * hum(hz * ratio[j] * t) * std.f32.exp(-t * fall[j] * 1.5) }
+        pcm[i] = sum * ramp(0.0, 0.004, t)
+    }
+}
+
+/// A body dropping into deep snow.
+priv fn thump(rate: f32, mut pcm: [f32]) {
+    let soft: f32 = 0.0
+    let softer: f32 = 0.0
+    for i in 0..pcm.len() {
+        let t = i.to_f32() / rate
+        let white = at(i.to_i32(), 3, 210) * 2.0 - 1.0
+        soft += (white - soft) * (0.02 + 0.30 * std.f32.exp(-t * 9.0))
+        softer += (soft - softer) * 0.35
+        let low = hum(46.0 * t + 5.5 * (1.0 - std.f32.exp(-t * 14.0))) * std.f32.exp(-t * 11.0)
+        pcm[i] = low * 0.9 + softer * 1.5 * std.f32.exp(-t * 5.0) * ramp(0.0, 0.01, t)
+    }
+}
+
+/// A seamless loop of soft noise for wind and snow.
+priv fn hiss(mut pcm: [f32]) {
+    let n = pcm.len()
+    let soft: f32 = 0.0
+    // Two passes, so the filter's state at the end matches its start.
+    for i in 0..n * 2 {
+        let j = i % n
+        let white = at(j.to_i32(), 5, 220) * 2.0 - 1.0
+        soft += (white - soft) * 0.45
+        if i >= n { pcm[j] = soft }
+    }
+}
+
+/// The fox: one short rising bark.
+priv fn yip(hz: f32, rate: f32, mut pcm: [f32]) {
+    let phase: f32 = 0.0
+    for i in 0..pcm.len() {
+        let t = i.to_f32() / rate
+        let u = t / 0.17
+        phase += hz * (0.8 + 0.9 * ramp(0.0, 0.35, u) - 0.5 * ramp(0.4, 1.0, u)) / rate
+        phase -= floor(phase)
+        let rasp = hum(phase) + 0.55 * hum(phase * 2.0) + 0.35 * hum(phase * 3.0) + 0.15 * (at(i.to_i32(), 7, 230) - 0.5)
+        pcm[i] = if u < 1.0 { rasp * ramp(0.0, 0.10, u) * ramp(1.0, 0.45, u) } else { 0.0 }
+    }
+}

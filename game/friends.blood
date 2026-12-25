@@ -1,0 +1,197 @@
+namespace japow
+
+// The flock and the fox.
+
+// ── Birds ────────────────────────────────────────────────────────────────────
+
+/// Add a bird. Returns false when there is no room for one.
+pub fn Game.hatch(mut g: Game, p: V3, state: u32) -> bool {
+    for i in (if state == 1 { PERCHES } else { 0 })..BIRDS {
+        if g.birds[i].state == 0 {
+            g.birds[i] = Bird { p, v: V3.default(), yaw: 0.0, seed: g.rand(), age: 0.0, state }
+            return true
+        }
+    }
+    false
+}
+
+/// Leave birds waiting along the natural line of a strip that has just been sown.
+pub fn Game.perch(mut g: Game, k: i32) {
+    let s0 = k.to_f32() * STRIP_M
+    if s0 < 100.0 { return }
+    for kick in kicks_at(g.seed, s0 + 8.0) {
+        if kick.h > 0.0 && inside(kick.s, s0) && kick.u == kicks_at(g.seed, s0 + 8.0)[0].u {
+            // Two birds over the kicker, where a good jump flies, or one at the far end of a rail.
+            // The park has so many features that it leaves one bird each.
+            let first: u64 = if zone_at(g.seed, kick.s).park > 0.5 { 2 } else { 1 }
+            for i in first..3u64 {
+                let s = kick.s + (if kick.jib > 0 { 2.0 + i.to_f32() * 3.0 } else { 9.0 + i.to_f32() * 7.0 })
+                let up = if kick.jib > 0 { 1.75 } else { 3.0 - 0.35 * i.to_f32() }
+                g.hatch(v3(valley(s) + kick.u, row_at(g.seed, s).height(kick.u) + up, -s), 1)
+            }
+            return
+        }
+    }
+    let zone = zone_at(g.seed, s0 + 8.0)
+    if at(k, g.seed, 61) > 0.17 * (1.0 - 0.6 * max(zone.park, zone.piste)) { return }
+    let n = 1 + (at(k, g.seed, 62) * 2.99).to_u32()
+    let drift = (at(k, g.seed, 63) - 0.5) * 7.0 * (1.0 - zone.piste)
+    for i in 0..n {
+        let s = s0 + 2.0 + i.to_f32() * 4.5
+        let u = flow(g.seed, s) + drift
+        if zone.groom > 0.5 || open_ground(g.seed, u, s) || abs(drift) < 3.8 {
+            g.hatch(v3(valley(s) + u, row_at(g.seed, s).height(u) + 1.15, -s), 1)
+        }
+    }
+}
+
+pub fn Game.scatter(mut g: Game, n: u32) {
+    let left = n
+    for i in 0..BIRDS {
+        if left == 0 { return }
+        if g.birds[i].state == 2 {
+            g.birds[i].state = 3
+            g.birds[i].age = 0.0
+            g.birds[i].v = g.r.v.mul(0.4).add(v3(g.wild() * 5.0, 5.0 + 3.0 * g.rand(), g.wild() * 5.0))
+            if g.flock > 0 { g.flock -= 1 }
+            left -= 1
+        }
+    }
+}
+
+pub fn Game.fly(mut g: Game, dt: f32) {
+    let r = g.r
+    let f = v3(sin(r.dir), 0.0, -cos(r.dir))
+    let side = v3(cos(r.dir), 0.0, sin(r.dir))
+    let rank: u32 = 0
+    for i in 0..BIRDS {
+        let b = g.birds[i]
+        if b.state == 0 { continue }
+        b.age += dt
+        if b.state == 1 {
+            let d = b.p.sub(v3(r.p.x, r.p.y + 0.9, r.p.z))
+            b.yaw = sin(b.age * 1.3 + b.seed * TAU) * 0.6 + PI
+            if d.len() < 2.3 && r.tumble <= 0.0 && g.mode == RIDING {
+                if g.flock < FLOCK_MAX {
+                    b.state = 2
+                    b.v = r.v.mul(0.6)
+                    g.flock += 1
+                    g.best_flock = max_u32(g.best_flock, g.flock)
+                } else {
+                    b.state = 3
+                    b.v = v3(r.v.x * 0.5, 6.0, r.v.z * 0.5)
+                }
+                b.age = 0.0
+                let got = g.earn(25.0)
+                g.tell(TWEET, g.flock.to_f32(), 0.0, got)
+                g.sparkle(b.p, r.v.mul(0.8), 9)
+            } else if b.p.z > r.p.z + 14.0 {
+                b.state = 0
+            }
+        } else if b.state == 2 {
+            // Each bird keeps its own place beside and above the rider.
+            let j = rank.to_f32()
+            rank += 1
+            let wing: f32 = if rank % 2 == 0 { 1.0 } else { -1.0 }
+            let row = floor(j / 2.0)
+            let t = g.time * 1.7 + b.seed * 40.0
+            let spot = r.p
+                .madd(side, wing * (0.95 + row * 0.40) + 0.16 * sin(t))
+                .madd(f, 1.5 + 1.2 * g.cam.orbit - row * 0.34 + 0.22 * sin(t * 0.7 + 1.0))
+                .madd(UP, 1.45 + row * 0.17 + 0.14 * sin(t * 1.3 + 2.0))
+            let a = spot.sub(b.p).mul(34.0).madd(b.v.sub(r.v), -8.5)
+            b.v = b.v.madd(a, dt)
+            b.p = b.p.madd(b.v, dt)
+            if b.p.sub(r.p).len() > 40.0 { b.p = spot }
+            b.yaw = r.dir
+        } else {
+            b.v = b.v.madd(v3(sin(b.seed * 40.0) * 3.0, 3.0, -2.0), dt)
+            b.p = b.p.madd(b.v, dt)
+            b.yaw = std.f32.atan2(b.v.x, -b.v.z)
+            if b.age > 2.6 { b.state = 0 }
+        }
+        g.birds[i] = b
+    }
+}
+
+priv fn max_u32(a: u32, b: u32) -> u32 { if a > b { a } else { b } }
+
+// ── The fox ──────────────────────────────────────────────────────────────────
+
+/// Offset from the valley of the line the fox runs at `s`.
+priv fn fox_line(seed: i32, s: f32) -> f32 {
+    let zone = zone_at(seed, s)
+    flow_in(zone, s) + 3.4 * sin(s * 0.052) * (1.0 - zone.piste)
+}
+
+pub fn Game.chase(mut g: Game, mut px: [f32], dt: f32) {
+    let x = g.fox
+    let r = g.r
+    let s = -r.p.z
+    let span = span_at(g.seed, s)
+    let zone = span.k
+    let local = s - span.from
+    if x.left <= 0.0 {
+        let slot = span.kind
+        // It keeps to the open zones, once each.
+        if g.mode == RIDING && x.last != zone && local > 120.0 && local < 210.0 && slot != PILLOWS && slot != SHRINE && slot != PARK && slot != PIPE {
+            x.last = zone
+            x.left = 12.5
+            x.lead = 30.0
+            x.trust = 0.0
+            x.beat = 0.0
+            x.s = s + x.lead
+            g.tell(FOX_IN, 0.0, 0.0, 0.0)
+        }
+        g.fox = x
+        return
+    }
+    x.left -= dt
+    let leaving = x.left < 1.6
+    let speed = max(-r.v.z, 5.0)
+    if leaving { x.lead += 16.0 * dt } else { x.lead += (9.5 - x.lead) * ease(1.1, dt) }
+    x.s = max(s + x.lead, x.s + 2.0 * dt)
+    let u = fox_line(g.seed, x.s) + (if leaving { (1.6 - x.left) * 9.0 } else { 0.0 })
+    let wx = valley(x.s) + u
+    let h = g.ground.height(g.seed, wx, -x.s)
+    let before = x.beat
+    x.beat += dt * max(speed / 5.2, 1.5)
+    let arc = max(sin(x.beat * PI), 0.0)
+    if x.beat >= 1.0 {
+        x.beat -= 1.0
+        g.burst(v3(wx, h, -x.s), v3(0.0, 0.6, -speed * 0.4), 7, 1.5, 0.2)
+    }
+    // Two sets of prints per bound, inside the tracked square.
+    if before < 0.06 && x.beat >= 0.06 && x.lead < 14.5 {
+        for i in 0..2u64 {
+            let o: f32 = if i == 0 { -0.09 } else { 0.09 }
+            g.trail.dent(mut px, wx + o, -x.s + o, 0.085, 0.17)
+        }
+    }
+    let last = x.p
+    x.p = v3(wx, h - 0.10 + 0.72 * arc, -x.s)
+    if x.lead < 29.9 && last.z != 0.0 { x.dir += (std.f32.atan2(x.p.x - last.x, last.z - x.p.z + 0.0001) - x.dir) * ease(12.0, dt) }
+
+    if !leaving && x.lead < 16.0 && r.tumble <= 0.0 {
+        let miss = abs(r.p.x - valley(s) - fox_line(g.seed, s))
+        // Beside it counts, or the rider would hide the fox they are following.
+        if miss < 3.4 { x.trust += dt / 5.2 } else if miss > 6.0 { x.trust = max(x.trust - dt / 14.0, 0.0) }
+        if x.trust >= 1.0 {
+            x.left = 1.6
+            let got = g.earn(500.0)
+            g.tell(FOX_JOY, 0.0, 0.0, got)
+            g.sparkle(v3(x.p.x, x.p.y + 0.4, x.p.z), v3(0.0, 2.0, -speed * 0.8), 40)
+            for _ in 0..3u32 {
+                if g.flock < FLOCK_MAX && g.hatch(r.p.add(v3(g.wild() * 2.0, 3.5, 1.5)), 2) {
+                    g.flock += 1
+                }
+            }
+            g.best_flock = max_u32(g.best_flock, g.flock)
+        }
+    }
+    if x.left <= 0.0 {
+        if x.trust < 1.0 { g.tell(FOX_OUT, 0.0, 0.0, 0.0) }
+        x.left = 0.0
+    }
+    g.fox = x
+}
