@@ -3,7 +3,7 @@
 // median, nine tenths of the time. Fails when a part is not where it should be.
 // Run: node tools/contact.mjs [mountains]
 import { readFileSync } from 'node:fs'
-import { load, RIDING, OVER, U } from '../web/module.js'
+import { load, PRACTICE, OVER, U } from '../web/module.js'
 
 const g = await load(readFileSync(new URL('../web/japow.wasm', import.meta.url)))
 const skin = g.body(0)
@@ -46,7 +46,7 @@ const at = (v, q) => [...v].sort((a, b) => a - b)[Math.min(Math.floor(v.length *
 
 /** Carve down the piste after an opening move: none, a flip landed on the piste, or a butter round to switch. */
 function carve(mountain, opening) {
-  g.start(mountain * 7717, RIDING)
+  g.start(mountain * 7717, PRACTICE)
   for (let i = 0; i < 4000 && g.build(64) !== -2; i++);
   const seen = { toe: {}, heel: {}, tall: {}, press: {} }, count = { on: 0, off: 0, hops: 0 }
   let from = 0, last = -1, air = false, ready = opening === 'plain', sent = false, clock = 0

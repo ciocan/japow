@@ -25,11 +25,11 @@ test "height has no cliffs on the rideable part" {
 }
 
 test "the natural line stays rideable and clear" {
-    let g = Grove { n: [0; 32], key: [0; 32], all: [Prop.default(); 2816] }
+    let g = Grove { n: [0; 32], key: [0; 32], all: [Prop.default(); 3584] }
     for k in 0i32..570 {
         g.sow(7, k)
         let slot = ring(k)
-        assert g.n[slot] <= 88
+        assert g.n[slot] <= 112
         for i in 0..g.n[slot].to_u64() {
             let p = g.all[slot * PER + i]
             assert p.s >= k.to_f32() * STRIP_M - 0.01 && p.s < (k + 1).to_f32() * STRIP_M + 0.01

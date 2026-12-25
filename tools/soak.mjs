@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { load, TITLE, RIDING, OVER, U, D, KINDS, BINS } from '../web/module.js'
+import { load, TITLE, RIDING, OVER, PRACTICE, U, D, KINDS, BINS } from '../web/module.js'
 
 const minutes = Number(process.argv[2] ?? 6)
 const wasm = readFileSync(new URL('../web/japow.wasm', import.meta.url))
@@ -12,8 +12,11 @@ const NAMES = { 1: 'pop', 2: 'land', 3: 'trick', 4: 'bird', 5: 'gate', 6: 'crash
 let failures = 0
 const check = (ok, text) => { if (!ok) { failures++; if (failures < 30) console.log('FAIL', text) } }
 
+const live = (h) => h.mode === RIDING || h.mode === PRACTICE
 function rng(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647 }
 
+/** These play by the real rules, where one crash ends the run. The rest practise, so that they see the whole mountain. */
+const REAL = new Set(['casual', 'human', 'idle'])
 /** Players: how each one steers. */
 const PLAYERS = {
   title: () => ({ steer: 0, hold: 0, flags: 0 }),
@@ -24,14 +27,15 @@ const PLAYERS = {
     m.q ??= []; m.q.push(g.guide()); m.wob = (m.wob ?? 0) * 0.985 + (r() - 0.5) * 0.09
     const seen = m.q.length > 15 ? m.q.shift() : 0
     const trick = h.air > 0.15 && h.air < 0.3 && r() < 0.05
-    return { steer: Math.max(-1, Math.min(1, seen * 0.8 + m.wob)), hold: 1, flags: trick ? 2 : h.air === 0 && r() < 0.008 ? 1 : 0 }
+    return { steer: Math.max(-1, Math.min(1, seen * 0.8 + m.wob)), hold: 1, flags: trick ? 2 : h.air === 0 && r() < 0.008 ? 1 | [0, 8, 16][Math.floor(r() * 3)] : 0 }
   },
   // Rides the park line: slides what is there, sideways as often as not, and spins off jumps.
   jibber: (h, r, t, g, m) => {
     if (h.grind > 0) { m.way ??= r() < 0.3 ? 0 : r() < 0.5 ? 1 : -1; return { steer: m.way, hold: 1, flags: 0 } }
     m.way = undefined
-    if (h.air === 0) m.spin = r() < 0.6 && h.park > 0.5 ? (r() < 0.5 ? 1 : -1) : 0
-    return { steer: h.air > 0.12 && h.air < 0.75 && m.spin ? m.spin : g.guide(), hold: 1, flags: 0 }
+    if (h.air === 0) m.spin = r() < 0.6 && h.park > 0.5 ? (r() < 0.5 ? 8 : 16) : 0
+    const flick = h.air > 0.12 ? m.spin : 0; if (flick) m.spin = 0
+    return { steer: g.guide(), hold: 1, flags: flick || 0 }
   },
   // Links carves on pressed snow, laying each one down, and butters every ninth second.
   carver: (h, r, t, g) => {
@@ -43,9 +47,9 @@ const PLAYERS = {
   // Hands off.
   idle: () => ({ steer: 0, hold: 0, flags: 0 }),
   // Full lock one way, then the other, with every button mashed.
-  masher: (h, r, t) => ({ steer: Math.sin(t * 1.7) > 0 ? 1 : -1, hold: Math.floor(r() * 3), flags: Math.floor(r() * 8) }),
+  masher: (h, r, t) => ({ steer: Math.sin(t * 1.7) > 0 ? 1 : -1, hold: Math.floor(r() * 3), flags: Math.floor(r() * 32) }),
   // Rides well for a while, then leans into the edge of the valley and hops along it.
-  hopper: (h, r, t, g) => t % 40 < 12 ? { steer: g.guide(), hold: 1, flags: 0 } : { steer: t % 80 < 40 ? 1 : -1, hold: 1, flags: r() < 0.05 ? 7 : 0 },
+  hopper: (h, r, t, g) => t % 40 < 12 ? { steer: g.guide(), hold: 1, flags: 0 } : { steer: t % 80 < 40 ? 1 : -1, hold: 1, flags: r() < 0.05 ? 31 : 0 },
   // Holds one direction for ever.
   leaner: () => ({ steer: 1, hold: 1, flags: 0 }),
 }
@@ -72,7 +76,7 @@ for (const [who, play] of [[one, PLAYERS[one]]]) {
   const zones = {}, crashes = {}
   let mark = null
   const begin = (seed) => {
-    g.start(seed, who === 'title' ? TITLE : RIDING)
+    g.start(seed, who === 'title' ? TITLE : REAL.has(who) ? RIDING : PRACTICE)
     const t = performance.now()
     for (let i = 0; i < 5000; i++) { const k = g.build(64); if (k === -2) break; check(i < 4999, 'build never finishes') }
     buildMs = performance.now() - t
@@ -99,7 +103,7 @@ for (const [who, play] of [[one, PLAYERS[one]]]) {
     check(now.flock <= 12 && now.flock >= 0, `${who}: flock ${now.flock}`)
     check(now.following === now.flock, `${who} frame ${i}: the flock counts ${now.flock} but ${now.following} birds follow`)
     check(g.draws[0] > 10 || i < 5, `${who} frame ${i}: only ${g.draws[0]} strips drawn`)
-    if (last && now.mode === RIDING && last.mode === RIDING) {
+    if (last && live(now) && live(last)) {
       check(now.score >= last.score, `${who} frame ${i}: score fell`)
       maxTurn = Math.max(maxTurn, Math.abs(now.dir - last.dir))
     }
@@ -115,7 +119,7 @@ for (const [who, play] of [[one, PLAYERS[one]]]) {
       if (code === 17) spun = Math.max(spun, Math.abs(a))
     }
     // Nobody may get stuck: every ten seconds of riding must cover ground, falls included.
-    if (now.mode !== RIDING) mark = null
+    if (!live(now)) mark = null
     else if (!mark || now.clock < mark.clock) mark = { clock: now.clock, metres: now.metres }
     else if (now.clock - mark.clock > 10) {
       check(now.metres - mark.metres > 35, `${who} frame ${i}: only ${(now.metres - mark.metres).toFixed(0)} m in 10 s, at u=${now.u.toFixed(1)}, zone ${now.zone}`)

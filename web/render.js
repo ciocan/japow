@@ -5,7 +5,7 @@ import { STRIP_FLOATS, TRAIL_N, U, D, KINDS, BINS } from './module.js'
 
 const COLS = 189, STRIPS = 32, FAR_LOD = 2
 const BIRD = 7, LAID = new Set([9, 10, 11])     // rails, boxes and lips
-const TILTED = new Set([...LAID, 13])               // these and the piste basher lie along the slope
+const TILTED = new Set([...LAID, 13, 15])           // these, the piste basher and fences lie along the slope
 const STRIDE = 10
 const SHADOW = 1024
 const PX = 121, PZ = 131
@@ -186,7 +186,7 @@ export class Renderer {
     const gl = this.gl
     this.instV = this.buffer(gl.ARRAY_BUFFER, 3600 * 32, gl.DYNAMIC_DRAW)
     this.puffV = this.buffer(gl.ARRAY_BUFFER, 640 * 32, gl.DYNAMIC_DRAW)
-    const lodded = new Set([0, 1, 3, 8])
+    const lodded = new Set([0, 1, 3, 8, 15])
     this.props = []
     for (let kind = 0; kind < KINDS; kind++) {
       for (let lod = 0; lod < 3; lod++) {

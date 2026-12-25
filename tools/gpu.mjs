@@ -11,7 +11,7 @@ async (page) => {
     window.japow.pause(true)
     window.requestAnimationFrame = () => 0
     await new Promise((r) => setTimeout(r, 100))
-    begin(1, 4242)
+    begin(3, 4242)
     const px = new Uint8Array(4)
     const cost = (n) => {
       const run = (k) => { const t = performance.now(); for (let i = 0; i < k; i++) { renderer.draw(game, 1 / 60); gl.flush() } gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - t }
@@ -23,7 +23,7 @@ async (page) => {
       for (let i = 0; i < 20000 && game.hud.metres < at; i++) {
         for (let j = 0; j < 2; j++) { const k = game.build(3); if (k >= 0) renderer.strip(k, game.stage) }
         game.frame(1 / 60, game.guide(), 0, 0, renderer.aspect, 330, 1)
-        if (game.hud.mode === 2) begin(1, 4242 + i)
+        if (game.hud.mode === 2) begin(3, 4242 + i)
       }
       renderer.freshTrail = true
       const row = { at, size: '', ms: [] }

@@ -1,7 +1,7 @@
 // Is the park solid? Steers at rails, boxes and jumps from the side, and up their ramps, and watches where
 // the board goes. Run: node tools/park.mjs [wasm]
 import { readFileSync } from 'node:fs'
-import { load, RIDING, OVER, U, D } from '../web/module.js'
+import { load, PRACTICE, OVER, U, D } from '../web/module.js'
 
 const g = await load(readFileSync(process.argv[2] ?? new URL('../web/japow.wasm', import.meta.url)))
 const RAIL = 9, BOX = 10, LIP = 11, DT = 1 / 120
@@ -30,7 +30,7 @@ function beside(o, p) {
 const seen = { through: 0, inside: 0, tries: 0, crashes: 0, slides: 0, jumps: 0, jumpTries: 0, jumpCrashes: 0, deepest: 0 }
 /** `how`: 'side' cuts across rails, 'ramp' rides up them, 'bank' rides into the side of jumps. */
 function run(mountain, how) {
-  g.start(mountain * 7717, RIDING)
+  g.start(mountain * 7717, PRACTICE)
   for (let i = 0; i < 4000 && g.build(64) !== -2; i++);
   let aim = null, past = new Map(), way = 1, hit = false
   for (let t = 0; t < 150 / DT; t++) {

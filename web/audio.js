@@ -126,7 +126,8 @@ export class Sound {
       case 2: if (a > 0.05) this.play(this.thump, { rate: 1.15 - 0.4 * a, gain: 0.25 + 0.75 * a }); break
       case 3: for (let i = 0; i < 5; i++) this.pluck(7 + i * 2, 0.26, this.ctx.currentTime + i * 0.055, 0.2 - i * 0.1); break
       case 4: this.play(this.chirp, { rate: 0.9 + 0.035 * a, gain: 0.30, pan: Math.random() - 0.5, room: 0.35 }); break
-      case 5: this.play(this.bell, { gain: 0.42, room: 0.7 }); break
+      // The koto climbs a step with every gate, and a bell rings each tenth.
+      case 5: this.pluck(5 + (Math.abs(b) - 1) % 10, 0.3, this.ctx.currentTime, 0); if (b % 10 === 0) this.play(this.bell, { gain: 0.42, room: 0.7 }); break
       case 6: this.play(this.thump, { rate: 0.72, gain: 1 }); for (let i = 0; i < Math.min(a, 4); i++) this.play(this.chirp, { rate: 1.15 + i * 0.07, gain: 0.24, at: this.ctx.currentTime + 0.12 + i * 0.11, pan: i * 0.4 - 0.6 }); break
       case 7: this.play(this.thump, { rate: 1.5 * r, gain: 0.4 }); break
       case 11: this.play(this.yip, { gain: 0.3, room: 0.7 }); this.play(this.yip, { rate: 1.1, gain: 0.34, at: this.ctx.currentTime + 0.26, room: 0.7 }); break

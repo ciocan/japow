@@ -43,7 +43,7 @@ async function main() {
   const input = new Input(canvas), hud = new Hud(), sound = new Sound(game), governor = new Governor(renderer)
   drawLogo($('logo'))
 
-  let last = 0, paused = false, ended = false, wipe = null
+  let last = 0, paused = false, ended = false, wipe = null, shown = 0
 
   /** Start a fresh mountain. */
   function begin(mode, seed = Math.floor(Math.random() * 1e9)) {
@@ -63,13 +63,14 @@ async function main() {
   function whiteout(then) {
     if (wipe) return
     $('white').classList.add('on')
-    wipe = setTimeout(() => { then(); governor.reset(); requestAnimationFrame(() => { $('white').classList.remove('on'); wipe = null }) }, 180)
+    wipe = setTimeout(() => { then(); governor.reset(); requestAnimationFrame(() => { $('white').classList.remove('on'); wipe = null }) }, 130)
   }
 
   function ride() {
     sound.start()
     input.clear()
-    const go = () => { hud.screen('riding'); hud.place(game.hud.zone); canvas.focus() }
+    // The name of the place gets in the way when runs last seconds, so later runs start without it.
+    const go = () => { hud.screen('riding'); if (hud.runs < 5) hud.place(game.hud.zone); canvas.focus() }
     if (document.body.dataset.screen === 'title' && game.dropIn()) { hud.reset(); go() } else whiteout(() => { begin(RIDING); go() })
   }
 
@@ -97,10 +98,12 @@ async function main() {
       sound.event(...e)
       if (e[0] === 6) navigator.vibrate?.([40, 30, 70])
       else if (e[0] === 2 && e[1] > 0.3) navigator.vibrate?.(18)
+      else if (e[0] === 5) navigator.vibrate?.(8)
     }
     hud.frame(h, dt)
+    hud.pads(input)
     sound.frame(h)
-    if (h.mode === OVER && h.clock > 1.7 && !ended) { ended = true; hud.over(h) }
+    if (h.mode === OVER && h.clock > 0.75 && !ended) { ended = true; shown = performance.now(); hud.over(h) }
     // The title rides on for ever; send it back up before the mountain gets too steep to join.
     if (h.mode === TITLE && h.metres > 1500 && document.body.dataset.screen === 'title') whiteout(() => begin(TITLE))
   }
@@ -117,6 +120,12 @@ async function main() {
     governor.frame(ms)
   }
 
+  // One touch anywhere and you are riding again. The short wait saves you from a thumb that was still jumping.
+  const again = () => document.body.dataset.screen === 'over' && performance.now() - shown > 320
+  addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch') document.body.classList.add('touched')
+    if (again() && !e.target.closest('button')) ride()
+  })
   $('go').addEventListener('click', ride)
   $('again').addEventListener('click', ride)
   $('resume').addEventListener('click', () => pause(false))
@@ -133,7 +142,7 @@ async function main() {
     if (e.key === 'Escape' || e.key === 'p') pause(!paused)
     else if ((e.key === 'Enter' || e.key === ' ') && !(e.target instanceof HTMLButtonElement)) {
       const at = document.body.dataset.screen
-      if (at === 'title' || at === 'over') ride()
+      if (at === 'title' || again()) ride()
       else if (at === 'paused') pause(false)
     }
   })

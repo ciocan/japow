@@ -12,14 +12,14 @@ async (page) => {
     await new Promise((r) => setTimeout(r, 60))
     const memory = () => game.e.memory.buffer.byteLength, start = memory(), t = performance.now()
     let runs = 1, zones = new Set(), errors = 0
-    begin(1, 7)
+    begin(3, 7)
     for (let i = 0; i < 20000; i++) {
       for (let j = 0; j < 2; j++) { const k = game.build(3); if (k >= 0) renderer.strip(k, game.stage) }
       const wild = i % 4000 > 3000
-      game.frame(1 / 60, wild ? Math.sin(i * 0.05) : game.guide(), 1, i % 170 === 0 ? 3 : 0, renderer.aspect, 330, 1)
+      game.frame(1 / 60, wild ? Math.sin(i * 0.05) : game.guide(), 1, i % 170 === 0 ? 1 | [2, 4, 8, 16][i % 4] : 0, renderer.aspect, 330, 1)
       renderer.draw(game, 1 / 60)
       zones.add(game.hud.zone)
-      if (game.hud.mode === 2 && game.hud.clock > 1) { begin(1, i); runs++ }
+      if (i === 14000) { begin(3, i); runs++ }
       if (i % 500 === 0) { if (gl.getError()) errors++; await new Promise((r) => setTimeout(r, 0)) }
     }
     return { seconds: +((performance.now() - t) / 1000).toFixed(1), runs, zones: zones.size, errors, wasmGrowth: memory() - start, lost: gl.isContextLost() }

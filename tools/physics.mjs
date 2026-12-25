@@ -1,7 +1,7 @@
 // Does the riding obey physics? Rides the compiled module and measures what the forces must be from how
 // the rider moves. Run: node tools/physics.mjs [wasm]
 import { readFileSync } from 'node:fs'
-import { load, RIDING, OVER, U } from '../web/module.js'
+import { load, PRACTICE, OVER, U } from '../web/module.js'
 
 const G = 9.81, DT = 1 / 120
 const g = await load(readFileSync(process.argv[2] ?? new URL('../web/japow.wasm', import.meta.url)))
@@ -12,7 +12,7 @@ const at = () => [3, 7, 11].map((i, k) => g.uni[U.rider + 192 + i] + g.uni[U.org
 const wrong = [], check = (ok, text) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}`); if (!ok) wrong.push(text) }
 
 function* ride(mountain, seconds, steer) {
-  g.start(mountain * 7717, RIDING)
+  g.start(mountain * 7717, PRACTICE)
   for (let i = 0; i < 4000 && g.build(64) !== -2; i++);
   let was = null
   for (let t = 0; t < seconds / DT; t++) {
@@ -105,15 +105,16 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
   check(pace[0] > pace[1] && pace[1] > pace[2] + 1, `straight ${pace[0].toFixed(1)} m/s, easy turns ${pace[1].toFixed(1)}, hard turns ${pace[2].toFixed(1)}`)
 }
 
-// A spin is thrown at take-off. Pushing the other way later cannot turn it round. And it can be landed.
+// A flick throws a spin. Nothing can turn it round in the air, and it comes round in time to land.
 {
   const kept = [], turned = []
-  let spun = 0, fell = 0
+  let spun = 0, fell = 0, back = 0
   for (let m = 1; m <= 8; m++) {
-    let next = 3, way = 1, hold = 0.5, early = 0, cut = false
+    let next = 3, way = 1, early = 0, cut = false, sent = false
     for (const [h, w] of ride(m, 60, (h, t) => {
-      if (h.air > 0) return [h.air < 0.42 ? way : cut ? -way : h.air < hold ? way : 0, 1, 0]
-      if (t > next && Math.abs(h.u) < 20) { if (t > next + 0.2) { next = t + 3.5; way = -way; hold = 0.3 + (m * 7 + t * 13) % 1; cut = !cut; return [way, 1, 1] } return [-way, 1, 0] }
+      // Every second spin gets a flick the other way once it is turning.
+      if (h.air > 0) { const late = cut && !sent && h.air > 0.44; if (late) sent = true; return [0, 1, late ? (way > 0 ? 8 : 16) : 0] }
+      if (t > next && Math.abs(h.u) < 20) { next = t + 3.5; way = -way; cut = !cut; sent = false; return [0, 1, 1 | (way > 0 ? 16 : 8)] }
       return [g.guide(), 1, 0]
     })) {
       const rate = (h.spin - w.spin) / DT
@@ -122,12 +123,12 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
       for (const [c, a, b] of g.events) {
         if (c === 2 && b > 0.7 && Math.abs(early) > 3) spun++
         if (c === 6 && Math.abs(early) > 3 && w.air > 0.7) fell++
-        if (c === 3) turned.push(Math.abs(a) * 180)
+        if (c === 3) { if (Math.abs(early) > 3) { turned.push(Math.abs(a) * 180); if (a * early < 0) back++ } }
       }
       if (h.air === 0) early = 0
     }
   }
-  check(mid(kept, 0.1) > 0.35, `a spin keeps ${(mid(kept) * 100).toFixed(0)}% of its speed when the thumb turns against it, at worst ${(mid(kept, 0.05) * 100).toFixed(0)}%`)
+  check(kept.length > 10 && mid(kept) > 0.8 && back === 0, `a spin keeps ${(mid(kept) * 100).toFixed(0)}% of its speed when a second flick goes against it, and ${back} of ${turned.length} came down turned the other way`)
   check(spun > 20 && fell / spun < 0.15, `${spun} spins, ${fell} falls, half turns to ${Math.max(...turned)} degrees`)
 }
 
@@ -149,6 +150,24 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
     }
   }
   check(thrown > 20 && done / thrown > 0.85, `${thrown} flips thrown, ${done} landed, ${fell} falls, turning at ${mid(rate).toFixed(1)} rad/s in jumps of ${mid(share).toFixed(1)} s`)
+}
+
+// A flick from the snow is answered. The thumb comes down, and the flick follows up to a tenth of a second later.
+{
+  let asked = 0, got = 0, fell = 0
+  for (let m = 1; m <= 10; m++) {
+    let next = 3, at = -9, code = 2, most = 0, open = false
+    const close = () => { if (open) { asked++; if (most > (code < 8 ? 5.5 : 2.8)) got++; open = false } }
+    for (const [h] of ride(m, 80, (h, t) => {
+      if (h.air === 0 && t > next && Math.abs(h.u) < 25 && ok(h) && h.speed > 6) { close(); next = t + 2.6; at = t + ((asked * 7) % 12 + 1) * DT; code = [2, 4, 8, 16][asked % 4]; most = 0; open = true; return [0, 1, 1] }
+      if (at > 0 && t >= at) { at = -9; return [0, 1, code] }
+      return [h.air > 0 ? 0 : g.guide(), 1, 0]
+    })) {
+      if (open && h.t < next - 0.9) most = Math.max(most, Math.abs(code < 8 ? h.flip : h.spin))
+      if (open && h.tumble > 0) { fell++; open = false }
+    }
+  }
+  check(asked > 100 && got / asked > 0.96, `${asked} flicks from the snow: ${(got / asked * 100).toFixed(1)}% answered, ${fell} falls`)
 }
 
 // Legs: a landing folds the knees at once and lets them up slowly.

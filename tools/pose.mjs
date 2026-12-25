@@ -28,7 +28,7 @@ async (page) => {
     sheet.width = W * cols; sheet.height = H * 3
     sheet.style.cssText = 'position:fixed;left:0;top:0;z-index:99999'
     const ink = sheet.getContext('2d')
-    begin(1, 4242); hud.screen('riding')
+    begin(3, 4242); hud.screen('riding')
     let from = 0, zone = -1, t = 0, start = null, at = 0
     for (let i = 0; i < 60 * 400 && at < cols; i++) {
       for (let j = 0; j < 2; j++) { const k = game.build(3); if (k >= 0) renderer.strip(k, game.stage) }
@@ -78,7 +78,7 @@ async (page) => {
     const sheet = document.getElementById('sheet'), ink = sheet.getContext('2d')
     renderer.resize()
     sheet.width = W * cols; sheet.height = H * 2
-    begin(1, 4242); hud.screen('riding')
+    begin(3, 4242); hud.screen('riding')
     let from = 0, zone = -1, asked = false, sent = false, ready = false, clock = 0, shots = 0, flipped = 0, first = 1
     for (let i = 0; i < 60 * 400 && shots < 12; i++) {
       for (let j = 0; j < 2; j++) { const k = game.build(3); if (k >= 0) renderer.strip(k, game.stage) }

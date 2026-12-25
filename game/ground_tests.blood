@@ -11,7 +11,7 @@ test "the grid agrees with the formula it was built from" {
         next: 0, probe: [0.0; 567], sun: [0.0; 189], ao: [0.0; 189], glow: [0.0; 189], groom: [0.0; 567],
         nodes: [Node.default(); 164864],
     }
-    let grove = Grove { n: [0; 32], key: [-99; 32], all: [Prop.default(); 2816] }
+    let grove = Grove { n: [0; 32], key: [-99; 32], all: [Prop.default(); 3584] }
     let stage = Vec.filled(STRIP_FLOATS * 2, 0.0f32)
     for k in 0i32..8 { grove.sow(4, k) }
     g.reset(4, 0)

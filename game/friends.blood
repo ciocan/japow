@@ -71,7 +71,7 @@ pub fn Game.fly(mut g: Game, dt: f32) {
         if b.state == 1 {
             let d = b.p.sub(v3(r.p.x, r.p.y + 0.9, r.p.z))
             b.yaw = sin(b.age * 1.3 + b.seed * TAU) * 0.6 + PI
-            if d.len() < 2.3 && r.tumble <= 0.0 && g.mode == RIDING {
+            if d.len() < 2.3 && r.tumble <= 0.0 && g.live() {
                 if g.flock < FLOCK_MAX {
                     b.state = 2
                     b.v = r.v.mul(0.6)
@@ -134,7 +134,7 @@ pub fn Game.chase(mut g: Game, mut px: [f32], dt: f32) {
     if x.left <= 0.0 {
         let slot = span.kind
         // It keeps to the open zones, once each.
-        if g.mode == RIDING && x.last != zone && local > 120.0 && local < 210.0 && slot != PILLOWS && slot != SHRINE && slot != PARK && slot != PIPE {
+        if g.live() && x.last != zone && local > 120.0 && local < 210.0 && slot != PILLOWS && slot != SHRINE && slot != PARK && slot != PIPE {
             x.last = zone
             x.left = 12.5
             x.lead = 30.0

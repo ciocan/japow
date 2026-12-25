@@ -6,6 +6,7 @@ namespace japow
 pub const TITLE: u32 = 0
 pub const RIDING: u32 = 1
 pub const OVER: u32 = 2
+pub const PRACTICE: u32 = 3   // riding, but fences do not stop you and falls get back up; the tests use it for long rides
 
 pub const FLOCK_MAX: u32 = 12
 pub const BIRDS: u64 = 64
@@ -30,9 +31,9 @@ pub struct Rider {
     off: f32        // seconds since last touching the snow, for late jumps
     spin: f32
     spin_v: f32
-    twist: f32      // spin wound up at take-off, rad/s with the body tucked; nothing in the air can change it
+    threw: f32      // 1 once this jump has had its harder push
+    spin_to: f32    // where the body will be facing when this spin is done
     shift: f32      // how far the legs have turned the board under the body
-    wind: f32       // the shoulders following the thumb, ready to throw a spin
     flip: f32
     flip_to: f32
     flip_v: f32
@@ -133,6 +134,9 @@ pub struct Game {
     hold: f32           // 1 while a finger or key is down
     jump: f32           // seconds a jump request stays live
     flick: f32          // -1 or 1 while a flip is requested
+    whirl: f32          // the same for a spin, 1 to the right
+    fresh: f32          // seconds either request stays live
+    gates: u32          // passed this run
     score: f32
     start: f32
     flock: u32
@@ -158,7 +162,7 @@ pub struct Game {
     birds: [Bird; 64]
     puffs: [Puff; 640]
     events: [f32; 48]
-    lods: [u32; 2816]
+    lods: [u32; 3584]
     grove: Grove
     ground: Ground
     trail: Trail
@@ -206,9 +210,12 @@ pub fn Game.tell(mut g: Game, code: f32, a: f32, b: f32, points: f32) {
     g.nevents += 1
 }
 
+/// Whether the player is riding.
+pub fn Game.live(g: Game) -> bool { g.mode == RIDING || g.mode == PRACTICE }
+
 /// Bank points, multiplied by the flock. Returns what was added.
 pub fn Game.earn(mut g: Game, base: f32) -> f32 {
-    if g.mode != RIDING { return 0.0 }
+    if !g.live() { return 0.0 }
     let got = floor(base * (1.0 + g.flock.to_f32()))
     g.score += got
     got
@@ -218,7 +225,7 @@ pub const COMBO_S: f32 = 4.0
 
 /// Bank a trick. Tricks landed close together build a combo, and the park pays double.
 pub fn Game.trick(mut g: Game, base: f32) -> f32 {
-    if g.mode != RIDING { return 0.0 }
+    if !g.live() { return 0.0 }
     g.combo += 1.0
     g.combo_t = COMBO_S
     g.earn(base * (1.0 + 0.25 * min(g.combo - 1.0, 8.0)) * (1.0 + g.park))

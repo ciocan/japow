@@ -12,6 +12,8 @@ async (page) => {
     const { game, renderer, hud, begin } = window.japow
     // Each picture waits for its moment. `into` is metres since the zone began.
     window.SHOTS = {
+      'first-gate': (h) => h.zone === 0 && h.gates === 0 && h.world > 80,
+      gate: (h) => h.zone === 1 && [2, 32].some((at) => { const d = (at - h.world % 60 + 60) % 60; return d < 13 && d > 9 }),
       bowl: (h, into) => h.zone === 0 && into > 200,
       glade: (h, into) => h.zone === 1 && into > 150,
       pillows: (h, into) => h.zone === 2 && into > 170,
@@ -65,7 +67,7 @@ async (page) => {
       }
       return null
     }
-    begin(1, 4242)
+    begin(3, 4242)
     hud.screen('riding')
     document.getElementById('white').style.display = 'none'
   })

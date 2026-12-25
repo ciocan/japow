@@ -4,8 +4,8 @@ pub const STEP: f32 = 0.0083333333      // the simulation always advances by 1/1
 const G: f32 = 9.81
 const WIND: f32 = 0.0035                // air drag per metre for a rider standing up
 const GRIP: f32 = 4.2                   // metres, the tightest circle a board can be bent into
-const WOUND: f32 = 7.4                  // rad/s, the fastest spin a take-off can throw
-const OPEN: f32 = 0.52                  // how much slower the same spin turns with the arms out
+const TUCKED: f32 = 10.2                // rad/s, the fastest a rider can turn over or round
+const THROW: f32 = 1.15                 // m/s more off the snow when the jump is for a trick
 const KICK: f32 = 0.07                  // seconds the legs take to straighten
 
 /// Advance the rider by one step.
@@ -39,7 +39,6 @@ pub fn Game.ride(mut g: Game, mut px: [f32], dt: f32) {
     let firm = r.groom * g.piste
     r.lean_v += ((want * deepest - r.lean) * mix(80.0, 62.0, firm * fast) - r.lean_v * mix(14.8, 12.8, firm * fast)) * dt
     r.lean += r.lean_v * dt
-    r.wind += (want - r.wind) * ease(12.0, dt)
     r.safe = max(r.safe - dt, 0.0)
     g.jump = max(g.jump - dt, 0.0)
 
@@ -227,18 +226,21 @@ pub fn Game.ride(mut g: Game, mut px: [f32], dt: f32) {
     g.follow_tail(dt)
 }
 
-/// The moment the board leaves the snow. All the spin a jump will ever have is thrown now, or in the
-/// last push off the tail just after.
+/// The moment the board leaves the snow.
 priv fn Game.leave(mut g: Game, mut r: Rider) {
     r.held = 0.0
+    r.threw = 0.0
     r.flip_to = 0.0
     r.flip_v = 0.0
     r.shift = 0.0
     r.facing = floor(r.spin / PI + 0.5)
-    // A butter keeps turning. Shoulders wound up before a jump let go. Rolling off a bump throws nothing.
-    r.twist = if r.pressed > 0.0 { r.spin_v } else if r.since < 0.0 && abs(r.wind) > 0.18 { r.wind * WOUND * 0.75 } else { 0.0 }
-    if r.pressed > 0.0 { g.end_press(mut r) }
     r.eta = g.fall_time(r)
+    r.spin_to = r.facing * PI
+    if r.pressed > 0.0 {
+        // A butter keeps turning, as far as it can go before the snow comes back.
+        r.spin_to = floor((r.spin + r.spin_v * r.eta * 0.8) / PI + 0.5) * PI
+        g.end_press(mut r)
+    }
     // Jumping out of the last carve keeps nothing of the chain.
     r.arc = 0.0
 }
@@ -259,51 +261,56 @@ priv fn Game.fall_time(g: Game, r: Rider) -> f32 {
     step * 90.0
 }
 
-/// Turning in the air. The spin and its direction were settled at take-off; the rider can only tuck to turn
-/// faster, open up to turn slower, and twist the legs under the body, all to meet the snow with the board
-/// pointing along the track.
+/// Turning in the air. A flick throws a full spin or flip, if there is time to bring it round. The rider then
+/// tucks or opens up so that it ends just as the snow comes, and nothing can turn it back the other way.
 priv fn Game.fly_body(mut g: Game, mut r: Rider, want: f32, dt: f32) {
     r.eta = max(r.eta - dt, 0.0)
     if floor(r.air * 12.0) != floor((r.air - dt) * 12.0) { r.eta = g.fall_time(r) }
+    // Going for a trick, the rider pushes off harder. The flick can come just after the feet have left.
+    if (g.flick != 0.0 || g.whirl != 0.0) && r.since < 0.0 && r.air < 0.2 && r.threw == 0.0 {
+        r.threw = 1.0
+        r.v.y += THROW
+        r.eta = g.fall_time(r)
+    }
     let left = max(r.eta, 0.02)
-    let holding = abs(want) > 0.18
-    let early = r.air > 0.10 && r.air < 0.38
-    if holding && early { r.twist += (want * WOUND - r.twist) * ease(9.0, dt) }
+    let reach = TUCKED * 0.94 * (left - 0.05)       // radians still possible
 
-    let way: f32 = if r.twist < 0.0 { -1.0 } else { 1.0 }
-    let most = abs(r.twist)
-    let least = most * OPEN
-    // Where the body will be facing if it stays tucked, or opens up, counted the way it is turning.
-    let body = (r.spin - r.shift) * way
-    let reach: f32 = 0.95       // radians the legs can make up at the end
-    let far = floor((body + most * left + reach) / PI) * PI
-    let near = std.f32.ceil((body + least * left - reach) / PI) * PI
-    // Keep the thumb over to hold the tuck and go for one more half turn; let go to open up and stop early.
-    let goal = if near > far { floor((body + mix(least, most, 0.5) * left) / PI + 0.5) * PI } else if holding && want * way > 0.0 { far } else { near }
-    let turn = clamp((goal - body) / left, least, most)
+    let body = r.spin - r.shift
+    if g.whirl != 0.0 {
+        // A whole turn, or half of one when that is all there is time for.
+        if (r.spin_to - r.facing * PI) * g.whirl > -0.1 {
+            for turn in [TAU, PI] {
+                let to = r.spin_to + g.whirl * turn
+                if abs(to - body) < reach {
+                    r.spin_to = to
+                    g.whirl = 0.0
+                    break
+                }
+            }
+        }
+    }
+    let round = r.spin_to - body
+    let brisk = clamp(abs(round) / max(left - 0.14, 0.05), 1.8, TUCKED)
+    r.spin_v += (clamp(round * 14.0, -brisk, brisk) - r.spin_v) * ease(12.0, dt)
+    // The legs can turn the board under a body that is not spinning. They bring it back to land.
+    let still = 1.0 - sat(abs(round) * 2.0)
     let twisted = r.shift
-    // With no spin to use, the thumb still turns the legs against the shoulders, and they come back.
-    let miss = (goal - body - turn * left) * way
-    let style = if most < 1.0 && holding { want * 0.85 * ramp(0.30, 0.55, left) } else { 0.0 }
-    let aim = clamp(miss, -1.15, 1.15) * ramp(0.62, 0.22, left) + style
-    r.shift += (aim - r.shift) * ease(9.0, dt)
-    r.spin_v += (turn * way - r.spin_v) * ease(10.0, dt)
+    r.shift += (want * 0.75 * still * ramp(0.28, 0.50, left) - r.shift) * ease(9.0, dt)
     r.spin += r.spin_v * dt + r.shift - twisted
 
-    // A flip is thrown the same way: off the snow, or not at all.
     if g.flick != 0.0 {
-        let whole = r.flip_to + g.flick * TAU
-        let room = abs(whole - r.flip) < 9.6 * (left - 0.05)
-        if room && (r.air < 0.55 || r.flip_to != 0.0) { r.flip_to = whole }
-        g.flick = 0.0
+        let to = r.flip_to + g.flick * TAU
+        if r.flip_to * g.flick >= 0.0 && abs(to - r.flip) < reach {
+            r.flip_to = to
+            g.flick = 0.0
+        }
     }
-    let turn_over = r.flip_to - r.flip
-    let tuck = clamp(abs(turn_over) / max(left - 0.14, 0.05), 2.4, 9.6)
-    let over = if turn_over > 0.0 { min(tuck, turn_over * 14.0) } else { max(-tuck, turn_over * 14.0) }
-    r.flip_v += (over - r.flip_v) * ease(12.0, dt)
+    let over = r.flip_to - r.flip
+    let tuck = clamp(abs(over) / max(left - 0.14, 0.05), 2.4, TUCKED)
+    r.flip_v += (clamp(over * 14.0, -tuck, tuck) - r.flip_v) * ease(12.0, dt)
     r.flip += r.flip_v * dt
 
-    let grabbing = g.hold > 0.5 && r.air > 0.22 && abs(want) < 0.55 && abs(turn_over) < 0.4 && left > 0.34
+    let grabbing = g.hold > 0.5 && r.air > 0.22 && abs(over) < 0.4 && left > 0.34
     if grabbing && r.grab < 0.12 { r.grab_kind = pick_grab(r) }
     r.press += (0.0 - r.press) * ease(9.0, dt)
     r.grab += ((if grabbing { 1.0 } else { 0.0 }) - r.grab) * ease(11.0, dt)
@@ -540,9 +547,9 @@ priv fn Game.slide(mut g: Game, mut r: Rider, dt: f32) {
     r.flip_to = 0.0
     r.flip_v = 0.0
     r.shift = 0.0
-    r.twist = 0.0
     r.eta = g.fall_time(r)
     r.facing = floor(r.rail_spin / PI + 0.5)
+    r.spin_to = r.facing * PI
     g.jump = 0.0
     if pop { g.tell(POP, 0.0, 0.0, 0.0) }
 }
@@ -559,7 +566,6 @@ priv fn Game.land(mut g: Game, mut r: Rider, hit: f32, mut px: [f32]) {
     r.since = 0.0
     r.flip = tilt
     r.flip_to = 0.0
-    r.twist = 0.0
     r.shift = 0.0
     // Keep only whether the rider came down backwards.
     r.spin = off + (if abs(half) % 2.0 >= 1.0 { PI } else { 0.0 })
@@ -591,12 +597,12 @@ priv fn Game.land(mut g: Game, mut r: Rider, hit: f32, mut px: [f32]) {
     }
 }
 
-/// Fall over. The flock cushions it; with no birds left the run is done.
+/// Fall over. One fall ends the run.
 /// `keep` is the share of the speed that survives whatever was hit.
 pub fn Game.wipe_out(mut g: Game, mut r: Rider, keep: f32) {
-    if r.safe > 0.0 || r.tumble > 0.0 || g.mode != RIDING { return }
-    let lost = if g.flock > 4 { g.flock - g.flock / 3 } else { min_u64(g.flock.to_u64(), 2).to_u32() }
-    let out = g.flock == 0
+    if r.safe > 0.0 || r.tumble > 0.0 || !g.live() { return }
+    let out = g.mode == RIDING
+    let lost = if out { g.flock } else { min_u64(g.flock.to_u64(), 2).to_u32() }
     let was = r.v
     r.v = r.v.mul(keep)
     // Knocked up off the slope, not off the level, or a fall on a steep hill would be a jump.
@@ -607,7 +613,6 @@ pub fn Game.wipe_out(mut g: Game, mut r: Rider, keep: f32) {
     r.tumble = 0.95 + 0.60 * sat(r.v.len() / 8.0)
     r.rolls = 0.0
     r.spin_v = 0.0
-    r.twist = 0.0
     r.shift = 0.0
     r.kick = 0.0
     r.slash = 0.0
@@ -662,7 +667,7 @@ pub fn Game.meet(mut g: Game) {
             let dx = r.p.x - p.p.x
             let dz = r.p.z - p.p.z
             if p.kind == TORII {
-                if p.met == 0 && s > p.s { g.pass_gate(mut r, o, dx * cos(p.yaw) - dz * sin(p.yaw)) }
+                if p.met == 0 && s > p.s { g.pass_gate(mut r, o, dx) }
                 continue
             }
             let d2 = dx * dx + dz * dz
@@ -704,19 +709,28 @@ pub fn Game.meet(mut g: Game) {
     g.r = r
 }
 
+/// Through the torii, over the fence, or into it.
 priv fn Game.pass_gate(mut g: Game, mut r: Rider, o: u64, across: f32) {
     let p = g.grove.all[o]
     g.grove.all[o].met = 1
-    let post = 2.6 * p.scale
-    if abs(abs(across) - post) < 0.42 {
-        g.wipe_out(mut r, 0.45)
-    } else if abs(across) < post {
-        let f = v3(sin(r.dir), 0.0, -cos(r.dir))
-        r.v = r.v.madd(f, 2.6)
-        let got = g.earn(120.0)
-        g.tell(GATE, across, p.scale, got)
-        g.sparkle(v3(r.p.x, r.p.y + 1.0, r.p.z), r.v.mul(0.9), 14)
+    if r.tumble > 0.0 { return }
+    let post = POST * p.scale
+    let off = abs(across)
+    let through = off < post
+    let high = r.p.y - g.ground.height(g.seed, r.p.x, r.p.z)
+    if abs(off - post) < 0.14 + 0.16 * p.scale || (!through && high < FENCE_UP) {
+        if g.mode == RIDING && r.safe <= 0.0 {
+            // Bamboo does not give. The rider stops where they hit it.
+            r.v = v3(r.v.x * 0.5, r.v.y, abs(r.v.z) * 0.12)
+            g.wipe_out(mut r, 1.0)
+        }
+        return
     }
+    g.gates += 1
+    let got = g.earn(if through { 100.0 } else { 200.0 })
+    // The sign says whether it was jumped.
+    g.tell(GATE, across, if through { g.gates.to_f32() } else { -g.gates.to_f32() }, got)
+    g.sparkle(v3(r.p.x, r.p.y + 1.0, r.p.z), r.v.mul(0.9), 14)
 }
 
 /// A brushed tree drops its snow.
@@ -769,7 +783,23 @@ pub fn Game.autopilot(g: Game) -> f32 {
     let s = -g.r.p.z
     let speed = max(-g.r.v.z, 6.0)
     let ahead = s + speed * mix(0.95, 0.62, r_groom(g))
-    let x = valley(ahead) + flow(g.seed, ahead) + 2.4 * sin(s * 0.075) * (1.0 - r_groom(g))
+    let x = valley(ahead) + flow(g.seed, ahead)
+    // Aim at the next gate once it is close, or from the foot of a jump, which has to be lined up beforehand.
+    let seg = floor((s + 5.0) / KICK_M).to_i32()
+    let reach = ahead
+    for k in kicks_at(g.seed, s + 4.0) {
+        if k.h > 0.0 && k.jib == 0 && s > k.s - k.len - 6.0 && s < k.s && abs(g.r.p.x - valley(s) - k.u) < 5.0 { reach = s + 90.0 }
+    }
+    let best: f32 = 1.0e9
+    for d in 0i32..2 {
+        for gap in gaps_in(g.seed, seg + d) {
+            if gap.scale > 0.0 && gap.s > s + 5.0 && gap.s < min(reach, best) {
+                best = gap.s
+                ahead = gap.s
+                x = valley(gap.s) + gap.u
+            }
+        }
+    }
     let need = std.f32.atan2(x - g.r.p.x, ahead - s)
     clamp((need - g.r.dir) * 2.6, -1.0, 1.0)
 }

@@ -1,15 +1,15 @@
 // Loads the Blood module and gives its buffers names. Shared by the game and by tools/soak.mjs.
 
-export const TITLE = 0, RIDING = 1, OVER = 2
+export const TITLE = 0, RIDING = 1, OVER = 2, PRACTICE = 3
 export const STRIP_FLOATS = 66150
 export const TRAIL_N = 512
 
 /** Offsets into the uniform block and draw list. They mirror game/frame.blood. */
 export const U = { view: 0, light: 16, eye: 32, sky: 36, basis: 52, org: 64, patch: 68, hole: 72, misc: 76, rider: 80, fox: 284, strips: 448, hud: 520, events: 560, shade: 608 }
-export const D = { strips: 1, counts: 130, shadow: 175, puffs: 190, fox: 191, rects: 192 }
-export const KINDS = 15, BINS = KINDS * 3
+export const D = { strips: 1, counts: 130, shadow: 178, puffs: 194, fox: 195, rects: 196 }
+export const KINDS = 16, BINS = KINDS * 3
 
-const SIZES = { uni: 640, draws: 440, inst: 3600 * 8, puffs: 640 * 8, patch: 8192, trail: TRAIL_N * TRAIL_N * 2, stage: STRIP_FLOATS * 2 }
+const SIZES = { uni: 640, draws: 448, inst: 3600 * 8, puffs: 640 * 8, patch: 8192, trail: TRAIL_N * TRAIL_N * 2, stage: STRIP_FLOATS * 2 }
 
 export async function load(source) {
   const { instance } = source instanceof Response || source instanceof Promise
@@ -104,7 +104,7 @@ export class Game {
       mode: h[o], score: h[o + 1], flock: h[o + 2], metres: h[o + 3], speed: h[o + 4], zone: h[o + 5], fox: h[o + 6],
       air: h[o + 7], lean: h[o + 8], tumble: h[o + 9], clock: h[o + 10], sink: h[o + 12], best: h[o + 13], u: h[o + 14],
       dir: h[o + 15], spin: h[o + 16], flip: h[o + 17], combo: h[o + 18], comboLeft: h[o + 19], press: h[o + 20],
-      grind: h[o + 21], chain: h[o + 22], laid: h[o + 23], groom: h[o + 24], park: h[o + 25], twirl: h[o + 26], following: h[o + 27],
+      grind: h[o + 21], chain: h[o + 22], laid: h[o + 23], groom: h[o + 24], park: h[o + 25], twirl: h[o + 26], following: h[o + 27], gates: h[o + 28], world: h[o + 29],
     }
   }
 

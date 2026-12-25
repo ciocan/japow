@@ -204,6 +204,48 @@ pub fn rail_line(seed: i32, k: Kick) -> (V3, V3) {
     )
 }
 
+// ── Gates ────────────────────────────────────────────────────────────────────
+
+pub const POST: f32 = 2.6           // metres from the middle of a torii to its posts, at scale 1
+pub const FENCE_M: f32 = 3.0        // one panel
+pub const FENCE_UP: f32 = 0.6       // clear this, with the legs tucked, and you are over
+
+/// A torii with a fence on both sides that reaches the edges of the run. `scale` is 0 where there is none.
+@derive(Copy, Default)
+pub struct Gap { s: f32, u: f32, scale: f32 }
+
+/// The gates of one 60 m segment: one as it begins, and one half way unless something is built there, the run
+/// is wide enough for a slalom or the ground is rough. They stand on the natural line and close in as the run goes on.
+pub fn gaps_in(seed: i32, seg: i32) -> [Gap; 2] {
+    let all = [Gap.default(); 2]
+    if seg < 1 { return all }
+    let from = seg.to_f32() * KICK_M
+    if seg > 1 {
+        let gap = gap_at(seed, from + 2.0)
+        // Nobody can steer in the air, so the gate after a jump is wide and stands where the jump points.
+        let k = kicks_at(seed, from - 1.0)[0]
+        if k.h > 0.0 && k.jib == 0 {
+            gap.u = mix(gap.u, k.u, 0.5)
+            gap.scale = max(gap.scale, 1.45)
+        }
+        all[0] = gap
+    }
+    let half = zone_at(seed, from + 32.0)
+    if half.piste + half.pillow + half.step > 0.5 { return all }
+    for k in kicks_at(seed, from + 1.0) { if k.h > 0.0 { return all } }
+    all[1] = gap_at(seed, from + 32.0)
+    all
+}
+
+priv fn gap_at(seed: i32, s: f32) -> Gap {
+    // A great torii opens every zone after the first.
+    let opens = s > 200.0 && span_at(seed, s - KICK_M).k != span_at(seed, s).k
+    // Wider where the ground is rough, and on the piste, where the line swings furthest.
+    let zone = zone_at(seed, s)
+    let ease_off = 1.0 + 0.40 * min(zone.pillow + zone.step, 1.0) + 0.20 * zone.piste
+    Gap { s, u: flow_in(zone, s), scale: ease_off * max(if opens { 1.35 } else { 0.0 }, mix(1.90, 0.92, ramp(60.0, 1300.0, s))) }
+}
+
 // ── Height ───────────────────────────────────────────────────────────────────
 
 /// Everything about a line of constant `s` that `height` needs, computed once per row.
@@ -218,16 +260,31 @@ pub struct Row {
     kicks: [Kick; 3]
     gully: f32
     pipe: f32
+    calm: f32       // 1 on the smoothed run-in to a gate
+}
+
+/// Rough snow is raked smooth on the way to a gate, so nothing throws the rider at the last moment.
+priv fn calm_at(seed: i32, s: f32) -> f32 {
+    let most: f32 = 0.0
+    let seg = floor(s / KICK_M).to_i32()
+    for d in 0i32..2 {
+        for gap in gaps_in(seed, seg + d) {
+            if gap.scale > 0.0 { most = max(most, ramp(gap.s - 26.0, gap.s - 13.0, s) * (1.0 - ramp(gap.s + 2.0, gap.s + 12.0, s))) }
+        }
+    }
+    most
 }
 
 pub fn row_at(seed: i32, s: f32) -> Row {
     let zone = zone_at(seed, s)
     let swell = noise(s / 47.0, 3.5 + seed.to_f32())
+    let rough = zone.pillow + zone.step + zone.bump
+    let calm = if rough > 0.2 { calm_at(seed, s) } else { 0.0 }
     Row {
         seed, s, cx: valley(s), turn: valley_turn(s),
         base: -0.38 * s + 4.5 * sin(s * 0.0196) + 1.4 * sin(s * 0.063 + 1.0)
             + zone.roll * 0.8 * swell * sin(s * 0.2),
-        zone, kicks: kicks_at(seed, s), gully: gully_line(s), pipe: park_line(s),
+        zone, kicks: kicks_at(seed, s), gully: gully_line(s), pipe: park_line(s), calm,
     }
 }
 
@@ -270,13 +327,13 @@ pub fn Row.height(r: Row, u: f32) -> f32 {
     let shift = r.seed.to_f32() * 3.7
     let y = r.base
         + (noise(x / 19.0 + shift, r.s / 24.0) - 0.5) * 3.0 * z.bump
-        + (noise(x / 7.0, r.s / 8.5 + shift) - 0.5) * 0.55 * z.bump
+        + (noise(x / 7.0, r.s / 8.5 + shift) - 0.5) * 0.55 * z.bump * (1.0 - r.calm)
     let e = max(abs(u) - z.wide, 0.0)
     y += z.wall * (if e < 20.0 { 0.02 * e * e } else { 8.0 + 0.16 * (e - 20.0) })
     if z.gully > 0.001 { y += z.gully * 4.6 * ramp(2.5, 14.0, abs(u - r.gully)) }
-    if z.pillow > 0.001 && e < 30.0 { y += z.pillow * pillows(r.seed, x, r.s) }
+    if z.pillow > 0.001 && e < 30.0 { y += z.pillow * (1.0 - r.calm) * pillows(r.seed, x, r.s) }
     if z.pipe > 0.001 { y += z.pipe * 4.2 * ramp(4.5, 10.5, abs(u - r.pipe)) }
-    if z.step > 0.001 { y += z.step * 2.7 * cornice(x, r.s) }
+    if z.step > 0.001 { y += z.step * 2.7 * mix(cornice(x, r.s), 0.5, r.calm) }
     for k in r.kicks {
         let tail: f32 = if k.jib > 0 { 0.6 } else { 1.8 }
         if k.h > 0.0 && r.s > k.s - k.len && r.s < k.s + tail {
@@ -399,7 +456,8 @@ pub const LIP: u32 = 11      // blue dye along the edge of a built jump
 pub const FLOOD: u32 = 12
 pub const CAT: u32 = 13      // the piste basher, parked for the day
 pub const POLE: u32 = 14
-pub const KINDS: u64 = 15
+pub const FENCE: u32 = 15    // bamboo, both sides of every gate
+pub const KINDS: u64 = 16
 
 /// Something standing on the mountain.
 @derive(Copy, Default)
@@ -419,14 +477,14 @@ pub struct Prop {
 
 pub const STRIP_M: f32 = 16.0
 pub const STRIPS: u64 = 32
-pub const PER: u64 = 88
+pub const PER: u64 = 112
 
 /// The props of one 16 m strip, in a ring.
 @repr(C)
 pub struct Grove {
     n: [u32; 32]
     key: [i32; 32]
-    all: [Prop; 2816]
+    all: [Prop; 3584]
 }
 
 priv fn ring(k: i32) -> u64 { wrap_cell(k, 32).to_u64() }
@@ -451,6 +509,21 @@ priv fn lay(mut g: Grove, k: i32, kind: u32, p: V3, scale: f32, yaw: f32, tilt: 
     g.n[slot] += 1
 }
 
+/// Plant a torii and run its fence out to both edges, following the snow.
+priv fn Grove.raise_gate(mut g: Grove, seed: i32, k: i32, gap: Gap) {
+    plant(mut g, k, seed, TORII, gap.u, gap.s, gap.scale, 0.0, 0.3)
+    let row = row_at(seed, gap.s)
+    for side in [-1.0f32, 1.0] {
+        let u = gap.u + side * (POST * gap.scale + 0.25)
+        while u * side < 38.5 {
+            let y = row.height(u)
+            let next = row.height(u + side * FENCE_M)
+            lay(mut g, k, FENCE, v3(row.cx + u, y, -gap.s), 1.0, -side * PI * 0.5, (y - next) / FENCE_M)
+            u += side * FENCE_M
+        }
+    }
+}
+
 priv fn inside(s: f32, s0: f32) -> bool { s >= s0 && s < s0 + STRIP_M }
 
 /// Fill strip `k`. The order matters: gates and lanterns first, so a full strip only drops trees.
@@ -462,17 +535,14 @@ pub fn Grove.sow(mut g: Grove, seed: i32, k: i32) {
     let mid = zone_at(seed, s0 + 8.0)
     let span = span_at(seed, s0 + 8.0)
 
-    // A great torii opens every zone after the first.
-    let gate_s = span.from + 8.0
-    if span.k > 0 && inside(gate_s, s0) {
-        plant(mut g, k, seed, TORII, flow(seed, gate_s), gate_s, 1.35, path_yaw(seed, gate_s), 0.3)
+    for d in 0i32..2 {
+        for gap in gaps_in(seed, floor(s0 / KICK_M).to_i32() + d) {
+            if gap.scale > 0.0 && inside(gap.s, s0) { g.raise_gate(seed, k, gap) }
+        }
     }
     if mid.lantern > 0.5 {
         let s = s0 + 4.0
         let side: f32 = if k % 2 == 0 { 1.0 } else { -1.0 }
-        if k % 3 == 0 && abs(gate_s - s) > 20.0 {
-            plant(mut g, k, seed, TORII, flow(seed, s), s, 1.0, path_yaw(seed, s), 0.28)
-        }
         plant(mut g, k, seed, LANTERN, flow(seed, s + 5.0) + side * 5.6, s + 5.0, 1.0, path_yaw(seed, s), 0.42)
         plant(mut g, k, seed, LANTERN, flow(seed, s + 9.0) - side * 6.4, s + 9.0, 0.9, path_yaw(seed, s), 0.40)
         if k % 4 == 0 {
@@ -486,7 +556,8 @@ pub fn Grove.sow(mut g: Grove, seed: i32, k: i32) {
                 plant(mut g, k, seed, FLOOD, side * (mid.wide + 1.6), s0 + 8.0, 1.0, side * 1.9, 0.3)
             }
         }
-        let cat_s = span.from + 130.0
+        // Parked between two gates.
+        let cat_s = floor((span.from + 130.0) / KICK_M) * KICK_M + 17.0
         if span.kind != PIPE && inside(cat_s, s0) {
             let side: f32 = if span.k % 2 == 0 { 1.0 } else { -1.0 }
             let u = side * (mid.wide - 4.0)
@@ -556,6 +627,8 @@ priv fn open_ground(seed: i32, u: f32, s: f32) -> bool {
     if zone.groom > 0.15 && abs(u) < zone.wide + 1.0 { return false }
     let line = flow_in(zone, s)
     if abs(u - line) < 3.8 { return false }
+    // Nothing grows through a fence.
+    for gap in gaps_in(seed, floor(s / KICK_M).to_i32()) { if gap.scale > 0.0 && abs(s - gap.s) < 1.6 { return false } }
     for back in 0..2 {
         for k in kicks_at(seed, s - back.to_f32() * KICK_M) {
             if k.h > 0.0 && s > k.s - k.len - 10.0 && s < k.s + 46.0 && abs(u - k.u) < k.wide + 1.5 { return false }

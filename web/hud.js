@@ -6,9 +6,10 @@ const PLACES = [['Powder bowl', '粉雪'], ['Birch glade', '白樺'], ['Pillow s
 const GRABS = ['', 'indy', 'mute', 'stalefish', 'melon', 'japan']
 // Shown the first two times a zone comes round.
 const TIPS = {
-  5: ['Tricks score double in here', 'Ride up a ramp to slide its rail', 'Slide as you take off to spin'],
+  0: ['Go through the gates', 'Off line? Jump the fence'],
+  5: ['Tricks score double in here', 'Ride up a ramp to slide its rail', 'Flick your right thumb to flip or spin'],
   6: ['Lean hard, then swap edges to link carves', 'Pull down to press, then slide to butter', 'Butter half a turn to carve the mirror image'],
-  8: ['Carve up a wall and flick at the top'],
+  8: ['Carve up a wall and jump at the top'],
 }
 const PAW = '<svg viewBox="0 0 32 32"><path d="M16 15c4 0 8 5 8 9 0 3-3 4-5 3s-4-1-6 0-5 0-5-3c0-4 4-9 8-9zM6 12c2 0 3.500 2 3.500 4S8 19 6.500 19 3 17 3 15s1-3 3-3zm20 0c2 0 3 1 3 3s-2 4-3.500 4-3-1-3-3 1.500-4 3.500-4zM12 4c2 0 3 2 3 4.500S14 13 12.500 13 9 11 9 8.500 10 4 12 4zm8 0c2 0 3 2 3 4.500S21 13 19.500 13 17 11 17 8.500 18 4 20 4z"/></svg>'
 
@@ -32,7 +33,8 @@ export function nameButter(half) { return half ? `Butter ${Math.abs(half) * 180}
 export class Hud {
   constructor() {
     this.score = -1; this.flock = -1; this.paws = -1; this.shown = 0
-    this.best = 0
+    this.best = 0; this.top = 0; this.passed = 0; this.runs = 0
+    try { this.top = Number(localStorage.getItem('japow-gates')) || 0 } catch { /* storage can be blocked */ }
     // The game was spelled differently at first; a best score from then still counts.
     try { this.best = Number(localStorage.getItem('japow-best') ?? localStorage.getItem(Object.keys(localStorage).find((k) => /^jap.w-best$/.test(k)))) || 0 } catch { /* storage can be blocked */ }
     $('fox').lastElementChild.innerHTML = PAW.repeat(6)
@@ -40,7 +42,7 @@ export class Hud {
     this.reset()
   }
 
-  reset() { this.tips = []; this.trick = null; this.shown = 0; this.score = -1; this.combo = 0; $('calls').textContent = ''; $('combo').classList.remove('on'); $('tip').classList.remove('on') }
+  reset() { this.runs++; this.passed = 0; $('gates').textContent = '0'; $('pads').classList.toggle('new', this.runs < 6); this.tips = []; this.trick = null; this.shown = 0; this.score = -1; this.combo = 0; $('calls').textContent = ''; $('combo').classList.remove('on'); $('tip').classList.remove('on') }
 
   best_of(name, points) { if (!this.trick || points > this.trick.points) this.trick = { name, points } }
 
@@ -93,8 +95,8 @@ export class Hud {
       // A negative depth means the rider was switch.
       case 16: if (a > 1 || Math.abs(b) > 1.16) this.call(`${b < 0 ? 'Mirror carve' : b > 1.16 ? 'Laid-out carve' : 'Carve'}${a > 1 ? ` x${a}` : ''}`, points); break
       case 17: this.best_of(nameButter(a), points); this.call(nameButter(a), points); break
-      case 5: this.call('Through the gate', points); break
-      case 6: if (!b) this.call(a > 1 ? `${a} birds flew off` : a ? 'A bird flew off' : 'Tumble'); break
+      // A negative count means the fence was jumped.
+      case 5: if (b < 0) this.call('Over the fence', points); break
       case 7: this.call(a === 0 ? 'Tree shake' : 'Birch brush', points); break
       case 8: this.call('Close one', points); break
       case 9: this.call('Deep carve', points); break
@@ -104,7 +106,26 @@ export class Hud {
     }
   }
 
+  /** Draw the rings under the thumbs, or where the thumbs should go. */
+  pads(input) {
+    const [l, r] = $('pads').children, reach = input.reach
+    const put = (e, t, dx, dy) => {
+      e.classList.toggle('on', !!t)
+      e.style.transform = t ? `translate(${(e.offsetLeft ? t.x0 - e.offsetLeft - 60 : 0).toFixed(1)}px, ${(t.y0 - e.offsetTop - 60).toFixed(1)}px)` : ''
+      e.children[1].style.transform = t ? `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)` : ''
+    }
+    const hold = (v, most) => Math.max(-most, Math.min(most, v))
+    put(l, input.left, input.left ? hold(input.left.x - input.left.x0, reach) : 0, input.pull ? 34 : 0)
+    put(r, input.right, input.right ? hold(input.right.x - input.right.x0, 40) : 0, input.right ? hold(input.right.y - input.right.y0, 40) : 0)
+  }
+
   frame(h, dt) {
+    if (h.gates !== this.passed && h.mode === 1) {
+      this.passed = h.gates
+      const e = $('gates')
+      e.textContent = h.gates
+      e.classList.remove('on'); void e.offsetWidth; e.classList.add('on')
+    }
     // Points roll up rather than jump.
     this.shown += (h.score - this.shown) * (1 - Math.exp(-9 * dt))
     if (h.score - this.shown < 1) this.shown = h.score
@@ -137,11 +158,13 @@ export class Hud {
   }
 
   over(h) {
-    const points = Math.floor(h.score), record = points > this.best
-    $('points').textContent = points.toLocaleString('en')
-    $('record').textContent = record ? (this.best ? 'New best' : 'First tracks') : `Best ${this.best.toLocaleString('en')}`
+    const points = Math.floor(h.score), record = points > this.best, gates = h.gates
+    $('points').textContent = gates
+    $('record').textContent = `${gates === 1 ? 'gate' : 'gates'}${gates > this.top ? ', a new best' : this.top ? `, best ${this.top}` : ''}`
+    if (gates > this.top) { this.top = gates; try { localStorage.setItem('japow-gates', String(gates)) } catch { /* fine without it */ } }
     $('far').textContent = `${Math.floor(h.metres).toLocaleString('en')} m`
-    $('most').textContent = h.best === 1 ? '1 bird' : `${h.best} birds`
+    $('most').textContent = points.toLocaleString('en')
+    $('most').classList.toggle('record', record)
     $('trick').textContent = this.trick?.name ?? 'None yet'
     if (record) { this.best = points; try { localStorage.setItem('japow-best', String(points)) } catch { /* fine without it */ } }
     this.screen('over')

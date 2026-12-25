@@ -1,8 +1,8 @@
 namespace japow
 
 test "every prop is a sound mesh within its triangle budget" {
-    let budget: [u32; 15] = [6000, 3200, 260, 1000, 420, 900, 60, 500, 1600, 600, 600, 30, 260, 520, 90]
-    for kind in 0..15u32 {
+    let budget: [u32; 16] = [6000, 3200, 260, 1000, 420, 900, 60, 500, 1600, 600, 600, 30, 260, 520, 90, 380]
+    for kind in 0..16u32 {
         for lod in 0..3u32 {
             let m = prop_mesh(kind, lod)
             let n = m.count()
