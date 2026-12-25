@@ -33,7 +33,8 @@ export class Hud {
   constructor() {
     this.score = -1; this.flock = -1; this.paws = -1; this.shown = 0
     this.best = 0
-    try { this.best = Number(localStorage.getItem('japow-best')) || 0 } catch { /* storage can be blocked */ }
+    // The game was spelled differently at first; a best score from then still counts.
+    try { this.best = Number(localStorage.getItem('japow-best') ?? localStorage.getItem(Object.keys(localStorage).find((k) => /^jap.w-best$/.test(k)))) || 0 } catch { /* storage can be blocked */ }
     $('fox').lastElementChild.innerHTML = PAW.repeat(6)
     $('tip').addEventListener('animationend', () => this.tip())
     this.reset()

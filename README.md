@@ -1,6 +1,6 @@
 # Japow
 
-A snowboarding game for phones, set in deep Hokkaido powder. The game is written in [Blood](https://github.com/anomalyco/blood) and compiled to a 279 KB WebAssembly module. A small WebGL2 page draws it.
+A snowboarding game for phones, set in deep Hokkaido powder. Japow is what riders call the snow in Japan. The game is written in [Blood](https://github.com/anomalyco/blood) and compiled to a 285 KB WebAssembly module. A small WebGL2 page draws it.
 
 ## Play
 
