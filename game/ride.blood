@@ -11,7 +11,7 @@ const KICK: f32 = 0.07                  // seconds the legs take to straighten
 // The edge limit, for the greybox. docs/game-design.md says what each of these is for.
 pub const CRUISE: f32 = 17.0            // m/s a gentle rider settles at
 const STEEP: f32 = 23.0                 // the same at the great gate of the course, and after it
-const PAST_GATE: f32 = 1.0              // m/s that each wave after the great gate adds to it on the whole run
+const PAST_GATE: f32 = 1.5              // m/s that each wave after the great gate adds to it on the whole run
 const FASTEST: f32 = 28.0               // m/s that linked carves can build to
 const SOFT_CRUISE: f32 = 2.0            // m/s that powder takes off a gentle rider
 const SOFT_FASTEST: f32 = 22.0          // m/s that carves can build to in powder
@@ -19,6 +19,7 @@ const SOFT_WEAR: f32 = 0.85             // how fast powder wears an edge, agains
 const EASY: f32 = 0.60                  // share of the deepest lean that never wears the edge
 const SKID_S: f32 = 0.40                // seconds of holding on through a skid before the fall
 const SAVE_S: f32 = 0.18                // seconds of easing off that end one
+const SEEN_S: f32 = 0.12                // seconds before anybody can have answered one
 const CROOKED: f32 = 0.44               // radians off that turn a landing into a skid, 25 degrees
 const LOST: f32 = 1.05                  // and into a fall, 60 degrees
 
@@ -413,7 +414,7 @@ priv fn Game.cruise(g: Game) -> f32 {
     if !g.run() { return pace }
     // Past the great gate it goes on getting faster, a little with every wave, or a careful rider would never fall.
     let past = max(-g.r.p.z - COURSE_S - GREAT_M, 0.0) / WAVE_M
-    pace + min(past * PAST_GATE, 6.0) - SOFT_CRUISE * (1.0 - g.r.groom)
+    pace + min(past * PAST_GATE, 8.0) - SOFT_CRUISE * (1.0 - g.r.groom)
 }
 
 // ── The edge limit ───────────────────────────────────────────────────────────
@@ -429,7 +430,14 @@ priv fn Game.wear_edge(mut g: Game, mut r: Rider, want: f32, deepest: f32, dt: f
         return
     }
     if r.skid > 0.0 {
+        // A skid from a landing with the thumb in the middle belongs to neither side until the first real push.
+        if r.skid_on == 0.0 && abs(want) > EASY { r.skid_on = sign(want) }
         let holding = want * r.skid_on
+        if holding < -0.35 && r.skid + r.eased < SEEN_S {
+            // Nobody can have seen the skid yet, so this swap was already on its way, and it clears the edge.
+            g.save_edge(mut r)
+            return
+        }
         if holding < -0.35 {
             g.wipe_out(mut r, 0.85, CAUGHT)
             return
@@ -443,10 +451,7 @@ priv fn Game.wear_edge(mut g: Game, mut r: Rider, want: f32, deepest: f32, dt: f
         if r.skid > SKID_S {
             g.wipe_out(mut r, 0.90, WASHED)
         } else if r.eased > SAVE_S {
-            r.skid = 0.0
-            r.wear = 0.35
-            g.saves += 1
-            g.tell(SAVE, 0.0, 0.0, 0.0)
+            g.save_edge(mut r)
         }
         return
     }
@@ -459,8 +464,23 @@ priv fn Game.wear_edge(mut g: Game, mut r: Rider, want: f32, deepest: f32, dt: f
         let fresh = if g.run() { mix(0.35, 1.0, sat(r.since / 0.6)) } else { 1.0 }
         r.wear = max(r.wear - 3.5 * fresh * dt, 0.0)
     }
-    if r.wear >= 1.0 { g.lose_edge(mut r, if r.lean > 0.0 { 1.0 } else { -1.0 }) }
+    if r.wear < 1.0 { return }
+    let side = sign(r.lean)
+    // The lean follows the thumb. A thumb already on its way to the other edge is doing the right thing.
+    if want * side < 0.0 { r.wear = 0.99 } else { g.lose_edge(mut r, side) }
 }
+
+priv fn Game.save_edge(mut g: Game, mut r: Rider) {
+    r.skid = 0.0
+    r.wear = 0.35
+    g.saves += 1
+    g.tell(SAVE, 0.0, 0.0, 0.0)
+}
+
+priv fn sign(x: f32) -> f32 { if x < 0.0 { -1.0 } else { 1.0 } }
+
+/// Which edge the thumb is asking for as the board lands, or 0 for neither.
+priv fn Game.landing_side(g: Game) -> f32 { if abs(g.steer) > 0.35 { sign(g.steer) } else { 0.0 } }
 
 /// The board lets go. Holding the thumb toward `side` from here is what washes out.
 priv fn Game.lose_edge(mut g: Game, mut r: Rider, side: f32) {
@@ -501,7 +521,8 @@ priv fn Game.link(mut g: Game, mut r: Rider, dt: f32) {
         // Each clean carve on a new edge pushes the rider on a little faster.
         let soft = g.run() && r.groom < 0.5
         let clean = r.peak > (if soft { 0.62 } else { 0.75 })
-        if clean && (side != r.edge || r.linked >= 2.6) { r.pace = min(r.pace + (if soft { 0.5 } else { 1.0 }), if soft { SOFT_FASTEST } else { FASTEST }) }
+        // Whoever is faster than that already keeps what they have.
+        if clean && (side != r.edge || r.linked >= 2.6) { r.pace = max(r.pace, min(r.pace + (if soft { 0.5 } else { 1.0 }), if soft { SOFT_FASTEST } else { FASTEST })) }
         r.edge = side
         r.linked = 0.0
         // Carving the mirror image is worth half as much again. The sign tells the page.
@@ -652,7 +673,8 @@ priv fn Game.slide(mut g: Game, mut r: Rider, dt: f32) {
     r.v.y += if pop { 4.6 } else { 1.3 }
     r.grind = 0.0
     r.clear = 0.5
-    r.safe = max(r.safe, 0.7)
+    // Long enough to be clear of the rail. On the run a trick off its end has to land like any other.
+    r.safe = max(r.safe, if g.run() { 0.25 } else { 0.7 })
     r.air = 0.002
     r.off = 1.0
     r.held = 0.0
@@ -723,7 +745,12 @@ priv fn Game.touch_down(mut g: Game, mut r: Rider, time: f32, weight: f32, crook
     let grabbing = g.hold > 0.5 && r.grab > 0.35
     // The harder it comes down, the more of the edge it takes.
     r.wear = max(r.wear, 0.7 * ramp(0.25, 0.75, weight))
-    if (crooked > CROOKED || grabbing) && r.skid <= 0.0 && r.safe <= 0.0 { g.lose_edge(mut r, if g.steer < 0.0 { -1.0 } else { 1.0 }) }
+    if r.skid > 0.0 {
+        // A hop does not end a skid, but the thumb may have moved in the air.
+        r.skid_on = g.landing_side()
+    } else if (crooked > CROOKED || grabbing) && r.safe <= 0.0 {
+        g.lose_edge(mut r, g.landing_side())
+    }
     let turns = abs(turned)
     let over = abs(flips)
     let base = 25.0 * turns * turns + 250.0 * over + 100.0 * max(over - 1.0, 0.0) + (if r.held > 0.18 { 120.0 * r.held } else { 0.0 })

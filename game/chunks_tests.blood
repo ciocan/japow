@@ -108,6 +108,11 @@ test "every chunk of the run leaves both lines open" {
                 assert abs(gap - 6.5) < 0.01
                 assert gates[1].scale < gates[0].scale
             }
+            if c.kind == BEND {
+                // Nobody has time to cross the slope after a big jump.
+                let before = chunk_in(seed, c.k - 1)
+                if before.kind == KICKER || before.kind == DROP { assert before.side == c.side }
+            }
             // The safe line goes round whatever is built, and the snow under it never falls away.
             for j in c.kicks() { if j.h > 0.0 { assert abs(line_at(seed, j.s, false) - j.u) > j.wide * 1.5 } }
             if c.kind == DROP {

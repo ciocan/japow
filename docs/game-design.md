@@ -49,13 +49,15 @@ Lean depth and hold time work together.
 
 A skid lasts about 0.4 seconds and has three outcomes. Ease off and you save it. Hold on and you wash out. Yank to the other edge and you catch an edge.
 
+A swap that was already on its way when the board let go is safe. Nobody can answer a skid in its first 0.12 seconds, so a thumb that crosses that early counts as a save.
+
 There is no meter. The player hears a clean hiss turn into a chatter, sees the spray grow and sees the rider start to shake, all before the skid. Vibration can only be an extra, because Safari on iPhone has none.
 
 ### Landings
 
 A flick always starts the trick. Up or down is a whole flip, and left or right is half a turn. If there is time, the rider finishes it for you. If not, you land partway round.
 
-A hop off the flat lasts about 0.45 seconds and a flip needs about 0.75, so flips need a kicker or a drop. Those give about a second, which is one flip, or two with speed and a jump off the lip.
+A hop off the flat lasts about 0.45 seconds and a flip needs about 0.75, so flips need a kicker or a drop. Those give about a second, which is one flip, or two with speed and a jump off the lip. A flick on the snow jumps and flips at once, so the best moment is at the lip.
 
 | Off by           | Result              |
 | ---------------- | ------------------- |
@@ -123,6 +125,7 @@ There is one score and one multiplier.
 | Flip        | 250, and 600 for two                                            |
 | Spin        | 25 for half a turn, 100 for a whole one, 225 for one and a half |
 | Grab        | 120 for each second held                                        |
+| Rail        | 50, 12 a metre, and 160 for each second sideways                |
 | Extra bird  | 50 for one that finds the flock of 12 full                      |
 
 The flock multiplies all of it. No birds is x1, one bird is x2, and so on. A run starts with no birds. Birds wait only on risky lines, so they also show the player where those lines are. Every skid scares off half the flock.
@@ -164,7 +167,7 @@ Playtests should answer these.
 
 1. Can players feel the edge limit without a meter? Everything depends on this one.
 2. Is losing half the flock too harsh? If players ride gently to protect it, yes.
-3. Can a careful rider last forever past the great gate? No longer. The mountain goes on getting faster after it, and of 60 careful bots with human reaction times, 55 fell within four minutes. Whether that is soon enough is for people to say.
+3. Can a careful rider last forever past the great gate? No longer. The mountain goes on getting faster after it. Of 60 careful bots with a reaction time of 0.2 seconds, half fell within 130 seconds and three quarters within 170. Whether that is soon enough is for people to say.
 4. Is wave 1 dull after 50 runs? If so, cut it to two chunks.
 5. Is a 9 m rail long enough to feel like a decision? It lasts about half a second at 20 m/s, and it is the first chunk to cut.
 
@@ -173,4 +176,4 @@ These need a decision that the design talks did not cover.
 6. Can the rider still jump a fence? Settled while building: no. A hop is lower than a fence.
 7. How fast does wear clear? Too fast, and quick swaps make the edge free. Too slow, and linking carves stops being the safe way to ride hard. The greybox clears a worn-out edge in about 0.3 seconds.
 8. How many birds wait on each risky line? The greybox has 2 on an open slope, 1 at the twin gates and 3 each on the bend and the slalom. A bot with good reactions averages 3 to 4 birds and scores about 12,000. A perfect one fills its flock of 12 in the first 20 seconds, so a bird that finds the flock full now pays 50 points, times the flock.
-9. Does daring pay for a beginner? A bot that picks its risks, with a reaction time of 0.22 seconds, scores about 14,800. The same bot scores 1,800 on safe lines only and 11,600 going for everything. So choosing pays best, which is the point. The slowest bots still do better on the safe line.
+9. Does daring pay for a beginner? A bot that picks its risks, with a reaction time of 0.22 seconds, scores about 16,700. The same bot scores 2,100 on safe lines only and 11,600 going for everything. So choosing pays best, which is the point. The slowest bots still do better on the safe line.
