@@ -35,9 +35,9 @@ export const HudView = memo(function HudView() {
     >
       <div
         id="gates"
-        className="absolute inset-x-0 top-[calc(var(--top)+62px)] text-center text-[clamp(56px,19vmin,92px)] leading-none tabular-nums ink-[.2em] data-on:animate-gate short:top-(--top) short:text-[52px]"
+        className="absolute inset-x-0 top-[calc(var(--top)+62px)] text-center text-[clamp(56px,19vmin,92px)] leading-none tabular-nums ink-[.2em] group-data-course/app:top-[calc(var(--top)+84px)] data-on:animate-gate short:top-(--top) short:text-[52px]"
       />
-      <div className="absolute top-(--top) left-(--side) group-data-lab/app:hidden">
+      <div className="absolute top-(--top) left-(--side) group-data-lab/app:not-group-data-course/app:hidden">
         <div id="score" className="text-[clamp(30px,9.4vmin,46px)] leading-[1.1] tabular-nums ink-[.24em]" />
         <div id="flock" className="group/flock mt-0.5 flex h-[30px] items-center" />
       </div>

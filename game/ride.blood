@@ -10,6 +10,7 @@ const KICK: f32 = 0.07                  // seconds the legs take to straighten
 
 // The edge limit, for the greybox. docs/game-design.md says what each of these is for.
 pub const CRUISE: f32 = 17.0            // m/s a gentle rider settles at
+const STEEP: f32 = 23.0                 // the same at the great gate of the course, and after it
 const FASTEST: f32 = 28.0               // m/s that linked carves can build to
 const EASY: f32 = 0.60                  // share of the deepest lean that never wears the edge
 const SKID_S: f32 = 0.40                // seconds of holding on through a skid before the fall
@@ -112,6 +113,7 @@ pub fn Game.ride(mut g: Game, mut px: [f32], dt: f32) {
             along -= min(0.03 * weight + plough * along * abs(along) + 0.045 * r.press * along + 0.42 * weight * across * sat(along / 3.0), 40.0) * dt
             if g.lab() {
                 // The legs drive the board out of each clean carve. A skid scrubs speed off.
+                r.pace = max(r.pace, g.cruise())
                 along += (clamp((r.pace - along) * 3.0, -4.0, 7.0) * (1.0 - r.loose) - 12.0 * r.loose) * dt
             }
             // Too slow to glide, the rider skates.
@@ -388,6 +390,11 @@ priv fn Game.carve(mut g: Game, mut px: [f32]) {
     g.old = mark
 }
 
+/// The speed that the mountain gives a rider who never leans deep.
+priv fn Game.cruise(g: Game) -> f32 {
+    if g.course() { mix(CRUISE, STEEP, sat((-g.r.p.z - COURSE_S) / GREAT_M)) } else { CRUISE }
+}
+
 // ── The edge limit ───────────────────────────────────────────────────────────
 
 /// Holding a deep lean wears the edge, faster at speed. Easing off or swapping edges clears it. A worn-out edge
@@ -436,7 +443,9 @@ priv fn Game.wear_edge(mut g: Game, mut r: Rider, want: f32, deepest: f32, dt: f
     r.eased = 0.0
     r.arc = -9.0        // this carve no longer counts
     r.chain = 0.0
-    r.pace = max(r.pace - 5.0, CRUISE)
+    r.pace = max(r.pace - 5.0, g.cruise())
+    // The birds do not like it.
+    if g.course() { g.scatter((g.flock + 1) / 2) }
     g.skids += 1
     g.cam.shake = max(g.cam.shake, 0.30)
     g.tell(SKID, r.skid_on, 0.0, 0.0)
@@ -448,7 +457,7 @@ priv fn Game.wear_edge(mut g: Game, mut r: Rider, want: f32, deepest: f32, dt: f
 priv fn Game.link(mut g: Game, mut r: Rider, dt: f32) {
     r.linked += dt
     let lean = abs(r.lean)
-    if r.linked > 2.6 && r.arc <= 0.0 { r.pace = max(r.pace - 1.5 * dt, CRUISE) }
+    if r.linked > 2.6 && r.arc <= 0.0 { r.pace = max(r.pace - 1.5 * dt, g.cruise()) }
     let side: f32 = if r.lean > 0.0 { 1.0 } else { -1.0 }
     if r.groom < 0.4 || r.tumble > 0.0 || r.press > 0.3 {
         r.arc = 0.0
@@ -467,7 +476,9 @@ priv fn Game.link(mut g: Game, mut r: Rider, dt: f32) {
         r.linked = 0.0
         // Carving the mirror image is worth half as much again. The sign tells the page.
         let switched = cos(r.spin) < -0.5
-        let got = g.earn((28.0 + 14.0 * min(r.chain, 12.0)) * (if r.peak > 1.16 { 1.7 } else { 1.0 }) * (if switched { 1.5 } else { 1.0 }))
+        // On the course a clean carve is worth the same wherever it comes in a chain, and pays in speed besides.
+        let got = if g.course() { if r.peak > 0.75 { g.earn(if r.peak > 1.16 { 40.0 } else { 25.0 }) } else { 0.0 } }
+            else { g.earn((28.0 + 14.0 * min(r.chain, 12.0)) * (if r.peak > 1.16 { 1.7 } else { 1.0 }) * (if switched { 1.5 } else { 1.0 })) }
         g.tell(CARVE, r.chain, if switched { -r.peak } else { r.peak }, got)
     }
     r.arc = 0.0
@@ -773,11 +784,11 @@ pub fn Game.meet(mut g: Game) {
                 r.v = r.v.mul(0.97)
                 g.shed(p)
                 g.dust = max(g.dust, 0.45)
-                let got = g.earn(60.0)
+                let got = if g.lab() { 0.0 } else { g.earn(60.0) }
                 g.tell(BRUSH, p.kind.to_f32(), 0.0, got)
             } else if dist < 2.0 && s > p.s && r.v.z < -9.0 && p.kind != HUT {
                 g.grove.all[o].met = 1
-                let got = g.earn(30.0)
+                let got = if g.lab() { 0.0 } else { g.earn(30.0) }
                 g.tell(CLOSE, 0.0, 0.0, got)
             }
         }
@@ -789,6 +800,10 @@ pub fn Game.meet(mut g: Game) {
 priv fn Game.pass_gate(mut g: Game, mut r: Rider, o: u64, across: f32) {
     let p = g.grove.all[o]
     g.grove.all[o].met = 1
+    if g.course() {
+        g.cross(mut r, p)
+        return
+    }
     if r.tumble > 0.0 { return }
     let post = POST * p.scale
     let off = abs(across)

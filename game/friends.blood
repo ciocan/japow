@@ -18,6 +18,15 @@ pub fn Game.hatch(mut g: Game, p: V3, state: u32) -> bool {
 /// Leave birds waiting along the natural line of a strip that has just been sown.
 pub fn Game.perch(mut g: Game, k: i32) {
     let s0 = k.to_f32() * STRIP_M
+    if g.course() {
+        for d in 0i32..2 {
+            let c = floor(s0 / CHUNK_M).to_i32() + d
+            if c < 1 { continue }
+            for p in chunk_in(g.seed, c).risky() {
+                if p.s > 0.0 && inside(p.s, s0) { g.hatch(v3(valley(p.s) + p.u, row_at(g.seed, p.s).height(p.u) + 1.15, -p.s), 1) }
+            }
+        }
+    }
     if s0 < 100.0 || g.lab() { return }
     for kick in kicks_at(g.seed, s0 + 8.0) {
         if kick.h > 0.0 && inside(kick.s, s0) && kick.u == kicks_at(g.seed, s0 + 8.0)[0].u {
@@ -71,7 +80,8 @@ pub fn Game.fly(mut g: Game, dt: f32) {
         if b.state == 1 {
             let d = b.p.sub(v3(r.p.x, r.p.y + 0.9, r.p.z))
             b.yaw = sin(b.age * 1.3 + b.seed * TAU) * 0.6 + PI
-            if d.len() < 2.3 && r.tumble <= 0.0 && g.live() {
+            // On the course a bird has to be ridden to, or the safe line would gather some.
+            if d.len() < (if g.lab() { 1.25 } else { 2.3 }) && r.tumble <= 0.0 && g.live() {
                 if g.flock < FLOCK_MAX {
                     b.state = 2
                     b.v = r.v.mul(0.6)
@@ -82,7 +92,8 @@ pub fn Game.fly(mut g: Game, dt: f32) {
                     b.v = v3(r.v.x * 0.5, 6.0, r.v.z * 0.5)
                 }
                 b.age = 0.0
-                let got = g.earn(25.0)
+                g.caught += 1
+                let got = if g.lab() { 0.0 } else { g.earn(25.0) }
                 g.tell(TWEET, g.flock.to_f32(), 0.0, got)
                 g.sparkle(b.p, r.v.mul(0.8), 9)
             } else if b.p.z > r.p.z + 14.0 {

@@ -1,0 +1,184 @@
+namespace japow
+
+// Step 2 of docs/greybox.md: a course built from 60 m chunks. Each asks one question and has a safe line and a
+// risky line, with birds on the risky one. docs/run-design.md says what they are for. Like the rest of the
+// mountain, the course is a pure function of the seed and `s`.
+
+pub const CHUNK_M: f32 = 60.0       // the same as KICK_M, so one chunk is one segment
+pub const COURSE_S: f32 = 60.0      // where the first chunk starts
+pub const GREAT_M: f32 = 1200.0     // metres to the great gate
+const HARD_M: f32 = 480.0           // metres before a hard pair may come
+
+// The questions.
+pub const OPEN: u32 = 0             // rest, or build speed?
+pub const TWIN: u32 = 1             // which opening?
+pub const BEND: u32 = 2             // hold on, or go wide?
+pub const SLALOM: u32 = 3           // how many can I link?
+
+/// One chunk. `side` is where its risky line goes, -1 or 1.
+@derive(Copy)
+pub struct Chunk { k: i32, from: f32, kind: u32, side: f32 }
+
+/// A place on the course: metres down the hill, and metres right of the middle.
+@derive(Copy, Default)
+pub struct Point { s: f32, u: f32 }
+
+/// Seeds from -1000 down are courses. Those from -1 to -997 are the bare piste of step 1.
+pub fn on_course(seed: i32) -> bool { seed <= -1000 }
+
+/// The chunk at place `k`, where 1 is the first. Every fourth is an open slope to rest on, and between rests no
+/// chunk comes twice in a row.
+pub fn chunk_in(seed: i32, k: i32) -> Chunk {
+    let lead = wrap_cell(k - 1, 4)
+    let first = k - lead
+    let now = Chunk { k: first, from: first.to_f32() * CHUNK_M, kind: OPEN, side: if at(first, seed, 72) < 0.5 { -1.0 } else { 1.0 } }
+    for i in first + 1..k + 1 {
+        let from = i.to_f32() * CHUNK_M
+        let side: f32 = if at(i, seed, 72) < 0.5 { -1.0 } else { 1.0 }
+        let kind = 1 + (at(i, seed, 71) * 2.999).to_u32()
+        if kind == now.kind { kind = 1 + (kind + (at(i, seed, 73) * 1.999).to_u32()) % 3 }
+        if now.kind == BEND && kind == TWIN {
+            // A hard pair: the bend throws the rider one way, and the narrow gate is on the other.
+            if from - COURSE_S < HARD_M { kind = SLALOM } else { side = -now.side }
+        }
+        now = Chunk { k: i, from, kind, side }
+    }
+    now
+}
+
+priv fn Chunk.point(c: Chunk, q: f32, u: f32) -> Point { Point { s: c.from + q, u: u * c.side } }
+
+/// Where the birds of a chunk wait. An `s` of 0 means no bird. The first 20 m of every chunk stay clear.
+/// A search for the best possible ride reached every bird without a skid up to 28 m/s on the open slope and through
+/// the twin gates, 26 round the bend and 23 in the slalom. Spread them wider and that fails.
+pub fn Chunk.risky(c: Chunk) -> [Point; 3] {
+    let none = Point.default()
+    if c.kind == TWIN { return [c.point(45.0, 11.8), none, none] }
+    if c.kind == BEND { return [c.point(26.0, 5.2), c.point(41.0, 9.0), c.point(56.0, 5.2)] }
+    if c.kind == SLALOM { return [c.point(20.0, 4.0), c.point(39.0, 0.7), c.point(58.0, 4.0)] }
+    [c.point(24.0, 4.0), c.point(53.0, -4.0), none]
+}
+
+/// The one point that the safe line has to pass. Between chunks it comes back toward the middle.
+pub fn Chunk.safe(c: Chunk) -> Point {
+    if c.kind == TWIN { c.point(45.0, -2.0) } else if c.kind == BEND { c.point(41.0, 2.8) }
+        else if c.kind == SLALOM { c.point(39.0, -2.0) } else { c.point(30.0, 0.0) }
+}
+
+/// The openings in a chunk's fence, the safe one first.
+pub fn Chunk.gates(c: Chunk) -> [Gap; 2] {
+    let all = [Gap.default(); 2]
+    if c.kind == TWIN {
+        all[0] = Gap { s: c.from + 45.0, u: -2.0 * c.side, scale: 5.0 / POST }
+        all[1] = Gap { s: c.from + 45.0, u: 11.8 * c.side, scale: 2.3 / POST }
+    } else if c.kind == BEND {
+        all[0] = Gap { s: c.from + 41.0, u: 7.2 * c.side, scale: 6.0 / POST }
+    }
+    all
+}
+
+/// Where the safe or the risky line is at `s`. It swings smoothly from each point to the next.
+pub fn line_at(seed: i32, s: f32, risky: bool) -> f32 {
+    let here = floor(s / CHUNK_M).to_i32()
+    let a = Point { s: 0.0, u: 0.0 }
+    let b = Point { s: 1.0e9, u: 0.0 }
+    for k in here - 1..here + 2 {
+        if k < 1 { continue }
+        let c = chunk_in(seed, k)
+        let points = if risky { c.risky() } else { [c.safe(), Point.default(), Point.default()] }
+        for p in points {
+            if p.s <= 0.0 { continue }
+            if p.s <= s { a = p } else if p.s < b.s { b = p }
+        }
+    }
+    if b.s > 1.0e8 { return a.u }
+    let t = sat((s - a.s) / (b.s - a.s))
+    mix(a.u, b.u, 0.5 - 0.5 * cos(t * PI))
+}
+
+/// How far to turn, in radians, to be on a line in `ahead` metres.
+pub fn Game.aim(g: Game, ahead: f32, risky: bool) -> f32 {
+    let s = -g.r.p.z + ahead
+    std.f32.atan2(valley(s) + line_at(g.seed, s, risky) - g.r.p.x, ahead) - g.r.dir
+}
+
+/// Fence a chunk off, all but its openings, and mark the great gate and the turns of the risky line.
+pub fn Grove.lay_out(mut g: Grove, seed: i32, k: i32, s0: f32) {
+    let great = COURSE_S + GREAT_M
+    if inside(great, s0) { plant(mut g, k, seed, TORII, 0.0, great, 3.4, 0.0, 0.3) }
+    let at_k = floor(s0 / CHUNK_M).to_i32()
+    for d in 0i32..2 {
+        if at_k + d < 1 { continue }
+        let c = chunk_in(seed, at_k + d)
+        let gates = c.gates()
+        if gates[0].scale > 0.0 && inside(gates[0].s, s0) {
+            let two = gates[1].scale > 0.0
+            for gap in gates { if gap.scale > 0.0 { plant(mut g, k, seed, TORII, gap.u, gap.s, gap.scale, 0.0, 0.3) } }
+            // Out to both edges from the outermost posts. With two openings, the narrow one is on `side`.
+            let far = if two { gates[1] } else { gates[0] }
+            g.fence(seed, k, far.s, far.u + c.side * (POST * far.scale + 0.25), c.side, 38.5)
+            g.fence(seed, k, far.s, gates[0].u - c.side * (POST * gates[0].scale + 0.25), -c.side, 38.5)
+            if two { g.fence(seed, k, far.s, gates[0].u + c.side * (POST * gates[0].scale + 0.25), c.side, 9.0) }
+        }
+        if c.kind != BEND && c.kind != SLALOM { continue }
+        // A flag on the inside of each turn: go round it, not across it.
+        let middle = if c.kind == BEND { 0.0 } else { 2.35 * c.side }
+        for p in c.risky() {
+            if p.s <= 0.0 || !inside(p.s, s0) { continue }
+            let out: f32 = if p.u > middle { 1.0 } else { -1.0 }
+            plant(mut g, k, seed, FLAG, p.u - out * 1.8, p.s, 1.0, 0.0, 0.0)
+        }
+    }
+}
+
+/// Fence panels from `u`, going `way`, until they pass `end` metres from the middle.
+priv fn Grove.fence(mut g: Grove, seed: i32, k: i32, s: f32, u: f32, way: f32, end: f32) {
+    let row = row_at(seed, s)
+    let x = u
+    while x * way < end - 0.1 {
+        let y = row.height(x)
+        let next = row.height(x + way * FENCE_M)
+        lay(mut g, k, FENCE, v3(row.cx + x, y, -s), 1.0, -way * PI * 0.5, (y - next) / FENCE_M)
+        x += way * FENCE_M
+    }
+}
+
+/// Crossing a fence line: through an opening, or into the bamboo. Both posts of a pair ask, so it is judged once.
+pub fn Game.cross(mut g: Game, mut r: Rider, p: Prop) {
+    let k = floor(p.s / CHUNK_M).to_i32()
+    if r.tumble > 0.0 || k == g.crossed { return }
+    g.crossed = k
+    if p.s > COURSE_S + GREAT_M - 1.0 && p.s < COURSE_S + GREAT_M + 1.0 {
+        g.tell(GREAT, 0.0, 0.0, 0.0)
+        g.sparkle(v3(r.p.x, r.p.y + 1.0, r.p.z), r.v.mul(0.9), 24)
+        return
+    }
+    let u = r.p.x - valley(p.s)
+    for gap in chunk_in(g.seed, k).gates() {
+        if gap.scale > 0.0 && abs(u - gap.u) < POST * gap.scale - 0.25 {
+            g.gates += 1
+            g.tell(GATE, u - gap.u, g.gates.to_f32(), 0.0)
+            g.sparkle(v3(r.p.x, r.p.y + 1.0, r.p.z), r.v.mul(0.9), 14)
+            return
+        }
+    }
+    if g.mode == RIDING && r.safe <= 0.0 {
+        r.v = v3(r.v.x * 0.5, r.v.y, abs(r.v.z) * 0.12)
+        g.wipe_out(mut r, 1.0, STRUCK)
+    }
+}
+
+/// Note which line the rider took through the chunk they have just left. Half its birds or more is the risky one.
+pub fn Game.follow_course(mut g: Game) {
+    if !g.course() || !g.live() { return }
+    let k = floor(-g.r.p.z / CHUNK_M).to_i32()
+    if k == g.chunk { return }
+    if g.chunk >= 1 && k == g.chunk + 1 {
+        let c = chunk_in(g.seed, g.chunk)
+        let birds: u32 = 0
+        for p in c.risky() { if p.s > 0.0 { birds += 1 } }
+        g.tell(LINE, c.kind.to_f32(), if g.caught * 2 >= birds { 1.0 } else { 0.0 }, 0.0)
+    }
+    g.chunk = k
+    g.caught = 0
+}

@@ -2,6 +2,7 @@
 // times a second, so it writes to the elements in components/hud.tsx itself instead of going through React.
 
 import type { Input } from './input'
+import type { EdgeMode } from './edge'
 import { E, RIDING, type GameEvent, type Readout } from './module'
 
 /** Classes for the elements made here. */
@@ -164,10 +165,10 @@ export class Hud {
   private readonly fox = find('fox')
   private readonly rings = find('pads')
 
-  /** `lab` is the greybox mountain, which shows the speed and nothing else. */
+  /** `lab` is the greybox step being ridden. Both show the speed, and only step 2 has a score and birds. */
   constructor(
     signal: AbortSignal,
-    private readonly lab = false,
+    private readonly lab: EdgeMode | null = null,
   ) {
     this.hint.addEventListener('animationend', () => this.tip(), { signal })
     this.reset()
@@ -227,7 +228,8 @@ export class Hud {
   event([code, a, b, points]: GameEvent) {
     if (this.lab) {
       if (code === E.save) this.call('Saved')
-      else if (code === E.carve && a > 1) this.call(`Clean carve x${a}`)
+      else if (code === E.great) this.call('The great gate!')
+      else if (code === E.carve && a > 1) this.call(`Clean carve x${a}`, points)
       return
     }
     switch (code) {
@@ -286,9 +288,8 @@ export class Hud {
     if (this.lab) {
       const kmh = Math.round(h.speed * 3.6)
       if (kmh !== this.passed) this.gates.textContent = String((this.passed = kmh))
-      return
-    }
-    if (h.gates !== this.passed && h.mode === RIDING) {
+      if (this.lab !== 'course') return
+    } else if (h.gates !== this.passed && h.mode === RIDING) {
       this.passed = h.gates
       this.gates.textContent = String(h.gates)
       replay(this.gates)

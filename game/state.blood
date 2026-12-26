@@ -10,6 +10,8 @@ pub const PRACTICE: u32 = 3   // riding, but fences do not stop you and falls ge
 
 /// Added to a mode, starts the greybox mountain of docs/greybox.md: one endless piste where the edge can give out.
 pub const LAB: u32 = 8
+/// The same for step 2, a course of chunks with birds and a score.
+pub const COURSE: u32 = 16
 
 // What ended a run.
 pub const WASHED: u32 = 1       // held a deep lean through a skid
@@ -157,6 +159,9 @@ pub struct Game {
     fell: f32           // how fast the rider was going, m/s
     skids: u32
     saves: u32
+    chunk: i32          // the chunk the rider is in
+    crossed: i32        // the last one whose fence they crossed
+    caught: u32         // birds gathered in this chunk
     score: f32
     start: f32
     flock: u32
@@ -221,6 +226,8 @@ pub const CARVE: f32 = 16.0
 pub const BUTTER: f32 = 17.0
 pub const SKID: f32 = 18.0
 pub const SAVE: f32 = 19.0
+pub const LINE: f32 = 20.0
+pub const GREAT: f32 = 21.0
 
 pub fn Game.tell(mut g: Game, code: f32, a: f32, b: f32, points: f32) {
     let i = g.nevents.to_u64()
@@ -237,6 +244,7 @@ pub fn Game.live(g: Game) -> bool { g.mode == RIDING || g.mode == PRACTICE }
 
 /// Whether this is the greybox mountain. Its seeds are the negative ones.
 pub fn Game.lab(g: Game) -> bool { g.seed < 0 }
+pub fn Game.course(g: Game) -> bool { on_course(g.seed) }
 
 /// Bank points, multiplied by the flock. Returns what was added.
 pub fn Game.earn(mut g: Game, base: f32) -> f32 {

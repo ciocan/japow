@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { answer, FALLS, type Fall } from '../engine/edge'
+import { useState, type ReactNode } from 'react'
+import { answer, FALLS, GREAT_M, type Fall, type Tally } from '../engine/edge'
 import { FALL } from '../engine/module'
 import { BigButton } from './big-button'
 
@@ -11,20 +11,65 @@ const GUESSES = [
 ]
 
 const skids = (saved: number, of: number) => (of ? `saved ${saved} of ${of} skid${of === 1 ? '' : 's'}` : 'no skids')
+const percent = (share: number) => `${(share * 100).toFixed(0)}%`
+
+/** The numbers the playtest is judged on. */
+function Numbers({ of: t, course }: { of: Tally; course: boolean }) {
+  return (
+    <p id="tally" className="mt-3 mb-8 text-[14px] leading-[1.45] ink-[4px] short:mb-4">
+      Last 10 runs: {skids(t.saves, t.skids)},{' '}
+      {course
+        ? `risky line in ${t.risky} of ${t.chunks} chunks, leaned deep ${percent(t.few)} of the time with under 5 birds and ${percent(t.many)} with more`
+        : `leaned deep ${percent(t.deep)} of the time`}
+      {t.asked > 0 && `, named ${t.right} of ${t.asked} falls right`}
+      <br />
+      {t.runs} {t.runs === 1 ? 'run' : 'runs'}, {t.minutes.toFixed(1)} minutes in all
+    </p>
+  )
+}
+
+const Big = ({ children }: { children: ReactNode }) => (
+  <p className="font-pop text-[clamp(40px,13vmin,72px)] leading-[1.1] tabular-nums ink-[.18em]">{children}</p>
+)
+const Line = ({ children }: { children: ReactNode }) => <p className="text-[17px] ink-[5px]">{children}</p>
+const Gold = ({ children }: { children: ReactNode }) => (
+  <p className="text-[19px] font-black text-yuzu ink-[5px]">{children}</p>
+)
+
+/** Step 2: the score, how far it is from the best, and how close the great gate was. */
+function Course({ fall }: { fall: Fall }) {
+  const { score = 0, metres = 0, flock = 0, best } = fall
+  return (
+    <>
+      <Big>{score.toLocaleString('en')}</Big>
+      <Gold>{score > best ? 'A new best' : `${(best - score).toLocaleString('en')} short of your best`}</Gold>
+      <Line>
+        {FALLS[fall.how]?.why} at {fall.kmh} km/h
+      </Line>
+      <Line>
+        {metres >= GREAT_M
+          ? `${metres - GREAT_M} m past the great gate`
+          : `${GREAT_M - metres} m short of the great gate`}
+        , {flock} {flock === 1 ? 'bird' : 'birds'} at most
+      </Line>
+    </>
+  )
+}
 
 /** The end of a greybox run: how you fell, and the numbers the playtest is judged on. */
 export function Fell({ fall, onAgain }: { fall: Fall; onAgain: () => void }) {
-  const [asking, setAsking] = useState(fall.ask),
+  const [asking, setAsking] = useState(fall.mode === 'ask'),
     [tally, setTally] = useState(fall.tally)
-  const what = FALLS[fall.how] ?? { name: 'Fell', why: '' }
+  const what = FALLS[fall.how] ?? { name: 'Fell', why: '' },
+    course = fall.mode === 'course'
   const say = (said: number) => {
-    setTally(answer(said))
+    setTally(answer(fall.mode, said))
     setAsking(false)
   }
   return (
     <section
       id="fell"
-      className="panel animate-rise justify-end gap-1 text-center pb-[calc(var(--bottom)+5vh)] text-white short:pb-(--bottom)"
+      className="panel animate-rise justify-end gap-1 pb-[calc(var(--bottom)+5vh)] text-center text-white short:pb-(--bottom)"
     >
       <h2 className="font-pop text-[clamp(34px,10vmin,56px)] leading-[1.1] font-normal ink-[.22em]">
         {asking ? 'What happened?' : what.name}
@@ -45,19 +90,18 @@ export function Fell({ fall, onAgain }: { fall: Fall; onAgain: () => void }) {
         </div>
       ) : (
         <>
-          <p className="text-[19px] font-black text-yuzu ink-[5px]">{what.why}</p>
-          <p className="font-pop text-[clamp(40px,13vmin,72px)] leading-[1.1] tabular-nums ink-[.18em]">
-            {fall.kmh} km/h
-          </p>
-          <p className="mt-2 text-[17px] ink-[5px]">
-            {fall.secs.toFixed(0)} seconds, {skids(fall.saves, fall.skids)}
-          </p>
-          <p id="tally" className="mt-3 mb-8 text-[14px] leading-[1.45] ink-[4px] short:mb-4">
-            Last 10 runs: {skids(tally.saves, tally.skids)}, leaned deep {(tally.deep * 100).toFixed(0)}% of the time
-            {tally.asked > 0 && `, named ${tally.right} of ${tally.asked} falls right`}
-            <br />
-            {tally.runs} {tally.runs === 1 ? 'run' : 'runs'}, {tally.minutes.toFixed(1)} minutes in all
-          </p>
+          {course ? (
+            <Course fall={fall} />
+          ) : (
+            <>
+              <Gold>{what.why}</Gold>
+              <Big>{fall.kmh} km/h</Big>
+              <Line>
+                {fall.secs.toFixed(0)} seconds, {skids(fall.saves, fall.skids)}
+              </Line>
+            </>
+          )}
+          <Numbers of={tally} course={course} />
           <BigButton id="again" onClick={onAgain}>
             Ride again
           </BigButton>

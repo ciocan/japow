@@ -16,16 +16,18 @@ Every number is a starting guess for the greybox.
 
 Speed is the range in m/s where the risky line works. A rider arriving faster has to brake with a skid or take the safe line. "Can follow" is what may come directly before the chunk. No chunk may repeat within three.
 
-| Chunk      | Decision it creates               | Safe line                              | Risky line                                            | Speed                     | Can follow                                                 |
-| ---------- | --------------------------------- | -------------------------------------- | ----------------------------------------------------- | ------------------------- | ---------------------------------------------------------- |
-| Open slope | Rest, or build speed?             | Ride straight and let the edge recover | Link deep carves between birds on alternating sides   | Any                       | Anything. It opens waves 1 to 4 and follows the great gate |
-| Twin gates | Which opening?                    | The wide one, near the middle          | The narrow one, off to the side                       | 14-26                     | Anything. Long bend only from wave 3                       |
-| Long bend  | Hold on, or ease off and go wide? | Outside, with a gentle lean            | Inside, one deep lean held almost until it skids      | 17-28                     | Anything. Kicker or drop only from wave 3                  |
-| Slalom     | How many can I link?              | Straight down beside the poles         | Through every pole, edge to edge                      | 14-24, about 19 in powder | Anything                                                   |
-| Kicker     | How big a trick?                  | Around it                              | Off it, with birds in the air                         | 14-28                     | Anything. Slalom only from wave 3                          |
-| Trees      | Through or around?                | The wide clearing                      | The tight gap between trunks                          | 14-22                     | Anything. Drop only from wave 3                            |
-| Rail       | Can I line up in time?            | Beside it                              | Up the ramp and along it, with a bird at the end      | 14-24                     | Anything                                                   |
-| Drop       | Fly it or roll it?                | The low end, which rolls down gently   | The high end, with a hard landing that wears the edge | 17-28                     | Anything                                                   |
+| Chunk      | Decision it creates               | Safe line                              | Risky line                                            | Speed                 | Can follow                                                 |
+| ---------- | --------------------------------- | -------------------------------------- | ----------------------------------------------------- | --------------------- | ---------------------------------------------------------- |
+| Open slope | Rest, or build speed?             | Ride straight and let the edge recover | Link deep carves between birds on alternating sides   | Any                   | Anything. It opens waves 1 to 4 and follows the great gate |
+| Twin gates | Which opening?                    | The wide one, near the middle          | The narrow one, off to the side                       | 14-28                 | Anything. Long bend only from wave 3                       |
+| Long bend  | Hold on, or ease off and go wide? | Outside, with a gentle lean            | Inside, one deep lean held almost until it skids      | 17-26                 | Anything. Kicker or drop only from wave 3                  |
+| Slalom     | How many can I link?              | Straight down beside the poles         | Through every pole, edge to edge                      | 14-23, less in powder | Anything                                                   |
+| Kicker     | How big a trick?                  | Around it                              | Off it, with birds in the air                         | 14-28                 | Anything. Slalom only from wave 3                          |
+| Trees      | Through or around?                | The wide clearing                      | The tight gap between trunks                          | 14-22                 | Anything. Drop only from wave 3                            |
+| Rail       | Can I line up in time?            | Beside it                              | Up the ramp and along it, with a bird at the end      | 14-24                 | Anything                                                   |
+| Drop       | Fly it or roll it?                | The low end, which rolls down gently   | The high end, with a hard landing that wears the edge | 17-28                 | Anything                                                   |
+
+The first four speeds come from building them. A search for the best possible ride found where every bird can still be reached without a skid. The first layouts failed it: nobody could have finished the slalom above 18 m/s. A 60 m chunk has room for two or three carves, so the birds stand 15 to 30 m apart along the hill and at most 12 m from the middle.
 
 Each kind of fall has chunks that tempt it. Long bend tempts a wash-out, slalom an edge catch, kicker and drop a bad landing, and trees, rail and twin gates a hit. If one kind of fall dominates in playtests, change its chunks first.
 
@@ -92,5 +94,6 @@ Wave 4 was first planned with two hard pairs in a row. That left 3 orders, all w
 ## Known tensions
 
 - Trees work up to 22 m/s, and the settled speed passes that at about 1,000 m. From there, the risky line always costs a skid. Either that is the point, or late trees need a wider gap.
-- Slalom in powder works up to about 19 m/s, which the settled speed passes at about 400 m. Either late slaloms stay on pressed snow, or their poles stand further apart in powder.
+- Slalom on pressed snow works up to 23 m/s, which is the settled speed at the great gate. After that it always costs a skid.
+- Slalom in powder has not been built. Powder turns are wider, so its poles will have to stand further apart, or late slaloms stay on pressed snow.
 - Wave 1 has only 3 orders. If the opening feels the same every run, cut the wave to two chunks picked from its three.

@@ -40,11 +40,12 @@ const ALL_BINS: u64 = 64           // and one list of shadow casters per kind
 @export("jp_state_size")
 pub fn state_size() -> u32 { std.mem.size_of<Game>().to_u32() }
 
-/// Reset for a new run. `mode` is TITLE, RIDING or PRACTICE, plus LAB for the greybox mountain. Follow with `jp_build` until it returns -2.
+/// Reset for a new run. `mode` is TITLE, RIDING or PRACTICE, plus LAB or COURSE for the greybox. Follow with `jp_build` until it returns -2.
 @export("jp_start")
 pub fn start(mut g: Game, seed: u32, mode: u32) {
     g.seed = (seed % 997).to_i32()
     if (mode & LAB) != 0 { g.seed = -1 - g.seed }
+    if (mode & COURSE) != 0 { g.seed = -1000 - g.seed }
     g.rng = seed | 1
     g.mode = mode & 7
     g.time = 0.0
@@ -60,6 +61,9 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
     g.fell = 0.0
     g.skids = 0
     g.saves = 0
+    g.chunk = 0
+    g.crossed = 0
+    g.caught = 0
     g.score = 0.0
     g.flock = 0
     g.best_flock = 0
@@ -85,7 +89,7 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
     g.trail.n = 0
     g.ground.reset(g.seed, 0)
 
-    let s: f32 = 42.0
+    let s = if g.course() { COURSE_S } else { 42.0 }
     let x = valley(s) + flow(g.seed, s)
     let y = row_at(g.seed, s).height(flow(g.seed, s)) - 0.15
     g.r = Rider { p: v3(x, y, -s), v: v3(0.0, -2.5, -7.0), up: UP, squat: 0.4, safe: 2.0, pace: CRUISE, ..Rider.default() }
@@ -110,7 +114,8 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
 @export("jp_drop_in")
 pub fn drop_in(mut g: Game) -> u32 {
     let s = -g.r.p.z
-    if g.mode != TITLE || s > 300.0 { return 0 }
+    // The course counts from its first chunk, so it always starts again from the top.
+    if g.mode != TITLE || s > 300.0 || g.course() { return 0 }
     g.mode = RIDING
     g.clock = 0.0
     g.start = s
@@ -122,6 +127,10 @@ pub fn drop_in(mut g: Game) -> u32 {
 /// The steering a good rider would choose now. The tests use it to play well.
 @export("jp_guide")
 pub fn guide(mut g: Game) -> f32 { g.autopilot() }
+
+/// How far to turn, in radians, to meet the safe or the risky line of the course `ahead` metres on. For the tests.
+@export("jp_aim")
+pub fn aim(mut g: Game, ahead: f32, risky: u32) -> f32 { g.aim(ahead, risky != 0) }
 
 /// Build up to `budget` rows of mountain. Returns the strip now ready in `stage` (its half is the
 /// strip's parity), -1 when the budget ran out, or -2 when everything in view exists.
@@ -186,10 +195,12 @@ pub fn frame(
     for _ in 0..n {
         g.ride(mut px, h)
         g.meet()
+        if g.course() && g.mode == RIDING { g.score += max(-g.r.v.z, 0.0) * h * (1.0 + g.flock.to_f32()) }
     }
     g.throw_snow(time)
     g.drift(time)
     g.fly(time)
+    g.follow_course()
     g.chase(mut px, time)
     g.film(time, clamp(aspect, 0.3, 4.0), snap)
     g.dust = max(g.dust - time * 0.8, 0.0)

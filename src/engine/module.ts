@@ -9,6 +9,7 @@ interface Exports {
   jp_state_size: () => number
   jp_start: (state: number, seed: number, mode: number) => void
   jp_guide: (state: number) => number
+  jp_aim: (state: number, ahead: number, risky: number) => number
   jp_drop_in: (state: number) => number
   jp_build: (state: number, stage: number, size: number, rows: number) => number
   jp_frame: (...args: number[]) => void
@@ -23,7 +24,8 @@ export const TITLE = 0,
   OVER = 2,
   PRACTICE = 3
 /** Added to a mode, starts the greybox mountain of docs/greybox.md. */
-export const LAB = 8
+export const LAB = 8,
+  COURSE = 16
 /** What ended a run. */
 export const FALL = { wash: 1, edge: 2, landing: 3, hit: 4 } as const
 export const STRIP_FLOATS = 66150
@@ -72,6 +74,8 @@ export const E = {
   butter: 17,
   skid: 18,
   save: 19,
+  line: 20,
+  great: 21,
 } as const
 
 /** Bits of the `flags` argument of `Game.frame`. */
@@ -164,6 +168,10 @@ export class Game {
   }
   guide() {
     return this.e.jp_guide(this.state)
+  }
+  /** How far to turn to meet the safe or the risky line of the course, `ahead` metres on. */
+  aim(ahead: number, risky: boolean) {
+    return this.e.jp_aim(this.state, ahead, risky ? 1 : 0)
   }
   dropIn() {
     return this.e.jp_drop_in(this.state) === 1

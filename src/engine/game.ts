@@ -2,12 +2,12 @@
 // which screen to show.
 
 import { Sound } from './audio'
-import { EdgeLog, edgeMode, type Fall } from './edge'
+import { edgeFlag, EdgeLog, edgeMode, type Fall } from './edge'
 import { Hud, type Result } from './hud'
 import { Input } from './input'
 import wasmUrl from './japow.wasm?url'
 import { drawLogo } from './logo'
-import { D, E, LAB, load, OVER, RIDING, TITLE, U } from './module'
+import { D, E, load, OVER, RIDING, TITLE, U } from './module'
 import { LEVELS, Renderer } from './render'
 
 export type Screen = 'loading' | 'title' | 'riding' | 'paused' | 'over'
@@ -94,11 +94,12 @@ export async function play(host: Host, signal: AbortSignal): Promise<Controls | 
   if (signal.aborted) return null
   const { view } = host,
     mode = edgeMode(),
-    edge = mode === 'off' ? null : new EdgeLog(mode === 'ask')
+    edge = mode && new EdgeLog(mode)
   host.app.toggleAttribute('data-lab', !!edge)
+  host.app.toggleAttribute('data-course', mode === 'course')
   const renderer = new Renderer(view, game)
   const input = new Input(view, signal),
-    hud = new Hud(signal, !!edge),
+    hud = new Hud(signal, mode),
     sound = new Sound(game),
     governor = new Governor(renderer)
   drawLogo(host.logo)
@@ -117,8 +118,8 @@ export async function play(host: Host, signal: AbortSignal): Promise<Controls | 
   }
 
   /** Start a fresh mountain. */
-  function begin(mode: number, seed = Math.floor(Math.random() * 1e9)) {
-    game.start(seed, edge ? mode + LAB : mode)
+  function begin(how: number, seed = Math.floor(Math.random() * 1e9)) {
+    game.start(seed, how + edgeFlag(mode))
     for (let i = 0; i < 4000; i++) {
       const k = game.build(64)
       if (k === -2) break
@@ -201,6 +202,7 @@ export async function play(host: Host, signal: AbortSignal): Promise<Controls | 
     for (const e of game.events) {
       const [code, a, b] = e
       hud.event(e)
+      edge?.event(e)
       sound.event(code, a, b)
       // Safari has no vibration at all.
       if (!('vibrate' in navigator)) continue

@@ -1,0 +1,57 @@
+namespace japow
+
+test "chunks follow the generation rules on every course" {
+    let seen = [false; 4]
+    let hard: u32 = 0
+    for n in 0i32..200 {
+        let seed = -1000 - n
+        let was = chunk_in(seed, 1)
+        assert was.kind == OPEN
+        for k in 2i32..60 {
+            let c = chunk_in(seed, k)
+            assert c.k == k && abs(c.from - k.to_f32() * CHUNK_M) < 0.01
+            assert c.kind != was.kind
+            assert (c.kind == OPEN) == (wrap_cell(k - 1, 4) == 0)
+            if was.kind == BEND && c.kind == TWIN {
+                assert c.from - COURSE_S >= HARD_M
+                assert c.side == -was.side
+                hard += 1
+            }
+            seen[c.kind.to_u64()] = true
+            was = c
+        }
+    }
+    for kind in seen { assert kind }
+    assert hard > 200
+}
+
+test "both lines are always open, and only the risky one has birds" {
+    for n in 0i32..200 {
+        let seed = -1000 - n
+        for k in 1i32..60 {
+            let c = chunk_in(seed, k)
+            let safe = c.safe()
+            // Safe lines stay near the middle, whatever comes before or after.
+            assert abs(safe.u) < 5.0
+            for gap in c.gates() {
+                if gap.scale <= 0.0 { continue }
+                assert gap.s - c.from > 20.0
+            }
+            let gates = c.gates()
+            if gates[0].scale > 0.0 {
+                let half = POST * gates[0].scale - 0.25
+                assert abs(line_at(seed, gates[0].s, false) - gates[0].u) < half - 1.0
+                let brave = if gates[1].scale > 0.0 { gates[1] } else { gates[0] }
+                assert abs(line_at(seed, brave.s, true) - brave.u) < POST * brave.scale - 0.25 - 1.0
+            }
+            for p in c.risky() {
+                if p.s <= 0.0 { continue }
+                assert p.s - c.from >= 20.0 && p.s - c.from < CHUNK_M
+                assert abs(p.u) < 14.0
+                assert abs(line_at(seed, p.s, true) - p.u) < 0.05
+                // Out of reach of a rider on the safe line.
+                assert abs(line_at(seed, p.s, false) - p.u) > 2.0
+            }
+        }
+    }
+}

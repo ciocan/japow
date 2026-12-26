@@ -47,7 +47,15 @@ Build:
 - the mountain steepening to 1,200 m, with a marker where the great gate will stand
 - the result screen, in plain text
 
-With four chunks and no repeat within three, the order would be the same cycle every time. For this step only, relax that rule so that no chunk comes twice in a row.
+### Ride it
+
+Add `?edge=course` to the game's address. Its end screen adds up the last ten runs: the share of chunks where the player took the risky line, and how much they leaned deep with fewer than five birds and with more. A player took the risky line if they caught at least half of a chunk's birds.
+
+The mountain gets faster toward the great gate, but it does not look steeper yet.
+
+`tests/course.test.ts` rides it with careful, clumsy and brave bots. A careful bot scores about 2,500 in two minutes and a brave one about 12,000 in 77 seconds. Bots do not get scared or bored, so this only shows that the scoring works. The layouts are in `game/chunks.blood`.
+
+With four chunks and no repeat within three, the order would be the same cycle every time. For this step only, relax that rule so that no chunk comes twice in a row. Every fourth chunk is an open slope, for a rest.
 
 | Question                          | The design is wrong if                                   |
 | --------------------------------- | -------------------------------------------------------- |

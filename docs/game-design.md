@@ -153,12 +153,12 @@ Playtests should answer these.
 
 1. Can players feel the edge limit without a meter? Everything depends on this one.
 2. Is losing half the flock too harsh? If players ride gently to protect it, yes.
-3. Can a careful rider last forever past the great gate? If so, the mountain has to keep steepening.
+3. Can a careful rider last forever past the great gate? If so, the mountain has to keep steepening. A perfect bot does. One that is late and wobbles lasts 55 seconds and passes the great gate in 11 of 24 runs, so people may not.
 4. Is wave 1 dull after 50 runs? If so, cut it to two chunks.
 5. Is a 9 m rail long enough to feel like a decision? It lasts about half a second at 20 m/s, and it is the first chunk to cut.
 
 These need a decision that the design talks did not cover.
 
 6. Can the rider still jump a fence? Today that pays double and works from anywhere, which would give twin gates a third answer. Suggestion: allow it, with no points and no birds.
-7. How fast does wear clear? Too fast, and quick swaps make the edge free. Too slow, and linking carves stops being the safe way to ride hard.
-8. How many birds wait on each risky line? The brave score above assumes an average flock of four.
+7. How fast does wear clear? Too fast, and quick swaps make the edge free. Too slow, and linking carves stops being the safe way to ride hard. The greybox clears a worn-out edge in about 0.3 seconds.
+8. How many birds wait on each risky line? The greybox has 2 on an open slope, 1 at the twin gates and 3 each on the bend and the slalom. A bot with good reactions averages 3 to 4 birds and scores about 12,000. A perfect one fills its flock of 12 in the first 20 seconds, and after that the risky line offers it nothing new.
