@@ -25,13 +25,15 @@ const POINTS: u64 = 15
 const THICK: [f32; 15] = [0.135, 0.135, 0.14, 0.095, 0.095, 0.125, 0.060, 0.060, 0.045, 0.045, 0.090, 0.090, 0.125, 0.125, 0.10]
 const LIGHT: [f32; 15] = [0.6, 0.6, 0.6, 0.7, 0.7, 1.3, 2.2, 2.2, 3.0, 3.0, 1.2, 1.2, 0.9, 0.9, 1.6]
 
+const LEAP: f32 = 1.3            // the fastest a point leaves the snow, metres a second
+
 /// Two points that keep between `lo` and `hi` metres apart.
 @derive(Copy)
 struct Rod { a: u64, b: u64, lo: f32, hi: f32 }
 
 priv fn rod(a: u64, b: u64, lo: f32, hi: f32) -> Rod { Rod { a, b, lo, hi } }
 
-priv fn rods() -> [Rod; 33] {
+priv fn rods() -> [Rod; 38] {
     [
         rod(HIP_A, HIP_B, 0.18, 0.18), rod(HIP_A, WAIST, 0.168, 0.168), rod(HIP_B, WAIST, 0.168, 0.168),
         rod(SHO_A, SHO_B, 0.34, 0.37), rod(SHO_A, WAIST, 0.38, 0.40), rod(SHO_B, WAIST, 0.38, 0.40),
@@ -41,7 +43,9 @@ priv fn rods() -> [Rod; 33] {
         rod(SHO_A, ELB_A, 0.30, 0.30), rod(SHO_B, ELB_B, 0.30, 0.30), rod(ELB_A, HAN_A, 0.262, 0.262), rod(ELB_B, HAN_B, 0.262, 0.262),
         rod(SHO_A, HAN_A, 0.22, 0.55), rod(SHO_B, HAN_B, 0.22, 0.55), rod(HAN_A, WAIST, 0.22, 2.0), rod(HAN_B, WAIST, 0.22, 2.0),
         rod(HIP_A, KNE_A, 0.419, 0.419), rod(HIP_B, KNE_B, 0.419, 0.419), rod(KNE_A, ANK_A, 0.393, 0.393), rod(KNE_B, ANK_B, 0.393, 0.393),
-        rod(HIP_A, ANK_A, 0.34, 0.80), rod(HIP_B, ANK_B, 0.34, 0.80),
+        // Boots and a board stop a knee from folding all the way, and keep the board clear of the back.
+        rod(HIP_A, ANK_A, 0.50, 0.80), rod(HIP_B, ANK_B, 0.50, 0.80), rod(WAIST, TOES, 0.52, 2.0),
+        rod(SHO_A, ANK_A, 0.62, 2.0), rod(SHO_B, ANK_B, 0.62, 2.0), rod(SHO_A, ANK_B, 0.62, 2.0), rod(SHO_B, ANK_A, 0.62, 2.0),
         // The board: both feet strapped to it. Knees bend over the toes and never the other way.
         rod(ANK_A, ANK_B, 0.52, 0.52), rod(ANK_A, TOES, 0.36, 0.36), rod(ANK_B, TOES, 0.36, 0.36),
         rod(KNE_A, TOES, 0.20, 0.46), rod(KNE_B, TOES, 0.20, 0.46), rod(KNE_A, KNE_B, 0.16, 0.95),
@@ -90,6 +94,31 @@ pub fn Game.go_limp(mut g: Game, was: V3, how: u32) {
         g.body.was[i] = at[i].madd(v, -STEP)
     }
     g.body.limp = 1.0
+}
+
+/// The board is longer than the feet are apart. Keep one corner of it on top of the snow, `a` metres toward the nose
+/// and `b` toward the toe edge, by moving the feet that hold it.
+priv fn Game.rest_corner(g: Game, mut y: Body, a: f32, b: f32) {
+    let feet = y.doll[ANK_A].mix(y.doll[ANK_B], 0.5)
+    let nose = y.doll[ANK_A].sub(y.doll[ANK_B]).norm()
+    let toe = y.doll[TOES].sub(feet)
+    toe = toe.madd(nose, -toe.dot(nose)).norm()
+    let p = feet.madd(nose, a).madd(toe, b).madd(toe.cross(nose), -ANKLE.y)
+    let deep = g.ground.height(g.seed, p.x, p.z) - mix(0.12, -0.022, g.r.groom) - p.y
+    if deep <= 0.0 { return }
+    // How much of the corner each point carries. They add up to one.
+    let far = b / 0.249
+    let w = [0.5 + a / 0.52 - far * 0.5, 0.5 - a / 0.52 - far * 0.5, far]
+    let all: f32 = 0.0
+    for i in 0..3u64 { all += w[i] * w[i] * LIGHT[ANK_A + i] }
+    for i in 0..3u64 {
+        let up = min(deep * 0.6, 0.014) * w[i] * LIGHT[ANK_A + i] / all
+        y.doll[ANK_A + i].y += up
+        // The push itself leaves no speed behind, and takes away some of what was going down.
+        y.was[ANK_A + i].y += up
+        let fall = y.doll[ANK_A + i].y - y.was[ANK_A + i].y
+        if fall < 0.0 && w[i] > 0.0 { y.was[ANK_A + i].y += fall * 0.3 }
+    }
 }
 
 /// Advance a fall.
@@ -148,12 +177,15 @@ pub fn Game.tumble_on(mut g: Game, dt: f32) {
             let top = g.ground.height(g.seed, p.x, p.z) + THICK[i] - mix(0.16, 0.015, r.groom)
             if p.y >= top { continue }
             let deep = top - p.y
-            y.doll[i].y += deep * 0.7
+            y.doll[i].y += min(deep * 0.7, 0.014)
+            // Snow stops a body. It never throws one, so what comes out of it comes out slowly.
+            y.was[i].y = max(y.was[i].y, y.doll[i].y - LEAP * dt)
             // It grips what it touches: a board on its edge most, a jacket least.
             let v = y.doll[i].sub(y.was[i])
             let hold: f32 = if i >= ANK_A { 0.10 } else { 0.035 }
             y.was[i] = v3(y.was[i].x + v.x * hold, y.was[i].y + max(-v.y, 0.0) * 0.12, y.was[i].z + v.z * hold)
         }
+        for c in 0..4u32 { g.rest_corner(mut y, if c < 2 { 0.66 } else { -0.66 }, if c % 2 == 0 { 0.125 } else { -0.125 }) }
     }
     g.body = y
     // Snow flies from whatever hits the ground hard.

@@ -20,7 +20,7 @@ pub fn Game.film(mut g: Game, dt: f32, aspect: f32, snap: bool) {
     c.orbit += ((if g.mode == TITLE { 1.0 } else if g.mode == OVER { 0.55 } else { 0.0 }) - c.orbit) * glide(snap, dt, 1.3)
     let swing = c.orbit * (0.98 + 0.24 * sin(g.time * 0.17))
     let yaw = r.dir * mix(0.72, 0.46, show) + swing
-    let far = (if aspect < 1.0 { 5.1 } else { 4.6 }) + 0.7 * quick + min(r.air, 1.0) * 1.0 + c.orbit * 0.4 - 0.5 * show
+    let far = (if aspect < 1.0 { 5.1 } else { 4.6 }) + 0.7 * quick + min(r.air, 1.0) * 1.0 + c.orbit * 0.4 - 0.5 * show - (if g.mode == OVER { 0.7 } else { 0.0 })
     let want = v3(-sin(yaw) * far, 0.0, cos(yaw) * far)
     c.back = c.back.mix(want, glide(snap, dt, 5.0))
 
@@ -44,9 +44,14 @@ pub fn Game.film(mut g: Game, dt: f32, aspect: f32, snap: bool) {
     let near = v3(0.0, 0.95, 0.0)
     let far_y = g.ground.height(g.seed, to.x, to.z) + 3.3 - c.y
     let look = near.mix(v3(to.x - r.p.x, far_y, to.z - r.p.z), 0.88 - 0.80 * c.orbit)
-    c.aim = c.aim.mix(look, glide(snap, dt, 6.5))
+    if g.mode == OVER && g.body.limp > 0.0 {
+        // The ride is over. Whichever way they faced, the one filming comes to where they lie.
+        let lies = g.body.doll[HIP_A].mix(g.body.doll[SHO_A], 0.5)
+        look = v3(lies.x - r.p.x, lies.y - c.y - 0.10, lies.z - r.p.z)
+    }
+    c.aim = c.aim.mix(look, glide(snap, dt, if g.mode == OVER { 3.2 } else { 6.5 }))
     let aim = c.aim
-    if show > 0.0 {
+    if show > 0.0 && g.mode != OVER {
         // Look past the hips, straight down the lens, so the turn swings the mountain and not the rider.
         let hips = v3(cos(r.dir), 0.0, sin(r.dir)).mul(0.62 * r.lean * r.laid)
         let away = v3(-c.back.x, 0.0, -c.back.z).norm()

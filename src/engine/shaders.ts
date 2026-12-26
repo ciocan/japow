@@ -144,7 +144,7 @@ vec3 shadeSnow(vec3 p, vec3 n, float baked, float ao, float glow, float churn, f
     float lane = u / PASS + 0.5, side = mod(floor(lane), 2.0) * 2.0 - 1.0;
     float seam = abs(fract(lane) - 0.5) * 2.0;
     float ridge = u / PITCH * 6.2832;
-    n = normalize(n + vec3(cos(ridge) * 0.46 * comb, 0.0, side * 0.045 * whole)
+    n = normalize(n + vec3(cos(ridge) * (0.26 + 0.16 * texture(uVapour, w * 0.09).r) * comb, 0.0, side * 0.045 * whole)
       + vec3(sign(fract(lane) - 0.5) * smoothstep(0.955, 0.985, seam) * 0.30 * whole, 0.0, 0.0));
     tint = 1.0 + (0.055 * side - 0.035) * whole - 0.10 * comb * (0.5 - 0.5 * sin(ridge));
   }
@@ -460,7 +460,9 @@ void main() {
       float moon = smoothstep(0.99935, 0.99945, s);
       c = mix(c, vec3(1.25, 1.18, 1.0) * (0.8 + 0.35 * texture(uVapour, d.xy * 5.0).r), moon * night);
     }
-    c += sunCol.rgb * smoothstep(0.99955, 0.9998, s) * 9.0 * (1.0 - night) * (1.0 - snow);
+    // A camera never shows the disc of the sun. It burns out and bleeds into the sky around it.
+    float off = max(1.0 - s, 0.0);
+    c += sunCol.rgb * (7.0 * exp(-off * 7000.0) + 1.1 * exp(-off * 900.0) + 0.34 * exp(-off * 110.0) + 0.10 * exp(-off * 16.0)) * (1.0 - night) * (1.0 - snow * 0.85);
     vec2 uv = d.xz / (d.y + 0.16) * 0.10 + vec2(eye.w * 0.0016, 0.0);
     float n = texture(uVapour, uv).r * 0.65 + texture(uVapour, uv * 2.7 + 0.31).g * 0.35;
     float cover = smoothstep(0.84 - sunCol.w * 0.66, 1.30 - sunCol.w * 0.52, n);
@@ -564,7 +566,8 @@ void main() {
     float grain = texture(uVapour, g).a * 0.6 + texture(uVapour, g * 2.3).a * 0.4;
     a *= mix(0.30 + 1.25 * grain, 1.0, fan ? 0.25 * age : 0.55 + 0.45 * age);
     a *= (1.0 - age * age) * smoothstep(0.0, fan ? 0.10 : 0.16, age) * (fan ? 0.80 : 0.46);
-    a *= smoothstep(0.9, 3.2, dist);
+    // The one filming rides through what hangs in the air, so it thins out before it covers the rider.
+    a *= smoothstep(1.4, 5.2, dist);
     vec2 l = vec2(dot(sunDir.xyz, camR.xyz), dot(sunDir.xyz, camU.xyz));
     float side = clamp(0.66 + 0.30 * dot(vQ, l) + 0.40 * (n - 0.5), 0.0, 1.2);
     // Snow in the air scatters forward, so it lights up against the sun.

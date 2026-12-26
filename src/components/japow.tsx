@@ -95,7 +95,7 @@ export function Japow() {
       <canvas
         ref={view}
         id="view"
-        aria-label="A snowboarder with fox ears riding down a powder slope"
+        aria-label="A snowboarder riding down a powder slope"
         className="absolute inset-0 size-full touch-none"
       />
       <div

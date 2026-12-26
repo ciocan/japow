@@ -32,7 +32,7 @@ test "the grid agrees with the formula it was built from" {
 
 test "a groove lowers the snow and the window forgets it" {
     let t = Trail { cx: 0, cz: 0, ready: 0, n: 0, rects: [0; 192] }
-    let px = Vec.filled(524288, 0.0f32)
+    let px = Vec.filled((TRAIL_N * TRAIL_N * 2).to_u64(), 0.0f32)
     t.follow(mut px, 3.0, -100.0)
     t.groove(mut px, v3(3.0, 0.0, -100.0), v3(3.2, 0.0, -101.0), 0.25, 0.3, 0.1, 0.1, 0.6)
     let o = texel(floor(3.1 / TEXEL).to_i32(), floor(-100.5 / TEXEL).to_i32())

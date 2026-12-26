@@ -55,6 +55,8 @@ const SCRIPTS = {
   straight: () => [0, 0, 0],
   /** Hold an edge until it goes, then throw it over to the other one and catch it. */
   yank: (h, t, o) => [h.loose > 0.4 || o.gone ? ((o.gone = true), -1) : 1, 0, 0],
+  /** On a rail, turn the board across it. */
+  slide: (h, t, o) => [t > (o.wait ?? 0.05) ? (o.first ?? 1) : 0, 0, 0],
   /** Jump at once, then `flags` once in the air, holding a grab if asked. */
   jump: (h, t, o, m) => {
     if (h.air === 0 && !m.up) {
@@ -73,6 +75,7 @@ const SCRIPTS = {
  * Ride and photograph.
  * @param o.seed, o.mode mountain and mode (RUN practice is 35)
  * @param o.at metres of the run where the script begins; o.chunk waits for a kind of chunk instead
+ * @param o.when a field of the readout that starts the script once it is above zero, such as 'grind'
  * @param o.times seconds into the script to photograph
  * @param o.cams names from CAMERAS, or 'chase' for the game's own camera
  */
@@ -117,7 +120,7 @@ export async function shoot(o) {
     if (start < 0) {
       const off = h.world % 60
       const ready = o.chunk === undefined ? h.metres > (o.at ?? 40) : h.chunk === o.chunk && off > (o.off ?? 20) && h.metres > (o.at ?? 0)
-      if (ready && h.air === 0 && h.tumble <= 0) start = t
+      if (o.when ? h[o.when] > 0 : ready && h.air === 0 && h.tumble <= 0) start = t
     }
     const since = start < 0 ? -1 : t - start
     const risky = o.line !== 'safe'

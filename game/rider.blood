@@ -227,7 +227,7 @@ priv fn boot_field(p: V3) -> f32 {
     let d = fuse(sole, foot, 0.006)
     // Straps over the instep and the toe cap, each running down to the baseplate.
     let s0 = max(foot - 0.0085, abs(p.sub(v3(0.0, 0.110, 0.004)).dot(v3(0.0, -0.526, 0.850))) - 0.022)
-    let s1 = max(min(foot, plan) - 0.0080, abs(p.sub(v3(0.0, 0.060, 0.098)).dot(v3(0.0, -0.25, 0.968))) - 0.014)
+    let s1 = max(min(foot, max(plan, p.y - 0.060)) - 0.0080, abs(p.sub(v3(0.0, 0.060, 0.098)).dot(v3(0.0, -0.25, 0.968))) - 0.014)
     d = min(d, max(min(s0, s1), 0.014 - p.y))
     // Baseplate and heel hoop, then a highback leaning forward behind the calf.
     let plate = max(max(q.x - 0.060, abs(p.z + 0.004) - 0.122), abs(p.y - 0.009) - 0.009)

@@ -686,7 +686,7 @@ priv fn Game.land(mut g: Game, mut r: Rider, hit: f32, mut px: [f32]) {
     g.cam.shake = max(g.cam.shake, weight * 0.8)
     g.tell(LAND, weight, time, 0.0)
     if weight > 0.12 {
-        g.burst(r.p, speed, (6.0 + weight * 34.0).to_u32(), 1.2 + 3.4 * weight, 0.24 + 0.24 * weight)
+        g.burst(r.p, speed, (6.0 + weight * 24.0).to_u32(), 1.2 + 3.4 * weight, 0.20 + 0.20 * weight)
         g.trail.dent(mut px, r.p.x, r.p.z, 0.34 + 0.38 * weight, (0.12 + 0.30 * weight) * (1.0 - 0.78 * r.groom))
         g.dust = max(g.dust, weight * weight * 0.9)
     }
