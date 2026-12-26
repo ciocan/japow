@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { cloudflare } from '@cloudflare/vite-plugin'
 import tailwindcss from '@tailwindcss/vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
@@ -6,7 +8,15 @@ import { defineConfig } from 'vite'
 
 const port = { port: 4173, strictPort: true }
 
+// The page and the server have to ride on the same module, so both know which one they were built with.
+const wasm = readFileSync('src/engine/japow.wasm'),
+  build = createHash('sha256').update(wasm).digest('hex').slice(0, 12)
+// The server's own copy, with an empty section called "judge" on the end. The bundler merges files that are the same,
+// and Cloudflare's plugin then takes the server's module for the page's file and drops it.
+writeFileSync('src/server/judge.wasm', Buffer.concat([wasm, Buffer.from('\x00\x06\x05judge', 'latin1')]))
+
 export default defineConfig({
+  define: { __BUILD__: JSON.stringify(build) },
   server: port,
   preview: port,
   plugins: [

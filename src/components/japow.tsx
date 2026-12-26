@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { play, type Controls, type Screen } from '../engine/game'
+import { NOWHERE, placed, type Boards } from '../engine/board'
+import { play, type Controls, type Rank, type Screen } from '../engine/game'
 import type { Fall } from '../engine/edge'
 import type { Result } from '../engine/hud'
 import { readMode, RULES, type Mode } from '../engine/mode'
 import { NOTHING, today, type Ending, type Records } from '../engine/records'
+import { BoardButton, BoardView } from './board'
 import { EndingView } from './ending'
 import { Fell } from './fell'
 import { HudView } from './hud'
@@ -19,17 +21,22 @@ function explain(e: unknown) {
   return 'Japow could not start. Reload the page to try again.'
 }
 
+const UNRANKED: Rank = { place: NOWHERE, note: '' }
+
 interface EndProps {
   result: Result | Fall | Ending
+  rank: Rank
   onAgain: () => void
   onChoose: (daily: boolean) => void
+  onSign: (name: string) => Promise<string | null>
 }
 
 /** Each game has its own end screen. */
-function End({ result, onAgain, onChoose }: EndProps) {
+function End({ result, rank, onAgain, onChoose, onSign }: EndProps) {
   if ('gates' in result) return <Over result={result} onAgain={onAgain} />
   if ('tally' in result) return <Fell fall={result} onAgain={onAgain} />
-  return <EndingView ending={result} onAgain={onAgain} onOther={() => onChoose(result.day === null)} />
+  const other = () => onChoose(result.day === null)
+  return <EndingView ending={result} rank={rank} onAgain={onAgain} onOther={other} onSign={onSign} />
 }
 
 /** The whole game. React owns the screens and engine/game.ts owns everything that moves. */
@@ -42,6 +49,11 @@ export function Japow() {
   const [screen, setScreen] = useState<Screen>('loading')
   const [result, setResult] = useState<Result | Fall | Ending | null>(null)
   const [records, setRecords] = useState<Records>(NOTHING)
+  const [rank, setRank] = useState(UNRANKED)
+  const [boards, setBoards] = useState<Boards | null>(null)
+  const [reading, setReading] = useState(false) // the leaderboard is open
+  const [lost, setLost] = useState(false)
+  const [mine, setMine] = useState('') // the player's own line on it
   const [mode, setMode] = useState<Mode>('play')
   const [sound, setSound] = useState(true)
   const [trouble, setTrouble] = useState('')
@@ -58,6 +70,8 @@ export function Japow() {
         onScreen: setScreen,
         onResult: setResult,
         onRecords: setRecords,
+        onRank: setRank,
+        onBoards: setBoards,
         onSound: setSound,
         onTrouble: setTrouble,
       }
@@ -79,14 +93,40 @@ export function Japow() {
     }
   }, [])
 
+  useEffect(() => {
+    if (!reading) return undefined
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setReading(false)
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [reading])
+
+  async function openBoard() {
+    setReading(true)
+    setLost(!(await controls.current?.refresh()))
+  }
+
   const ride = () => controls.current?.ride(),
     choose = (daily: boolean) => controls.current?.choose(daily),
-    rules = RULES[mode]
+    rules = RULES[mode],
+    asking = screen === 'over' && placed(rank.place)
+
+  /** Save the name. Returns what is wrong with it, or null once it is on the board. */
+  async function sign(name: string) {
+    const said = await controls.current?.sign(name)
+    if (!said || said.wrong !== undefined) return said?.wrong ?? 'No connection. Try again'
+    setMine(said.id)
+    setRank(UNRANKED)
+    setReading(true)
+    return null
+  }
   return (
     <div
       ref={app}
       id="app"
       data-screen={screen}
+      data-held={asking || reading ? '' : undefined}
       data-lab={mode === 'old' ? undefined : ''}
       data-bare={rules.score ? undefined : ''}
       data-still={rules.jumps ? undefined : ''}
@@ -119,7 +159,11 @@ export function Japow() {
         onGo={ride}
         onDaily={() => choose(true)}
       />
-      {screen === 'over' && result && <End result={result} onAgain={ride} onChoose={choose} />}
+      {screen === 'over' && result && (
+        <End result={result} rank={rank} onAgain={ride} onChoose={choose} onSign={sign} />
+      )}
+      {mode === 'play' && <BoardButton onOpen={() => void openBoard()} />}
+      {reading && <BoardView boards={boards} mine={mine} lost={lost} onClose={() => setReading(false)} />}
       {screen === 'paused' && <Paused onResume={() => controls.current?.pause(false)} />}
       {trouble && (
         <p

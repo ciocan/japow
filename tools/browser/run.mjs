@@ -99,7 +99,12 @@ async (page) => {
         { timeout: 2000 },
       )
       .catch(() => out.problems.push(what))
-  await everySize('title', ['logo', 'go', 'daily', 'sound'])
+  await everySize('title', ['logo', 'go', 'daily', 'sound', 'top'])
+  await page.locator('#top').click()
+  await page.waitForSelector('#board')
+  await page.waitForTimeout(700)
+  await everySize('board', ['tab-today', 'tab-ever', 'close'])
+  await page.locator('#close').click()
   out.taught = await page.evaluate(() => localStorage.getItem('japow-coach'))
   expect(!out.taught, 'the coach talked to nobody behind the title')
 
@@ -125,7 +130,15 @@ async (page) => {
   expect(Math.abs(Number((await text('#run-score')).replace(/\D/g, '')) - h.score) < 60, 'the score shown is off')
   await crash()
   out.seen.end = await text('#ending')
-  await everySize('end', ['final', 'verdict', 'reach', 'again', 'other', 'share'])
+  // While there are fewer than ten runs on the board, this one is asked for a name.
+  if (await page.locator('#sign').count()) {
+    await everySize('sign', ['final', 'again', 'other', 'share', 'top', 'standing', 'nick', 'save'])
+    await page.locator('#nick').fill('Bot')
+    await page.locator('#save').click()
+    await page.waitForSelector('#board', { timeout: 20000 })
+    await page.locator('#close').click()
+  }
+  await everySize('end', ['final', 'verdict', 'reach', 'again', 'other', 'share', 'top'])
   expect(/Your first score/.test(out.seen.end), 'the first run was not called the first')
   expect(/short of the great gate/.test(out.seen.end), 'the end screen left out the great gate')
 

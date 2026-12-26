@@ -2,7 +2,7 @@
 
 A snowboarding game for phones, set in deep Hokkaido powder. Japow is what riders call the snow in Japan. Play it at [japow.run](https://japow.run).
 
-The game is written in [Blood](https://github.com/anomalyco/blood) and compiled to a 305 KB WebAssembly module. The page around it is TypeScript, React and Tailwind on [TanStack Start](https://tanstack.com/start), and WebGL2 draws the mountain.
+The game is written in [Blood](https://github.com/anomalyco/blood) and compiled to a 370 KB WebAssembly module. The page around it is TypeScript, React and Tailwind on [TanStack Start](https://tanstack.com/start), and WebGL2 draws the mountain.
 
 ## Run it
 
@@ -10,6 +10,7 @@ You need [Bun](https://bun.com) 1.5 and Node 22.19 or later. Node runs Vite and 
 
 ```sh
 bun install
+bun run db          # once, makes the leaderboard's database on your machine
 bun dev             # http://localhost:4173
 bun dev --host      # also for phones on your network
 ```
@@ -34,6 +35,8 @@ Hold the phone in both hands. The left thumb has the snow and the right thumb ha
 A flick always starts the trick, whether or not there is time to finish it. Flips need a kicker or a drop.
 
 Every mountain is new, except the daily one. That is the same for everyone who shares the date, and keeps its own best.
+
+A run that makes the top 10 asks for a nickname. "Today" ranks the daily mountain and starts empty each day. "All-time" ranks every run.
 
 The rules and the reasons for them are in [docs/game-design.md](docs/game-design.md), the course in [docs/run-design.md](docs/run-design.md), the playtest builds in [docs/greybox.md](docs/greybox.md) and every decision in [docs/decisions.md](docs/decisions.md).
 
@@ -70,7 +73,7 @@ bun run deploy        # build, then put it on japow.run by hand
 
 The site is one Cloudflare Worker, set up in `cloudflare.config.ts`. The page is the same for everyone, so the build prerenders it and Cloudflare serves it as a file. Sign in once with `bunx cf auth login` before you deploy by hand.
 
-Cloudflare Builds deploys every push to `main`. It runs `bun check && bun lint --max-warnings=0`, and if both pass, `bun run deploy`. It does not run the tests, so run `bun run verify` before you push. Those two commands are kept in the Cloudflare dashboard, under the Worker's Settings, Builds.
+Cloudflare Builds deploys every push to `main`, in about a minute. It only runs `npx cf build` and `npx cf deploy --prebuilt`, without the types, the lint or the tests, so run `bun run verify` before you push. Those two commands are kept in the Cloudflare dashboard, under the Worker's Settings, Builds.
 
 The compiled module is in the repository, so you only need Blood to change the game itself. That takes Blood 0.0.23, and LLVM and LLD with the wasm32 target (`brew install llvm lld`).
 
@@ -79,10 +82,21 @@ bun run wasm          # check, test, build src/engine/japow.wasm
 bun run wasm fast     # skip the Blood tests
 ```
 
+## The leaderboard
+
+The page records the time step, steering and buttons of every frame, and the server rides the recording again on the same module to find the score. It never uses the score that the page sends. The rules are in [the design](docs/superpowers/specs/2026-12-26-leaderboard-design.md).
+
+- Names and scores are in the D1 database `japow`. Recordings are in the R2 bucket `japow-runs`, about 3 to 6 KB for each minute, next to every module they were ridden on.
+- `bun run board` lists the entries of japow.run with the server's marks. `slow` means that far more time passed than the run lasted, and `jitter` that the steering turned back faster than a thumb does. Honest players can earn both.
+- `bun run board hide <id>` takes an entry off, and `show` puts it back.
+- After a change to the ride or the points, raise `SEASON` in `src/server/board.ts`. Both lists start again.
+- A new file in `migrations/` has to be applied before the code that needs it is pushed: `bunx cf d1 migrations apply D1_DATABASE_ID`.
+
 ## Where things are
 
 - `game/` is the game, in Blood. `ride.blood` has the physics, `chunks.blood` the course, `world.blood` the zones and time of day, `ground.blood` the terrain, `trail.blood` the tracks, `flora.blood` and `body.blood` the models, `sound.blood` the instruments, and `frame.blood` everything exported to the page.
 - `src/engine/` runs it in the browser. `module.ts` loads it and names its buffers, `render.ts` and `shaders.ts` draw, `game.ts` is the main loop, `mode.ts` reads the address, `run-hud.ts` and `coach.ts` are the readout and its lessons, `records.ts` keeps the best scores and picks the daily mountain, and the rest is input and sound. `hud.ts` is the readout of the gates game. Offsets in `module.ts` must match `frame.blood`.
+- `src/server/` is the leaderboard's side of things. `functions.ts` is what the page can ask, `board.ts` has the rules, `tickets.ts` signs the tickets and `cloudflare.server.ts` connects them to Cloudflare. On the page, `online.ts` talks to it and `recording.ts` writes runs down.
 - `src/components/` has the screens. React draws those, and the readouts in `engine/` write the numbers that change every frame straight to the page.
 - `src/routes/` has the page and its head, and `src/styles.css` the Tailwind theme.
 
@@ -104,7 +118,9 @@ Tests that need long rides use `PRACTICE` mode, where fences do not stop the rid
 - `tests/course.test.ts` rides step 2 of the same greybox, `?edge=course`, with careful, clumsy and brave players. It fails if daring does not pay, or if any chunk's risky line is never finished or always is.
 - `tests/run.test.ts` rides the course of the game itself, with powder and jumps. It fails if a flip thrown in time does not land, if a late one does, or if the safe line ever needs a jump.
 - `tests/records.test.ts` checks the best scores, the daily mountain, the words on the end screen and that the coach says one thing at a time.
+- `tests/replay.test.ts` plays 32 runs the way the page does, by thumb and by keys at four frame rates. It fails if riding a recording again gives another score.
+- `tests/board.test.ts` runs the leaderboard on a real SQLite database. It fails if a made-up score, a used ticket, a changed recording or a rude name gets on, or if an honest run does not.
 - `bun tools/parity.ts old.wasm new.wasm` feeds two builds the same thumbs and stops at the first frame where the rides differ. Run it when a change should only touch how things look.
-- `tools/browser/` holds functions that take a Playwright `page`, for a build served on port 4173. `run.mjs` plays the game from the title to the end screen, both ways up. The others cover the gates game and the playtest builds: two thumbs on the glass at once, the crash and the retry, menus, a picture of every zone and new move, 20,000 frames in a row, GPU cost, and contact sheets of the rider in carves, powder, skids, grabs, flips and on a rail. Those sheets come from `studio.js`, which needs the dev server.
+- `tools/browser/` holds functions that take a Playwright `page`, for a build served on port 4173. `run.mjs` plays the game from the title to the end screen, both ways up. `board.mjs` puts a run on the leaderboard, lies about another and rides with the server out of reach. The others cover the gates game and the playtest builds: two thumbs on the glass at once, the crash and the retry, menus, a picture of every zone and new move, 20,000 frames in a row, GPU cost, and contact sheets of the rider in carves, powder, skids, grabs, flips and on a rail. Those sheets come from `studio.js`, which needs the dev server.
 
 Fonts are Mochiy Pop One and Zen Maru Gothic, under the SIL Open Font License in `src/fonts`.

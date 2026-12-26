@@ -13,6 +13,7 @@ interface Exports {
   jp_drop_in: (state: number) => number
   jp_build: (state: number, stage: number, size: number, rows: number) => number
   jp_frame: (...args: number[]) => void
+  jp_replay: (...args: number[]) => number
   jp_texture: (kind: number, at: number, n: number) => void
   jp_voice: (kind: number, hz: number, rate: number, at: number, n: number) => void
   jp_prop: (kind: number, lod: number, ...out: number[]) => void
@@ -117,8 +118,26 @@ export async function load(source: BufferSource | Response | Promise<Response>) 
     source instanceof Response || source instanceof Promise
       ? await WebAssembly.compileStreaming(source)
       : await WebAssembly.compile(source)
+  return open(module)
+}
+
+/** Start a module that is already compiled, which is the only kind the server is given. */
+export async function open(module: WebAssembly.Module) {
   const instance = await WebAssembly.instantiate(module, {})
   return new Game(instance.exports as unknown as Exports)
+}
+
+/** Bytes in one frame of a recording. `replay` in game/frame.blood says what they hold. */
+export const MOVE = 4
+
+/** How a replayed run went. */
+export interface Replayed {
+  ended: boolean // it reached a fall, and the end screen after it
+  score: number
+  metres: number
+  how: number
+  flock: number
+  frames: number // how many of the recording's frames it took
 }
 
 export class Game {
@@ -212,6 +231,33 @@ export class Game {
       SIZES.draws,
     )
     this.refresh()
+  }
+
+  /** Ride a recording from the start, without the picture. */
+  replay(seed: number, mode: number, moves: Uint8Array): Replayed {
+    const size = 5,
+      at = this.alloc(moves.length || 1),
+      out = this.alloc(size * 4)
+    new Uint8Array(this.e.memory.buffer, at, moves.length).set(moves)
+    const { trail, stage } = this.at
+    const frames = this.e.jp_replay(
+      this.state,
+      trail,
+      SIZES.trail,
+      stage,
+      SIZES.stage,
+      seed,
+      mode,
+      at,
+      moves.length,
+      out,
+      size,
+    )
+    const [ended, score, metres, how, flock] = new Float32Array(this.e.memory.buffer, out, size)
+    this.e.blood_free(at, moves.length || 1)
+    this.e.blood_free(out, size * 4)
+    this.refresh()
+    return { ended: ended === 1, score, metres, how, flock, frames }
   }
 
   /** Run `fill` on a scratch buffer and copy the result out. */

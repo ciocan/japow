@@ -9,3 +9,5 @@ dist/
 *.tsbuildinfo
 .playwright-mcp/
 tools/shots/
+# vite.config.ts copies this from src/engine/japow.wasm
+src/server/judge.wasm

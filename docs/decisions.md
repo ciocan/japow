@@ -101,3 +101,16 @@ Claude decided these alone on the `real-rider` branch. None of them changes how 
 - **White balance takes out most of each hour's colour.** Golden and pink light turned all the snow one colour, which no camera shows.
 - **The birds look like real shima-enaga.** From 25 to 50 m they stand out 25 to 31% more than the old ones by day, and 7% more at night.
 - **A frame costs more.** On a MacBook it went from 0.6 to 1.0 ms at phone size. Nobody has timed it on a phone yet.
+
+### The leaderboard, 26 December 2026
+
+The design is in [the leaderboard design](superpowers/specs/2026-12-26-leaderboard-design.md).
+
+- **There is a leaderboard after all.** Radu asked for it. The first design turned leaderboards down so that the end screen would be about the fall, and it still is for every run that does not place.
+- **Today's list and an all-time list.** Agreed. Today's gives a new player a chance, and all-time keeps the best.
+- **The server rides every run that could place again.** Agreed. The ride gives the same score everywhere, so no other check is needed for made-up scores.
+- **Every finished run is kept.** Agreed. It costs almost nothing, and makes watching runs or studying falls possible later.
+- **Steering is rounded to 127 steps each way, and time to a tenth of a millisecond.** Claude. The ride and the recording then hold the same numbers. A step is at most half a pixel of thumb.
+- **While the form for the name is open, a tap on the mountain does not ride again.** Claude. The buttons still do.
+- **Slow motion and jumpy steering mark a run and do not refuse it.** Claude. Long pauses and nervous thumbs look the same.
+- **One player can hold several places.** Claude. There are no accounts, and arcades did it too.

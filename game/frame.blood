@@ -158,6 +158,46 @@ pub fn frame(
     if px.len() < (TRAIL_N * TRAIL_N * 2).to_u64() || uni.len() < UNI || inst.len() < INST_MAX * INST || puffs.len() < PUFFS * 12
         || patch.len() < 8192 || draws.len() < DRAWS { return }
     if !std.f32.is_finite(dt) || !std.f32.is_finite(steer) || !std.f32.is_finite(aspect) || !std.f32.is_finite(hold) { return }
+    g.advance(mut px, dt, steer, hold, flags, aspect)
+    g.show(mut uni, mut inst, mut puffs, mut patch, mut draws, clamp(far, 60.0, 440.0), clamp(detail, 0.3, 2.0))
+}
+
+/// Bytes in one frame of a recording: the time step in tenths of a millisecond (two bytes, low one first), the
+/// steering from -127 to 127, and the buttons, which are `hold` in two bits and then `flags`.
+const MOVE: u64 = 4
+
+/// Ride a whole recording and say how it went, without the picture. The server scores runs with this, so it has to
+/// build and step the mountain just as `begin` and `step` in `src/engine/game.ts` do. `out` receives 1 if the run
+/// ended, the score, the metres, what ended it and the largest flock. Returns the frames it rode.
+@export("jp_replay")
+pub fn replay(mut g: Game, mut px: [f32], mut stage: [f32], seed: u32, mode: u32, moves: [u8], mut out: [f32]) -> u32 {
+    if px.len() < (TRAIL_N * TRAIL_N * 2).to_u64() || stage.len() < STRIP_FLOATS * 2 || out.len() < 5 { return 0 }
+    start(mut g, seed, mode)
+    for _ in 0..4000u32 { if build(mut g, mut stage, 64) == -2 { break } }
+    let n = moves.len() / MOVE
+    let used: u32 = 0
+    for i in 0..n {
+        build(mut g, mut stage, 0)
+        for _ in 0..2u32 { if build(mut g, mut stage, 2) == -2 { break } }
+        let o = i * MOVE
+        let ticks = moves[o].to_u32() + moves[o + 1].to_u32() * 256
+        let turn = moves[o + 2].to_i32()
+        let keys = moves[o + 3].to_u32()
+        let steer = (if turn > 127 { turn - 256 } else { turn }).to_f32() / 127.0
+        g.advance(mut px, ticks.to_f32() / 10000.0, steer, (keys & 3).to_f32(), keys >> 2, 0.5)
+        used += 1
+        if g.mode == OVER && g.clock > 0.75 { break }
+    }
+    out[0] = if g.mode == OVER && g.clock > 0.75 { 1.0 } else { 0.0 }
+    out[1] = g.score
+    out[2] = -g.r.p.z - g.start
+    out[3] = g.how.to_f32()
+    out[4] = g.best_flock.to_f32()
+    used
+}
+
+/// Everything in a frame but the picture.
+priv fn Game.advance(mut g: Game, mut px: [f32], dt: f32, steer: f32, hold: f32, flags: u32, aspect: f32) {
     let time = clamp(dt, 0.0005, 0.05)
     g.nevents = 0
     g.time += time
@@ -206,7 +246,6 @@ pub fn frame(
         g.zone = span.k
         if g.live() { g.tell(PLACE, span.kind.to_f32(), span.k.to_f32(), 0.0) }
     }
-    g.show(mut uni, mut inst, mut puffs, mut patch, mut draws, clamp(far, 60.0, 440.0), clamp(detail, 0.3, 2.0))
 }
 
 priv fn put3(mut out: [f32], o: u64, v: V3, w: f32) {

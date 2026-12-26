@@ -2,21 +2,30 @@
 // which screen to show.
 
 import { Sound } from './audio'
+import { NOWHERE, placed, type Boards, type Place } from './board'
 import { EdgeLog, type Fall } from './edge'
 import { Hud, type Result } from './hud'
-import { Input } from './input'
+import { Input, typing } from './input'
 import wasmUrl from './japow.wasm?url'
 import { drawLogo } from './logo'
 import { RULES, type Mode } from './mode'
 import { D, E, load, OVER, RIDING, TITLE, U, type Readout } from './module'
+import { Online } from './online'
 import { Pads } from './pads'
+import { Recorder } from './recording'
 import { dailySeed, readRecords, settle, today, writeRecords, type Ending, type Records } from './records'
 import { LEVELS, Renderer } from './render'
 import { RunHud } from './run-hud'
 
 export type Screen = 'loading' | 'title' | 'riding' | 'paused' | 'over'
 
-/** What the game needs from the page. */
+/** Where the last run stands on the leaderboard, and what to say instead when it cannot go there. */
+export interface Rank {
+  place: Place
+  note: string
+}
+
+/** What the game needs from the page. While `app` has `data-held`, only its buttons start a run. */
 export interface Host {
   app: HTMLElement
   view: HTMLCanvasElement
@@ -25,6 +34,8 @@ export interface Host {
   onScreen: (screen: Screen) => void
   onResult: (result: Result | Fall | Ending) => void
   onRecords: (records: Records) => void
+  onRank: (rank: Rank) => void
+  onBoards: (boards: Boards) => void
   onSound: (on: boolean) => void
   onTrouble: (text: string) => void
 }
@@ -37,6 +48,16 @@ export interface Controls {
   choose: (daily: boolean) => void
   pause: (on: boolean) => void
   toggleSound: () => void
+  /** Put a name to the run that has just ended. */
+  sign: Online['sign']
+  /** Read the leaderboard again. Returns false if it could not be reached. */
+  refresh: () => Promise<boolean>
+}
+
+const REFUSED = {
+  old: 'Japow has a new version. Reload to get on the board',
+  bad: 'This run could not be checked for the board',
+  busy: 'Too many runs at once for the board',
 }
 
 /** Lowers detail when frames run long, and leaves it alone when lowering it does not help. */
@@ -109,7 +130,9 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
     hud = (old ?? now)!,
     pads = new Pads(),
     sound = new Sound(game),
-    governor = new Governor(renderer)
+    governor = new Governor(renderer),
+    online = mode === 'play' ? new Online(host.onBoards) : null,
+    recorder = new Recorder()
   drawLogo(host.logo)
 
   let screen: Screen = 'loading',
@@ -134,6 +157,7 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
 
   /** Start a fresh mountain. */
   function begin(how: number, seed = Math.floor(Math.random() * 1e9)) {
+    recorder.reset()
     game.start(seed, how + RULES[mode].flag)
     for (let i = 0; i < 4000; i++) {
       const k = game.build(64)
@@ -190,7 +214,9 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
     } else
       whiteout(() => {
         if (day) day = today() // it may have turned midnight
-        begin(RIDING, day ? dailySeed(day) : undefined)
+        // A ticket for the leaderboard names the mountain. Without one, any will do.
+        const seed = online?.start(day)
+        begin(RIDING, day ? dailySeed(day) : seed)
         go()
       })
   }
@@ -216,7 +242,21 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
     records = run.records
     writeRecords(records)
     host.onRecords(records)
+    if (online) void rank(online, run.ending.score)
     return run.ending
+  }
+
+  /** Find the run's place on the leaderboard: at once from the lists the page has, and then from the server. */
+  async function rank(online: Online, score: number) {
+    const mine = runs,
+      { place, answer } = online.finish(recorder.moves, score, input.device)
+    host.onRank({ place, note: '' })
+    const said = await answer
+    // By now the player may be on the next run.
+    if (!said || runs !== mine || signal.aborted) return
+    if (said.place)
+      host.onRank({ place: said.place, note: placed(place) && !placed(said.place) ? 'Beaten to it!' : '' })
+    else if (placed(place)) host.onRank({ place: NOWHERE, note: REFUSED[said.why] })
   }
 
   function pause(on: boolean) {
@@ -249,8 +289,10 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
     }
     input.air = game.hud.air > 0
     const c = input.take(dt),
+      // The ride gets exactly what the recording says, so that the server can ride it again.
+      given = recorder.take(dt, c.steer, c.hold, c.flags),
       l = LEVELS[renderer.level]
-    game.frame(dt, c.steer, c.hold, c.flags, renderer.aspect, l.far, l.detail)
+    game.frame(given.dt, given.steer, c.hold, c.flags, renderer.aspect, l.far, l.detail)
     const h = game.hud
     for (const e of game.events) {
       const [code, a, b] = e
@@ -302,7 +344,8 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
   }
 
   // One touch anywhere and you are riding again. The short wait saves you from a thumb that was still jumping.
-  const again = () => screen === 'over' && performance.now() - shown > 320
+  const held = () => host.app.hasAttribute('data-held'),
+    again = () => screen === 'over' && performance.now() - shown > 320 && !held()
   window.addEventListener(
     'pointerdown',
     (e) => {
@@ -316,10 +359,10 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
   window.addEventListener(
     'keydown',
     (e) => {
-      if (e.repeat) return
+      if (e.repeat || typing(e)) return
       if (e.key === 'Escape' || e.key === 'p') pause(!paused)
       else if ((e.key === 'Enter' || e.key === ' ') && !(e.target instanceof HTMLButtonElement)) {
-        if (screen === 'title' || again()) ride()
+        if ((screen === 'title' && !held()) || again()) ride()
         else if (screen === 'paused') pause(false)
       }
     },
@@ -357,7 +400,14 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
 
   // The checks in tools/browser drive the game through this.
   window.japow = { game, renderer, hud, sound, input, governor, begin, step, ride, pause, show, U, D }
-  return { ride, choose, pause, toggleSound }
+  return {
+    ride,
+    choose,
+    pause,
+    toggleSound,
+    sign: (name) => online?.sign(name) ?? Promise.resolve({ wrong: 'Not on this mountain' }),
+    refresh: () => online?.refresh() ?? Promise.resolve(false),
+  }
 }
 
 declare global {

@@ -1,0 +1,120 @@
+// The page's side of the leaderboard. The game never waits for any of this: with no connection it plays the same, and
+// the run is not ranked.
+
+import { beginRun, finishRun, nameRun, readBoards } from '../server/functions'
+import { NOWHERE, placeIn, type Boards, type Device, type Finished } from './board'
+import { pack } from './recording'
+import { today } from './records'
+
+interface Current {
+  ticket: Promise<string | null>
+  day: string | null
+  form?: Promise<FormData | null>
+  answer?: Promise<Finished | null>
+}
+
+/** Give up on a server that does not answer. */
+const inTime = <T>(work: Promise<T>, ms: number) =>
+  Promise.race([work, new Promise<never>((_, no) => setTimeout(() => no(new Error('no answer')), ms))])
+
+export class Online {
+  private boards: Boards | null = null
+  private spare: string | null = null // the ticket for the next run
+  private run: Current | null = null
+
+  constructor(private readonly onBoards: (boards: Boards) => void) {
+    void this.ask(null)
+  }
+
+  private keep(boards: Boards) {
+    this.boards = boards
+    this.onBoards(boards)
+  }
+
+  /** Have `ticket` stamped and get the next one. */
+  private async ask(ticket: string | null) {
+    try {
+      const got = await inTime(beginRun({ data: { ticket, day: today() } }), 15_000)
+      this.spare = got.next
+      this.keep(got.boards)
+      return got.stamped
+    } catch {
+      return ticket // it still counts without its stamp
+    }
+  }
+
+  /** A run begins. Returns the mountain on its ticket, or undefined without one, when the run cannot be ranked. */
+  start(day: string | null) {
+    const ticket = this.spare
+    this.spare = null
+    const stamped = this.ask(ticket)
+    this.run = ticket === null ? null : { ticket: stamped, day }
+    return ticket === null ? undefined : Number(ticket.split('.')[1])
+  }
+
+  /** A run has ended. Returns where it seems to stand, and what the server makes of it. */
+  finish(moves: Uint8Array | null, shown: number, device: Device) {
+    const { run } = this
+    if (!run || !moves) return { place: NOWHERE, answer: Promise.resolve(null) }
+    run.form = Promise.all([run.ticket, pack(moves)]).then(([ticket, packed]) => {
+      if (ticket === null) return null
+      const form = new FormData()
+      form.set('ticket', ticket)
+      form.set('day', run.day ?? '')
+      form.set('device', device)
+      form.set('build', __BUILD__)
+      form.set('shown', String(shown))
+      form.set('packed', new Blob([packed]))
+      return form
+    })
+    run.answer = this.send(run)
+    return { place: placeIn(this.boards, shown, run.day), answer: run.answer }
+  }
+
+  private async send(run: Current) {
+    try {
+      const form = await run.form
+      return form ? await inTime(finishRun({ data: form }), 40_000) : null
+    } catch {
+      return null
+    }
+  }
+
+  /** Put a name to the last run. Returns what went wrong, or null and the run's id. */
+  async sign(name: string): Promise<{ id: string; wrong?: undefined } | { id?: undefined; wrong: string }> {
+    const { run } = this,
+      lost = { wrong: 'No connection. Try again' }
+    if (!run) return lost
+    // The run may not have got through the first time.
+    if ((await run.answer) === null) await (run.answer = this.send(run))
+    const ticket = await run.ticket
+    if (ticket === null) return lost
+    try {
+      const said = await inTime(nameRun({ data: { ticket, name } }), 15_000)
+      if (said.ok) {
+        await this.refresh()
+        return { id: ticket.split('.')[0] }
+      }
+      return {
+        wrong: {
+          name: 'Pick another name',
+          late: 'This run is no longer waiting',
+          bad: 'This run could not be checked',
+          busy: 'Too many tries. Wait a minute',
+        }[said.why],
+      }
+    } catch {
+      return lost
+    }
+  }
+
+  /** Read the lists again. Returns false if they could not be reached. */
+  async refresh() {
+    try {
+      this.keep(await inTime(readBoards({ data: { day: today() } }), 15_000))
+      return true
+    } catch {
+      return false
+    }
+  }
+}

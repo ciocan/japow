@@ -1,6 +1,7 @@
 // Two thumbs. The left one has the snow: slide to steer, pull down to press the tail. The right one has the
 // air: touch to jump, flick to flip or spin, keep it down to grab. Keys do the same.
 
+import type { Device } from './board'
 import { BACK, FRONT, JUMP, SPIN_LEFT, SPIN_RIGHT } from './module'
 
 type Key = 'left' | 'right' | 'up' | 'down' | 'grab'
@@ -21,6 +22,9 @@ const KEYS: Record<string, Key | undefined> = {
   Shift: 'grab',
 }
 const TRICKS: Record<Key, number> = { up: BACK, down: FRONT, left: SPIN_LEFT, right: SPIN_RIGHT, grab: 0 }
+
+/** Whether a key is going into a text field, and so is not for the game. */
+export const typing = (e: KeyboardEvent) => e.target instanceof HTMLInputElement
 
 /** Movement over the last tenth of a second. */
 class Thumb {
@@ -53,6 +57,7 @@ export class Input {
   left: Thumb | null = null // the thumb on the snow
   right: Thumb | null = null // the thumb in the air
   pull = false
+  device: Device = 'desktop' // what the player last steered with
   private steer = 0
   private flags = 0
   private low = 0
@@ -79,6 +84,7 @@ export class Input {
 
   private down(e: PointerEvent) {
     const side = e.clientX < innerWidth / 2 ? 'left' : 'right'
+    this.device = e.pointerType === 'touch' ? 'mobile' : 'desktop'
     if (this[side]) return
     this[side] = new Thumb(e)
     try {
@@ -128,8 +134,9 @@ export class Input {
 
   private key(e: KeyboardEvent, on: boolean) {
     const k = KEYS[e.key]
-    if (!k || (e.target instanceof HTMLButtonElement && e.key === ' ')) return
+    if (!k || typing(e) || (e.target instanceof HTMLButtonElement && e.key === ' ')) return
     e.preventDefault()
+    this.device = 'desktop'
     if (on && !e.repeat) {
       if (this.air) this.flags |= TRICKS[k]
       else if (k === 'up') this.flags |= JUMP

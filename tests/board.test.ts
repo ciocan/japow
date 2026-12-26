@@ -1,0 +1,276 @@
+// The leaderboard's rules, on a real database and the real module: honest runs get on, and forged ones do not.
+
+import { Database } from 'bun:sqlite'
+import { afterEach, expect, setDefaultTimeout, spyOn, test } from 'bun:test'
+import { ordinal, placeOn, standing, type Boards } from '../src/engine/board'
+import { OVER, RIDING, RUN } from '../src/engine/module'
+import { nickname } from '../src/engine/nickname'
+import { pack, Recorder } from '../src/engine/recording'
+import { dailySeed } from '../src/engine/records'
+import { begin, boards, finish, isDay, name, type Run, type Server, type Statement } from '../src/server/board'
+import { KEEPS, makeKey, read } from '../src/server/tickets'
+import { clamp, loadGame, start } from './ride'
+
+setDefaultTimeout(30_000)
+const schema = await Bun.file(new URL('../migrations/0001_runs.sql', import.meta.url)).text(),
+  page = await loadGame(),
+  judge = await loadGame()
+
+/** D1's way of asking, on Bun's SQLite. */
+function d1(db: Database) {
+  const prepare = (sql: string, values: unknown[] = []): Statement => ({
+    bind: (...v) => prepare(sql, v),
+    first: () => Promise.resolve(db.query(sql).get(...(values as string[]))),
+    all: () => Promise.resolve({ results: db.query(sql).all(...(values as string[])) }),
+    run: () => Promise.resolve({ meta: { changes: db.query(sql).run(...(values as string[])).changes } }),
+  })
+  return { prepare }
+}
+
+const NOON = Date.UTC(2026, 11, 26, 12)
+async function setUp() {
+  const db = new Database(':memory:')
+  db.run(schema)
+  const kept = new Map<string, Uint8Array>(),
+    clock = { now: NOON },
+    row = db.query('SELECT key FROM secret').get() as { key: string }
+  let replays = 0
+  const server: Server = {
+    db: d1(db),
+    files: { put: (key, value) => Promise.resolve(kept.set(key, value)) },
+    key: await makeKey(row.key),
+    build: 'now',
+    replay: (seed, moves) => {
+      replays++
+      return judge.replay(seed, RIDING + RUN, moves)
+    },
+    now: () => clock.now,
+  }
+  return { server, clock, db, kept, replays: () => replays, secret: row.key }
+}
+type Set = Awaited<ReturnType<typeof setUp>>
+
+/** Ride a mountain for a while, and then fall. */
+function ride(seed: number, secs: number) {
+  const recorder = new Recorder()
+  start(page, seed, RIDING + RUN)
+  for (let t = 0; t < 60 * 200; t++) {
+    const h = page.hud
+    let s = clamp(page.aim(h.speed * 0.75, false) * 2.6, -0.6, 0.6)
+    if (h.skid > 0) s = 0
+    else if (h.wear > 0.8) s /= 2
+    const now = recorder.take(1 / 60, t > secs * 60 ? 1 : s, 0, 0)
+    page.build(0)
+    for (let i = 0; i < 2 && page.build(2) !== -2; i++);
+    page.frame(now.dt, now.steer, 0, 0, 0.5, 300, 1)
+    if (page.hud.mode === OVER && page.hud.clock > 0.75) break
+  }
+  const moves = recorder.moves!
+  return { moves, shown: Math.floor(page.hud.score), secs: moves.length / 4 / 60 }
+}
+
+const seedOf = (ticket: string) => Number(ticket.split('.')[1])
+
+/** Take a ticket and ride an honest run with it. The server's clock moves on by as long as it takes. */
+async function honest({ server, clock }: Set, secs = 8, day: string | null = null) {
+  const spare = await begin(server, null),
+    { stamped } = await begin(server, spare.next),
+    ridden = ride(day ? dailySeed(day) : seedOf(spare.next), secs)
+  clock.now += Math.ceil(ridden.secs * 1000) + 400
+  const run: Run = {
+    ticket: stamped!,
+    day,
+    device: 'mobile',
+    build: 'now',
+    shown: ridden.shown,
+    packed: await pack(ridden.moves),
+  }
+  return { ...ridden, run }
+}
+
+const warn = spyOn(console, 'warn').mockImplementation(() => {})
+afterEach(() => void warn.mockClear())
+
+test('an honest run is checked, named and listed', async () => {
+  const all = await setUp(),
+    { server, kept, db } = all,
+    { run } = await honest(all, 8, '2026-12-26')
+  expect(await finish(server, run)).toEqual({ place: { today: 1, ever: 1 } })
+  expect(await boards(server, '2026-12-26')).toMatchObject({ today: [], ever: [] }) // not before it has a name
+  expect(await name(server, run.ticket, '  Yuki  san ')).toEqual({ ok: true })
+  const entry = { name: 'Yuki san', score: run.shown, device: 'mobile' as const, id: run.ticket.split('.')[0] }
+  expect(await boards(server, '2026-12-26')).toEqual({ day: '2026-12-26', today: [entry], ever: [entry] })
+  expect((await boards(server, '2026-12-27')).today).toEqual([])
+  expect([...kept.keys()]).toEqual([`runs/now/${entry.id}`])
+  expect(warn).not.toHaveBeenCalled()
+  // Taking it off the lists leaves the run where it is.
+  db.run('UPDATE runs SET hidden = 1')
+  expect((await boards(server, '2026-12-26')).ever).toEqual([])
+})
+
+test('a run on a new mountain counts for all time only', async () => {
+  const all = await setUp(),
+    { run } = await honest(all)
+  expect(await finish(all.server, run)).toEqual({ place: { today: null, ever: 1 } })
+})
+
+test('a made-up score is worth what the moves earn', async () => {
+  const all = await setUp(),
+    { run, shown } = await honest(all)
+  expect(await finish(all.server, { ...run, shown: 9_999_999 })).toEqual({ place: { today: null, ever: 1 } })
+  await name(all.server, run.ticket, 'Cheat')
+  expect((await boards(all.server, '')).ever[0].score).toBe(shown)
+  expect(warn).toHaveBeenCalledTimes(1)
+})
+
+test('a ticket is good for one run', async () => {
+  const all = await setUp(),
+    { run } = await honest(all)
+  await finish(all.server, run)
+  expect(await finish(all.server, run)).toEqual({ why: 'bad' })
+  expect(await name(all.server, run.ticket, 'One')).toEqual({ ok: true })
+  expect(await name(all.server, run.ticket, 'Two')).toEqual({ ok: false, why: 'late' })
+  // Stamping it again does not make it a new one.
+  const again = await begin(all.server, run.ticket)
+  expect(await finish(all.server, { ...run, ticket: again.stamped! })).toEqual({ why: 'bad' })
+})
+
+test('forged tickets, days, moves and clocks are refused, and never replayed', async () => {
+  const all = await setUp(),
+    { server, clock } = all,
+    { run } = await honest(all),
+    parts = run.ticket.split('.')
+  const forged = (i: number, value: string) => parts.map((p, k) => (k === i ? value : p)).join('.')
+  const bad: Partial<Run>[] = [
+    { ticket: '' },
+    { ticket: forged(0, 'a'.repeat(24)) },
+    { ticket: forged(1, '5') }, // a mountain of their own choosing
+    { ticket: forged(3, String(NOON - 9e5)) },
+    { ticket: forged(4, '0'.repeat(64)) },
+    { day: '2026-12-29' },
+    { day: '2026-13-45' },
+    { day: 'x' },
+    { packed: new Uint8Array([1, 2, 3]) },
+    { packed: new Uint8Array(500_000) },
+    { shown: -1 },
+    { shown: 1.5 },
+    { shown: NaN },
+  ]
+  const answers = await Promise.all(bad.map((change) => finish(server, { ...run, ...change })))
+  for (const answer of answers) expect(answer).toEqual({ why: 'bad' })
+  // It takes as long to ride a run as the run is long.
+  clock.now = Number(parts[3]) + 1000
+  expect(await finish(server, run)).toEqual({ why: 'bad' })
+  clock.now += KEEPS + 1e6
+  expect(await finish(server, run)).toEqual({ why: 'bad' })
+  expect(all.replays()).toBe(0)
+  expect(all.db.query('SELECT count(*) AS n FROM runs').get()).toEqual({ n: 0 })
+})
+
+test('a run that never fell, or fell on another mountain, does not rank', async () => {
+  const all = await setUp(),
+    { run, moves } = await honest(all)
+  const cut = await pack(moves.slice(0, 4 * 120))
+  expect(await finish(all.server, { ...run, packed: cut })).toEqual({ why: 'bad' })
+  expect(await name(all.server, run.ticket, 'Nobody')).toEqual({ ok: false, why: 'late' })
+  const other = await honest(all, 8, '2026-12-26')
+  expect((await finish(all.server, { ...other.run, day: null, shown: 9e6 })).place?.today ?? null).toBeNull()
+})
+
+test('only runs that could place are replayed, and every run is kept', async () => {
+  const all = await setUp(),
+    { server, db, kept } = all
+  for (let i = 0; i < 10; i++)
+    db.run(
+      `INSERT INTO runs (id, at, season, build, seed, device, secs, shown, score, name) VALUES ('${i}', ${i}, 1, 'now', 1, 'desktop', 9, 9, ${90000 + i}, 'Bot ${i}')`,
+    )
+  const { run } = await honest(all)
+  expect(await finish(server, run)).toEqual({ place: { today: null, ever: null } })
+  expect(all.replays()).toBe(0)
+  expect(await name(server, run.ticket, 'Me')).toEqual({ ok: false, why: 'late' })
+  expect(kept.size).toBe(1)
+  const { ever } = await boards(server, '')
+  expect(ever.map((e) => e.name)).toEqual(Array.from({ length: 10 }, (_, i) => `Bot ${9 - i}`))
+})
+
+test('a run on another version is kept but not ranked', async () => {
+  const all = await setUp(),
+    { run } = await honest(all)
+  expect(await finish(all.server, { ...run, build: 'old' })).toEqual({ why: 'old' })
+  expect(all.kept.size).toBe(1)
+  expect(all.replays()).toBe(0)
+})
+
+test('a run played in slow motion is marked', async () => {
+  const all = await setUp(),
+    { run, secs } = await honest(all)
+  all.clock.now += Math.ceil(secs * 1000) + 60_000
+  await finish(all.server, run)
+  expect(all.db.query('SELECT marks FROM runs').get()).toEqual({ marks: 'slow' })
+})
+
+test('a name has half an hour to arrive', async () => {
+  const all = await setUp(),
+    { run } = await honest(all)
+  await finish(all.server, run)
+  all.clock.now += 1_900_000
+  expect(await name(all.server, run.ticket, 'Late')).toEqual({ ok: false, why: 'late' })
+})
+
+test('tickets from another database mean nothing here', async () => {
+  const [one, two] = await Promise.all([setUp(), setUp()])
+  expect(one.secret).toMatch(/^[0-9a-f]{64}$/)
+  expect(one.secret).not.toBe(two.secret)
+  const { next } = await begin(one.server, null)
+  expect(await read(next, one.server.key, NOON)).toMatchObject({ started: 0, issued: NOON })
+  expect(await read(next, two.server.key, NOON)).toBeNull()
+  expect((await begin(two.server, next)).stamped).toBeNull()
+})
+
+/** Hours into 26 December, in UTC. */
+const at = (h: number) => Date.UTC(2026, 11, 26) + h * 3_600_000
+
+test('a date counts while it is that date somewhere', () => {
+  expect([-15, -13, 0, 23, 35, 38].map((h) => isDay('2026-12-26', at(h)))).toEqual([
+    false,
+    true,
+    true,
+    true,
+    true,
+    false,
+  ])
+})
+
+test('places go to whoever got there first', () => {
+  const list = [50, 40, 40, 30].map((score) => ({ score }))
+  expect([60, 50, 45, 40, 10, 0].map((s) => placeOn(list, s))).toEqual([1, 2, 2, 4, 5, null])
+  const full = Array.from({ length: 10 }, (_, i) => ({ score: 100 - i }))
+  expect([91, 92, 200].map((s) => placeOn(full, s))).toEqual([null, 10, 1])
+  expect([1, 2, 3, 4, 10, 11, 12, 13, 21].map(ordinal).join(' ')).toBe('1st 2nd 3rd 4th 10th 11th 12th 13th 21st')
+  expect(standing({ today: 3, ever: 9 })).toBe('3rd today, 9th of all time')
+  expect(standing({ today: null, ever: 1 })).toBe('1st of all time')
+  const none: Boards = { day: '', today: [], ever: [] }
+  expect(placeOn(none.ever, 5)).toBe(1)
+})
+
+test('names are short, readable and fit for children', () => {
+  const good = ['Yuki', 'wasd p', 'ゆき', '雪の子', 'Łukasz', 'Zoë-7', 'J.R.', 'Grape', 'Hancock', 'Dickens']
+  for (const n of good) expect(nickname(n).name).toBe(n.normalize('NFKC'))
+  expect(nickname('  a   b  ').name).toBe('a b')
+  expect(nickname('Ｙｕｋｉ').name).toBe('Yuki')
+  const bad = [
+    '',
+    'a',
+    ' a ',
+    'thirteen char',
+    '<b>hi</b>',
+    'a\u202eb',
+    '...',
+    'e\u0301\u0302\u0303\u0304x',
+    'fuck',
+    'F.u.c.k',
+    'sh1t',
+    'big d1ck',
+  ]
+  for (const n of bad) expect(nickname(n).name).toBeUndefined()
+})

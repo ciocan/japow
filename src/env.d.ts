@@ -1,0 +1,19 @@
+/** Which src/engine/japow.wasm this was built with. vite.config.ts fills it in. */
+declare const __BUILD__: string
+
+/** On the server, a module arrives compiled. */
+declare module '*.wasm' {
+  const module: WebAssembly.Module
+  export default module
+}
+
+/** What cloudflare.config.ts gives the server. */
+declare module 'cloudflare:workers' {
+  export const env: {
+    DB: import('./server/board').Db
+    RUNS: import('./server/board').Files & { head: (key: string) => Promise<unknown> }
+    LIMIT: { limit: (of: { key: string }) => Promise<{ success: boolean }> }
+    ASSETS: { fetch: (url: string) => Promise<Response> }
+  }
+  export function waitUntil(work: Promise<unknown>): void
+}
