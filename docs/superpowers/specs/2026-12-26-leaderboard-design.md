@@ -78,7 +78,7 @@ Typing must not steer or restart the game. While the form is open, only the butt
 
 ## Data
 
-One D1 table, `runs`, has a row for every finished run: id, time, season, build, mountain, day, device, length, the score the page showed, the replayed score, distance, fall, marks, name and whether it is hidden. Rows with a name make up the lists. Ties go to the earlier run. No address, email or browser details are stored.
+One D1 table, `runs`, has a row for every finished run: id, time, season, build, mountain, day, device, length, the score the page showed, the replayed score, distance, fall, marks, name and whether it is hidden. Rows with a name make up the lists. Ties go to the earlier run. No address, email or browser details are in it, or in the recordings. The server uses the address of a player to limit how often they send runs, and does not store it. Cloudflare's invocation logs would keep it for a week, so they are off.
 
 `SEASON` in the code goes up when a change to the physics or the points makes old scores unfair. Both lists then start again and the old rows stay.
 

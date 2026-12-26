@@ -12,7 +12,8 @@
     "preview": "vite build && vite preview",
     "deploy": "cf deploy",
     "wasm": "tools/build.sh",
-    "db": "cf d1 migrations apply D1_DATABASE_ID --local",
+    "db": "cf d1 migrations apply ${D1_DATABASE_ID:-00000000-0000-4000-8000-000000000000} --local",
+    "db:live": "cf d1 migrations apply $D1_DATABASE_ID",
     "board": "bun tools/board.ts",
     "verify": "bun check && bun lint --max-warnings=0 && bun fmt --check && bun test --parallel"
   },

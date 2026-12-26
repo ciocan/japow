@@ -4,7 +4,6 @@
 //   bun run board hide <id>       take an entry off both lists
 //   bun run board show <id>       put it back
 
-import config from '../cloudflare.config'
 import { TOP } from '../src/engine/board'
 import { today } from '../src/engine/records'
 import { SEASON } from '../src/server/board'
@@ -20,7 +19,8 @@ interface Line {
   hidden: number
 }
 
-const id = config.worker.env.DB.id
+const id = process.env.D1_DATABASE_ID
+if (!id) throw new Error('Set D1_DATABASE_ID in .env')
 
 async function ask(sql: string) {
   const cf = Bun.spawn(['npx', 'cf', 'd1', 'query', id, '--quiet', '--sql', sql], { stderr: 'inherit' }),

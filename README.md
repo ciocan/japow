@@ -71,9 +71,9 @@ bun run preview       # the production build on http://localhost:4173
 bun run deploy        # build, then put it on japow.run by hand
 ```
 
-The site is one Cloudflare Worker, set up in `cloudflare.config.ts`. The page is the same for everyone, so the build prerenders it and Cloudflare serves it as a file. Sign in once with `bunx cf auth login` before you deploy by hand.
+The site is one Cloudflare Worker, set up in `cloudflare.config.ts`. The page is the same for everyone, so the build prerenders it and Cloudflare serves it as a file. To deploy by hand, sign in once with `bunx cf auth login` and copy `.env.example` to `.env`. It takes the ID of your Cloudflare account and of your D1 database, which are not in the code.
 
-Cloudflare Builds deploys every push to `main`, in about a minute. It only runs `npx cf build` and `npx cf deploy --prebuilt`, without the types, the lint or the tests, so run `bun run verify` before you push. Those two commands are kept in the Cloudflare dashboard, under the Worker's Settings, Builds.
+Cloudflare Builds deploys every push to `main`, in about a minute. It only runs `npx cf build` and `npx cf deploy --prebuilt`, without the types, the lint or the tests, so run `bun run verify` before you push. Those two commands are kept in the Cloudflare dashboard, under the Worker's Settings, Builds. The two variables of `.env.example` are there too.
 
 The compiled module is in the repository, so you only need Blood to change the game itself. That takes Blood 0.0.23, and LLVM and LLD with the wasm32 target (`brew install llvm lld`).
 
@@ -90,7 +90,7 @@ The page records the time step, steering and buttons of every frame, and the ser
 - `bun run board` lists the entries of japow.run with the server's marks. `slow` means that far more time passed than the run lasted, and `jitter` that the steering turned back faster than a thumb does. Honest players can earn both.
 - `bun run board hide <id>` takes an entry off, and `show` puts it back.
 - After a change to the ride or the points, raise `SEASON` in `src/server/board.ts`. Both lists start again.
-- A new file in `migrations/` has to be applied before the code that needs it is pushed: `bunx cf d1 migrations apply D1_DATABASE_ID`.
+- A new file in `migrations/` has to be applied before the code that needs it is pushed: `bun run db:live`.
 
 ## Where things are
 

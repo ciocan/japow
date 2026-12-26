@@ -1,7 +1,17 @@
 import { bindings, defineConfig } from 'cf/config'
 
+// The account and the database are not in the code. `.env.example` says what to set. cf finds CLOUDFLARE_ACCOUNT_ID in
+// .env by itself, but not names of our own.
+try {
+  process.loadEnvFile()
+} catch {
+  // Cloudflare's builds have no .env, and neither has a fresh clone. Both are fine.
+}
+// On your own machine any ID will do. No database has this one, so a deploy that is missing the real one fails.
+const database = process.env.D1_DATABASE_ID || '00000000-0000-4000-8000-000000000000'
+if (process.env.WORKERS_CI && !process.env.D1_DATABASE_ID) throw new Error('Set D1_DATABASE_ID in the build variables')
+
 export default defineConfig({
-  accountId: 'CLOUDFLARE_ACCOUNT_ID',
   worker: {
     name: 'japow',
     entrypoint: '@tanstack/react-start/server-entry',
@@ -10,7 +20,7 @@ export default defineConfig({
     workersDev: false,
     env: {
       // The leaderboard: names and scores, and a recording of every run.
-      DB: bindings.d1({ name: 'japow', id: 'D1_DATABASE_ID' }),
+      DB: bindings.d1({ name: 'japow', id: database }),
       RUNS: bindings.r2({ name: 'japow-runs' }),
       LIMIT: bindings.rateLimit({ namespace: '7170', simple: { limit: 60, period: 60 } }),
       ASSETS: bindings.assets(),
@@ -21,7 +31,8 @@ export default defineConfig({
       enabled: true,
       headSamplingRate: 1,
       redactQueryString: false,
-      logs: { enabled: true, headSamplingRate: 1, invocationLogs: true, persist: true },
+      // Invocation logs would keep the address, browser and rough place of every player for a week.
+      logs: { enabled: true, headSamplingRate: 1, invocationLogs: false, persist: true },
       traces: { enabled: false, headSamplingRate: 1, persist: true },
       // Groups errors that keep coming back. The dashboard calls it issue detection.
       issues: { enabled: true },

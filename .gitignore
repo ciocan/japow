@@ -6,6 +6,8 @@ dist/
 .wrangler/
 .tanstack/
 .dev.vars*
+.env*
+!.env.example
 *.tsbuildinfo
 .playwright-mcp/
 tools/shots/
