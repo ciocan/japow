@@ -177,13 +177,14 @@ pub fn Game.tumble_on(mut g: Game, dt: f32) {
             let top = g.ground.height(g.seed, p.x, p.z) + THICK[i] - mix(0.16, 0.015, r.groom)
             if p.y >= top { continue }
             let deep = top - p.y
-            y.doll[i].y += min(deep * 0.7, 0.014)
+            // Gently, unless something has gone right through.
+            y.doll[i].y += if deep > 0.30 { deep } else { min(deep * 0.7, 0.014) }
             // Snow stops a body. It never throws one, so what comes out of it comes out slowly.
             y.was[i].y = max(y.was[i].y, y.doll[i].y - LEAP * dt)
             // It grips what it touches: a board on its edge most, a jacket least.
             let v = y.doll[i].sub(y.was[i])
             let hold: f32 = if i >= ANK_A { 0.10 } else { 0.035 }
-            y.was[i] = v3(y.was[i].x + v.x * hold, y.was[i].y + max(-v.y, 0.0) * 0.12, y.was[i].z + v.z * hold)
+            y.was[i] = v3(y.was[i].x + v.x * hold, y.was[i].y + min(v.y, 0.0) * 0.30, y.was[i].z + v.z * hold)
         }
         for c in 0..4u32 { g.rest_corner(mut y, if c < 2 { 0.66 } else { -0.66 }, if c % 2 == 0 { 0.125 } else { -0.125 }) }
     }

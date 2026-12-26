@@ -97,6 +97,7 @@ Tests that need long rides use `PRACTICE` mode, where fences do not stop the rid
 - `tests/contact.test.ts` measures the gap between each part of the rider and the drawn snow through hard carves: from the start, right after a flip, and riding switch. It fails if the board, hand, hips or chest is not where it should be, or if the rider leaves the pressed snow for over 2% of the time.
 - `tests/physics.test.ts` measures how the rider moves and works back to the forces: turning against lean, gravity, flight path, energy, landings, spins, flips and leg travel.
 - `tests/gates.test.ts` plays 40 whole runs with each of seven kinds of player. It fails if a rider who holds the line cannot pass 50 gates in half of them, which would make the course unfair, or if a beginner gets past 10.
+- `tests/fall.test.ts` crashes on purpose 98 times, at every speed and on both edges. It fails if the falling body comes apart, sinks through the mountain, leaves the picture, or will not lie still.
 - `tests/park.test.ts` steers at rails, boxes and jumps from the side. It fails if the board ever passes through one, or if riding up a ramp no longer slides.
 - `tests/edge.test.ts` rides the greybox mountain from `docs/greybox.md`, which `?edge` in the address turns on. It fails if the edge gives out too soon or too late, or if a skid does not end the way the thumb says.
 - `tests/course.test.ts` rides step 2 of the same greybox, `?edge=course`, with careful, clumsy and brave players. It fails if daring does not pay, or if any chunk's risky line is never finished or always is.
