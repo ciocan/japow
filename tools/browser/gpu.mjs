@@ -53,7 +53,7 @@ async (page) => {
     const base = cost(200),
       parts = {}
     const real = { elements: renderer.elements, use: renderer.use, arrays: gl.drawArrays, inst: gl.drawArraysInstanced }
-    for (const name of ['strip', 'near', 'patch', 'prop', 'close', 'propD', 'skin', 'skinD', 'sky', 'puff', 'flake']) {
+    for (const name of ['strip', 'near', 'patch', 'prop', 'close', 'propD', 'skin', 'skinD', 'rider', 'riderD', 'sky', 'puff', 'flake']) {
       let now = ''
       renderer.use = function (n) {
         now = n

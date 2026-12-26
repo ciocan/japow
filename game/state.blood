@@ -24,7 +24,7 @@ pub const STRUCK: u32 = 4       // rode into something solid
 pub const FLOCK_MAX: u32 = 12
 pub const BIRDS: u64 = 64
 pub const PERCHES: u64 = 16      // slots below this are kept for birds that follow the rider
-pub const PUFFS: u64 = 640
+pub const PUFFS: u64 = 1100
 pub const EVENTS: u64 = 12
 
 @derive(Copy, Default)
@@ -123,7 +123,7 @@ pub struct Puff {
     size: f32
     grow: f32
     seed: f32
-    kind: f32       // 0 powder, 1 crumb, 2 spark
+    kind: f32       // 0 smoke, 1 grain, 2 spark, 3 the fan of snow off the edge
 }
 
 @derive(Copy, Default)
@@ -211,6 +211,7 @@ pub struct Game {
     sown: i32           // next strip to sow
     zone: i32
     spray: f32
+    fan: f32
     crumbs: f32
     dust: f32           // snow on the lens, 0..1
     combo: f32          // tricks strung together
@@ -226,7 +227,7 @@ pub struct Game {
     cam: Camera
     fox: Fox
     birds: [Bird; 64]
-    puffs: [Puff; 640]
+    puffs: [Puff; 1100]
     events: [f32; 48]
     lods: [u32; 3584]
     grove: Grove

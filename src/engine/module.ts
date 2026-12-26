@@ -31,6 +31,7 @@ export const LAB = 8,
 export const FALL = { wash: 1, edge: 2, landing: 3, hit: 4 } as const
 export const STRIP_FLOATS = 66150
 export const TRAIL_N = 512
+export const PUFFS = 1100
 /** Floats in one vertex of the rider, and bones that move them. */
 export const RIDER_FLOATS = 15,
   RIDER_BONES = 22
@@ -105,7 +106,7 @@ const SIZES = {
   uni: 904,
   draws: 448,
   inst: 3600 * 8,
-  puffs: 640 * 8,
+  puffs: PUFFS * 12,
   patch: 8192,
   trail: TRAIL_N * TRAIL_N * 2,
   stage: STRIP_FLOATS * 2,

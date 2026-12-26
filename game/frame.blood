@@ -71,6 +71,7 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
     g.sown = 0
     g.zone = 0
     g.spray = 0.0
+    g.fan = 0.0
     g.crumbs = 0.0
     g.dust = 0.0
     g.combo = 0.0
@@ -154,7 +155,7 @@ pub fn frame(
     mut g: Game, mut px: [f32], dt: f32, steer: f32, hold: f32, flags: u32, aspect: f32, far: f32, detail: f32,
     mut uni: [f32], mut inst: [f32], mut puffs: [f32], mut patch: [f32], mut draws: [i32],
 ) {
-    if px.len() < 524288 || uni.len() < UNI || inst.len() < INST_MAX * INST || puffs.len() < PUFFS * 8
+    if px.len() < 524288 || uni.len() < UNI || inst.len() < INST_MAX * INST || puffs.len() < PUFFS * 12
         || patch.len() < 8192 || draws.len() < DRAWS { return }
     if !std.f32.is_finite(dt) || !std.f32.is_finite(steer) || !std.f32.is_finite(aspect) || !std.f32.is_finite(hold) { return }
     let time = clamp(dt, 0.0005, 0.05)
@@ -497,7 +498,7 @@ priv fn Game.place_puffs(mut g: Game, mut puffs: [f32], mut draws: [i32], org: V
         let d = p.p.sub(c.p)
         if d.dot(c.f) < 0.15 { continue }
         let t = p.age / p.life
-        let o = n * 8
+        let o = n * 12
         let q = p.p.sub(org)
         puffs[o] = q.x
         puffs[o + 1] = q.y
@@ -507,6 +508,12 @@ priv fn Game.place_puffs(mut g: Game, mut puffs: [f32], mut draws: [i32], org: V
         puffs[o + 5] = p.seed
         puffs[o + 6] = p.kind
         puffs[o + 7] = 0.0
+        // How it moves past the lens, for the blur of the shutter.
+        let past = p.v.sub(g.r.v)
+        puffs[o + 8] = past.x
+        puffs[o + 9] = past.y
+        puffs[o + 10] = past.z
+        puffs[o + 11] = 0.0
         n += 1
     }
     draws[D_PUFFS] = n.to_i32()

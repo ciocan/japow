@@ -53,6 +53,8 @@ const SCRIPTS = {
   /** Hold one edge. */
   hold: (h, t, o) => [(o.first ?? 1) * (o.depth ?? 1), 0, 0],
   straight: () => [0, 0, 0],
+  /** Hold an edge until it goes, then throw it over to the other one and catch it. */
+  yank: (h, t, o) => [h.loose > 0.4 || o.gone ? ((o.gone = true), -1) : 1, 0, 0],
   /** Jump at once, then `flags` once in the air, holding a grab if asked. */
   jump: (h, t, o, m) => {
     if (h.air === 0 && !m.up) {

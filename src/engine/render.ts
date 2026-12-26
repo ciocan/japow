@@ -2,7 +2,7 @@
 
 import { drawMarks, riderFs, riderVs } from './rider'
 import * as S from './shaders'
-import { STRIP_FLOATS, TRAIL_N, U, D, KINDS, BINS, RIDER_BONES, RIDER_FLOATS, type Game } from './module'
+import { STRIP_FLOATS, TRAIL_N, U, D, KINDS, BINS, PUFFS, RIDER_BONES, RIDER_FLOATS, type Game } from './module'
 
 const COLS = 189,
   STRIPS = 32,
@@ -269,7 +269,7 @@ export class Renderer {
   private models(game: Game) {
     const gl = this.gl
     this.instV = this.buffer(gl.ARRAY_BUFFER, 3600 * 32)
-    this.puffV = this.buffer(gl.ARRAY_BUFFER, 640 * 32)
+    this.puffV = this.buffer(gl.ARRAY_BUFFER, PUFFS * 48)
     const lodded = new Set([0, 1, 3, 8, 15])
     this.props = []
     for (let kind = 0; kind < KINDS; kind++) {
@@ -309,8 +309,9 @@ export class Renderer {
     this.puffVao = gl.createVertexArray()
     gl.bindVertexArray(this.puffVao)
     gl.bindBuffer(gl.ARRAY_BUFFER, this.puffV)
-    this.attrib(0, 4, 8, 0, 1)
-    this.attrib(1, 4, 8, 4, 1)
+    this.attrib(0, 4, 12, 0, 1)
+    this.attrib(1, 4, 12, 4, 1)
+    this.attrib(2, 3, 12, 8, 1)
     this.bare = gl.createVertexArray()
     gl.bindVertexArray(null)
   }
@@ -457,8 +458,8 @@ export class Renderer {
     const puffs = d[D.puffs]
     if (puffs) {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.puffV)
-      gl.bufferData(gl.ARRAY_BUFFER, 640 * 32, gl.DYNAMIC_DRAW)
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, game.puffs, 0, puffs * 8)
+      gl.bufferData(gl.ARRAY_BUFFER, PUFFS * 48, gl.DYNAMIC_DRAW)
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, game.puffs, 0, puffs * 12)
     }
     this.trail(game)
     gl.activeTexture(gl.TEXTURE4)

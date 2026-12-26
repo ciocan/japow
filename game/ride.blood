@@ -766,7 +766,7 @@ pub fn Game.wipe_out(mut g: Game, mut r: Rider, keep: f32, how: u32) {
     g.combo_t = 0.0
     g.scatter(lost)
     // The snow flies on at the speed the rider had.
-    g.burst(v3(r.p.x, r.p.y + 0.4, r.p.z), was.mul(0.55), (16.0 + 44.0 * hard).to_u32(), 2.4 + 2.2 * hard, 0.26 + 0.24 * hard)
+    g.burst(v3(r.p.x, r.p.y + 0.25, r.p.z), was.mul(0.40), (14.0 + 30.0 * hard).to_u32(), 2.4 + 2.2 * hard, 0.24 + 0.20 * hard)
     g.cam.shake = 1.0
     g.dust = 1.0
     g.tell(CRASH, lost.to_f32(), if out { 1.0 } else { 0.0 }, 0.0)

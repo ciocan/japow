@@ -13,10 +13,12 @@ pub fn Game.burst(mut g: Game, p: V3, v: V3, n: u32, power: f32, size: f32) {
         let out = power * (0.35 + 0.65 * g.rand())
         let up = power * (0.25 + 0.75 * g.rand())
         let dir = v3(sin(a) * out, up, cos(a) * out)
-        let life = 0.7 + 0.8 * g.rand()
-        g.puff(p.madd(dir, 0.03), dir.add(v), life, size * (0.5 + 0.7 * g.rand()), size * 1.7, 0.0)
-        if i % 2 == 0 {
-            g.puff(p, dir.mul(1.25).add(v), 0.7 + 0.5 * g.rand(), 0.022 + 0.035 * g.rand(), 0.0, 1.0)
+        let smoke = i % 5 == 0
+        let life = if smoke { 0.7 + 0.6 * g.rand() } else { 0.30 + 0.45 * g.rand() }
+        g.puff(p.madd(dir, 0.03), dir.add(v), life, size * (0.3 + 0.5 * g.rand()), size * 1.7, if smoke { 0.0 } else { 3.0 })
+        for _ in 0..3u32 {
+            let loose = v3(dir.x * (0.6 + g.rand()), dir.y * (0.5 + 1.2 * g.rand()), dir.z * (0.6 + g.rand()))
+            g.puff(p, loose.add(v), 0.5 + 0.6 * g.rand(), 0.006 + 0.026 * g.rand() * g.rand(), 0.0, 1.0)
         }
     }
 }
@@ -28,7 +30,8 @@ pub fn Game.sparkle(mut g: Game, p: V3, v: V3, n: u32) {
     }
 }
 
-/// Snow thrown by the board this step.
+/// Snow thrown by the board this step. Three things leave an edge that is cutting: a fan of snow that stands off the
+/// board and rides along with it, grains that fly out of the fan, and smoke that hangs where the board has been.
 pub fn Game.throw_snow(mut g: Game, dt: f32) {
     let r = g.r
     if r.air > 0.0 || r.tumble > 0.0 { return }
@@ -38,41 +41,58 @@ pub fn Game.throw_snow(mut g: Game, dt: f32) {
         return
     }
     let speed = sqrt(r.v.x * r.v.x + r.v.z * r.v.z)
-    let edge = min(abs(r.lean), 1.0)
+    let edge = min(abs(r.lean), 1.15)
     let bite = edge * sqrt(edge)
-    // An edge about to go throws more snow, and a skidding board throws the most.
-    let rough = 1.0 + 1.4 * r.wear * r.wear + 2.2 * r.loose
+    let soft = 1.0 - r.groom
+    // An edge about to go throws more snow, in bursts as it chatters, and a skidding board throws the most.
+    let burst = 1.0 + r.wear * r.wear * (1.2 + 1.8 * max(sin(r.wear_t * 75.0), 0.0)) + 2.6 * r.loose
     let f = v3(sin(r.dir), 0.0, -cos(r.dir))
     let side = v3(cos(r.dir), 0.0, sin(r.dir))
-    // The plume leaves toward the outside of the turn.
+    // It leaves toward the outside of the turn.
     let out = if r.lean > 0.0 { side.mul(-1.0) } else { side }
-    let flow = sat(speed / 18.0) * mix(1.0, 0.42 + 0.45 * r.laid, r.groom)
-    g.spray += dt * flow * (10.0 + 78.0 * bite) * rough
-    g.crumbs += dt * flow * (12.0 + 130.0 * bite) * rough
-    let base = v3(r.p.x, r.p.y + r.sink * 0.9, r.p.z).madd(out, -EDGE * r.groom * edge)
-    // The sliding hand smokes too.
-    if r.laid > 0.6 && g.rand() < dt * 48.0 * r.laid * flow {
-        let v = f.mul(speed * (0.35 + 0.25 * g.rand())).madd(out, 0.6 * g.wild()).madd(UP, 0.5 + 0.7 * g.rand() + r.v.y * 0.4)
-        g.puff(g.palm, v, 0.45 + 0.35 * g.rand(), 0.05 + 0.05 * g.rand(), 0.55, 0.0)
-        g.puff(g.palm, v.madd(UP, 0.8), 0.4 + 0.3 * g.rand(), 0.012 + 0.014 * g.rand(), 0.0, 1.0)
+    let flow = sat(speed / 18.0)
+    let base = v3(r.p.x, r.p.y + r.sink * 0.85 + 0.01, r.p.z).madd(out, -EDGE * r.groom * edge)
+    let climb = r.v.y
+
+    // The fan. Most of it comes off behind the front foot, where the board is deepest.
+    g.fan += dt * flow * (bite * mix(70.0, 88.0, soft) + 7.0 * soft) * burst
+    while g.fan > 1.0 {
+        g.fan -= 1.0
+        let t = g.rand()
+        let p = base.madd(f, 0.30 - 0.95 * t).madd(out, 0.05 + 0.06 * g.rand()).madd(UP, 0.01)
+        let up = 0.35 + 0.65 * g.rand()
+        let throw = speed * bite * mix(0.115, 0.205, soft)
+        let v = f.mul(speed * (0.52 + 0.30 * g.rand())).madd(out, throw * (0.55 + 0.65 * g.rand()) + 0.4)
+            .madd(UP, throw * up * mix(0.85, 1.45, soft) + 0.35 + climb * 0.5)
+        g.puff(p, v, 0.26 + 0.24 * g.rand() + 0.22 * soft, 0.05 + 0.05 * bite, 0.55 + (0.75 + 0.55 * soft) * bite, 3.0)
     }
+    // Smoke.
+    g.spray += dt * flow * (5.0 + (34.0 + 26.0 * soft) * bite + 9.0 * soft) * burst
     while g.spray > 1.0 {
         g.spray -= 1.0
-        let t = g.wild()
-        let p = base.madd(f, t * 0.6 - 0.2).madd(out, 0.15 + 0.2 * g.rand())
-        let v = f.mul(speed * (0.25 + 0.30 * g.rand()))
-            .madd(out, 0.5 + speed * bite * (0.10 + 0.26 * g.rand()))
-            .madd(UP, 0.7 + speed * (0.02 + bite * (0.08 + 0.17 * g.rand())) + r.v.y * 0.3)
-        let life = 0.55 + 0.45 * g.rand() + 0.45 * bite
-        g.puff(p, v, life, 0.08 + 0.10 * bite + 0.12 * g.rand() * g.rand(), 0.55 + 0.75 * bite * (0.4 + g.rand()), 0.0)
+        let p = base.madd(f, g.wild() * 0.5 - 0.35).madd(out, 0.10 + 0.25 * g.rand()).madd(UP, 0.10 * g.rand())
+        let v = f.mul(speed * (0.16 + 0.26 * g.rand()))
+            .madd(out, 0.4 + speed * bite * (0.05 + 0.13 * g.rand()))
+            .madd(UP, 0.5 + speed * bite * mix(0.05 + 0.08 * g.rand(), 0.10 + 0.22 * g.rand(), soft) + climb * 0.3)
+        let life = 0.8 + 0.7 * g.rand() + 0.5 * bite
+        g.puff(p, v, life, 0.10 + 0.12 * bite, 0.65 + (0.85 + 0.6 * soft) * bite * (0.4 + g.rand()), 0.0)
     }
+    // Grains, and crumbs of packed snow among them.
+    g.crumbs += dt * flow * (10.0 + 170.0 * bite) * burst
     while g.crumbs > 1.0 {
         g.crumbs -= 1.0
-        let p = base.madd(f, g.wild() * 0.7).madd(out, 0.2 * g.rand())
-        let v = f.mul(speed * (0.3 + 0.4 * g.rand()))
-            .madd(out, 0.4 + speed * bite * (0.12 + 0.34 * g.rand()) + 0.8 * g.rand())
-            .madd(UP, 0.8 + speed * bite * (0.10 + 0.24 * g.rand()) + 1.4 * g.rand())
-        g.puff(p, v, 0.45 + 0.5 * g.rand(), 0.012 + 0.022 * g.rand(), 0.0, 1.0)
+        let p = base.madd(f, 0.35 - 0.95 * g.rand()).madd(out, 0.10 * g.rand())
+        let hard = g.rand() * g.rand()
+        let v = f.mul(speed * (0.42 + 0.42 * g.rand()))
+            .madd(out, 0.4 + speed * bite * (0.05 + 0.20 * g.rand()))
+            .madd(UP, 0.6 + speed * bite * (0.04 + 0.19 * g.rand()) + 0.8 * g.rand() + climb * 0.4)
+        g.puff(p, v, 0.35 + 0.45 * g.rand(), 0.005 + 0.020 * hard, 0.0, 1.0)
+    }
+    // The sliding hand smokes too.
+    if r.hand > 0.5 && g.rand() < dt * 80.0 * r.hand * flow {
+        let v = f.mul(speed * (0.45 + 0.25 * g.rand())).madd(out, 0.5 * g.wild()).madd(UP, 0.5 + 0.9 * g.rand() + climb * 0.4)
+        g.puff(g.palm, v, 0.30 + 0.25 * g.rand(), 0.03 + 0.03 * g.rand(), 0.60, 3.0)
+        g.puff(g.palm, v.madd(UP, 0.8), 0.35 + 0.3 * g.rand(), 0.006 + 0.010 * g.rand(), 0.0, 1.0)
     }
 }
 
@@ -86,9 +106,13 @@ pub fn Game.drift(mut g: Game, dt: f32) {
         if p.kind == 1.0 {
             p.v = p.v.mul(light)
             p.v.y -= 8.5 * dt
+        } else if p.kind == 3.0 {
+            // Fine snow stops almost at once in the air, and the heavier part of it falls.
+            p.v = breeze.add(p.v.sub(breeze).mul(std.f32.exp(-3.4 * dt)))
+            p.v.y -= 6.0 * dt
         } else if p.kind == 0.0 {
             p.v = breeze.add(p.v.sub(breeze).mul(slow))
-            p.v.y -= 1.5 * dt
+            p.v.y -= 1.1 * dt
         } else {
             p.v = p.v.mul(slow)
         }

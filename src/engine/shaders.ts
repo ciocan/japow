@@ -56,8 +56,15 @@ vec3 finish(vec3 c) {
   vec2 q = gl_FragCoord.xy / uSize - 0.5;
   // Exposure follows the hour, as a photographer would set it.
   c *= mix(mix(0.47, 0.76, zenith.w), 0.80, sunDir.w) * (1.0 - 0.42 * dot(q, q));
+  // So does the white balance. A camera takes out most of the colour of the light, which leaves warm sun and blue shade.
+  vec3 hue = sunCol.rgb * 0.55 + horizon.rgb * 0.60 + zenith.rgb * 0.25;
+  hue /= max(dot(hue, vec3(0.30, 0.55, 0.15)), 1e-3);
+  c /= mix(vec3(1.0), hue, 0.58 - 0.30 * sunDir.w);
   c = c * (2.35 * c + 0.05) / (c * (2.25 * c + 0.62) + 0.14);
-  return pow(clamp(c, 0.0, 1.0), vec3(0.4545));
+  c = pow(clamp(c, 0.0, 1.0), vec3(0.4545));
+  // A little more contrast and colour, as it comes off a phone.
+  c = mix(c, c * c * (3.0 - 2.0 * c), 0.22);
+  return clamp(mix(vec3(dot(c, vec3(0.30, 0.55, 0.15))), c, 1.10), 0.0, 1.0);
 }
 
 // Distance from the middle of the shadow map, 0..1.
@@ -507,13 +514,26 @@ export const PUFF_VS =
   `
 layout(location = 0) in vec4 iAt;     // position, radius
 layout(location = 1) in vec4 iHow;    // age 0..1, seed, kind, unused
-out vec2 vQ; out vec3 vP; flat out vec3 vI;
+layout(location = 2) in vec3 iPast;   // how it moves past the lens, metres a second
+out vec2 vQ; out vec3 vP; out vec2 vUv; flat out vec4 vI;
+const float SHUTTER = 0.011;          // seconds, a ninetieth of a second
 void main() {
   vec2 q = corner();
+  float kind = iHow.z;
+  bool grain = kind > 0.5 && kind < 1.5, spark = kind > 1.5 && kind < 2.5, fan = kind > 2.5;
+  // Everything but a spark is drawn out along its path while the shutter is open.
+  vec2 way = vec2(dot(iPast, camR.xyz), dot(iPast, camU.xyz)) * SHUTTER;
+  float run = spark ? 0.0 : length(way);
   float a = iHow.y * 6.283 + iHow.x * (iHow.y - 0.5) * 2.0;
-  vec2 r = iHow.z > 1.5 ? q : vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));
-  vP = iAt.xyz + (camR.xyz * r.x + camU.xyz * r.y) * iAt.w * (iHow.z > 0.5 ? 1.0 : 1.35);
-  vQ = q; vI = iHow.xyz;
+  vec2 x = run > iAt.w * 0.25 ? way / run : vec2(cos(a), sin(a));
+  if (spark) x = vec2(1.0, 0.0);
+  vec2 y = vec2(-x.y, x.x);
+  float size = iAt.w * (grain || spark ? 1.0 : 1.35), big = size + run * (fan ? 1.6 : 0.5);
+  vec2 r = x * q.x * big + y * q.y * size;
+  vP = iAt.xyz + camR.xyz * r.x + camU.xyz * r.y;
+  vQ = q; vUv = vec2(q.x * big, q.y * size) / max(size, 0.001);
+  // A grain that blurs over ten times its size is a tenth as bright.
+  vI = vec4(iHow.xyz, grain ? clamp(2.2 * size / big, 0.12, 1.0) : 1.0);
   gl_Position = view * vec4(vP, 1.0);
 }`
 
@@ -521,32 +541,43 @@ export const PUFF_FS =
   HEAD +
   LIGHT +
   `
-in vec2 vQ; in vec3 vP; flat in vec3 vI;
+in vec2 vQ; in vec3 vP; in vec2 vUv; flat in vec4 vI;
 out vec4 o;
 void main() {
   float r = length(vQ);
   if (r > 1.0) discard;
-  vec3 d = normalize(vP - eye.xyz);
+  vec3 d = vP - eye.xyz;
+  float dist = length(d);
+  d /= dist;
   float into = max(dot(d, sunDir.xyz), 0.0);
   vec3 sky = skyLight(vec3(0.0, 0.7, 0.7));
-  if (vI.z < 0.5) {
-    // Billows eat into the edge as a puff ages, so it breaks up instead of fading as a disc.
-    vec2 uv = vQ * 0.20 + vec2(vI.y * 7.0, vI.y * 3.0);
-    float n = texture(uVapour, uv).b * 0.62 + texture(uVapour, uv * 2.6 + 0.2).b * 0.38;
-    float body = 1.0 - r * (1.05 - 0.10 * n) - (1.0 - n) * (0.42 + 0.75 * vI.x) - vI.x * 0.16;
-    float a = smoothstep(0.0, 0.42, body) * (1.0 - vI.x * vI.x) * smoothstep(0.0, 0.05, vI.x);
-    a *= smoothstep(0.5, 1.6, distance(vP, eye.xyz)) * 0.62;
+  float age = vI.x;
+  if (vI.z < 0.5 || vI.z > 2.5) {
+    bool fan = vI.z > 2.5;
+    // Eaten away by noise as it ages, so it frays into wisps instead of fading as a disc.
+    vec2 uv = vUv * (fan ? 0.16 : 0.13) + vec2(vI.y * 7.0, vI.y * 3.0);
+    float n = texture(uVapour, uv).r * 0.60 + texture(uVapour, uv * 2.7 + 0.2).g * 0.40;
+    float body = 1.0 - r * r;
+    float a = smoothstep(0.0, fan ? 0.55 : 0.75, body * 1.25 - (1.0 - n) * (0.75 + 0.9 * age));
+    // Up close it is grains, not smoke. The fan keeps them longest.
+    vec2 g = vUv * vec2(fan ? 0.10 : 0.4, 0.55) + vI.y * 5.0;
+    float grain = texture(uVapour, g).a * 0.6 + texture(uVapour, g * 2.3).a * 0.4;
+    a *= mix(0.30 + 1.25 * grain, 1.0, fan ? 0.25 * age : 0.55 + 0.45 * age);
+    a *= (1.0 - age * age) * smoothstep(0.0, fan ? 0.10 : 0.16, age) * (fan ? 0.80 : 0.46);
+    a *= smoothstep(0.9, 3.2, dist);
     vec2 l = vec2(dot(sunDir.xyz, camR.xyz), dot(sunDir.xyz, camU.xyz));
-    float side = clamp(0.62 + 0.40 * dot(vQ, l) + 0.55 * (n - 0.5), 0.0, 1.2);
-    vec3 c = sunCol.rgb * (0.62 + 0.8 * into * into * into) * side + sky * (0.72 + 0.30 * n);
-    o = vec4(finish(withFog(c * 0.94, vP)) * a, a);
+    float side = clamp(0.66 + 0.30 * dot(vQ, l) + 0.40 * (n - 0.5), 0.0, 1.2);
+    // Snow in the air scatters forward, so it lights up against the sun.
+    vec3 c = sunCol.rgb * (0.60 + 1.1 * into * into * into) * side + sky * (0.78 + 0.25 * n);
+    a = clamp(a, 0.0, 0.95);
+    o = vec4(finish(withFog(c * 0.96, vP)) * a, a);
   } else if (vI.z < 1.5) {
-    float a = smoothstep(1.0, 0.55, r) * smoothstep(1.0, 0.7, vI.x);
-    o = vec4(finish(withFog(sunCol.rgb * 0.85 + sky, vP)) * a, a);
+    float a = smoothstep(1.0, 0.35, r) * smoothstep(1.0, 0.7, age) * vI.w * smoothstep(0.7, 2.0, dist);
+    o = vec4(finish(withFog(sunCol.rgb * (0.85 + 0.6 * into * into) + sky, vP)) * a, a);
   } else {
     vec2 q = abs(vQ);
     float star = max(0.0, 1.0 - (q.x + q.y) - 6.0 * q.x * q.y) + 0.9 * smoothstep(0.30, 0.0, r);
-    float a = star * (1.0 - vI.x);
+    float a = star * (1.0 - age);
     o = vec4(vec3(1.0, 0.80, 0.36) * a, a * 0.25);
   }
 }`
@@ -600,10 +631,23 @@ export const LENS_FS =
 in vec3 vD;
 out vec4 o;
 void main() {
-  vec2 q = gl_FragCoord.xy / uSize.y;
-  vec2 m = gl_FragCoord.xy / uSize - 0.5;
-  float n = texture(uVapour, q * 0.55 + org.w * 0.0).r * 0.7 + texture(uVapour, q * 1.7 + 0.4).b * 0.4;
+  // Flecks and wet smears of snow, out of focus on the glass, thickest at the edges and sliding off with the wind.
+  vec2 q = gl_FragCoord.xy / uSize.y, m = gl_FragCoord.xy / uSize - 0.5;
   float k = misc.x;
-  float a = smoothstep(1.10 - k * 0.62, 1.36 - k * 0.50, n + dot(m, m) * 1.15) * smoothstep(0.0, 0.25, k);
-  o = vec4(finish(skyLight(vec3(0.0, 1.0, 0.0)) * 1.05 + sunCol.rgb * 0.35) * a, a) * 0.94;
+  vec2 slip = vec2(0.0, (1.0 - k) * 0.10);
+  float smear = texture(uVapour, (q + slip) * vec2(0.55, 0.38)).r * 0.6 + texture(uVapour, (q + slip) * 1.3 + 0.4).g * 0.4;
+  float veil = smoothstep(0.62, 1.10, smear * 0.72 + dot(m, m) * 1.35 + k * 0.16) * 0.55;
+  float dots = 0.0;
+  for (int i = 0; i < 2; i++) {
+    float scale = i == 0 ? 11.0 : 23.0;
+    vec2 g = (q + slip * 0.6) * scale, c = floor(g);
+    ivec2 at = ivec2(c) + i * 71;
+    vec4 h = vec4(texelFetch(uVapour, at & 255, 0).a, texelFetch(uVapour, (at + 97) & 255, 0).a,
+      texelFetch(uVapour, (at + ivec2(31, 7)) & 255, 0).a, texelFetch(uVapour, (at + ivec2(5, 59)) & 255, 0).a);
+    float size = 0.05 + 0.20 * h.g * h.g;
+    float d = length(fract(g) - 0.5 - (vec2(h.r, h.b) - 0.5) * (0.9 - 2.0 * size));
+    dots = max(dots, smoothstep(size, size * 0.35, d) * step(1.0 - k * 0.30, h.a) * (0.35 + 0.4 * h.b));
+  }
+  float a = clamp(max(veil, dots), 0.0, 0.85) * smoothstep(0.0, 0.25, k);
+  o = vec4(finish(skyLight(vec3(0.0, 1.0, 0.0)) * 1.05 + sunCol.rgb * 0.35) * a, a);
 }`
