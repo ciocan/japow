@@ -57,7 +57,7 @@ Radu asked for the branch to be finished to the standard of a released game and 
 
 - **The redesign is now the game at `/`.** Earlier the plan was to keep it behind `?edge` until people had tested it. Merging it to a live site only makes sense if players get it. No person has playtested it yet, so this is the first decision to check. To undo it, return `'old'` instead of `'play'` in `readMode` in `src/engine/mode.ts`.
 - **The gates game stays at `?old`.** Its best scores stay on the phone untouched. The new game keeps its own under `japow-records`, because the two scores cannot be compared.
-- **The mountain goes on getting faster after the great gate, by 1 m/s for each wave up to 6.** A careful bot used to ride for ever.
+- **The mountain goes on getting faster after the great gate, by 1.5 m/s for each wave up to 8.** A careful bot used to ride for ever.
 - **The narrow gate and the gap in the trees start wide and close up over three waves.** They were what ended beginners' first runs.
 - **A bird that finds the flock full pays 50 points, times the flock.** Good riders filled it in 20 seconds and then had no reason to take the risky line.
 - **The great gate is a moment and not a finish.** Three bells, a callout, sparks and a mark on the end screen. The run goes on.
@@ -71,3 +71,18 @@ Radu asked for the branch to be finished to the standard of a released game and 
 - **Beating your best is called out during the run.** Knowing it while you ride makes the rest of the run matter more.
 - **The trick hint teaches the flick at the lip.** It used to say "In the air", but a flick on the snow jumps and tricks in one, and gives the trick more time.
 - **On a small phone held sideways the title drops the three hints.** The two buttons need the room, and the coach teaches the same things during the run.
+
+### What two reviews found
+
+Two reviewers who had not written the code went through the branch before the merge. These changed how the game rides.
+
+- **A swap that is already on its way never ends the run.** The lean follows the thumb, so the edge could give out up to 45 ms after the thumb had crossed. The run then ended with no warning. A swap in the first 0.12 seconds of a skid now counts as a save.
+- **A skid from a landing has no side until the thumb picks one.** It used to be the right side whenever the thumb was in the middle.
+- **A long bend after a kicker or a drop is on the side of the jump.** Past the great gate the jump can come down 28 m into the bend, and then nobody could cross to its other side.
+- **The bend's opening is 0.6 m wider on the inside.** The safe line past a jump runs on the other side from the bend, and at late speeds it met the inner post too often. A straight line down the middle is still blocked. The safe line itself stayed where it was, because nearer the middle of the opening it gathered birds for free.
+- **A jump off the lip still gathers the birds under it,** up to 5.5 m below. The design recommends that jump.
+- **A clean carve in powder no longer slows down a rider who arrives fast.**
+- **A flip off the end of a rail has to land like any other.**
+- **A drop gives about 0.15 seconds more air.** A person needs 0.2 seconds to see that they have left the ground, and that left too little time for a flip.
+
+With these in, a bot with human flaws falls in all four ways. A slow one on keys ended 40 runs with 14 wash-outs, 10 edge catches, 3 bad landings and 13 hits.

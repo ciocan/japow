@@ -135,16 +135,49 @@ test('easing off in time saves it and costs about 5 m/s', () => {
   expect(quantile(cost)).toBeLessThan(6.5)
 })
 
+/** A thumb crosses in a tenth of a second. Keys swing round at the rate engine/input.ts eases them. */
+const YANKS = [
+  (since: number, side: number) => side * Math.max(-1, 1 - Math.max(since, 0) * 20),
+  (since: number, side: number) => side * (2 * Math.exp(-11 * Math.max(since, 0)) - 1),
+]
+
 test('yanking to the other edge in a skid catches it, on glass and on keys', () => {
   for (const n of MOUNTAINS)
-    // A thumb crosses in a tenth of a second. Keys swing round at the rate engine/input.ts eases them.
-    for (const yank of [
-      (since: number, side: number) => side * Math.max(-1, 1 - since * 20),
-      (since: number, side: number) => side * (2 * Math.exp(-11 * since) - 1),
-    ]) {
-      const r = ride(n, 14, holder(10, yank))
+    for (const yank of YANKS) {
+      // Nobody answers a skid sooner than this.
+      const r = ride(
+        n,
+        14,
+        holder(10, (since, side) => yank(since - 0.14, side)),
+      )
       expect(r.end.mode).toBe(OVER)
       expect(r.end.how).toBe(FALL.edge)
+    }
+})
+
+test('a swap that was already on its way when the board let go is safe', () => {
+  for (const n of MOUNTAINS)
+    for (const yank of YANKS) {
+      const last = first(
+        ride(
+          n,
+          14,
+          holder(10, (_s, side) => side),
+        ),
+        E.skid,
+      )!.t
+      for (let early = -0.02; early < 0.12; early += 0.01) {
+        const r = ride(n, last + 0.5, (h, t, m) =>
+          t < last - early
+            ? holder(10, (_s, side) => side)(h, t, {
+                ...m,
+                side: (m.side = t < 10 ? (h.u > 0 ? -1 : 1) : m.side),
+                at: 0,
+              })
+            : yank(t - last + early, m.side),
+        )
+        expect(r.end.how).toBe(0)
+      }
     }
 })
 

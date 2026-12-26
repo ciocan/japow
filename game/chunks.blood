@@ -9,8 +9,8 @@ pub const CHUNK_M: f32 = 60.0       // the same as KICK_M, so one chunk is one s
 pub const COURSE_S: f32 = 60.0      // where the first chunk starts
 pub const GREAT_M: f32 = 1200.0     // metres to the great gate
 const HARD_M: f32 = 480.0           // metres before a hard pair may come in step 2
-const DROP_LIP: f32 = 0.7           // how far the lip of a drop stands up
-const DROP_DEEP: f32 = 3.0          // and how deep the hollow behind it is
+const DROP_LIP: f32 = 1.1           // how far the lip of a drop stands up
+const DROP_DEEP: f32 = 2.0          // and how deep the hollow behind it is
 
 // The questions.
 pub const OPEN: u32 = 0             // rest, or build speed?
@@ -86,11 +86,17 @@ priv fn wave_in(seed: i32, w: i32, was: [u32; 3]) -> [u32; 4] {
     [OPEN, TWIN, SLALOM, BEND]
 }
 
+/// The side a chunk is on before the one ahead of it has a say.
+priv fn toss(seed: i32, k: i32) -> f32 { if at(k, seed, 72) < 0.5 { -1.0 } else { 1.0 } }
+
+/// The side of a long bend at `k`, after a chunk of kind `before`. A jump comes down as far as 28 m into the bend, too
+/// late to cross to its other side, so there it stays on the side of the jump.
+priv fn bend_side(seed: i32, k: i32, before: u32) -> f32 { toss(seed, if before == KICKER || before == DROP { k - 1 } else { k }) }
+
 /// The chunk at place `k` of the whole run.
 priv fn planned(seed: i32, k: i32) -> Chunk {
     let from = k.to_f32() * CHUNK_M
-    let side: f32 = if at(k, seed, 72) < 0.5 { -1.0 } else { 1.0 }
-    if k < 1 { return Chunk { k, from, kind: OPEN, side, ease: 1.0 } }
+    if k < 1 { return Chunk { k, from, kind: OPEN, side: toss(seed, k), ease: 1.0 } }
     let slot = wrap_cell(k - 1, 4).to_u64()
     let was = [99u32; 3]
     let q = [OPEN; 4]
@@ -98,11 +104,12 @@ priv fn planned(seed: i32, k: i32) -> Chunk {
         if w > 1 { was = [q[1], q[2], q[3]] }
         q = wave_in(seed, w, was)
     }
-    let before = if slot > 0 { q[slot - 1] } else { was[2] }
-    if before == BEND && q[slot] == TWIN {
-        // The bend throws the rider one way, and the narrow gate is on the other.
-        side = if at(k - 1, seed, 72) < 0.5 { 1.0 } else { -1.0 }
-    }
+    let kinds = [was[0], was[1], was[2], q[0], q[1], q[2], q[3]]
+    let before = kinds[slot + 2]
+    let side = toss(seed, k)
+    if q[slot] == BEND { side = bend_side(seed, k, before) }
+    // The bend throws the rider one way, and the narrow gate is on the other.
+    if q[slot] == TWIN && before == BEND { side = -bend_side(seed, k - 1, kinds[slot + 1]) }
     Chunk { k, from, kind: q[slot], side, ease: 1.0 - sat((k - 1).to_f32() / 12.0) }
 }
 
@@ -171,7 +178,15 @@ pub fn Chunk.lift(c: Chunk, s: f32, u: f32) -> f32 {
     let inside = ramp(0.0, 2.0, across) * (1.0 - ramp(10.0, 12.5, across))
     if q < 22.0 || q > 59.0 || inside <= 0.0 { return 0.0 }
     let t = min((q - 22.0) / 8.0, 1.0)
-    inside * (DROP_LIP * t * t * (1.0 - ramp(30.0, 32.5, q)) - DROP_DEEP * ramp(30.0, 32.5, q) * (1.0 - ramp(37.0, 59.0, q)))
+    inside * (DROP_LIP * t * t * (1.0 - ramp(30.0, 32.5, q)) - DROP_DEEP * ramp(30.0, 32.5, q) * (1.0 - climb_out((q - 33.0) / 26.0)))
+}
+
+/// The way up out of a hollow, from 0 to 1. It steepens over the first fifth and eases for the rest, because a crest
+/// that bends faster than a rider falls would throw them into a second jump.
+priv fn climb_out(t: f32) -> f32 {
+    if t < 0.2 { let near = max(t, 0.0); return near * near / 0.2 }
+    let left = 1.0 - min(t, 1.0)
+    1.0 - left * left / 0.80
 }
 
 /// Half the width of the narrow gate.
@@ -184,7 +199,7 @@ pub fn Chunk.gates(c: Chunk) -> [Gap; 2] {
         all[0] = Gap { s: c.from + 45.0, u: -2.0 * c.side, scale: 5.0 / POST }
         all[1] = Gap { s: c.from + 45.0, u: (9.5 + c.narrow()) * c.side, scale: c.narrow() / POST }
     } else if c.kind == BEND {
-        all[0] = Gap { s: c.from + 41.0, u: 7.2 * c.side, scale: 6.0 / POST }
+        all[0] = Gap { s: c.from + 41.0, u: 6.9 * c.side, scale: 6.3 / POST }
     }
     all
 }

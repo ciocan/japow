@@ -44,12 +44,12 @@ These make any order fair.
 
 Each half is already familiar, so the difficulty comes from the order. They appear from wave 3.
 
-| Pair                           | Why it is harder than its parts                                          |
-| ------------------------------ | ------------------------------------------------------------------------ |
-| Kicker or drop, then long bend | The landing wears the edge just before the longest lean                  |
-| Slalom, then kicker            | The rider arrives fast, so the jump is longer and harder to judge        |
-| Long bend, then twin gates     | The bend throws the rider to one side and the narrow gap is on the other |
-| Drop, then trees               | The rider lands fast with little room to line up                         |
+| Pair                           | Why it is harder than its parts                                                                     |
+| ------------------------------ | --------------------------------------------------------------------------------------------------- |
+| Kicker or drop, then long bend | The landing wears the edge just before the longest lean. The bend is always on the side of the jump |
+| Slalom, then kicker            | The rider arrives fast, so the jump is longer and harder to judge                                   |
+| Long bend, then twin gates     | The bend throws the rider to one side and the narrow gap is on the other                            |
+| Drop, then trees               | The rider lands fast with little room to line up                                                    |
 
 ## Zones
 
@@ -86,7 +86,7 @@ An intensity curve plans how hard the game presses from moment to moment. This o
 | 5          | 960-1,200 | 48-60   | 7, 8, 9, 10 |                                           | Two or more, with no open slope |
 | Great gate | 1,200     | 60      | 3           | An open slope to enjoy it                 | None                            |
 
-After the great gate, wave 4 repeats with new chunks until the rider falls. Every wave after it settles 1 m/s faster, up to 6. Without that a careful bot never fell. With it, half the careful bots fall before 3 minutes 40 seconds.
+After the great gate, wave 4 repeats with new chunks until the rider falls. Every wave after it settles 1.5 m/s faster, up to 8. Without that a careful bot never fell.
 
 Three things raise the difficulty: which chunks are allowed, how many hard pairs there are, and how steep the mountain is. Steepness does the most. The speed a rider settles at rises steadily from 17 m/s to 23 at the great gate. The same bend needs nearly twice the turning force at 23 as at 17, so the safe line slowly stops being gentle.
 
@@ -118,6 +118,6 @@ Wave 4 was first planned with two hard pairs in a row. That left 3 orders, all w
 ## Known tensions
 
 - Slalom works up to 23 m/s on pressed snow, which is the settled speed at the great gate. After that it always costs a skid there. In powder the slower speed keeps it open.
-- A drop must not hide the next chunk. The first one stood 2.4 m up from the slope, then 3.6 m, and its crest hid everything behind it until 10 m before the edge. It is a hollow now.
+- A drop must not hide the next chunk. The first one stood 2.4 m up from the slope, then 3.6 m, and its crest hid everything behind it until 10 m before the edge. It is a hollow now, with a lip of 1.1 m and a floor 2 m down. Its first shape threw 1 rider in 4 into a second jump on the way out, so the way out is long and flattens slowly.
 - Trees were first a gap of 4.6 m that began 24 m in, and they ended 18 of 24 runs by bots with good reactions. The gap is 7 m now and begins at 32 m.
 - Wave 1 has only 3 orders. If the opening feels the same every run, cut the wave to two chunks picked from its three.
