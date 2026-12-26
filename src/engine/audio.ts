@@ -40,6 +40,9 @@ declare global {
   interface Window {
     webkitAudioContext?: typeof AudioContext
   }
+  interface Navigator {
+    audioSession?: { type: string } // Safari only
+  }
 }
 
 /** Everything that exists once the browser lets sound start. */
@@ -148,6 +151,9 @@ export class Sound {
 
   /** Browsers only allow sound after a tap, so this runs from the first one. */
   start() {
+    // An iPhone on silent mutes a page unless it asks to play like a music app. That also stops other apps'
+    // music, so let go of it when the game is muted.
+    if (navigator.audioSession) navigator.audioSession.type = this.on ? 'playback' : 'ambient'
     if (this.studio) {
       void this.studio.ctx.resume()
       return

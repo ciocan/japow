@@ -71,6 +71,11 @@ async (page) => {
   await page.reload()
   await page.waitForSelector('[data-screen=title]')
   await page.waitForTimeout(700)
+  // Only Safari has this, so stand in for it. Without "playback", an iPhone on silent plays nothing.
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, 'audioSession', { value: { type: 'auto' }, configurable: true }),
+  )
+  const session = () => page.evaluate(() => navigator.audioSession.type)
   await everySize('title', ['logo', 'go', 'daily', 'sound'])
   out.taught = await page.evaluate(() => localStorage.getItem('japow-coach'))
   expect(!out.taught, 'the coach talked to nobody behind the title')
@@ -78,6 +83,11 @@ async (page) => {
   // A new mountain, with coaching.
   await bot()
   await page.locator('#go').click()
+  expect((await session()) === 'playback', 'an iPhone on silent would play nothing')
+  await page.locator('#sound').click()
+  expect((await session()) === 'ambient', 'muting did not give the sound back to other apps')
+  await page.locator('#sound').click()
+  expect((await session()) === 'playback', 'the sound did not come back')
   await past(8)
   await page.waitForTimeout(500)
   out.seen.coach = await text('#run-tip')
