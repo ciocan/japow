@@ -3,7 +3,7 @@
 
 import { Coach } from './coach'
 import { find, mark, nameSlide, nameTrick, replay } from './hud'
-import { E, type GameEvent, type Readout } from './module'
+import { E, RIDING, type GameEvent, type Readout } from './module'
 import { GREAT_M } from './records'
 
 /** Classes for the elements made here. */
@@ -15,7 +15,8 @@ const LOST = 'absolute left-full top-0 ml-2 animate-call whitespace-nowrap text-
 const LEARNT = 'japow-coach'
 function learnt(): Record<string, number> {
   try {
-    return JSON.parse(localStorage.getItem(LEARNT) ?? '{}') as Record<string, number>
+    const kept: unknown = JSON.parse(localStorage.getItem(LEARNT) ?? '{}')
+    return typeof kept === 'object' && kept ? (kept as Record<string, number>) : {}
   } catch {
     return {}
   }
@@ -125,7 +126,8 @@ export class RunHud {
     if (kmh !== this.kmh) this.speed.textContent = String((this.kmh = kmh))
     if (way !== this.way) this.done.style.width = `${(this.way = way)}%`
     if (h.flock !== this.birds) this.count(h.flock)
-    const line = this.teach ? this.coach.frame(h, dt) : null
+    // The mountain also moves behind the title, where nobody could read a lesson.
+    const line = this.teach && h.mode === RIDING ? this.coach.frame(h, dt) : null
     if (line) {
       this.hint.textContent = line
       replay(this.hint)

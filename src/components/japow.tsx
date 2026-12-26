@@ -3,7 +3,7 @@ import { play, type Controls, type Screen } from '../engine/game'
 import type { Fall } from '../engine/edge'
 import type { Result } from '../engine/hud'
 import { readMode, RULES, type Mode } from '../engine/mode'
-import { NOTHING, type Ending, type Records } from '../engine/records'
+import { NOTHING, today, type Ending, type Records } from '../engine/records'
 import { EndingView } from './ending'
 import { Fell } from './fell'
 import { HudView } from './hud'
@@ -111,7 +111,14 @@ export function Japow() {
         onSound={() => controls.current?.toggleSound()}
         onPause={() => controls.current?.pause(true)}
       />
-      <Title logo={logo} mode={mode} records={records} onGo={ride} onDaily={() => choose(true)} />
+      <Title
+        logo={logo}
+        mode={mode}
+        records={records}
+        day={screen === 'loading' ? null : today()}
+        onGo={ride}
+        onDaily={() => choose(true)}
+      />
       {screen === 'over' && result && <End result={result} onAgain={ride} onChoose={choose} />}
       {screen === 'paused' && <Paused onResume={() => controls.current?.pause(false)} />}
       {trouble && (

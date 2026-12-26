@@ -117,6 +117,7 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
     paused = false,
     ended = false,
     wiping = false,
+    next: (() => void) | null = null, // what to do behind the snow
     audible = true,
     shown = 0,
     runs = 0,
@@ -148,6 +149,7 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
   /** Clear the readout for a new run. */
   function fresh() {
     runs++
+    records = readRecords(records)
     old?.reset()
     now?.reset(records.far, !day ? records.best : records.day === day ? records.dayBest : 0)
     pads.reset(runs < 6 && records.runs < 8)
@@ -155,12 +157,14 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
 
   /** Hide the cut to a new run behind a face full of snow. */
   function whiteout(then: () => void) {
+    // A tap that lands while the title is starting over still counts.
+    next = then
     if (wiping) return
     wiping = true
     host.cover.toggleAttribute('data-on', true)
     setTimeout(() => {
       if (signal.aborted) return
-      then()
+      next?.()
       governor.reset()
       requestAnimationFrame(() => {
         host.cover.toggleAttribute('data-on', false)
@@ -170,6 +174,8 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
   }
 
   function ride() {
+    // The buttons take a moment to fade, and a second tap on one is not a second run.
+    if (screen === 'riding') return
     sound.start()
     input.clear()
     // The name of the place gets in the way when runs last seconds, so later runs start without it.
@@ -190,6 +196,7 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
   }
 
   function choose(daily: boolean) {
+    if (screen === 'riding') return
     day = daily ? today() : null
     ride()
   }
@@ -198,7 +205,7 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
   function finish(h: Readout): Result | Fall | Ending {
     if (old) return old.result(h)
     if (test) return test.end(h)
-    const run = settle(records, {
+    const run = settle(readRecords(records), {
       score: Math.floor(h.score),
       metres: Math.floor(h.metres),
       how: h.how,

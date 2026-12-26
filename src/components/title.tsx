@@ -1,6 +1,6 @@
 import type { ReactNode, Ref } from 'react'
 import { RULES, type Mode } from '../engine/mode'
-import { dayName, today, type Records } from '../engine/records'
+import { dayName, type Records } from '../engine/records'
 import { BigButton } from './big-button'
 import { SMALL } from './small-button'
 
@@ -24,24 +24,24 @@ interface Props {
   logo: Ref<HTMLCanvasElement>
   mode: Mode
   records: Records
+  day: string | null // null until the page is running, since it is built on another day
   onGo: () => void
   onDaily: () => void
 }
 
 /** The day's mountain, the same one for everybody who shares the date. */
-function Daily({ records, onDaily }: Pick<Props, 'records' | 'onDaily'>) {
-  const day = today(),
-    ridden = records.day === day && records.dayBest > 0
+function Daily({ records, day, onDaily }: Pick<Props, 'records' | 'day' | 'onDaily'>) {
+  const ridden = records.day === day && records.dayBest > 0
   return (
     <button id="daily" type="button" onClick={onDaily} className={SMALL}>
-      Daily mountain, {dayName(day)}
+      {day ? `Daily mountain, ${dayName(day)}` : 'Daily mountain'}
       {ridden && <span className="mt-1.5 block text-[14px] text-shu">Best {records.dayBest.toLocaleString('en')}</span>}
     </button>
   )
 }
 
 /** The way in: the logo, how to play, and a button or two. The mountain is already moving behind it. */
-export function Title({ logo, mode, records, onGo, onDaily }: Props) {
+export function Title({ logo, mode, records, day, onGo, onDaily }: Props) {
   return (
     <main
       id="title"
@@ -56,7 +56,7 @@ export function Title({ logo, mode, records, onGo, onDaily }: Props) {
         </p>
       )}
       <div className="mt-auto flex w-full flex-col items-center gap-[26px] short:flex-row short:items-end short:justify-between short:px-3">
-        <ul className="flex justify-center gap-[clamp(6px,3vw,30px)]">
+        <ul className="flex justify-center gap-[clamp(6px,3vw,30px)] short:max-[660px]:hidden">
           <How path="M18 22L8 32l10 10M46 22l10 10-10 10" touch="Left thumb leans" keys="Arrows lean" />
           {RULES[mode].jumps && (
             <>
@@ -69,11 +69,11 @@ export function Title({ logo, mode, records, onGo, onDaily }: Props) {
             </>
           )}
         </ul>
-        <div className="flex flex-col items-center gap-5 short:flex-row-reverse">
+        <div className="flex flex-col items-center gap-5 short:ml-auto short:gap-4">
           <BigButton id="go" onClick={onGo}>
             Drop in
           </BigButton>
-          {mode === 'play' && <Daily records={records} onDaily={onDaily} />}
+          {mode === 'play' && <Daily records={records} day={day} onDaily={onDaily} />}
         </div>
       </div>
     </main>

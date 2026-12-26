@@ -69,3 +69,5 @@ Radu asked for the branch to be finished to the standard of a released game and 
 - **The flock flies 0.75 m higher in the run.** Twelve birds sat right on the horizon, where the player has to read the next chunk.
 - **A fall plays at a third of the speed for a moment.** It adds about a quarter of a second, and shows what went wrong.
 - **Beating your best is called out during the run.** Knowing it while you ride makes the rest of the run matter more.
+- **The trick hint teaches the flick at the lip.** It used to say "In the air", but a flick on the snow jumps and tricks in one, and gives the trick more time.
+- **On a small phone held sideways the title drops the three hints.** The two buttons need the room, and the coach teaches the same things during the run.
