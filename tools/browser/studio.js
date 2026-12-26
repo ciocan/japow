@@ -35,7 +35,10 @@ function aim(game, U, eye, to, tall, aspect) {
   u.set(f, U.basis + 8)
 }
 
-/** Where the cameras stand: metres ahead of, to the right of and above the hips, and tan of half the lens. */
+/**
+ * Where the cameras stand: metres ahead of, to the right of and above the hips, and tan of half the lens. Two more
+ * numbers look past the rider instead, that many metres to the right and up.
+ */
 const CAMERAS = {
   behind: [-3.4, 0, 0.5, 0.36],
   ahead: [3.4, 0, 1.0, 0.36],
@@ -77,7 +80,8 @@ const SCRIPTS = {
  * @param o.at metres of the run where the script begins; o.chunk waits for a kind of chunk instead
  * @param o.when a field of the readout that starts the script once it is above zero, such as 'grind'
  * @param o.times seconds into the script to photograph
- * @param o.cams names from CAMERAS, or 'chase' for the game's own camera
+ * @param o.cams names from CAMERAS, numbers like the ones in it, or 'chase' for the game's own camera
+ * @param o.plain leaves out the line of numbers
  */
 export async function shoot(o) {
   const { game, renderer, begin, U, D } = window.japow
@@ -140,11 +144,12 @@ export async function shoot(o) {
     const save = game.uni.slice(0, 80)
     cams.forEach((name, row) => {
       if (name !== 'chase') {
-        const [a, b, c, lens] = CAMERAS[name],
+        const [a, b, c, lens, side = 0, up = 0] = CAMERAS[name] ?? name,
           k = o.zoom ?? 1
         const to = [hip[0], hip[1] - (o.drop ?? 0.1), hip[2]]
         const eye = to.map((v, i) => v + (f[i] * a + r[i] * b + (i === 1 ? c : 0)))
-        aim(game, U, eye, to, lens / k, renderer.aspect)
+        const look = to.map((v, i) => v + r[i] * side + (i === 1 ? up : 0))
+        aim(game, U, eye, look, lens / k, renderer.aspect)
       }
       if (row === 0) renderer.freshTrail = true
       renderer.draw(game, dt)
@@ -156,7 +161,7 @@ export async function shoot(o) {
       ink.drawImage(c, (c.width - sw) / 2, (c.height - sh) / 2, sw, sh, shot * W, row * H, W, H)
       ink.fillStyle = '#d00'
       ink.font = '12px sans-serif'
-      if (row === 0)
+      if (row === 0 && !o.plain)
         ink.fillText(
           `${o.times[shot]}s ${(h.speed * 3.6).toFixed(0)}km/h lean ${h.lean.toFixed(2)} laid ${h.laid.toFixed(2)} wear ${h.wear.toFixed(2)}${h.air ? ' air ' + h.air.toFixed(2) : ''}${h.tumble > 0 ? ' FALL' : ''}`,
           shot * W + 5,

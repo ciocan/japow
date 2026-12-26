@@ -121,3 +121,11 @@ The design is in [the leaderboard design](superpowers/specs/2026-12-26-leaderboa
 - **The code is under the AGPL, version 3.** Radu's choice, over MIT. Anyone who puts a changed version online has to share its code.
 - **The page links to the repository and names nobody.** Radu's choice.
 - **It says what is kept.** Claude. The moves, the score and the nickname are on it. Request logs are not, because Radu had IP addresses taken out of them.
+
+### Links and search, 26 December 2026
+
+- **One picture for every link to the site.** Agreed. A card for each run, with its score, would need a page and a picture made on the server for every run. It can come later. Share still sends text, and chats that show previews add the picture themselves.
+- **The picture is a shot of the real game.** Agreed. `tools/browser/card.mjs` takes it again when the game changes.
+- **The title of the game's page is longer than its name.** Agreed. "Japow" alone tells a search engine nothing. On a phone's home screen it is still "Japow".
+- **Search engines and AI assistants may read everything.** Radu asked for both. There is no `llms.txt`, because Claude knows of no big AI search engine that reads it.
+- **The sitemap is written by hand.** Claude. TanStack can make one, but it would say that every page changed at each deploy.

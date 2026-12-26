@@ -99,6 +99,7 @@ The page records the time step, steering and buttons of every frame, and the ser
 - `src/server/` is the leaderboard's side of things. `functions.ts` is what the page can ask, `board.ts` has the rules, `tickets.ts` signs the tickets and `cloudflare.server.ts` connects them to Cloudflare. On the page, `online.ts` talks to it and `recording.ts` writes runs down.
 - `src/components/` has the screens. React draws those, and the readouts in `engine/` write the numbers that change every frame straight to the page.
 - `src/routes/` has the two pages and their heads: the game at `/` and [the About page](https://japow.run/about) at `/about`. `src/styles.css` has the Tailwind theme.
+- `src/site.ts` has the words and the picture that a link to Japow shows in chats and on social sites. `public/sitemap.xml` lists the pages for search engines, so a new page has to be added there.
 
 If a phone cannot hold 60 frames a second, the page lowers resolution first, then tree distance and detail. The steps are `LEVELS` in `render.ts`.
 
@@ -119,9 +120,10 @@ Tests that need long rides use `PRACTICE` mode, where fences do not stop the rid
 - `tests/run.test.ts` rides the course of the game itself, with powder and jumps. It fails if a flip thrown in time does not land, if a late one does, or if the safe line ever needs a jump.
 - `tests/records.test.ts` checks the best scores, the daily mountain, the words on the end screen and that the coach says one thing at a time.
 - `tests/replay.test.ts` plays 32 runs the way the page does, by thumb and by keys at four frame rates. It fails if riding a recording again gives another score.
+- `tests/pages.test.ts` checks that the sitemap lists every page, and that the picture for links has the size its tags give and is small enough for WhatsApp.
 - `tests/board.test.ts` runs the leaderboard on a real SQLite database. It fails if a made-up score, a used ticket, a changed recording or a rude name gets on, or if an honest run does not.
 - `bun tools/parity.ts old.wasm new.wasm` feeds two builds the same thumbs and stops at the first frame where the rides differ. Run it when a change should only touch how things look.
-- `tools/browser/` holds functions that take a Playwright `page`, for a build served on port 4173. `run.mjs` plays the game from the title to the end screen, both ways up. `board.mjs` puts a run on the leaderboard, lies about another and rides with the server out of reach. `about.mjs` reads the About page at five sizes and goes back and forth between it and the game. The others cover the gates game and the playtest builds: two thumbs on the glass at once, the crash and the retry, menus, a picture of every zone and new move, 20,000 frames in a row, GPU cost, and contact sheets of the rider in carves, powder, skids, grabs, flips and on a rail. Those sheets come from `studio.js`, which needs the dev server.
+- `tools/browser/` holds functions that take a Playwright `page`, for a build served on port 4173. `run.mjs` plays the game from the title to the end screen, both ways up. `board.mjs` puts a run on the leaderboard, lies about another and rides with the server out of reach. `about.mjs` reads the About page at five sizes and goes back and forth between it and the game. The others cover the gates game and the playtest builds: two thumbs on the glass at once, the crash and the retry, menus, a picture of every zone and new move, 20,000 frames in a row, GPU cost, and contact sheets of the rider in carves, powder, skids, grabs, flips and on a rail. Those sheets come from `studio.js`, which needs the dev server. So does `card.mjs`, which takes the picture for links, `src/assets/card.jpg`. Run it again when the rider, the mountain or the logo changes.
 
 ## Licence
 

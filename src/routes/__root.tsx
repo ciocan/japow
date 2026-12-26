@@ -1,10 +1,8 @@
 import { createRootRoute, HeadContent, Link, Scripts } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import pop from '../fonts/mochiy-pop-one.woff2?url'
+import { ABOUT, CARD } from '../site'
 import styles from '../styles.css?url'
-
-const ABOUT =
-  'A snowboarding game about holding an edge. Lean harder to ride faster, ease off before the board lets go, and take the brave line for birds. One fall ends the run.'
 
 export const Route = createRootRoute({
   head: () => ({
@@ -20,6 +18,17 @@ export const Route = createRootRoute({
       { property: 'og:title', content: 'Japow' },
       { property: 'og:description', content: ABOUT },
       { property: 'og:type', content: 'website' },
+      { property: 'og:site_name', content: 'Japow' },
+      { property: 'og:image', content: CARD },
+      { property: 'og:image:width', content: '1200' },
+      { property: 'og:image:height', content: '630' },
+      {
+        property: 'og:image:alt',
+        content: 'A snowboarder laid out in a powder carve, with white birds and a red torii gate ahead',
+      },
+      { name: 'twitter:card', content: 'summary_large_image' },
+      // The name under the icon on a phone's home screen. The titles are too long for it.
+      { name: 'apple-mobile-web-app-title', content: 'Japow' },
     ],
     links: [
       { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },

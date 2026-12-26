@@ -1,0 +1,5 @@
+# Everyone may read everything here, search engines and AI assistants too.
+User-agent: *
+Allow: /
+
+Sitemap: https://japow.run/sitemap.xml

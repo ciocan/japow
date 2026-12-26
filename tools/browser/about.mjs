@@ -106,7 +106,7 @@ async (page) => {
     zoom: [...document.querySelectorAll('meta[name=viewport]')].map((m) => m.content).join('|'),
     title: document.title,
   }))
-  expect(!game.y && game.title === 'Japow', `the game came back as ${JSON.stringify(game)}`)
+  expect(!game.y && game.title.startsWith('Japow, '), `the game came back as ${JSON.stringify(game)}`)
   expect(/^[^|]*user-scalable=no[^|]*$/.test(game.zoom), 'two thumbs can zoom the game')
   await page.goBack()
   await page.waitForSelector('#about')
