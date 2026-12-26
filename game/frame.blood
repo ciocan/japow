@@ -40,12 +40,13 @@ const ALL_BINS: u64 = 64           // and one list of shadow casters per kind
 @export("jp_state_size")
 pub fn state_size() -> u32 { std.mem.size_of<Game>().to_u32() }
 
-/// Reset for a new run. `mode` is TITLE, RIDING or PRACTICE. Follow with `jp_build` until it returns -2.
+/// Reset for a new run. `mode` is TITLE, RIDING or PRACTICE, plus LAB for the greybox mountain. Follow with `jp_build` until it returns -2.
 @export("jp_start")
 pub fn start(mut g: Game, seed: u32, mode: u32) {
     g.seed = (seed % 997).to_i32()
+    if (mode & LAB) != 0 { g.seed = -1 - g.seed }
     g.rng = seed | 1
-    g.mode = mode
+    g.mode = mode & 7
     g.time = 0.0
     g.clock = 0.0
     g.steer = 0.0
@@ -55,6 +56,10 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
     g.whirl = 0.0
     g.fresh = 0.0
     g.gates = 0
+    g.how = 0
+    g.fell = 0.0
+    g.skids = 0
+    g.saves = 0
     g.score = 0.0
     g.flock = 0
     g.best_flock = 0
@@ -83,7 +88,7 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
     let s: f32 = 42.0
     let x = valley(s) + flow(g.seed, s)
     let y = row_at(g.seed, s).height(flow(g.seed, s)) - 0.15
-    g.r = Rider { p: v3(x, y, -s), v: v3(0.0, -2.5, -7.0), up: UP, squat: 0.4, safe: 2.0, ..Rider.default() }
+    g.r = Rider { p: v3(x, y, -s), v: v3(0.0, -2.5, -7.0), up: UP, squat: 0.4, safe: 2.0, pace: CRUISE, ..Rider.default() }
     g.start = s
     g.old = g.r.p
     let (root, rest) = g.tail_root()
@@ -93,7 +98,8 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
         g.tail[i] = from
         g.tail_old[i] = from.madd(g.r.v, -STEP)
     }
-    g.cam = Camera { y, tall: 0.6, orbit: if mode == TITLE { 1.0 } else { 0.0 }, ..Camera.default() }
+    g.cam = Camera { y, tall: 0.6, orbit: if g.mode == TITLE { 1.0 } else { 0.0 }, ..Camera.default() }
+    if g.lab() { return }
     for _ in 0..3u32 { g.hatch(g.r.p.add(v3(g.wild() * 2.0, 2.0, 1.0)), 2) }
     g.flock = 3
     g.best_flock = 3
@@ -151,7 +157,7 @@ pub fn frame(
     g.nevents = 0
     g.time += time
     g.clock += time
-    g.hold = hold
+    g.hold = if g.lab() { 0.0 } else { hold }
     g.steer = if g.live() { clamp(steer, -1.0, 1.0) } else if g.mode == TITLE { g.autopilot() } else { 0.0 }
     // A flick can come a moment before the board is off the snow, so it waits.
     g.fresh = max(g.fresh - time, 0.0)
@@ -159,7 +165,7 @@ pub fn frame(
         g.flick = 0.0
         g.whirl = 0.0
     }
-    if g.live() {
+    if g.live() && !g.lab() {
         if (flags & 1) != 0 { g.jump = 0.12 }
         if (flags & 30) != 0 { g.fresh = 0.3 }
         if (flags & 2) != 0 { g.flick = 1.0 }
@@ -348,6 +354,13 @@ priv fn Game.show(
     uni[h + 27] = following.to_f32()
     uni[h + 28] = g.gates.to_f32()
     uni[h + 29] = s
+    uni[h + 30] = r.wear
+    uni[h + 31] = r.loose
+    uni[h + 32] = g.how.to_f32()
+    uni[h + 33] = g.fell
+    uni[h + 34] = g.skids.to_f32()
+    uni[h + 35] = g.saves.to_f32()
+    uni[h + 36] = r.skid
     for i in 0..EVENTS * 4 { uni[U_EVENTS + i] = g.events[i] }
 }
 

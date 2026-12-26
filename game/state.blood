@@ -8,6 +8,15 @@ pub const RIDING: u32 = 1
 pub const OVER: u32 = 2
 pub const PRACTICE: u32 = 3   // riding, but fences do not stop you and falls get back up; the tests use it for long rides
 
+/// Added to a mode, starts the greybox mountain of docs/greybox.md: one endless piste where the edge can give out.
+pub const LAB: u32 = 8
+
+// What ended a run.
+pub const WASHED: u32 = 1       // held a deep lean through a skid
+pub const CAUGHT: u32 = 2       // yanked to the other edge during one
+pub const LANDED: u32 = 3       // came down with a trick unfinished
+pub const STRUCK: u32 = 4       // rode into something solid
+
 pub const FLOCK_MAX: u32 = 12
 pub const BIRDS: u64 = 64
 pub const PERCHES: u64 = 16      // slots below this are kept for birds that follow the rider
@@ -67,6 +76,13 @@ pub struct Rider {
     rail_b: V3
     rail_spin: f32  // board angle it was caught at
     clear: f32      // seconds before another rail can catch
+    wear: f32       // 0 a fresh edge, 1 one that lets go
+    wear_t: f32     // a clock for the chatter
+    skid: f32       // seconds the thumb has held on through a skid, 0 when there is none
+    skid_on: f32    // the edge that let go, -1 or 1
+    eased: f32      // seconds since the thumb eased off in it
+    loose: f32      // 0..1, how far the board has swung out
+    pace: f32       // m/s the legs are driving for
 }
 
 @derive(Copy, Default)
@@ -137,6 +153,10 @@ pub struct Game {
     whirl: f32          // the same for a spin, 1 to the right
     fresh: f32          // seconds either request stays live
     gates: u32          // passed this run
+    how: u32            // what ended the run
+    fell: f32           // how fast the rider was going, m/s
+    skids: u32
+    saves: u32
     score: f32
     start: f32
     flock: u32
@@ -199,6 +219,8 @@ pub const FOX_OUT: f32 = 14.0
 pub const GRIND: f32 = 15.0
 pub const CARVE: f32 = 16.0
 pub const BUTTER: f32 = 17.0
+pub const SKID: f32 = 18.0
+pub const SAVE: f32 = 19.0
 
 pub fn Game.tell(mut g: Game, code: f32, a: f32, b: f32, points: f32) {
     let i = g.nevents.to_u64()
@@ -212,6 +234,9 @@ pub fn Game.tell(mut g: Game, code: f32, a: f32, b: f32, points: f32) {
 
 /// Whether the player is riding.
 pub fn Game.live(g: Game) -> bool { g.mode == RIDING || g.mode == PRACTICE }
+
+/// Whether this is the greybox mountain. Its seeds are the negative ones.
+pub fn Game.lab(g: Game) -> bool { g.seed < 0 }
 
 /// Bank points, multiplied by the flock. Returns what was added.
 pub fn Game.earn(mut g: Game, base: f32) -> f32 {

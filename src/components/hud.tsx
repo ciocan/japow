@@ -37,7 +37,7 @@ export const HudView = memo(function HudView() {
         id="gates"
         className="absolute inset-x-0 top-[calc(var(--top)+62px)] text-center text-[clamp(56px,19vmin,92px)] leading-none tabular-nums ink-[.2em] data-on:animate-gate short:top-(--top) short:text-[52px]"
       />
-      <div className="absolute top-(--top) left-(--side)">
+      <div className="absolute top-(--top) left-(--side) group-data-lab/app:hidden">
         <div id="score" className="text-[clamp(30px,9.4vmin,46px)] leading-[1.1] tabular-nums ink-[.24em]" />
         <div id="flock" className="group/flock mt-0.5 flex h-[30px] items-center" />
       </div>
@@ -83,7 +83,7 @@ export const HudView = memo(function HudView() {
         </Pad>
         <Pad
           arrows={`${SIDEWAYS}M48 30l12-12 12 12M48 90l12 12 12-12`}
-          className="left-[calc(77%-60px)] short:left-[calc(87%-60px)]"
+          className="left-[calc(77%-60px)] group-data-lab/app:hidden short:left-[calc(87%-60px)]"
         >
           Tap to jump
           <br />

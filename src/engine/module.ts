@@ -22,6 +22,10 @@ export const TITLE = 0,
   RIDING = 1,
   OVER = 2,
   PRACTICE = 3
+/** Added to a mode, starts the greybox mountain of docs/greybox.md. */
+export const LAB = 8
+/** What ended a run. */
+export const FALL = { wash: 1, edge: 2, landing: 3, hit: 4 } as const
 export const STRIP_FLOATS = 66150
 export const TRAIL_N = 512
 
@@ -66,6 +70,8 @@ export const E = {
   slide: 15,
   carve: 16,
   butter: 17,
+  skid: 18,
+  save: 19,
 } as const
 
 /** Bits of the `flags` argument of `Game.frame`. */
@@ -278,6 +284,13 @@ export class Game {
       following: h[o + 27],
       gates: h[o + 28],
       world: h[o + 29],
+      wear: h[o + 30],
+      loose: h[o + 31],
+      how: h[o + 32],
+      fell: h[o + 33],
+      skids: h[o + 34],
+      saves: h[o + 35],
+      skid: h[o + 36],
     }
   }
 

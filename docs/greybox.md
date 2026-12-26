@@ -18,11 +18,19 @@ Build:
 
 Leave out the score, the birds and jumping.
 
-| Question | The design is wrong if |
-|---|---|
+| Question                       | The design is wrong if                             |
+| ------------------------------ | -------------------------------------------------- |
 | Can players say why they fell? | They name the right cause fewer than 8 times in 10 |
-| Do they learn to save a skid? | After 10 minutes they save fewer than 1 in 3 |
-| Do they lean deep by choice? | They settle into gentle turns and stay there |
+| Do they learn to save a skid?  | After 10 minutes they save fewer than 1 in 3       |
+| Do they lean deep by choice?   | They settle into gentle turns and stay there       |
+
+### Ride it
+
+Add `?edge` to the game's address. The normal game is unchanged without it.
+
+For a playtest use `?edge=ask`. It asks the player what happened before naming the fall, so the answer cannot be read off the screen. The end screen adds up the last ten runs: skids saved, time spent leaning deep and falls named right. Those are the three numbers for the table above, so photograph that screen when the test ends. The log stays on that phone.
+
+`tests/edge.test.ts` holds the ride to the numbers in [game-design.md](game-design.md). The settings to tune are `CRUISE`, `FASTEST`, `EASY`, `SKID_S` and `SAVE_S` at the top of `game/ride.blood`, and `wear_edge` in the same file sets how fast the edge wears.
 
 If the first one fails, try a stronger warning before anything else. If the third one fails, clean carves do not pay enough speed.
 
@@ -41,12 +49,12 @@ Build:
 
 With four chunks and no repeat within three, the order would be the same cycle every time. For this step only, relax that rule so that no chunk comes twice in a row.
 
-| Question | The design is wrong if |
-|---|---|
-| Is the risky line tempting? | Players take it less than a third of the time |
-| Does a big flock make them timid? | They ride more gently with five or more birds |
-| Does careful riding lose? | A run on safe lines only scores over half of a brave one |
-| Do they want another go? | Fewer than 4 in 5 restart without being asked |
+| Question                          | The design is wrong if                                   |
+| --------------------------------- | -------------------------------------------------------- |
+| Is the risky line tempting?       | Players take it less than a third of the time            |
+| Does a big flock make them timid? | They ride more gently with five or more birds            |
+| Does careful riding lose?         | A run on safe lines only scores over half of a brave one |
+| Do they want another go?          | Fewer than 4 in 5 restart without being asked            |
 
 ## Not in the greybox
 

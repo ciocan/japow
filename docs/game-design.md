@@ -26,14 +26,14 @@ A pillar is a rule that every later idea is checked against. An idea that serves
 
 ## Controls
 
-| Thumb | Action | Result |
-|---|---|---|
-| Left | Slide sideways | Sets how deep the rider leans |
-| Left | Hold a deep lean | Wears the edge |
-| Left | Ease off, or swap edges | Clears the wear |
-| Right | Touch | Jumps |
-| Right | Flick | Starts a flip or spin, always |
-| Right | Keep down in the air | Grabs until you let go |
+| Thumb | Action                  | Result                        |
+| ----- | ----------------------- | ----------------------------- |
+| Left  | Slide sideways          | Sets how deep the rider leans |
+| Left  | Hold a deep lean        | Wears the edge                |
+| Left  | Ease off, or swap edges | Clears the wear               |
+| Right | Touch                   | Jumps                         |
+| Right | Flick                   | Starts a flip or spin, always |
+| Right | Keep down in the air    | Grabs until you let go        |
 
 Keyboard keys do the same. A key is only on or off, which is why hold time matters as well as thumb distance.
 
@@ -41,10 +41,10 @@ Keyboard keys do the same. A key is only on or off, which is why hold time matte
 
 Lean depth and hold time work together.
 
-| Lean | What happens |
-|---|---|
-| Up to about 60% | Safe for as long as you like |
-| Full, at cruising speed | About 1.2 seconds, then a skid |
+| Lean                                              | What happens                   |
+| ------------------------------------------------- | ------------------------------ |
+| Up to about 60%                                   | Safe for as long as you like   |
+| Full, at cruising speed                           | About 1.2 seconds, then a skid |
 | Full, when very fast or just after a hard landing | About 0.6 seconds, then a skid |
 
 A skid lasts about 0.4 seconds and has three outcomes. Ease off and you save it. Hold on and you wash out. Yank to the other edge and you catch an edge.
@@ -55,11 +55,11 @@ There is no meter. The player hears a clean hiss turn into a chatter, sees the s
 
 A flick always starts the trick. If there is time, the rider finishes it for you. If not, you land partway round.
 
-| Off by | Result |
-|---|---|
-| Up to 25 degrees | Clean |
+| Off by           | Result              |
+| ---------------- | ------------------- |
+| Up to 25 degrees | Clean               |
 | 25 to 60 degrees | A skid you can save |
-| Over 60 degrees | A fall |
+| Over 60 degrees  | A fall              |
 
 A grab held into the snow lands in a skid. A hard landing wears the edge, so landing on a deep lean can wash you out.
 
@@ -67,12 +67,12 @@ A grab held into the snow lands in a skid. A hard landing wears the edge, so lan
 
 A fall is its own type only if the player made a different mistake.
 
-| Fall | Mistake |
-|---|---|
-| Wash-out | Held a deep lean through a skid |
-| Edge catch | Yanked to the other edge during a skid |
+| Fall        | Mistake                                         |
+| ----------- | ----------------------------------------------- |
+| Wash-out    | Held a deep lean through a skid                 |
+| Edge catch  | Yanked to the other edge during a skid          |
 | Bad landing | Asked for more trick than the jump had time for |
-| Hit | Rode into something solid |
+| Hit         | Rode into something solid                       |
 
 A hit ends the run at once, with no skid first, because the player could see it coming.
 
@@ -90,12 +90,12 @@ Riding well makes the game harder, so it adjusts to the player without a difficu
 
 ### Speed
 
-| What you do | Speed |
-|---|---|
-| Ride gently | Settles at 17 m/s at the start, rising to 23 m/s at the great gate |
-| Link clean carves | Each adds about 1 m/s, up to about 28 m/s |
-| Stop linking them | Drifts back down over a few seconds |
-| Skid and save it | Drops by about 5 m/s |
+| What you do       | Speed                                                              |
+| ----------------- | ------------------------------------------------------------------ |
+| Ride gently       | Settles at 17 m/s at the start, rising to 23 m/s at the great gate |
+| Link clean carves | Each adds about 1 m/s, up to about 28 m/s                          |
+| Stop linking them | Drifts back down over a few seconds                                |
+| Skid and save it  | Drops by about 5 m/s                                               |
 
 A skid is also the brake. An expert can skid on purpose before a tight chunk and pay for it in birds.
 
@@ -103,29 +103,29 @@ A skid is also the brake. An expert can skid on purpose before a tight chunk and
 
 A run has no end. It gets harder until the great gate at 1,200 m, about 60 seconds in, and stays at its hardest until the rider falls.
 
-| Player | Target |
-|---|---|
-| First try | 10 to 15 seconds |
-| After an hour | 30 to 45 seconds |
-| Skilled | Past the great gate about one run in three |
-| Best | About two minutes |
+| Player        | Target                                     |
+| ------------- | ------------------------------------------ |
+| First try     | 10 to 15 seconds                           |
+| After an hour | 30 to 45 seconds                           |
+| Skilled       | Past the great gate about one run in three |
+| Best          | About two minutes                          |
 
 ## Scoring
 
 There is one score and one multiplier.
 
-| Source | Points |
-|---|---|
-| Distance | 1 per metre |
-| Clean carve | About 25, more when deeper |
-| Tricks and held grabs | About 100 to 500 |
+| Source                | Points                     |
+| --------------------- | -------------------------- |
+| Distance              | 1 per metre                |
+| Clean carve           | About 25, more when deeper |
+| Tricks and held grabs | About 100 to 500           |
 
 The flock multiplies all of it. No birds is x1, one bird is x2, and so on. A run starts with no birds. Birds wait only on risky lines, so they also show the player where those lines are. Every skid scares off half the flock.
 
-| Rider | Run | Score |
-|---|---|---|
-| Careful | Reaches the great gate with no birds | About 1,200 |
-| Brave | Falls at 800 m, averaging four birds, with 15 clean carves and 3 tricks | About 8,000 |
+| Rider   | Run                                                                     | Score       |
+| ------- | ----------------------------------------------------------------------- | ----------- |
+| Careful | Reaches the great gate with no birds                                    | About 1,200 |
+| Brave   | Falls at 800 m, averaging four birds, with 15 clean carves and 3 tricks | About 8,000 |
 
 Gates, trick combos, the linked carve bonus, the park's double points and the switch bonus no longer score. Old best scores cannot carry over.
 

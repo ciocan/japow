@@ -2,11 +2,12 @@
 // which screen to show.
 
 import { Sound } from './audio'
+import { EdgeLog, edgeMode, type Fall } from './edge'
 import { Hud, type Result } from './hud'
 import { Input } from './input'
 import wasmUrl from './japow.wasm?url'
 import { drawLogo } from './logo'
-import { D, E, load, OVER, RIDING, TITLE, U } from './module'
+import { D, E, LAB, load, OVER, RIDING, TITLE, U } from './module'
 import { LEVELS, Renderer } from './render'
 
 export type Screen = 'loading' | 'title' | 'riding' | 'paused' | 'over'
@@ -18,7 +19,7 @@ export interface Host {
   logo: HTMLCanvasElement
   cover: HTMLElement
   onScreen: (screen: Screen) => void
-  onResult: (result: Result) => void
+  onResult: (result: Result | Fall) => void
   onSound: (on: boolean) => void
   onTrouble: (text: string) => void
 }
@@ -91,10 +92,13 @@ async function fetchGame() {
 export async function play(host: Host, signal: AbortSignal): Promise<Controls | null> {
   const [game] = await Promise.all([fetchGame(), document.fonts.load('40px "Mochiy Pop One"').catch(() => [])])
   if (signal.aborted) return null
-  const { view } = host
+  const { view } = host,
+    mode = edgeMode(),
+    edge = mode === 'off' ? null : new EdgeLog(mode === 'ask')
+  host.app.toggleAttribute('data-lab', !!edge)
   const renderer = new Renderer(view, game)
   const input = new Input(view, signal),
-    hud = new Hud(signal),
+    hud = new Hud(signal, !!edge),
     sound = new Sound(game),
     governor = new Governor(renderer)
   drawLogo(host.logo)
@@ -114,7 +118,7 @@ export async function play(host: Host, signal: AbortSignal): Promise<Controls | 
 
   /** Start a fresh mountain. */
   function begin(mode: number, seed = Math.floor(Math.random() * 1e9)) {
-    game.start(seed, mode)
+    game.start(seed, edge ? mode + LAB : mode)
     for (let i = 0; i < 4000; i++) {
       const k = game.build(64)
       if (k === -2) break
@@ -148,7 +152,8 @@ export async function play(host: Host, signal: AbortSignal): Promise<Controls | 
     // The name of the place gets in the way when runs last seconds, so later runs start without it.
     const go = () => {
       show('riding')
-      if (hud.runs < 5) hud.place(game.hud.zone)
+      edge?.reset()
+      if (hud.runs < 5 && !edge) hud.place(game.hud.zone)
     }
     if (screen === 'title' && game.dropIn()) {
       hud.reset()
@@ -202,14 +207,16 @@ export async function play(host: Host, signal: AbortSignal): Promise<Controls | 
       if (code === E.crash) navigator.vibrate([40, 30, 70])
       else if (code === E.land && a > 0.3) navigator.vibrate(18)
       else if (code === E.gate) navigator.vibrate(8)
+      else if (code === E.skid) navigator.vibrate(30)
     }
     hud.frame(h, dt)
     hud.pads(input)
+    if (h.mode === RIDING) edge?.frame(h, dt)
     sound.frame(h)
     if (h.mode === OVER && h.clock > 0.75 && !ended) {
       ended = true
       shown = performance.now()
-      host.onResult(hud.result(h))
+      host.onResult(edge ? edge.end(h) : hud.result(h))
       show('over')
     }
     // The title rides on for ever; send it back up before the mountain gets too steep to join.

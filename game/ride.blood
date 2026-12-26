@@ -8,6 +8,13 @@ const TUCKED: f32 = 10.2                // rad/s, the fastest a rider can turn o
 const THROW: f32 = 1.15                 // m/s more off the snow when the jump is for a trick
 const KICK: f32 = 0.07                  // seconds the legs take to straighten
 
+// The edge limit, for the greybox. docs/game-design.md says what each of these is for.
+pub const CRUISE: f32 = 17.0            // m/s a gentle rider settles at
+const FASTEST: f32 = 28.0               // m/s that linked carves can build to
+const EASY: f32 = 0.60                  // share of the deepest lean that never wears the edge
+const SKID_S: f32 = 0.40                // seconds of holding on through a skid before the fall
+const SAVE_S: f32 = 0.18                // seconds of easing off that end one
+
 /// Advance the rider by one step.
 pub fn Game.ride(mut g: Game, mut px: [f32], dt: f32) {
     let r = g.r
@@ -29,6 +36,7 @@ pub fn Game.ride(mut g: Game, mut px: [f32], dt: f32) {
     let vf = r.v.x * f.x + r.v.z * f.z
     let climb = spot.dx * r.v.x + spot.dz * r.v.z
     let touching = r.p.y < spot.h + 0.05
+    if g.live() && r.tumble <= 0.0 { g.fell = sqrt(r.v.x * r.v.x + r.v.z * r.v.z) }
 
     // Pressed snow holds an edge, so at speed a carve can be laid right down on it. No rider can lean further
     // than the turn holds up, so slow boards stay upright.
@@ -66,6 +74,8 @@ pub fn Game.ride(mut g: Game, mut px: [f32], dt: f32) {
         r.v.y += (force - G) * dt
         r.v.z -= spot.dz * force * dt
 
+        if g.lab() && g.live() && r.tumble <= 0.0 { g.wear_edge(mut r, want, deepest, dt) }
+
         // Friction of the base, and of ploughing a trench: the deeper the board sits, the more it drags.
         // Each lap of the mountain runs a little faster.
         let weight = max(force, 0.0)
@@ -82,7 +92,7 @@ pub fn Game.ride(mut g: Game, mut px: [f32], dt: f32) {
             // The edge can push sideways only as hard as the lean balances. With the body down on the snow, the
             // snow carries the rest.
             let held = clamp(r.push, 0.55 * G, 2.0 * G)
-            let hard = min(held * std.f32.tan(abs(r.lean)), 2.9 * G)
+            let hard = min(held * std.f32.tan(abs(r.lean)), 2.9 * G) * (1.0 - 0.65 * r.loose)
             r.dir += (if r.lean > 0.0 { hard } else { -hard }) / max(vf, 3.0) * dt
             // Hands off, the board finds the fall line.
             let home = std.f32.atan(valley_turn(s))
@@ -100,6 +110,10 @@ pub fn Game.ride(mut g: Game, mut px: [f32], dt: f32) {
             // A board across the track is a brake, unless it is flat and buttering.
             let across = sin(r.spin) * sin(r.spin) * (1.0 - r.press)
             along -= min(0.03 * weight + plough * along * abs(along) + 0.045 * r.press * along + 0.42 * weight * across * sat(along / 3.0), 40.0) * dt
+            if g.lab() {
+                // The legs drive the board out of each clean carve. A skid scrubs speed off.
+                along += (clamp((r.pace - along) * 3.0, -4.0, 7.0) * (1.0 - r.loose) - 12.0 * r.loose) * dt
+            }
             // Too slow to glide, the rider skates.
             along += max(5.0 * (1.0 - along / 9.5), 0.0) * dt
             r.v.x = nose.x * along + side.x * slip
@@ -122,7 +136,7 @@ pub fn Game.ride(mut g: Game, mut px: [f32], dt: f32) {
             // Unwind to the nearest half turn, and roll back to regular a second after landing. On the piste the
             // rider stays switch and carves the mirror image.
             let base: f32 = if r.since > 1.0 && g.piste < 0.5 { TAU } else { PI }
-            let rest = floor(r.spin / base + 0.5) * base
+            let rest = floor(r.spin / base + 0.5) * base + 0.65 * r.skid_on * r.loose     // a skid swings the tail out
             r.spin_v += ((rest - r.spin) * 70.0 - r.spin_v * 15.0) * dt
             r.spin += r.spin_v * dt
         }
@@ -374,12 +388,67 @@ priv fn Game.carve(mut g: Game, mut px: [f32]) {
     g.old = mark
 }
 
+// ── The edge limit ───────────────────────────────────────────────────────────
+
+/// Holding a deep lean wears the edge, faster at speed. Easing off or swapping edges clears it. A worn-out edge
+/// lets go, and then the thumb decides: ease off to save it, hold on to wash out, yank across to catch an edge.
+priv fn Game.wear_edge(mut g: Game, mut r: Rider, want: f32, deepest: f32, dt: f32) {
+    r.wear_t += dt
+    r.loose += ((if r.skid > 0.0 { 1.0 } else { 0.0 }) - r.loose) * ease(16.0, dt)
+    if r.safe > 0.0 {
+        r.wear = 0.0
+        r.skid = 0.0
+        return
+    }
+    if r.skid > 0.0 {
+        let holding = want * r.skid_on
+        if holding < -0.35 {
+            g.wipe_out(mut r, 0.85, CAUGHT)
+            return
+        }
+        if holding > EASY {
+            r.skid += dt
+            r.eased = 0.0
+        } else {
+            r.eased += dt
+        }
+        if r.skid > SKID_S {
+            g.wipe_out(mut r, 0.90, WASHED)
+        } else if r.eased > SAVE_S {
+            r.skid = 0.0
+            r.wear = 0.35
+            g.saves += 1
+            g.tell(SAVE, 0.0, 0.0, 0.0)
+        }
+        return
+    }
+    let deep = sat((abs(r.lean) / max(deepest, 0.3) - EASY) / (1.0 - EASY))
+    let speed = sqrt(r.v.x * r.v.x + r.v.z * r.v.z)
+    if deep > 0.0 {
+        r.wear += deep * sqrt(deep) * clamp(1.05 + 0.19 * (speed - CRUISE), 0.6, 3.4) * dt
+    } else {
+        r.wear = max(r.wear - 3.5 * dt, 0.0)
+    }
+    if r.wear < 1.0 { return }
+    r.wear = 1.0
+    r.skid = 0.0001
+    r.skid_on = if r.lean > 0.0 { 1.0 } else { -1.0 }
+    r.eased = 0.0
+    r.arc = -9.0        // this carve no longer counts
+    r.chain = 0.0
+    r.pace = max(r.pace - 5.0, CRUISE)
+    g.skids += 1
+    g.cam.shake = max(g.cam.shake, 0.30)
+    g.tell(SKID, r.skid_on, 0.0, 0.0)
+}
+
 // ── Carving and ground tricks ────────────────────────────────────────────────
 
 /// Follow the edge on pressed snow and count clean carves linked side to side.
 priv fn Game.link(mut g: Game, mut r: Rider, dt: f32) {
     r.linked += dt
     let lean = abs(r.lean)
+    if r.linked > 2.6 && r.arc <= 0.0 { r.pace = max(r.pace - 1.5 * dt, CRUISE) }
     let side: f32 = if r.lean > 0.0 { 1.0 } else { -1.0 }
     if r.groom < 0.4 || r.tumble > 0.0 || r.press > 0.3 {
         r.arc = 0.0
@@ -392,6 +461,8 @@ priv fn Game.link(mut g: Game, mut r: Rider, dt: f32) {
     }
     if r.arc > 0.42 {
         r.chain = if r.linked < 2.6 && side == r.edge * -1.0 { r.chain + 1.0 } else { 1.0 }
+        // Each clean carve on a new edge pushes the rider on a little faster.
+        if r.peak > 0.75 && (side != r.edge || r.linked >= 2.6) { r.pace = min(r.pace + 1.0, FASTEST) }
         r.edge = side
         r.linked = 0.0
         // Carving the mirror image is worth half as much again. The sign tells the page.
@@ -462,7 +533,7 @@ priv fn Game.meet_rails(mut g: Game, mut r: Rider, dt: f32) {
         r.v = r.v.madd(side, way * into * 1.35)
         r.dir = clamp(std.f32.atan2(r.v.x, -r.v.z), -1.28, 1.28)
         // Brushing along it only scrapes. Running into it does not.
-        if into > 1.0 || on < 0.6 { g.wipe_out(mut r, 0.60) }
+        if into > 1.0 || on < 0.6 { g.wipe_out(mut r, 0.60, STRUCK) }
     }
 }
 
@@ -497,7 +568,7 @@ priv fn Game.meet_banks(mut g: Game, mut r: Rider, closing: f32) {
         // Thrown back the way they came.
         r.v.x += way * into * 1.35
         r.dir = clamp(std.f32.atan2(r.v.x, -r.v.z), -1.28, 1.28)
-        g.wipe_out(mut r, 0.55)
+        g.wipe_out(mut r, 0.55, STRUCK)
         return
     }
 }
@@ -580,7 +651,7 @@ priv fn Game.land(mut g: Game, mut r: Rider, hit: f32, mut px: [f32]) {
     }
     if r.tumble > 0.0 { return }
     if abs(tilt) > 1.05 || abs(off) > 1.12 {
-        g.wipe_out(mut r, 0.80)
+        g.wipe_out(mut r, 0.80, LANDED)
         return
     }
     if time > 0.45 {
@@ -598,12 +669,13 @@ priv fn Game.land(mut g: Game, mut r: Rider, hit: f32, mut px: [f32]) {
 }
 
 /// Fall over. One fall ends the run.
-/// `keep` is the share of the speed that survives whatever was hit.
-pub fn Game.wipe_out(mut g: Game, mut r: Rider, keep: f32) {
+/// `keep` is the share of the speed that survives whatever was hit, and `how` says what went wrong.
+pub fn Game.wipe_out(mut g: Game, mut r: Rider, keep: f32, how: u32) {
     if r.safe > 0.0 || r.tumble > 0.0 || !g.live() { return }
     let out = g.mode == RIDING
     let lost = if out { g.flock } else { min_u64(g.flock.to_u64(), 2).to_u32() }
     let was = r.v
+    g.how = how
     r.v = r.v.mul(keep)
     // Knocked up off the slope, not off the level, or a fall on a steep hill would be a jump.
     let spot = g.ground.spot(g.seed, r.p.x, r.p.z)
@@ -621,6 +693,10 @@ pub fn Game.wipe_out(mut g: Game, mut r: Rider, keep: f32) {
     r.pressed = 0.0
     r.chain = 0.0
     r.arc = 0.0
+    r.wear = 0.0
+    r.skid = 0.0
+    r.loose = 0.0
+    r.pace = CRUISE
     g.combo = 0.0
     g.combo_t = 0.0
     g.scatter(lost)
@@ -686,7 +762,7 @@ pub fn Game.meet(mut g: Game) {
                     let into = min(r.v.dot(away), 0.0)
                     r.v = r.v.madd(away, 3.0 - 1.25 * into).madd(v3(0.0, 0.0, -1.0), 2.0)
                 }
-                g.wipe_out(mut r, 0.65)
+                g.wipe_out(mut r, 0.65, STRUCK)
                 continue
             }
             if p.met != 0 || r.tumble > 0.0 { continue }
@@ -722,7 +798,7 @@ priv fn Game.pass_gate(mut g: Game, mut r: Rider, o: u64, across: f32) {
         if g.mode == RIDING && r.safe <= 0.0 {
             // Bamboo does not give. The rider stops where they hit it.
             r.v = v3(r.v.x * 0.5, r.v.y, abs(r.v.z) * 0.12)
-            g.wipe_out(mut r, 1.0)
+            g.wipe_out(mut r, 1.0, STRUCK)
         }
         return
     }

@@ -18,7 +18,7 @@ pub fn Game.hatch(mut g: Game, p: V3, state: u32) -> bool {
 /// Leave birds waiting along the natural line of a strip that has just been sown.
 pub fn Game.perch(mut g: Game, k: i32) {
     let s0 = k.to_f32() * STRIP_M
-    if s0 < 100.0 { return }
+    if s0 < 100.0 || g.lab() { return }
     for kick in kicks_at(g.seed, s0 + 8.0) {
         if kick.h > 0.0 && inside(kick.s, s0) && kick.u == kicks_at(g.seed, s0 + 8.0)[0].u {
             // Two birds over the kicker, where a good jump flies, or one at the far end of a rail.
@@ -134,7 +134,7 @@ pub fn Game.chase(mut g: Game, mut px: [f32], dt: f32) {
     if x.left <= 0.0 {
         let slot = span.kind
         // It keeps to the open zones, once each.
-        if g.live() && x.last != zone && local > 120.0 && local < 210.0 && slot != PILLOWS && slot != SHRINE && slot != PARK && slot != PIPE {
+        if g.live() && !g.lab() && x.last != zone && local > 120.0 && local < 210.0 && slot != PILLOWS && slot != SHRINE && slot != PARK && slot != PIPE {
             x.last = zone
             x.left = 12.5
             x.lead = 30.0

@@ -40,13 +40,15 @@ pub fn Game.throw_snow(mut g: Game, dt: f32) {
     let speed = sqrt(r.v.x * r.v.x + r.v.z * r.v.z)
     let edge = min(abs(r.lean), 1.0)
     let bite = edge * sqrt(edge)
+    // An edge about to go throws more snow, and a skidding board throws the most.
+    let rough = 1.0 + 1.4 * r.wear * r.wear + 2.2 * r.loose
     let f = v3(sin(r.dir), 0.0, -cos(r.dir))
     let side = v3(cos(r.dir), 0.0, sin(r.dir))
     // The plume leaves toward the outside of the turn.
     let out = if r.lean > 0.0 { side.mul(-1.0) } else { side }
     let flow = sat(speed / 18.0) * mix(1.0, 0.42 + 0.45 * r.laid, r.groom)
-    g.spray += dt * flow * (10.0 + 78.0 * bite)
-    g.crumbs += dt * flow * (12.0 + 130.0 * bite)
+    g.spray += dt * flow * (10.0 + 78.0 * bite) * rough
+    g.crumbs += dt * flow * (12.0 + 130.0 * bite) * rough
     let base = v3(r.p.x, r.p.y + r.sink * 0.9, r.p.z).madd(out, -EDGE * r.groom * edge)
     // The sliding hand smokes too.
     if r.laid > 0.6 && g.rand() < dt * 48.0 * r.laid * flow {

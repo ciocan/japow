@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { play, type Controls, type Screen } from '../engine/game'
+import type { Fall } from '../engine/edge'
 import type { Result } from '../engine/hud'
+import { Fell } from './fell'
 import { HudView } from './hud'
 import { Over, Paused } from './panels'
 import { Title } from './title'
@@ -20,7 +22,7 @@ export function Japow() {
     cover = useRef<HTMLDivElement>(null)
   const controls = useRef<Controls>(null)
   const [screen, setScreen] = useState<Screen>('loading')
-  const [result, setResult] = useState<Result | null>(null)
+  const [result, setResult] = useState<Result | Fall | null>(null)
   const [sound, setSound] = useState(true)
   const [trouble, setTrouble] = useState('')
 
@@ -79,7 +81,9 @@ export function Japow() {
         onPause={() => controls.current?.pause(true)}
       />
       <Title logo={logo} onGo={ride} />
-      {screen === 'over' && result && <Over result={result} onAgain={ride} />}
+      {screen === 'over' &&
+        result &&
+        ('how' in result ? <Fell fall={result} onAgain={ride} /> : <Over result={result} onAgain={ride} />)}
       {screen === 'paused' && <Paused onResume={() => controls.current?.pause(false)} />}
       {trouble && (
         <p

@@ -16,16 +16,16 @@ Every number is a starting guess for the greybox.
 
 Speed is the range in m/s where the risky line works. A rider arriving faster has to brake with a skid or take the safe line. "Can follow" is what may come directly before the chunk. No chunk may repeat within three.
 
-| Chunk | Decision it creates | Safe line | Risky line | Speed | Can follow |
-|---|---|---|---|---|---|
-| Open slope | Rest, or build speed? | Ride straight and let the edge recover | Link deep carves between birds on alternating sides | Any | Anything. It opens waves 1 to 4 and follows the great gate |
-| Twin gates | Which opening? | The wide one, near the middle | The narrow one, off to the side | 14-26 | Anything. Long bend only from wave 3 |
-| Long bend | Hold on, or ease off and go wide? | Outside, with a gentle lean | Inside, one deep lean held almost until it skids | 17-28 | Anything. Kicker or drop only from wave 3 |
-| Slalom | How many can I link? | Straight down beside the poles | Through every pole, edge to edge | 14-24, about 19 in powder | Anything |
-| Kicker | How big a trick? | Around it | Off it, with birds in the air | 14-28 | Anything. Slalom only from wave 3 |
-| Trees | Through or around? | The wide clearing | The tight gap between trunks | 14-22 | Anything. Drop only from wave 3 |
-| Rail | Can I line up in time? | Beside it | Up the ramp and along it, with a bird at the end | 14-24 | Anything |
-| Drop | Fly it or roll it? | The low end, which rolls down gently | The high end, with a hard landing that wears the edge | 17-28 | Anything |
+| Chunk      | Decision it creates               | Safe line                              | Risky line                                            | Speed                     | Can follow                                                 |
+| ---------- | --------------------------------- | -------------------------------------- | ----------------------------------------------------- | ------------------------- | ---------------------------------------------------------- |
+| Open slope | Rest, or build speed?             | Ride straight and let the edge recover | Link deep carves between birds on alternating sides   | Any                       | Anything. It opens waves 1 to 4 and follows the great gate |
+| Twin gates | Which opening?                    | The wide one, near the middle          | The narrow one, off to the side                       | 14-26                     | Anything. Long bend only from wave 3                       |
+| Long bend  | Hold on, or ease off and go wide? | Outside, with a gentle lean            | Inside, one deep lean held almost until it skids      | 17-28                     | Anything. Kicker or drop only from wave 3                  |
+| Slalom     | How many can I link?              | Straight down beside the poles         | Through every pole, edge to edge                      | 14-24, about 19 in powder | Anything                                                   |
+| Kicker     | How big a trick?                  | Around it                              | Off it, with birds in the air                         | 14-28                     | Anything. Slalom only from wave 3                          |
+| Trees      | Through or around?                | The wide clearing                      | The tight gap between trunks                          | 14-22                     | Anything. Drop only from wave 3                            |
+| Rail       | Can I line up in time?            | Beside it                              | Up the ramp and along it, with a bird at the end      | 14-24                     | Anything                                                   |
+| Drop       | Fly it or roll it?                | The low end, which rolls down gently   | The high end, with a hard landing that wears the edge | 17-28                     | Anything                                                   |
 
 Each kind of fall has chunks that tempt it. Long bend tempts a wash-out, slalom an edge catch, kicker and drop a bad landing, and trees, rail and twin gates a hit. If one kind of fall dominates in playtests, change its chunks first.
 
@@ -42,34 +42,34 @@ These make any order fair.
 
 Each half is already familiar, so the difficulty comes from the order. They appear from wave 3.
 
-| Pair | Why it is harder than its parts |
-|---|---|
-| Kicker or drop, then long bend | The landing wears the edge just before the longest lean |
-| Slalom, then kicker | The rider arrives fast, so the jump is longer and harder to judge |
-| Long bend, then twin gates | The bend throws the rider to one side and the narrow gap is on the other |
-| Drop, then trees | The rider lands fast with little room to line up |
+| Pair                           | Why it is harder than its parts                                          |
+| ------------------------------ | ------------------------------------------------------------------------ |
+| Kicker or drop, then long bend | The landing wears the edge just before the longest lean                  |
+| Slalom, then kicker            | The rider arrives fast, so the jump is longer and harder to judge        |
+| Long bend, then twin gates     | The bend throws the rider to one side and the narrow gap is on the other |
+| Drop, then trees               | The rider lands fast with little room to line up                         |
 
 ## Zones
 
 A zone is the setting for one wave. It decides the snow, the light and the scenery, and never what the chunks ask.
 
-| Snow | How the edge behaves |
-|---|---|
-| Powder | Wears slowly, but the lean is shallower and carves build less speed |
-| Pressed | Leans deeper and builds more speed, but wears faster |
+| Snow    | How the edge behaves                                                |
+| ------- | ------------------------------------------------------------------- |
+| Powder  | Wears slowly, but the lean is shallower and carves build less speed |
+| Pressed | Leans deeper and builds more speed, but wears faster                |
 
 ## Intensity curve
 
 An intensity curve plans how hard the game presses from moment to moment. This one rises in five waves of four chunks. Times assume a steady 20 m/s. Intensity runs from 1 to 10, with one number for each chunk.
 
-| Wave | Metres | Seconds | Intensity | Adds | Hard pairs |
-|---|---|---|---|---|---|
-| 1 | 0-240 | 0-12 | 1, 2, 3, 3 | Open slope, twin gates, long bend, kicker | None |
-| 2 | 240-480 | 12-24 | 2, 4, 4, 5 | Slalom, trees | None |
-| 3 | 480-720 | 24-36 | 2, 5, 6, 7 | Rail, drop | One |
-| 4 | 720-960 | 36-48 | 3, 6, 8, 8 | | One or two |
-| 5 | 960-1,200 | 48-60 | 7, 8, 9, 10 | | Two or more, with no open slope |
-| Great gate | 1,200 | 60 | 3 | An open slope to enjoy it | None |
+| Wave       | Metres    | Seconds | Intensity   | Adds                                      | Hard pairs                      |
+| ---------- | --------- | ------- | ----------- | ----------------------------------------- | ------------------------------- |
+| 1          | 0-240     | 0-12    | 1, 2, 3, 3  | Open slope, twin gates, long bend, kicker | None                            |
+| 2          | 240-480   | 12-24   | 2, 4, 4, 5  | Slalom, trees                             | None                            |
+| 3          | 480-720   | 24-36   | 2, 5, 6, 7  | Rail, drop                                | One                             |
+| 4          | 720-960   | 36-48   | 3, 6, 8, 8  |                                           | One or two                      |
+| 5          | 960-1,200 | 48-60   | 7, 8, 9, 10 |                                           | Two or more, with no open slope |
+| Great gate | 1,200     | 60      | 3           | An open slope to enjoy it                 | None                            |
 
 After the great gate, wave 4 repeats with new chunks until the rider falls.
 
@@ -80,12 +80,12 @@ Three things raise the difficulty: which chunks are allowed, how many hard pairs
 A script counted every order in December 2026 and found no dead ends between waves.
 
 | Wave | Possible orders |
-|---|---|
-| 1 | 3 |
-| 2 | 44 |
-| 3 | 44 |
-| 4 | 47 |
-| 5 | 32 |
+| ---- | --------------- |
+| 1    | 3               |
+| 2    | 44              |
+| 3    | 44              |
+| 4    | 47              |
+| 5    | 32              |
 
 Wave 4 was first planned with two hard pairs in a row. That left 3 orders, all with a long bend, in the wave that skilled players repeat until they fall. It now needs only one.
 

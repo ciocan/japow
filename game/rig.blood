@@ -46,12 +46,14 @@ struct Stance { m: M3, o: V3, path: V3 }
 priv fn stance(r: Rider) -> Stance {
     let path = v3(sin(r.dir), 0.0, -cos(r.dir))
     let along = path.madd(r.up, -path.dot(r.up)).norm()
-    let up = rotate(r.up, along, r.lean * 0.92)
+    // A worn edge chatters, and shakes the rider with it.
+    let lean = r.lean + 0.055 * r.wear * r.wear * sin(r.wear_t * 75.0)
+    let up = rotate(r.up, along, lean * 0.92)
     let nose = rotate(along, r.up, -r.spin)
     nose = nose.madd(up, -nose.dot(up)).norm()
     let toe = nose.cross(up)
     // On pressed snow the board rolls on to its lower edge, not about its middle, which would bury the boots.
-    let tip = r.lean * 0.92
+    let tip = lean * 0.92
     let low: f32 = if tip > 0.0 { 1.0 } else { -1.0 }
     let flat = along.cross(r.up).mul(low)
     let o = r.p.madd(flat.sub(rotate(flat, along, tip)), EDGE * r.groom)

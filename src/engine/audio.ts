@@ -55,6 +55,8 @@ class Studio {
   readonly snow: Layer
   readonly edge: Layer
   readonly steel: Layer
+  readonly chatter: Layer
+  readonly teeth: AudioParam
   next: number
   step = 0
   note = 7
@@ -98,7 +100,7 @@ class Studio {
     wet.gain.value = 0.55
     this.room.connect(wet).connect(this.out)
 
-    const layer = (type: BiquadFilterType, hz: number, q: number): Layer => {
+    const layer = (type: BiquadFilterType, hz: number, q: number, to: AudioNode = this.out): Layer => {
       const src = ctx.createBufferSource(),
         f = ctx.createBiquadFilter(),
         v = ctx.createGain()
@@ -108,7 +110,7 @@ class Studio {
       f.frequency.value = hz
       f.Q.value = q
       v.gain.value = 0
-      src.connect(f).connect(v).connect(this.out)
+      src.connect(f).connect(v).connect(to)
       src.start(0, Math.random() * 2)
       return { f: f.frequency, v: v.gain }
     }
@@ -116,6 +118,17 @@ class Studio {
     this.snow = layer('lowpass', 900, 0.4)
     this.edge = layer('bandpass', 2600, 0.6)
     this.steel = layer('bandpass', 3100, 9)
+    // The edge about to go: a scrape cut into bursts, faster as it gets worse.
+    const cut = ctx.createGain(),
+      beat = ctx.createOscillator(),
+      depth = ctx.createGain()
+    cut.gain.value = depth.gain.value = 0.5
+    beat.type = 'square'
+    beat.connect(depth).connect(cut.gain)
+    beat.start()
+    cut.connect(this.out)
+    this.chatter = layer('bandpass', 1500, 1.1, cut)
+    this.teeth = beat.frequency
     this.next = ctx.currentTime + 0.3
   }
 }
@@ -229,6 +242,10 @@ export class Sound {
     // Pressed snow is quiet under a flat board and rasps under an edge.
     set(s.steel.v, h.grind > 0 ? 0.55 : on * firm * go * edge * edge * 0.1)
     set(s.steel.f, h.grind > 0 ? 1500 + 900 * go : 4200)
+    // On the greybox mountain a worn edge chatters, then a skid roars. `wear` is 0 everywhere else.
+    set(s.chatter.v, on * Math.max(h.wear * h.wear * 0.75, h.loose * 1.1))
+    set(s.chatter.f, 1700 - 900 * h.loose)
+    set(s.teeth, 13 + 15 * h.wear)
     this.zone = h.zone
     this.lull = h.mode === 1 ? 0.75 + Math.min(h.flock, 12) * 0.03 : 0.5
     this.music(s)

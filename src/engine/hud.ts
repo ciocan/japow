@@ -164,7 +164,11 @@ export class Hud {
   private readonly fox = find('fox')
   private readonly rings = find('pads')
 
-  constructor(signal: AbortSignal) {
+  /** `lab` is the greybox mountain, which shows the speed and nothing else. */
+  constructor(
+    signal: AbortSignal,
+    private readonly lab = false,
+  ) {
     this.hint.addEventListener('animationend', () => this.tip(), { signal })
     this.reset()
   }
@@ -221,6 +225,11 @@ export class Hud {
   }
 
   event([code, a, b, points]: GameEvent) {
+    if (this.lab) {
+      if (code === E.save) this.call('Saved')
+      else if (code === E.carve && a > 1) this.call(`Clean carve x${a}`)
+      return
+    }
     switch (code) {
       case E.trick: {
         const name = nameTrick(a, b)
@@ -274,6 +283,11 @@ export class Hud {
   }
 
   frame(h: Readout, dt: number) {
+    if (this.lab) {
+      const kmh = Math.round(h.speed * 3.6)
+      if (kmh !== this.passed) this.gates.textContent = String((this.passed = kmh))
+      return
+    }
     if (h.gates !== this.passed && h.mode === RIDING) {
       this.passed = h.gates
       this.gates.textContent = String(h.gates)
