@@ -30,7 +30,7 @@ export const LAB = 8,
 /** What ended a run. */
 export const FALL = { wash: 1, edge: 2, landing: 3, hit: 4 } as const
 export const STRIP_FLOATS = 66150
-export const TRAIL_N = 512
+export const TRAIL_N = 1024
 export const PUFFS = 1100
 /** Floats in one vertex of the rider, and bones that move them. */
 export const RIDER_FLOATS = 15,

@@ -29,6 +29,10 @@ void main() {
     p.xyz += aNorm * gust * wave * 0.0075;
     n.xyz += vec3(cos(aPos.x * 21.0 + aPos.y * 34.0 + t * 31.0), cos(aPos.y * 34.0 + aPos.x * 21.0 + t * 31.0), 0.0) * gust * 0.14;
   }
+  // The pants narrow where they go up under the jacket, so a raised thigh does not push through it.
+  if (aHow.x > 0.5 && aHow.x < 1.5) p.xyz -= aNorm * 0.050 * smoothstep(0.64, 0.80, aPos.y);
+  // And the skirt of the jacket stands off them.
+  if (aHow.x < 0.5 && abs(aPos.x) < 0.24) p.xyz += aNorm * 0.012 * smoothstep(0.90, 0.76, aPos.y);
   vec3 n0 = carry(b.x, n), n1 = carry(b.y, n);
   vP = carry(b.x, p) * w.x + carry(b.y, p) * w.y + carry(b.z, p) * w.z;
   vN = n0 * w.x + n1 * w.y + carry(b.z, n) * w.z;
@@ -100,7 +104,7 @@ Skin jacket(vec3 p, vec3 m) {
   vec3 q = vec3(abs(p.x), p.yz);
   float out1 = dot(q - SHOULDER, normalize(ELBOW - SHOULDER)), out2 = dot(q - ELBOW, normalize(WRIST - ELBOW));
   bool sleeve = q.x > 0.225 && p.y > 0.86;
-  Skin s = Skin(OCHRE, 0.55, 0.05, 0.35, 0.0, 0.0);
+  Skin s = Skin(OCHRE, 0.66, 0.04, 0.40, 0.0, 0.0);
   bool front = p.z > 0.0;
   // Dark shoulders and hood, cut along a shallow V, and dark forearms.
   float yoke = p.y - (1.232 + 0.16 * q.x + (front ? 0.02 : 0.0));
@@ -140,7 +144,7 @@ Skin jacket(vec3 p, vec3 m) {
       s.height += 0.0004 * word;
     }
     // The lining under the hem and inside the collar.
-    float inside = max(step(m.y, -0.55) * step(p.y, 0.81), step(1.34, p.y) * step(dot(normalize(m.xz + 1e-4), normalize(p.xz + vec2(0.0, 0.004))), -0.2) * step(-0.09, p.z));
+    float inside = max(step(m.y, -0.55) * step(p.y, 0.81), step(1.34, p.y) * step(q.x, 0.10) * step(dot(normalize(m.xz + 1e-4), normalize(p.xz + vec2(0.0, 0.004))), -0.2) * step(-0.09, p.z));
     s.col = mix(s.col, COAL * 0.6, inside);
   }
   s.col = mix(s.col, s.col * 0.55, seam);
@@ -153,7 +157,7 @@ Skin pants(vec3 p, vec3 m) {
   vec3 q = vec3(abs(p.x), p.yz);
   vec3 up = normalize(KNEE - HIP), low = normalize(ANKLE - KNEE);
   float u = dot(q - HIP, up), v = dot(q - KNEE, low);
-  Skin s = Skin(COAL, 0.62, 0.035, 0.45, 0.0, 0.0);
+  Skin s = Skin(COAL, 0.72, 0.02, 0.55, 0.0, 0.0);
   float seam = 0.0;
   // Outer and inner seams, a knee panel, and the pocket with its flap.
   vec3 out3 = vec3(0.880, 0.385, 0.279), over = vec3(-0.300, 0.0, 0.954);
@@ -298,7 +302,7 @@ void main() {
   float dist = length(toEye);
   vec3 v = toEye / dist;
   // The jacket hides the top of the pants, whatever the hips do.
-  if (piece == 1 && vQ.y > 0.806) discard;
+  if (piece == 1 && vQ.y > 0.806 + 0.055 * smoothstep(0.09, 0.15, abs(vQ.x))) discard;
   Skin s;
   if (piece == 0) s = jacket(vQ, m);
   else if (piece == 1) s = pants(vQ, m);
@@ -346,7 +350,7 @@ void main() {
   float nh = max(dot(n, h), 0.0), a2 = s.rough * s.rough * s.rough * s.rough;
   float lobe = nh * nh * (a2 - 1.0) + 1.0;
   float fres = 0.04 + 0.96 * rim3 * rim * rim;
-  c += sun * shade * max(nl, 0.0) * min(a2 / (lobe * lobe) * 0.08, 6.0) * (0.35 + s.gloss);
+  c += sun * shade * max(nl, 0.0) * min(a2 / (lobe * lobe) * 0.08, 6.0) * (0.10 + s.gloss * 1.2) * mix(vec3(1.0), s.col * 2.0 + 0.25, s.fuzz);
   if (s.gloss > 0.0) c += around(reflect(-v, n)) * open * s.gloss * (fres * (1.0 - s.rough) + 0.03);
   if (s.mirror > 0.0) {
     // A coated lens: blue straight on, through violet to orange at the edges.

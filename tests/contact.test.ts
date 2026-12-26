@@ -3,7 +3,7 @@
 // median, nine tenths of the time.
 
 import { expect, setDefaultTimeout, test } from 'bun:test'
-import { OVER, RIDER_BONES, RIDER_FLOATS, U } from '../src/engine/module'
+import { OVER, RIDER_BONES, RIDER_FLOATS, TRAIL_N, U } from '../src/engine/module'
 import { loadGame, quantile, seedOf, start } from './ride'
 
 setDefaultTimeout(90_000)
@@ -59,13 +59,13 @@ function snow(x: number, z: number, tracks: boolean) {
   const row = (r: number) => at(r, i, 0) * (1 - fx) + at(r, i + 1, 0) * fx
   let h = row(j) * (1 - fy) + row(j + 1) * fy
   if (tracks) {
-    const u = x * 16 - 0.5,
-      v = z * 16 - 0.5,
+    const u = (x * TRAIL_N) / 32 - 0.5,
+      v = (z * TRAIL_N) / 32 - 0.5,
       a = Math.floor(u),
       b = Math.floor(v),
       p = u - a,
       q = v - b
-    const t = (m: number, n: number) => g.trail[((n & 511) * 512 + (m & 511)) * 2]
+    const t = (m: number, n: number) => g.trail[((n & (TRAIL_N - 1)) * TRAIL_N + (m & (TRAIL_N - 1))) * 2]
     h += (t(a, b) * (1 - p) + t(a + 1, b) * p) * (1 - q) + (t(a, b + 1) * (1 - p) + t(a + 1, b + 1) * p) * q
   }
   return h

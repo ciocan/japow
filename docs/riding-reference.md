@@ -6,19 +6,19 @@
 
 ## Joint angles per pose
 
-| Pose | Front knee | Rear knee | Hip | Spine tilt | Shoulder yaw | Head | Arms |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Tall neutral | 25 `i` | 30 `i` | 25 `i` | 5 to toes `i` | open to front binding angle [DMK] | travel [DMK] | wide, waist height [DMK] |
-| Toeside mid-carve | 60 to 80, peak 85 [K07] | 60 to 80, peak 89 [K07] | 30 `i`, no waist fold [YK2] | 15 into turn `i` | open to front binding angle [SC] | travel `i` | both in front, level [SC] |
-| Heelside mid-carve | 70 `i` | 85 `i` | 70 `i` | 15 into turn `i` | duck near 0 [SH], forward stance 60 to 90 [SC] | travel [NK] | both in front, level [SC] |
-| Laid-out toeside | 20 to 50 `i`, from "90%" extension [EC] | same | 5 `i`, no waist break [EC] | 75 `i` | slightly open [EC] | over front shoulder [XC] | front on snow, rear by head [XC] |
-| Laid-out heelside | 20 to 50 `i` [EC] | same | 10 `i` | 65 `i` | open 70 to 90 [EC] [XC] | nose `i` | rear close to body [XC] |
-| Edge change | 62 to 72 [K07] | 74 to 91 [K07] | 50 `i` | 5 `i` | neutral [SC] | travel [NK] | level, higher than at apex [SC] |
-| Pre-pop crouch | 60 [Z25] | 46 to 71 [P22] | 50 to 100 [P22] | 10 `i`, back upright [B3] | 20 to 60 against the spin [Z25] | lip `i` | wound with shoulders [B3] |
-| Air tuck | 95 `i` | 105 `i` | 90 `i` | 20 `i` | 0 `i` | spin direction [B3] | in close [SL] |
-| Landing, deepest | 77 to 85, ski data [KU20] | 5 to 10 more `i`, rear is deeper [M12] | 80 `i` | 25 `i` | 0 `i` | exit `i` | wide, low `i` |
-| Tail press | 20 `i` | 65 `i`, bent [GL] | 40 `i`, over rear foot [YR] | 5 `i` | 0, parallel [TP] | metres ahead [GL] | out near shoulder height [GL] |
-| Boardslide | 55 `i` | 55 `i` | 45 `i` | 10 `i` | 60 to 90 toward travel `i`, counter-rotated [BB] | down the rail [FB] | wide `i` |
+| Pose               | Front knee                              | Rear knee                              | Hip                         | Spine tilt                | Shoulder yaw                                     | Head                     | Arms                             |
+| ------------------ | --------------------------------------- | -------------------------------------- | --------------------------- | ------------------------- | ------------------------------------------------ | ------------------------ | -------------------------------- |
+| Tall neutral       | 25 `i`                                  | 30 `i`                                 | 25 `i`                      | 5 to toes `i`             | open to front binding angle [DMK]                | travel [DMK]             | wide, waist height [DMK]         |
+| Toeside mid-carve  | 60 to 80, peak 85 [K07]                 | 60 to 80, peak 89 [K07]                | 30 `i`, no waist fold [YK2] | 15 into turn `i`          | open to front binding angle [SC]                 | travel `i`               | both in front, level [SC]        |
+| Heelside mid-carve | 70 `i`                                  | 85 `i`                                 | 70 `i`                      | 15 into turn `i`          | duck near 0 [SH], forward stance 60 to 90 [SC]   | travel [NK]              | both in front, level [SC]        |
+| Laid-out toeside   | 20 to 50 `i`, from "90%" extension [EC] | same                                   | 5 `i`, no waist break [EC]  | 75 `i`                    | slightly open [EC]                               | over front shoulder [XC] | front on snow, rear by head [XC] |
+| Laid-out heelside  | 20 to 50 `i` [EC]                       | same                                   | 10 `i`                      | 65 `i`                    | open 70 to 90 [EC] [XC]                          | nose `i`                 | rear close to body [XC]          |
+| Edge change        | 62 to 72 [K07]                          | 74 to 91 [K07]                         | 50 `i`                      | 5 `i`                     | neutral [SC]                                     | travel [NK]              | level, higher than at apex [SC]  |
+| Pre-pop crouch     | 60 [Z25]                                | 46 to 71 [P22]                         | 50 to 100 [P22]             | 10 `i`, back upright [B3] | 20 to 60 against the spin [Z25]                  | lip `i`                  | wound with shoulders [B3]        |
+| Air tuck           | 95 `i`                                  | 105 `i`                                | 90 `i`                      | 20 `i`                    | 0 `i`                                            | spin direction [B3]      | in close [SL]                    |
+| Landing, deepest   | 77 to 85, ski data [KU20]               | 5 to 10 more `i`, rear is deeper [M12] | 80 `i`                      | 25 `i`                    | 0 `i`                                            | exit `i`                 | wide, low `i`                    |
+| Tail press         | 20 `i`                                  | 65 `i`, bent [GL]                      | 40 `i`, over rear foot [YR] | 5 `i`                     | 0, parallel [TP]                                 | metres ahead [GL]        | out near shoulder height [GL]    |
+| Boardslide         | 55 `i`                                  | 55 `i`                                 | 45 `i`                      | 10 `i`                    | 60 to 90 toward travel `i`, counter-rotated [BB] | down the rail [FB]       | wide `i`                         |
 
 Toeside and edge-change knees are my readings from a graph of one frontside turn. I found no measured heelside knees.
 
@@ -120,16 +120,16 @@ Lean back only until the nose floats. The whole base carries, so turns stay wide
 
 ## Grabs
 
-| Grab | Hand and place | Legs | Trunk |
-| --- | --- | --- | --- |
-| Indy | rear, toe edge between bindings [GD] | front extended [GS] | backside shifty [GS] |
-| Mute | front, toe edge between bindings [GD] | rear extended [GS] | frontside shifty [GS] |
-| Stalefish | rear, heel edge between bindings [GD] | rear extended [GS] | frontside shifty [GS] |
-| Melon | front, heel edge, behind front leg [GD] | front extended [GS] | backside shifty [GS] |
-| Japan | front, toe edge between feet [GD] | front knee dropped to board `i` | tweaked behind the back [GR] |
-| Method | front, heel edge [GD] | knees bent [GD], rear pushed out [MG] | hips forward, back arched, rear arm forward [MG] |
-| Tail | rear, tail tip [GD] | front extended, rear lifted [GR] | upright `i` |
-| Nose | front, nose tip [GD] | rear extended, front lifted [GR] | upright `i` |
+| Grab      | Hand and place                          | Legs                                  | Trunk                                            |
+| --------- | --------------------------------------- | ------------------------------------- | ------------------------------------------------ |
+| Indy      | rear, toe edge between bindings [GD]    | front extended [GS]                   | backside shifty [GS]                             |
+| Mute      | front, toe edge between bindings [GD]   | rear extended [GS]                    | frontside shifty [GS]                            |
+| Stalefish | rear, heel edge between bindings [GD]   | rear extended [GS]                    | frontside shifty [GS]                            |
+| Melon     | front, heel edge, behind front leg [GD] | front extended [GS]                   | backside shifty [GS]                             |
+| Japan     | front, toe edge between feet [GD]       | front knee dropped to board `i`       | tweaked behind the back [GR]                     |
+| Method    | front, heel edge [GD]                   | knees bent [GD], rear pushed out [MG] | hips forward, back arched, rear arm forward [MG] |
+| Tail      | rear, tail tip [GD]                     | front extended, rear lifted [GR]      | upright `i`                                      |
+| Nose      | front, nose tip [GD]                    | rear extended, front lifted [GR]      | upright `i`                                      |
 
 My inference: extended knee 10 to 20, tucked knee 100 to 120, hip 100. Method hip is 0 to -15 with 30 of back arch. The free arm goes up and opposite, elbow 20 to 40.
 
@@ -147,19 +147,19 @@ My inference: extended knee 10 to 20, tucked knee 100 to 120, hip 100. Method hi
 
 ## Numbers
 
-| Quantity | Value |
-| --- | --- |
-| Measured carve speed | 11.1 m/s average, 11.9 maximum [K14] |
-| Carve radius, 8 m sidecut | 5.7 m at 45 of edge, 4 m at 60 [YK9] |
-| Load | 1.3 body weights at 38 of lean, 2 at 60 [YK9] |
-| Hip height, 170 cm rider | 85 cm at 30 of lean, 40 cm at 60 [YK9] |
-| Jump speed | 10 to 13 m/s park [P22], 14.7 to 16.4 big air [Z25] |
-| Big air flight | 2.33 to 2.64 s, 3.3 to 4.0 m high [Z25] |
-| Ollie | 29 to 36 cm [L12], about 0.5 s `i` |
-| 156 cm board | waist 252 mm, tips 294 mm, sidecut 7.8 m [ME] |
-| Board bend at the waist | 2.1 cm at 45, 3.6 cm at 60 [YK1] |
-| Stance, 170 to 175 cm rider | 53 to 54.5 cm [JS] |
-| Angles | duck 15 to 18 / -9 to -12, carving 24 to 30 / 9 to 15 [JS] |
+| Quantity                    | Value                                                      |
+| --------------------------- | ---------------------------------------------------------- |
+| Measured carve speed        | 11.1 m/s average, 11.9 maximum [K14]                       |
+| Carve radius, 8 m sidecut   | 5.7 m at 45 of edge, 4 m at 60 [YK9]                       |
+| Load                        | 1.3 body weights at 38 of lean, 2 at 60 [YK9]              |
+| Hip height, 170 cm rider    | 85 cm at 30 of lean, 40 cm at 60 [YK9]                     |
+| Jump speed                  | 10 to 13 m/s park [P22], 14.7 to 16.4 big air [Z25]        |
+| Big air flight              | 2.33 to 2.64 s, 3.3 to 4.0 m high [Z25]                    |
+| Ollie                       | 29 to 36 cm [L12], about 0.5 s `i`                         |
+| 156 cm board                | waist 252 mm, tips 294 mm, sidecut 7.8 m [ME]              |
+| Board bend at the waist     | 2.1 cm at 45, 3.6 cm at 60 [YK1]                           |
+| Stance, 170 to 175 cm rider | 53 to 54.5 cm [JS]                                         |
+| Angles                      | duck 15 to 18 / -9 to -12, carving 24 to 30 / 9 to 15 [JS] |
 
 My inference: at the game's 20 m/s, 60 of lean gives a 24 m radius on flat ground.
 
@@ -182,8 +182,6 @@ Loose fits add room at the waist, thigh, knee and cuff. Hip-length jackets are t
 - A carve leaves one groove about as wide as cut depth divided by the tangent of edge angle [YK1]. A skid leaves a wide scraped band [YK9].
 
 ## Sources
-
-
 
 [K07]: https://ojs.ub.uni-konstanz.de/cpa/article/view/404/344
 [K14]: https://pmc.ncbi.nlm.nih.gov/articles/PMC4181787/

@@ -89,13 +89,15 @@ priv fn stance(r: Rider, y: Body) -> Stance {
     over = over * (1.0 - 0.38 * r.loose) + 0.085 * shake
     let up = rotate(r.up, along, over)
     // Before it goes, the tail starts to step out.
-    let nose = rotate(along, r.up, -r.spin - 0.10 * (if r.lean > 0.0 { 1.0 } else { -1.0 }) * r.wear * r.wear * (0.6 + 0.4 * sin(r.wear_t * 23.0)))
+    // In powder the tail drifts out and the nose points into the turn. On pressed snow the edge runs true.
+    let drift = 0.20 * r.lean * (1.0 - r.groom) * y.down
+    let nose = rotate(along, r.up, -r.spin - drift - 0.10 * (if r.lean > 0.0 { 1.0 } else { -1.0 }) * r.wear * r.wear * (0.6 + 0.4 * sin(r.wear_t * 23.0)))
     nose = nose.madd(up, -nose.dot(up)).norm()
     let toe = nose.cross(up)
     // On pressed snow the board rolls on to its lower edge, not about its middle, which would bury the boots.
     let low: f32 = if over > 0.0 { 1.0 } else { -1.0 }
     let flat = along.cross(r.up).mul(low)
-    let o = r.p.madd(flat.sub(rotate(flat, along, over)), EDGE * r.groom).madd(up, BOARD_UP + 0.014 * abs(shake))
+    let o = r.p.madd(flat.sub(rotate(flat, along, over)), EDGE * r.groom).madd(up, BOARD_UP + 0.014 * abs(shake) + buzz(r, y))
     // In deep snow the nose rides high.
     let float = 0.095 * (1.0 - r.groom) * y.down * (1.0 - r.press)
     if float > 0.001 {
@@ -128,6 +130,13 @@ priv fn stance(r: Rider, y: Body) -> Stance {
         o = hips.madd(m.y, -0.62)
     }
     Stance { m, o, path: along }
+}
+
+/// The board hums over hard snow, faster and harder with speed. The knees soak it up.
+priv fn buzz(r: Rider, y: Body) -> f32 {
+    let fast = sat((r.v.len() - 8.0) / 18.0) * r.groom * y.down
+    let s = r.p.z
+    fast * (0.0022 * sin(s * 9.0) + 0.0018 * sin(s * 14.3 + 1.0))
 }
 
 /// Height of the top of the board over the snow it rides on.
@@ -482,7 +491,9 @@ pub fn Game.settle(mut g: Game, dt: f32) {
     let tuck = 0.34 + 0.70 * r.grab + 0.16 * sat(abs(r.spin_v) * 0.2)
     let aloft = tuck * ramp(0.03, 0.30, r.air) * ramp(0.05, 0.34, left)
     if flips > 0.0 { aloft = mix(aloft, 0.98 * ramp(0.10, 0.32, turned) * ramp(0.96, 0.72, turned) + 0.10, flips) }
-    let fold = if on { r.squat } else { aloft }
+    // The rider sinks into a turn as it loads, and rises through the change of edge to let the board come round.
+    let rise = 0.13 * sat(abs(r.lean_v) * 0.16) * ramp(0.75, 0.15, abs(r.lean))
+    let fold = if on { max(r.squat - rise, 0.0) } else { aloft }
     y.fold_v += ((fold - y.fold) * (if on { 900.0 } else { 260.0 }) - y.fold_v * (if on { 54.0 } else { 26.0 })) * dt
     y.fold = clamp(y.fold + y.fold_v * dt, 0.0, 1.06)
 

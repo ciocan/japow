@@ -155,7 +155,7 @@ pub fn frame(
     mut g: Game, mut px: [f32], dt: f32, steer: f32, hold: f32, flags: u32, aspect: f32, far: f32, detail: f32,
     mut uni: [f32], mut inst: [f32], mut puffs: [f32], mut patch: [f32], mut draws: [i32],
 ) {
-    if px.len() < 524288 || uni.len() < UNI || inst.len() < INST_MAX * INST || puffs.len() < PUFFS * 12
+    if px.len() < 2097152 || uni.len() < UNI || inst.len() < INST_MAX * INST || puffs.len() < PUFFS * 12
         || patch.len() < 8192 || draws.len() < DRAWS { return }
     if !std.f32.is_finite(dt) || !std.f32.is_finite(steer) || !std.f32.is_finite(aspect) || !std.f32.is_finite(hold) { return }
     let time = clamp(dt, 0.0005, 0.05)

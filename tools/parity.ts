@@ -8,10 +8,17 @@ import { dice } from '../tests/ride'
 
 const [old, fresh, secs = '40'] = Bun.argv.slice(2)
 const [a, b] = await Promise.all([old, fresh].map(async (f) => load(await Bun.file(f).arrayBuffer())))
-const SAME = (
-  'mode score flock metres speed zone air lean tumble u dir spin flip press grind chain laid groom wear loose how fell skids saves skid chunk sink gates following'
-).split(' ') as (keyof Readout)[]
-const MODES = { run: RIDING + RUN, 'run, practice': PRACTICE + RUN, course: RIDING + COURSE, edge: PRACTICE + LAB, old: PRACTICE }
+const SAME =
+  'mode score flock metres speed zone air lean tumble u dir spin flip press grind chain laid groom wear loose how fell skids saves skid chunk sink gates following'.split(
+    ' ',
+  ) as (keyof Readout)[]
+const MODES = {
+  run: RIDING + RUN,
+  'run, practice': PRACTICE + RUN,
+  course: RIDING + COURSE,
+  edge: PRACTICE + LAB,
+  old: PRACTICE,
+}
 
 let bad = 0
 for (const [name, mode] of Object.entries(MODES)) {
@@ -47,7 +54,9 @@ for (const [name, mode] of Object.entries(MODES)) {
       const off = SAME.filter((k) => p[k] !== q[k])
       if (off.length) {
         bad++
-        console.log(`${name}, ride ${ride}, ${(t / 60).toFixed(2)} s: ${off.map((k) => `${k} ${p[k]} against ${q[k]}`).join(', ')}`)
+        console.log(
+          `${name}, ride ${ride}, ${(t / 60).toFixed(2)} s: ${off.map((k) => `${k} ${p[k]} against ${q[k]}`).join(', ')}`,
+        )
         break
       }
       frames++

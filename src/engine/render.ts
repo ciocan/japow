@@ -422,7 +422,10 @@ export class Renderer {
     const step = (2 * BODY_M) / BODY
     ;[across, up].forEach((axis, i) => {
       const mid = Math.round((axis[0] * at[0] + axis[1] * at[1] + axis[2] * at[2]) / step) * step
-      this.self.set(axis.map((v) => v / (2 * BODY_M)), i * 4)
+      this.self.set(
+        axis.map((v) => v / (2 * BODY_M)),
+        i * 4,
+      )
       this.self[i * 4 + 3] = 0.5 - mid / (2 * BODY_M)
     })
     // Depth grows away from the sun, and takes in the ground far below a jump.

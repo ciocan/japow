@@ -266,7 +266,7 @@ in vec3 vP; in vec2 vN; in vec4 vL; in vec2 vG;
 out vec4 o;
 void main() {
   vec3 n = vec3(vN.x, sqrt(max(1.0 - dot(vN, vN), 0.0)), vN.y);
-  const float e = 0.0625;
+  const float e = 0.03125;
   vec2 uv = vP.xz / 32.0;
   vec2 t = texture(uTrail, uv).rg;
   float x0 = texture(uTrail, uv - vec2(e / 32.0, 0.0)).r, x1 = texture(uTrail, uv + vec2(e / 32.0, 0.0)).r;

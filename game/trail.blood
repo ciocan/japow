@@ -1,10 +1,10 @@
 namespace japow
 
 // Tracks in the snow: a 32 m square of signed displacement that wraps around the world, one texel
-// per 6.25 cm. Channel 0 is height change in metres, channel 1 how broken the surface is.
+// per 3.125 cm. Channel 0 is height change in metres, channel 1 how broken the surface is.
 
-pub const TRAIL_N: i32 = 512
-pub const TEXEL: f32 = 0.0625
+pub const TRAIL_N: i32 = 1024
+pub const TEXEL: f32 = 0.03125
 pub const RECTS: u64 = 48
 
 /// Which texels changed this frame, as (x, y, w, h).
@@ -53,7 +53,7 @@ priv fn Trail.mark_span(mut t: Trail, x0: i32, z0: i32, x1: i32, z1: i32) {
 @inline
 priv fn texel(x: i32, z: i32) -> u64 {
     // TRAIL_N is a power of two, so masking wraps negative coordinates too.
-    ((z & 511) * 512 + (x & 511)).to_u64() * 2
+    ((z & 1023) * 1024 + (x & 1023)).to_u64() * 2
 }
 
 /// Move the window to follow the rider, wiping the snow that scrolls in.
@@ -62,7 +62,7 @@ pub fn Trail.follow(mut t: Trail, mut px: [f32], x: f32, z: f32) {
     let cz = floor(z / TEXEL).to_i32()
     let mx = cx - t.cx
     let mz = cz - t.cz
-    let far = mx > 200 || mx < -200 || mz > 200 || mz < -200
+    let far = mx > 400 || mx < -400 || mz > 400 || mz < -400
     if t.ready == 0 || far {
         for p in mut px { p = 0.0 }
         t.ready = 1
@@ -72,7 +72,7 @@ pub fn Trail.follow(mut t: Trail, mut px: [f32], x: f32, z: f32) {
         t.mark(0, 0, TRAIL_N, TRAIL_N)
         return
     }
-    let half: i32 = 256
+    let half: i32 = TRAIL_N / 2
     if mx != 0 {
         let from = if mx > 0 { t.cx + half } else { cx - half }
         let to = if mx > 0 { cx + half } else { t.cx - half }
@@ -109,7 +109,7 @@ pub fn Trail.groove(mut t: Trail, mut px: [f32], a: V3, b: V3, half: f32, deep: 
     let x1 = floor((max(a.x, b.x) + reach) / TEXEL).to_i32() + 1
     let z0 = floor((min(a.z, b.z) - reach) / TEXEL).to_i32()
     let z1 = floor((max(a.z, b.z) + reach) / TEXEL).to_i32() + 1
-    if x1 - x0 > 160 || z1 - z0 > 160 { return }
+    if x1 - x0 > 320 || z1 - z0 > 320 { return }
     let dx = b.x - a.x
     let dz = b.z - a.z
     let l2 = dx * dx + dz * dz
