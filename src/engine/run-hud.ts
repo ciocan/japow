@@ -3,7 +3,7 @@
 
 import { Coach } from './coach'
 import { find, mark, nameSlide, nameTrick, replay } from './hud'
-import { E, type GameEvent, type Readout } from './module'
+import { E, RIDING, type GameEvent, type Readout } from './module'
 import { GREAT_M } from './records'
 
 /** Classes for the elements made here. */
@@ -15,15 +15,17 @@ const LOST = 'absolute left-full top-0 ml-2 animate-call whitespace-nowrap text-
 const LEARNT = 'japow-coach'
 function learnt(): Record<string, number> {
   try {
-    return JSON.parse(localStorage.getItem(LEARNT) ?? '{}') as Record<string, number>
+    const kept: unknown = JSON.parse(localStorage.getItem(LEARNT) ?? '{}')
+    return typeof kept === 'object' && kept ? (kept as Record<string, number>) : {}
   } catch {
     return {}
   }
 }
 
 export class RunHud {
-  runs = 0
   private score = -1
+  private best = 0 // the score to beat, 0 once it is beaten
+  private hold = 0 // seconds that the callout on show may not be replaced
   private shown = 0
   private birds = -1
   private kmh = -1
@@ -48,12 +50,13 @@ export class RunHud {
       this.counts,
       () => app.hasAttribute('data-touched') || matchMedia('(pointer: coarse)').matches,
     )
-    this.reset(0)
+    this.reset(0, 0)
   }
 
-  /** `far` is the furthest the player has been, in metres. */
-  reset(far: number) {
-    this.runs++
+  /** `far` is the furthest the player has been, in metres, and `best` the score to beat. */
+  reset(far: number, best: number) {
+    this.best = best
+    this.hold = 0
     this.score = this.kmh = this.way = -1
     this.shown = 0
     this.coach.reset()
@@ -64,7 +67,9 @@ export class RunHud {
     this.furthest.style.left = `${Math.min(far / GREAT_M, 1) * 100}%`
   }
 
-  private call(text: string, points = 0) {
+  private call(text: string, points = 0, hold = 0) {
+    if (this.hold > 0) return
+    this.hold = hold
     const d = document.createElement('div')
     d.className = CALL
     d.textContent = text
@@ -98,13 +103,19 @@ export class RunHud {
         this.call('Saved!')
         break
       case E.great:
-        this.call('The great gate!')
+        this.hold = 0
+        this.call('The great gate!', 0, 1.4)
         mark(this.done.parentElement!, 'there', true)
         break
     }
   }
 
   frame(h: Readout, dt: number) {
+    this.hold -= dt
+    if (this.best > 0 && h.score > this.best) {
+      this.best = 0
+      this.call('New best!', 0, 1.2)
+    }
     // Points roll up rather than jump.
     this.shown += (h.score - this.shown) * (1 - Math.exp(-9 * dt))
     if (h.score - this.shown < 1) this.shown = h.score
@@ -115,7 +126,8 @@ export class RunHud {
     if (kmh !== this.kmh) this.speed.textContent = String((this.kmh = kmh))
     if (way !== this.way) this.done.style.width = `${(this.way = way)}%`
     if (h.flock !== this.birds) this.count(h.flock)
-    const line = this.teach ? this.coach.frame(h, dt) : null
+    // The mountain also moves behind the title, where nobody could read a lesson.
+    const line = this.teach && h.mode === RIDING ? this.coach.frame(h, dt) : null
     if (line) {
       this.hint.textContent = line
       replay(this.hint)

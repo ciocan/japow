@@ -6,6 +6,7 @@ async (page) => {
   page.on('console', (m) => {
     if (['error', 'warning'].includes(m.type())) out.problems.push(m.type() + ' ' + m.text())
   })
+  await page.setViewportSize({ width: 390, height: 844 })
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true })
   await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })

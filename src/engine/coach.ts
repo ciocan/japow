@@ -38,8 +38,8 @@ export const LESSONS: Lesson[] = [
     id: 'flip',
     times: 3,
     when: (h) => h.chunk === KICKER && into(h) < 14,
-    touch: 'In the air, flick your right thumb',
-    keys: 'In the air, press an arrow for a trick',
+    touch: 'Flick your right thumb off the lip',
+    keys: 'Space off the lip, then an arrow to flip',
   },
   {
     id: 'grab',

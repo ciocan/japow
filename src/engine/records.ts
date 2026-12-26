@@ -55,11 +55,13 @@ export function settle(was: Records, run: Run): { records: Records; ending: Endi
 
 const KEY = 'japow-records'
 
-export function readRecords(): Records {
+/** What the phone has kept, or `known` where it keeps nothing. Another tab may have added to it since the last look. */
+export function readRecords(known: Records = NOTHING): Records {
   try {
-    return { ...NOTHING, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Records>) }
+    const kept: unknown = JSON.parse(localStorage.getItem(KEY) ?? 'null')
+    return typeof kept === 'object' && kept ? { ...NOTHING, ...(kept as Partial<Records>) } : { ...known }
   } catch {
-    return { ...NOTHING }
+    return { ...known }
   }
 }
 export function writeRecords(r: Records) {

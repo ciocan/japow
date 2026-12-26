@@ -2,7 +2,18 @@ import { expect, test } from 'bun:test'
 import { Coach, LESSONS } from '../src/engine/coach'
 import { readMode } from '../src/engine/mode'
 import { FALL, type Readout } from '../src/engine/module'
-import { boast, dailySeed, dayName, NOTHING, reach, settle, today, type Run } from '../src/engine/records'
+import {
+  boast,
+  dailySeed,
+  dayName,
+  NOTHING,
+  reach,
+  readRecords,
+  settle,
+  today,
+  writeRecords,
+  type Run,
+} from '../src/engine/records'
 
 const ride = (over: Partial<Run> = {}): Run => ({
   score: 1000,
@@ -44,6 +55,25 @@ test('a daily mountain keeps its own best, for that day only', () => {
   const tomorrow = settle(again.records, ride({ score: 100, day: '2026-12-27' }))
   expect(tomorrow.ending.first).toBe(true)
   expect(tomorrow.records).toMatchObject({ best: 9000, dayBest: 100, day: '2026-12-27' })
+})
+
+test('records survive another tab, blocked storage and bad data', () => {
+  const kept = new Map<string, string>(),
+    storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) }
+  Object.assign(globalThis, { localStorage: storage })
+  const mine = { ...NOTHING, best: 50, runs: 3 }
+  expect(readRecords(mine)).toEqual(mine)
+  writeRecords({ ...NOTHING, best: 9000, runs: 4 }) // from another tab
+  expect(readRecords(mine)).toMatchObject({ best: 9000, runs: 4 })
+  for (const bad of ['null', '5', '"x"', '{', '[]']) {
+    kept.set('japow-records', bad)
+    expect(readRecords(mine).best).toBe(bad === '[]' ? 0 : 50)
+  }
+  storage.getItem = () => {
+    throw new Error('blocked')
+  }
+  expect(readRecords(mine)).toEqual(mine)
+  Reflect.deleteProperty(globalThis, 'localStorage')
 })
 
 test('everyone who shares a date shares a mountain, and none comes back for years', () => {

@@ -105,7 +105,8 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
   const renderer = new Renderer(view, game)
   const input = new Input(view, signal),
     old = mode === 'old' ? new Hud(signal) : null,
-    hud = old ?? new RunHud(host.app, mode === 'play'),
+    now = old ? null : new RunHud(host.app, mode === 'play'),
+    hud = (old ?? now)!,
     pads = new Pads(),
     sound = new Sound(game),
     governor = new Governor(renderer)
@@ -116,12 +117,14 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
     paused = false,
     ended = false,
     wiping = false,
+    next: (() => void) | null = null, // what to do behind the snow
     audible = true,
     shown = 0,
     runs = 0,
     records = readRecords(),
     day: string | null = null, // the daily mountain being ridden
-    buzz = 0
+    buzz = 0,
+    slow = 0 // seconds of slow motion left
   host.onRecords(records)
 
   function show(next: Screen) {
@@ -146,18 +149,22 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
   /** Clear the readout for a new run. */
   function fresh() {
     runs++
-    hud.reset(records.far)
+    records = readRecords(records)
+    old?.reset()
+    now?.reset(records.far, !day ? records.best : records.day === day ? records.dayBest : 0)
     pads.reset(runs < 6 && records.runs < 8)
   }
 
   /** Hide the cut to a new run behind a face full of snow. */
   function whiteout(then: () => void) {
+    // A tap that lands while the title is starting over still counts.
+    next = then
     if (wiping) return
     wiping = true
     host.cover.toggleAttribute('data-on', true)
     setTimeout(() => {
       if (signal.aborted) return
-      then()
+      next?.()
       governor.reset()
       requestAnimationFrame(() => {
         host.cover.toggleAttribute('data-on', false)
@@ -167,6 +174,8 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
   }
 
   function ride() {
+    // The buttons take a moment to fade, and a second tap on one is not a second run.
+    if (screen === 'riding') return
     sound.start()
     input.clear()
     // The name of the place gets in the way when runs last seconds, so later runs start without it.
@@ -187,6 +196,7 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
   }
 
   function choose(daily: boolean) {
+    if (screen === 'riding') return
     day = daily ? today() : null
     ride()
   }
@@ -195,7 +205,7 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
   function finish(h: Readout): Result | Fall | Ending {
     if (old) return old.result(h)
     if (test) return test.end(h)
-    const run = settle(records, {
+    const run = settle(readRecords(records), {
       score: Math.floor(h.score),
       metres: Math.floor(h.metres),
       how: h.how,
@@ -247,6 +257,8 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
       hud.event(e)
       test?.event(e)
       sound.event(code, a, b)
+      // A fall slows down for a moment, so that you see what went wrong.
+      if (code === E.crash && !old) slow = 0.42
       // Safari has no vibration at all.
       if (!('vibrate' in navigator)) continue
       if (code === E.crash) navigator.vibrate([40, 30, 70])
@@ -281,7 +293,9 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
     const ms = last ? now - last : 16.7
     last = now
     if (ms <= 0) return
-    const dt = Math.min(ms, 50) / 1000
+    const real = Math.min(ms, 50) / 1000,
+      dt = real * (1 - 0.7 * Math.min(slow / 0.25, 1))
+    slow = Math.max(slow - real, 0)
     step(dt)
     renderer.draw(game, dt)
     governor.frame(ms)

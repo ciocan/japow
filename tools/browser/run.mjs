@@ -34,14 +34,46 @@ async (page) => {
     await page.evaluate(() => (window.crash = false))
   }
 
+  // Everything on the screen has to be on the screen.
+  const fits = async (what, ids) => {
+    const off = await page.evaluate(
+      (ids) =>
+        ids.filter((id) => {
+          const r = document.getElementById(id).getBoundingClientRect()
+          return !r.width || r.top < 0 || r.left < 0 || r.right > innerWidth || r.bottom > innerHeight
+        }),
+      ids,
+    )
+    expect(!off.length, `off the screen ${what}: ${off}`)
+  }
+  const SIZES = [
+    [320, 568],
+    [390, 844],
+    [568, 320],
+    [667, 375],
+    [740, 360],
+    [844, 390],
+  ]
+  const everySize = async (what, ids) => {
+    const was = page.viewportSize()
+    for (const [width, height] of SIZES) {
+      await page.setViewportSize({ width, height })
+      await page.waitForTimeout(150)
+      await fits(`${what} at ${width}x${height}`, ids)
+      await shot(`${what}-${width}`)
+    }
+    await page.setViewportSize(was)
+  }
+
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('http://localhost:4173/')
   await page.evaluate(() => ['japow-records', 'japow-coach'].forEach((k) => localStorage.removeItem(k)))
   await page.reload()
   await page.waitForSelector('[data-screen=title]')
   await page.waitForTimeout(700)
-  await shot('title')
-  expect(await page.locator('#daily').isVisible(), 'the title offers no daily mountain')
+  await everySize('title', ['logo', 'go', 'daily', 'sound'])
+  out.taught = await page.evaluate(() => localStorage.getItem('japow-coach'))
+  expect(!out.taught, 'the coach talked to nobody behind the title')
 
   // A new mountain, with coaching.
   await bot()
@@ -55,8 +87,8 @@ async (page) => {
   const h = await hud()
   expect(Math.abs(Number((await text('#run-score')).replace(/\D/g, '')) - h.score) < 60, 'the score shown is off')
   await crash()
-  await shot('end')
   out.seen.end = await text('#ending')
+  await everySize('end', ['final', 'verdict', 'reach', 'again', 'other', 'share'])
   expect(/Your first score/.test(out.seen.end), 'the first run was not called the first')
   expect(/short of the great gate/.test(out.seen.end), 'the end screen left out the great gate')
 
@@ -91,17 +123,11 @@ async (page) => {
   await page.locator('#go').click()
   await past(60)
   await shot('riding-sideways')
-  // Everything on the screen has to be on the screen.
-  out.off = await page.evaluate(() =>
-    ['run-score', 'run-flock', 'run-speed', 'run-way'].filter((id) => {
-      const r = document.getElementById(id).getBoundingClientRect()
-      return r.top < 0 || r.left < 0 || r.right > innerWidth || r.bottom > innerHeight
-    }),
-  )
-  expect(!out.off.length, 'off the screen: ' + out.off)
+  await fits('riding sideways', ['run-score', 'run-flock', 'run-speed', 'run-way'])
   await page.keyboard.press('Escape')
   await page.waitForSelector('#paused')
   await page.keyboard.press('Escape')
   await page.waitForFunction(() => document.getElementById('app').dataset.screen === 'riding')
+  await page.setViewportSize({ width: 390, height: 844 })
   return out
 }

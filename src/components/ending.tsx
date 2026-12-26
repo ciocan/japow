@@ -5,7 +5,8 @@ import { Way } from './run-hud'
 import { SMALL } from './small-button'
 
 /** What the score means next to the best one. */
-function verdict({ score, best, first, day }: Ending) {
+function verdict({ score, best, first, day, metres, far }: Ending) {
+  if (metres >= GREAT_M && far < GREAT_M) return 'Your first great gate!'
   const mine = day ? "today's best" : 'your best'
   if (first) return day ? 'First ride on this mountain' : 'Your first score'
   if (score > best) return day ? "Today's best" : 'A new best!'
@@ -24,8 +25,9 @@ function Share({ of: e }: { of: Ending }) {
         setSaid('Copied')
       }
     } catch (error) {
-      // Closing the share sheet is not a failure.
-      if (!(error instanceof DOMException && error.name === 'AbortError')) setSaid('Could not share')
+      // Closing the share sheet is not a failure, and neither is a second tap while it opens.
+      const fine = error instanceof DOMException && ['AbortError', 'InvalidStateError'].includes(error.name)
+      if (!fine) setSaid('Could not share')
     }
   }
   return (
