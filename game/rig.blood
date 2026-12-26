@@ -113,12 +113,12 @@ priv fn stance(r: Rider, y: Body) -> Stance {
         up = rotate(up, toe, a)
         o = hips.madd(up, -0.70)
     } else if r.press > 0.01 {
-        // Lever the nose up over the tail, and keep the tail on the snow however the board is turned and leaned.
-        let tail = o.madd(nose, -0.56)
-        tail = tail.madd(r.up, -r.press * tail.sub(r.p).dot(r.up))
+        // Lever the nose up from the back foot. The tail bends to lie along the snow however the board is turned and leaned.
+        let tail = o.madd(nose, -0.28)
+        tail = tail.madd(r.up, -r.press * (tail.sub(r.p).dot(r.up) - EDGE * sin(abs(over)) - 0.02))
         nose = rotate(nose, toe, 0.30 * r.press)
         up = rotate(up, toe, 0.30 * r.press)
-        o = tail.madd(nose, 0.56)
+        o = tail.madd(nose, 0.28)
     }
     let m = M3 { x: nose, y: up, z: toe }
     if y.poke != 0.0 || y.roll != 0.0 || y.kick != 0.0 {
@@ -206,7 +206,7 @@ priv fn Game.posture(g: Game) -> Pose {
     // The line from the board to the hips leans as the turn demands. In the air it goes with the board.
     let line = rotate(r.up, b.path, r.lean * 1.03).mix(m.y, max(loft, abs(r.flip - r.rolls) * 4.0 * loft)).norm()
     if r.rolls != 0.0 || r.press > 0.01 { line = m.y }
-    let tall = mix(0.900, 0.400, low) + 0.012 * shake
+    let tall = mix(0.900, 0.400, low) + 0.012 * shake - 0.05 * grab
     // Sitting back loads the heel edge, and driving the hips and knees over the toes loads the other one.
     let across = -0.030 - 0.115 * low * (1.0 - 0.6 * loft) + 0.120 * toe * deep - 0.085 * heel * deep
     // Weight moves toward the nose to start a turn and settles back as it ends. Powder is ridden off the back foot.
@@ -220,7 +220,7 @@ priv fn Game.posture(g: Game) -> Pose {
     let ahead = 0.24 * open - 0.12 * r.lean - 0.16 * y.hips
     let pelvis = twist(frame_y(spine, m.z), ahead + 0.35 * y.wind)
     if l.k > 0.001 {
-        let down = if l.toe { g.off_snow(l, l.at.add(l.dir(0.66, 0.0, -0.05)), 0.235) } else { g.off_snow(l, l.at.add(l.dir(0.60, 0.0, -0.07)), 0.205) }
+        let down = if l.toe { g.off_snow(l, l.at.add(l.dir(0.66, 0.0, -0.05)), 0.268) } else { g.off_snow(l, l.at.add(l.dir(0.60, 0.0, -0.07)), 0.285) }
         let seat = if l.toe {
             twist(frame_y(l.dir(0.93, 0.13, 0.22), l.up.mul(-1.0)), 0.20 * l.lead)
         } else {
@@ -262,9 +262,14 @@ priv fn Game.posture(g: Game) -> Pose {
     // Chest. It stays more upright than the legs, folds forward as the knees bend, and turns before the hips do.
     let stand = r.up.mix(UP, 0.5)
     let chest_up = line.mul(1.0 - 0.42 * y.down).madd(stand, (0.42 + 0.35 * deep) * y.down)
-        .madd(m.z, 0.20 + 0.52 * low * (1.0 - 0.45 * loft) - 0.36 * toe * deep + 0.24 * heel * deep + 0.30 * grab)
+        .madd(m.z, 0.20 + 0.52 * low * (1.0 - 0.45 * loft) - 0.36 * toe * deep + 0.24 * heel * deep + 0.42 * grab)
         .madd(b.path, 0.07 * y.down)
     chest_up = chest_up.madd(m.z, 0.85 * front_flip - 0.75 * back_flip * ramp(0.42, 0.08, turned) + 0.45 * back_flip * ramp(0.2, 0.5, turned) * ramp(1.0, 0.75, turned))
+    // Reaching for the board drops the shoulder on that side.
+    if grab > 0.0 {
+        let (front_hand, _) = grip_at(r.grab_kind, 0)
+        chest_up = chest_up.madd(m.x, 0.42 * grab * (if front_hand { 1.0 } else { -1.0 }))
+    }
     // A landing folds it over the legs for a moment.
     chest_up = chest_up.madd(m.z, 0.9 * clamp(y.jolt, -0.2, 0.6))
     let turn = 0.50 * open - 0.16 * r.lean - 0.44 * y.lead + 0.85 * y.wind + 0.35 * r.loose * r.skid_on + calm
@@ -315,9 +320,9 @@ priv fn Game.posture(g: Game) -> Pose {
         let shoulder = ribs.add(chest.apply(v3(SHOULDER.x * sgn, SHOULDER.y - CHEST.y, 0.0)))
         p.shoulder[i] = shoulder
         let rest = if leads {
-            shoulder.madd(nose, 0.30 + spread * 0.55).madd(m.z, 0.20 - 0.10 * spread).madd(UP, -0.36 + lift)
+            shoulder.madd(nose, 0.24 + spread * 0.60).madd(m.z, 0.18 - 0.10 * spread).madd(UP, -0.40 + lift)
         } else {
-            shoulder.madd(nose, -0.20 - spread * 0.75).madd(m.z, 0.16 - 0.10 * spread).madd(UP, -0.38 + lift)
+            shoulder.madd(nose, -0.17 - spread * 0.75).madd(m.z, 0.15 - 0.10 * spread).madd(UP, -0.40 + lift)
         }
         rest = rest.madd(UP, sin(g.time * 1.9 + sgn) * 0.012).madd(m.z, sin(g.time * 1.3 + sgn * 2.0) * 0.014)
         // Deeper in the turn one hand goes down toward the snow and the other comes up against it.
@@ -474,7 +479,7 @@ pub fn Game.settle(mut g: Game, dt: f32) {
     // the push, and reach down again to meet the landing.
     let (turned, flips) = flipping(r)
     let left = max(r.eta, 0.0)
-    let tuck = 0.34 + 0.30 * r.grab + 0.16 * sat(abs(r.spin_v) * 0.2)
+    let tuck = 0.34 + 0.70 * r.grab + 0.16 * sat(abs(r.spin_v) * 0.2)
     let aloft = tuck * ramp(0.03, 0.30, r.air) * ramp(0.05, 0.34, left)
     if flips > 0.0 { aloft = mix(aloft, 0.98 * ramp(0.10, 0.32, turned) * ramp(0.96, 0.72, turned) + 0.10, flips) }
     let fold = if on { r.squat } else { aloft }

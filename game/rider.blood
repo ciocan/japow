@@ -135,7 +135,7 @@ priv fn pants_field(p: V3) -> f32 {
     let up = KNEE.sub(HIP).norm()
     let low = ANKLE.sub(KNEE).norm()
     let s0 = capsule(q, v3(0.098, 0.815, 0.004), KNEE, 0.110, 0.089)
-    let s1 = capsule(q, KNEE, ANKLE.madd(low, -0.015), 0.089, 0.096)
+    let s1 = capsule(q, KNEE, ANKLE.madd(low, -0.010), 0.089, 0.100)
     if min(s0, s1) < 0.06 {
         let u = q.sub(HIP).dot(up)
         let v = q.sub(KNEE).dot(low)
@@ -155,7 +155,7 @@ priv fn pants_field(p: V3) -> f32 {
     d = max(d, p.y - 0.955)
     d = max(d, 0.082 - p.y)
     let shin = sqrt((q.x - 0.260) * (q.x - 0.260) + (p.z + 0.010) * (p.z + 0.010))
-    max(d, -max(shin - 0.078, p.y - 0.112))
+    max(d, -max(shin - 0.084, p.y - 0.108))
 }
 
 /// Helmet, goggles and a neck tube pulled up over the nose.
@@ -223,7 +223,7 @@ priv fn boot_field(p: V3) -> f32 {
     let foot = capsule(p, v3(0.0, 0.074, -0.074), v3(0.0, 0.062, 0.096), 0.050, 0.043)
     foot = fuse(foot, capsule(p, v3(0.0, 0.140, -0.044), v3(0.0, 0.076, 0.062), 0.052, 0.045), 0.03)
     foot = fuse(foot, capsule(p, v3(0.0, 0.130, -0.046), v3(0.0, 0.290, -0.024), 0.058, 0.066), 0.03)
-    foot = max(max(foot, 0.030 - p.y), p.y - 0.290)
+    foot = max(max(foot, 0.030 - p.y), p.y - 0.250)
     let d = fuse(sole, foot, 0.006)
     // Straps over the instep and the toe cap, each running down to the baseplate.
     let s0 = max(foot - 0.0085, abs(p.sub(v3(0.0, 0.110, 0.004)).dot(v3(0.0, -0.526, 0.850))) - 0.022)
@@ -233,8 +233,8 @@ priv fn boot_field(p: V3) -> f32 {
     let plate = max(max(q.x - 0.060, abs(p.z + 0.004) - 0.122), abs(p.y - 0.009) - 0.009)
     d = min(d, plate - 0.002)
     let ax = p.z + 0.046 - 0.10 * p.y
-    let ring = abs(sqrt(p.x * p.x + ax * ax) - 0.078) - 0.0068
-    let back = max(max(ring, ax + 0.018 + 0.10 * ramp(0.10, 0.02, p.y) * 0.0), max(0.020 - p.y, p.y - (0.305 - 5.0 * p.x * p.x)))
+    let ring = abs(sqrt(p.x * p.x + ax * ax) - 0.076) - 0.0068
+    let back = max(max(ring, ax + 0.026), max(0.020 - p.y, p.y - (0.235 - 9.0 * p.x * p.x)))
     min(d, back)
 }
 

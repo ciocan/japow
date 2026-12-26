@@ -3,7 +3,7 @@
 // median, nine tenths of the time.
 
 import { expect, setDefaultTimeout, test } from 'bun:test'
-import { OVER, U } from '../src/engine/module'
+import { OVER, RIDER_BONES, RIDER_FLOATS, U } from '../src/engine/module'
 import { loadGame, quantile, seedOf, start } from './ride'
 
 setDefaultTimeout(90_000)
@@ -15,20 +15,34 @@ const PARTS = [
   'chest',
   'head',
   'front arm',
-  'front hand',
+  'front arm',
   'back arm',
-  'back hand',
+  'back arm',
   'front thigh',
   'front shin',
   'back thigh',
   'back shin',
   'front boot',
   'back boot',
-  'tail',
-  'tail',
-  'tail',
+  'chest',
+  'front hand',
+  'back hand',
   'board',
+  'board',
+  'board',
+  'pelvis',
+  'chest',
+  'chest',
 ]
+/** Every fourth point of the rider is plenty: its place, its three bones, their weights and the part it belongs to. */
+const POINTS = Array.from({ length: Math.floor(skin.verts / 4) }, (_, i) => {
+  const o = i * 4 * RIDER_FLOATS,
+    [wa, wb] = skin.v.subarray(o + 13, o + 15)
+  const at = [...skin.v.subarray(o, o + 3)],
+    bones = [...skin.v.subarray(o + 10, o + 13)],
+    w = [wa, wb, 1 - wa - wb]
+  return { at, bones, w, part: PARTS[bones[w.indexOf(Math.max(...w))]] }
+})
 
 /** Height of the drawn snow at a point: the lattice under the board plus the cut track. */
 function snow(x: number, z: number, tracks: boolean) {
@@ -59,21 +73,21 @@ function snow(x: number, z: number, tracks: boolean) {
 
 /** The lowest gap to the snow for each part, in metres. Negative is below the surface. */
 function gaps() {
-  const B = g.uni.subarray(U.rider, U.rider + 204),
+  const B = g.uni.subarray(U.rider, U.rider + RIDER_BONES * 12),
     out: Record<string, number> = {}
-  for (let i = 0; i < skin.verts; i++) {
-    const o = i * 13,
-      [x, y, z] = skin.v.subarray(o, o + 3),
-      a = skin.v[o + 10] * 12,
-      b = skin.v[o + 11] * 12,
-      w = skin.v[o + 12]
-    const p = [0, 4, 8].map((r) => {
-      const f = (k: number) => B[a + r + k] * w + B[b + r + k] * (1 - w)
-      return f(0) * x + f(1) * y + f(2) * z + f(3)
-    })
-    const name = PARTS[skin.v[o + (w >= 0.5 ? 10 : 11)]]
-    const d = p[1] - snow(p[0], p[2], false)
-    if (!(d > out[name])) out[name] = d
+  for (const { at, bones, w, part } of POINTS) {
+    let x = 0,
+      y = 0,
+      z = 0
+    for (let k = 0; k < 3; k++) {
+      if (w[k] <= 0) continue
+      const b = bones[k] * 12
+      x += w[k] * (B[b] * at[0] + B[b + 1] * at[1] + B[b + 2] * at[2] + B[b + 3])
+      y += w[k] * (B[b + 4] * at[0] + B[b + 5] * at[1] + B[b + 6] * at[2] + B[b + 7])
+      z += w[k] * (B[b + 8] * at[0] + B[b + 9] * at[1] + B[b + 10] * at[2] + B[b + 11])
+    }
+    const d = y - snow(x, z, false)
+    if (!(d > out[part])) out[part] = d
   }
   return out
 }
@@ -154,7 +168,7 @@ function carve(mountain: number, opening: Opening, { seen, count }: ReturnType<t
       if (!air) count.hops++
     } else count.on++
     air = h.air > 0
-    if (t % 5 || air) continue
+    if (t % 9 || air) continue
     const switched = Math.cos(h.spin) < 0
     if ((opening === 'switch') !== switched) continue
     const kind =

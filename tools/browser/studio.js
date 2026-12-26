@@ -98,6 +98,8 @@ export async function shoot(o) {
   }
   renderer.freshTrail = true
   renderer.lastEye = null
+  // The readout is the last frame's until one has run.
+  game.frame(1 / 60, 0, 0, 0, renderer.aspect, 330, 1)
   const dt = 1 / 60,
     memory = {},
     log = []

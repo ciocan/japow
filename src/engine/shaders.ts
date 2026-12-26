@@ -131,7 +131,7 @@ vec3 shadeSnow(vec3 p, vec3 n, float baked, float ao, float glow, float churn, f
   float tint = 1.0;
   if (whole > 0.01) {
     // Corduroy: a comb of ridges close up, which melts into the broad stripes of each machine pass.
-    const float PITCH = 0.10, PASS = 5.2;
+    const float PITCH = 0.055, PASS = 5.2;
     float wide = max(fwidth(u) / PITCH, 0.0001);
     float comb = (1.0 - smoothstep(0.22, 0.62, wide)) * whole;
     float lane = u / PASS + 0.5, side = mod(floor(lane), 2.0) * 2.0 - 1.0;

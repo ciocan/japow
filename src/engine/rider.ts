@@ -91,7 +91,7 @@ vec3 around(vec3 d) {
 
 struct Skin { vec3 col; float rough; float gloss; float fuzz; float height; float mirror; };
 
-const vec3 OCHRE = vec3(0.640, 0.300, 0.026), NAVY = vec3(0.020, 0.032, 0.066), CREAM = vec3(0.70, 0.64, 0.52),
+const vec3 OCHRE = vec3(0.560, 0.262, 0.034), NAVY = vec3(0.020, 0.032, 0.066), CREAM = vec3(0.70, 0.64, 0.52),
   COAL = vec3(0.026, 0.027, 0.032), RUST = vec3(0.50, 0.105, 0.022), TAN = vec3(0.46, 0.235, 0.075), STEEL = vec3(0.42, 0.44, 0.47);
 const vec3 SHOULDER = vec3(0.185, 1.338, 0.0), ELBOW = vec3(0.401, 1.131, 0.015), WRIST = vec3(0.532, 0.974, 0.178),
   HIP = vec3(0.090, 0.843, 0.0), KNEE = vec3(0.2419, 0.4842, 0.1571), ANKLE = vec3(0.260, 0.133, -0.020);
@@ -227,7 +227,7 @@ Skin glove(vec3 p, vec3 m) {
   float grain = cloud(p, m, 9.0).g;
   s.col *= 0.78 + 0.45 * grain;
   s.height += 0.0010 * grain;
-  s.col = mix(s.col, TAN * 0.8, smoothstep(0.35, 0.6, dot(m, normalize(vec3(0.8 * back, -0.5, 0.1)))) * past(along - 0.024));   // leather palms
+  s.col = mix(s.col, TAN * 0.32, smoothstep(0.35, 0.6, dot(m, normalize(vec3(0.8 * back, -0.5, 0.1)))) * past(along - 0.024));   // leather palms
   s.col *= 1.0 - 0.45 * line(along - 0.080, 0.0010);
   return s;
 }
@@ -297,6 +297,8 @@ void main() {
   vec3 toEye = eye.xyz - vP;
   float dist = length(toEye);
   vec3 v = toEye / dist;
+  // The jacket hides the top of the pants, whatever the hips do.
+  if (piece == 1 && vQ.y > 0.806) discard;
   Skin s;
   if (piece == 0) s = jacket(vQ, m);
   else if (piece == 1) s = pants(vQ, m);
@@ -317,10 +319,10 @@ void main() {
   if (dot(n, v) < 0.0) n = normalize(n - 1.02 * dot(n, v) * v);
 
   // Snow sticks to whatever has been near it: boots, bindings, the board, shins, and the backs of the gloves.
-  float cling = piece == 5 ? (vH.w > 0.5 && vH.w < 1.5 ? 0.46 : 0.0) : piece == 4 ? 0.42 : piece == 3 ? 0.26 : piece == 1 ? 0.40 * smoothstep(0.50, 0.12, vQ.y) + 0.10 : piece == 0 ? 0.08 : 0.05;
+  float cling = piece == 5 ? (vH.w > 0.5 && vH.w < 1.5 ? 0.30 : 0.0) : piece == 4 ? 0.36 : piece == 3 ? 0.26 : piece == 1 ? 0.40 * smoothstep(0.50, 0.12, vQ.y) + 0.10 : piece == 0 ? 0.08 : 0.05;
   if (s.mirror > 0.0) cling = 0.0;
-  vec4 flake = cloud(vQ, m, 5.7);
-  float frost = smoothstep(1.02 - cling, 1.16 - cling, flake.r * 0.62 + flake.a * 0.16 + 0.22 * m.y + 0.10);
+  vec4 flake = cloud(vQ, m, 7.3), fine = cloud(vQ, m, 23.0);
+  float frost = smoothstep(1.00 - cling, 1.22 - cling, flake.r * 0.44 + fine.r * 0.30 + fine.a * 0.10 + 0.20 * m.y + 0.10);
   s.col = mix(s.col, vec3(0.80, 0.84, 0.90), frost * 0.92);
   s.gloss *= 1.0 - frost; s.fuzz = mix(s.fuzz, 0.2, frost); s.mirror *= 1.0 - frost;
 
