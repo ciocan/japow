@@ -77,8 +77,34 @@ const ROUTES: [[u64; 9]; 6] = [
     [0, 5, 8, 6, 2, 7, 1, 3, 4],
 ]
 
-/// The light of each wave of the greybox run, named by the zone it comes from.
-const LIGHTS: [u64; 6] = [PISTE, PARK, GULLY, PIPE, SHRINE, GHOSTS]
+/// The setting of each wave of the greybox run. Pressed snow and powder take turns. The first five lead from first
+/// light to the great gate by night, and then the other six go round for as long as the rider lasts.
+const SETTINGS: [u64; 11] = [PISTE, GLADE, GULLY, GHOSTS, SHRINE, BOWL, PIPE, GHOSTS, PARK, GLADE, SHRINE]
+pub const WAVE_M: f32 = 240.0
+
+/// Waves are counted from 0 here.
+priv fn setting(w: u64) -> u64 { SETTINGS[if w < 5 { w } else { 5 + (w - 5) % 6 }] }
+
+/// The snow and the trees beside it. The chunks bring everything that stands on the run itself.
+priv fn run_zone(kind: u64) -> Zone {
+    let z = ZONES[PISTE]
+    if kind == BOWL || kind == GLADE || kind == GHOSTS {
+        z.groom = 0.0
+        z.piste = 0.0
+        z.bump = 0.18
+    }
+    z.birch = if kind == GLADE { 0.9 } else if kind == GHOSTS { 0.0 } else { 0.25 }
+    z.ghost = if kind == GHOSTS { 1.0 } else { 0.0 }
+    z
+}
+
+/// How much further down the greybox run is at `s` than an even slope would be. It steepens as far as the great gate.
+pub fn steeper(seed: i32, s: f32) -> f32 {
+    if !on_run(seed) { return 0.0 }
+    let d = clamp(s - COURSE_S, 0.0, GREAT_M)
+    STEEPER * (d * d * 0.5 / GREAT_M + max(s - COURSE_S - GREAT_M, 0.0))
+}
+const STEEPER: f32 = 0.09           // added to a slope of 0.38 by the great gate
 
 /// One zone as it lies on the mountain.
 @derive(Copy)
@@ -86,10 +112,9 @@ pub struct Span { k: i32, lap: i32, from: f32, len: f32, kind: u64, next: u64 }
 
 pub fn span_at(seed: i32, s: f32) -> Span {
     if on_run(seed) {
-        // Every wave has its own light. The snow is pressed in all of them so far.
-        let w = max(floor((s - COURSE_S) / (4.0 * CHUNK_M)), 0.0)
+        let w = max(floor((s - COURSE_S) / WAVE_M), 0.0)
         let i = w.to_u64()
-        return Span { k: w.to_i32(), lap: 0, from: COURSE_S + w * 4.0 * CHUNK_M, len: 4.0 * CHUNK_M, kind: LIGHTS[i % 6], next: LIGHTS[(i + 1) % 6] }
+        return Span { k: w.to_i32(), lap: 0, from: COURSE_S + w * WAVE_M, len: WAVE_M, kind: setting(i), next: setting(i + 1) }
     }
     if seed < 0 { return Span { k: 0, lap: 0, from: 0.0, len: 1.0e6, kind: PISTE, next: PISTE } }
     let lap = floor(s / LAP_M).to_i32()
@@ -107,12 +132,14 @@ pub fn span_at(seed: i32, s: f32) -> Span {
 }
 
 priv fn zone_at(seed: i32, s: f32) -> Zone {
-    if seed < 0 { return ZONES[PISTE] }
+    if seed < 0 && !on_run(seed) { return ZONES[PISTE] }
     let sp = span_at(seed, s)
-    let a = ZONES[sp.kind]
-    let t = ramp(sp.len - 90.0, sp.len, s - sp.from)
+    let own = on_run(seed)
+    let a = if own { run_zone(sp.kind) } else { ZONES[sp.kind] }
+    // On the run the snow changes where the wave does, in the first chunk's clear 20 m.
+    let t = if own { ramp(sp.len - 16.0, sp.len, s - sp.from) } else { ramp(sp.len - 90.0, sp.len, s - sp.from) }
     if t <= 0.0 { return a }
-    let b = ZONES[sp.next]
+    let b = if own { run_zone(sp.next) } else { ZONES[sp.next] }
     Zone {
         roll: mix(a.roll, b.roll, t), bump: mix(a.bump, b.bump, t), pillow: mix(a.pillow, b.pillow, t),
         gully: mix(a.gully, b.gully, t), pipe: mix(a.pipe, b.pipe, t), step: mix(a.step, b.step, t),
@@ -299,7 +326,7 @@ pub fn row_at(seed: i32, s: f32) -> Row {
     Row {
         seed, s, cx: valley(s), turn: valley_turn(s),
         base: -0.38 * s + 4.5 * sin(s * 0.0196) + 1.4 * sin(s * 0.063 + 1.0)
-            + zone.roll * 0.8 * swell * sin(s * 0.2),
+            + zone.roll * 0.8 * swell * sin(s * 0.2) - steeper(seed, s),
         zone, kicks: kicks_at(seed, s), gully: gully_line(s), pipe: park_line(s), calm, chunk, drops: chunk.kind == DROP,
     }
 }
@@ -435,7 +462,8 @@ pub fn sky_at(seed: i32, s: f32) -> Sky {
     let sp = span_at(seed, s)
     let a = hour_of(sp.kind, sp.lap)
     let b = hour_of(sp.next, sp.lap)
-    let t = ramp(sp.len - 200.0, sp.len, s - sp.from)
+    // A wave of the greybox run is short, so its light holds until near the end. Dawn breaks on the way to the great gate.
+    let t = ramp(sp.len - (if on_run(seed) { 70.0 } else { 200.0 }), sp.len, s - sp.from)
     let az = mix(a.az, b.az, t)
     let el = mix(a.el, b.el, t)
     let sun = a.sun.mix(b.sun, t)

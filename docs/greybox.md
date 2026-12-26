@@ -51,7 +51,7 @@ Build:
 
 Add `?edge=course` to the game's address. Its end screen adds up the last ten runs: the share of chunks where the player took the risky line, and how much they leaned deep with fewer than five birds and with more. A player took the risky line if they caught at least half of a chunk's birds.
 
-The mountain gets faster toward the great gate, but it does not look steeper yet.
+The mountain gets faster toward the great gate, but in this step it does not look steeper.
 
 `tests/course.test.ts` rides it with careful, clumsy and brave bots. A careful bot scores about 2,500 in two minutes and a brave one about 12,000 in 77 seconds. Bots do not get scared or bored, so this only shows that the scoring works. The layouts are in `game/chunks.blood`.
 
@@ -66,7 +66,7 @@ With four chunks and no repeat within three, the order would be the same cycle e
 
 ## Step 3: the whole run
 
-All eight chunks in five waves, with hard pairs, jumps, and landings that can go wrong. Each wave has its own light. The snow is still pressed everywhere.
+All eight chunks in five waves, with hard pairs, jumps, and landings that can go wrong. Each wave has its own snow, light and scenery.
 
 ### Ride it
 
@@ -84,7 +84,7 @@ Bots end 14 runs in 17 with a hit. They always ease out of a skid in time, which
 
 ## Not in the greybox
 
-Powder, zones beyond their light, the finished great gate and the daily mountain.
+The finished great gate and the daily mountain.
 
 ## How to test
 

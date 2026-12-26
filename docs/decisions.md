@@ -38,3 +38,15 @@ Why the redesign is the way it is, in the order we settled it. The rules themsel
 - **The gap in the trees is 6 m and begins at 32 m.** Claude. At 4.6 m it ended 18 of 24 bot runs.
 - **A drop is a hollow, not a hill.** Claude. A hill hid the next chunk.
 - **Nobody can jump a fence in the run.** Claude. A hop lifts the board about 0.4 m and a fence is 0.6 m high, so twin gates keep only two answers. This closes an open question from the design talks.
+
+### Step 4, powder and zones
+
+Radu asked for the remaining steps to be finished overnight, so Claude made these alone.
+
+- **Powder is slower instead of having its own layouts.** The search showed that every layout still works in powder up to about 21 m/s. One set of chunks is easier to tune than two.
+- **Powder wears an edge at 85% of the pressed rate.** At 60% a full lean lasted 2.4 seconds, so nobody would ever skid there.
+- **Pressed snow and powder take turns, wave by wave.** The change of snow comes on the open slope, where there is room to feel it.
+- **The half-pipe, gully and pillow shapes stay out.** The waves borrow their light, not their ground.
+- **The mountain now looks steeper as it gets faster.** The slope goes from 0.38 to 0.47 by the great gate. The speed still comes from the settled speed, so the look can be changed without changing the difficulty.
+- **The light of a wave holds until its last 70 m.** It used to start changing after 40 m, which left almost no night. Dawn now breaks on the way to the great gate.
+- **The gap in the trees went from 6 m to 7 m.** Half the trees now stand in powder, where turns are wider, and they had become the main killer again.

@@ -112,6 +112,51 @@ test('the safe line never needs a jump and still reaches the great gate', () => 
   }
 })
 
+test('powder is slower, and holds an edge for longer', () => {
+  const speeds: Record<string, number[]> = { pressed: [], powder: [] },
+    held: Record<string, number[]> = { pressed: [], powder: [] }
+  for (const n of MANY.slice(0, 12)) {
+    run(
+      n,
+      45,
+      (h, t) => {
+        // The second wave is powder and the third is pressed. Leave out where they meet.
+        const m = h.metres % 240
+        if (h.metres > 240 && h.metres < 720 && m > 60 && m < 220)
+          speeds[h.groom < 0.5 ? 'powder' : 'pressed'].push(h.speed)
+        return careful(h, t)
+      },
+      RUN,
+    )
+    // Full lock from the top of each wave's open slope until it skids.
+    for (const [snow, from] of [
+      ['powder', 246],
+      ['pressed', 486],
+    ] as const) {
+      let since = 0,
+        side = 0
+      const r = run(
+        n,
+        45,
+        (h, t) => {
+          if (h.metres < from) return careful(h, t)
+          since ||= t
+          side ||= h.u > 0 ? -1 : 1
+          return side
+        },
+        RUN,
+        (so) => so.events.some((e) => e.code === E.skid),
+      )
+      if (r.events.some((e) => e.code === E.skid)) held[snow].push(r.secs - since)
+    }
+  }
+  console.log(
+    `careful riders do ${quantile(speeds.powder).toFixed(1)} m/s in powder and ${quantile(speeds.pressed).toFixed(1)} on pressed snow; full lock lasts ${quantile(held.powder).toFixed(2)} s and ${quantile(held.pressed).toFixed(2)} s`,
+  )
+  expect(quantile(speeds.powder)).toBeLessThan(quantile(speeds.pressed) - 1.5)
+  expect(quantile(held.powder)).toBeGreaterThan(quantile(held.pressed) * 1.2)
+})
+
 test('daring pays, and every kind of fall happens', async () => {
   const [safe, bold, wild] = await Promise.all([
     ridden('careful', 120, RUN),

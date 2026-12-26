@@ -12,6 +12,9 @@ const KICK: f32 = 0.07                  // seconds the legs take to straighten
 pub const CRUISE: f32 = 17.0            // m/s a gentle rider settles at
 const STEEP: f32 = 23.0                 // the same at the great gate of the course, and after it
 const FASTEST: f32 = 28.0               // m/s that linked carves can build to
+const SOFT_CRUISE: f32 = 2.0            // m/s that powder takes off a gentle rider
+const SOFT_FASTEST: f32 = 22.0          // m/s that carves can build to in powder
+const SOFT_WEAR: f32 = 0.85             // how fast powder wears an edge, against pressed snow
 const EASY: f32 = 0.60                  // share of the deepest lean that never wears the edge
 const SKID_S: f32 = 0.40                // seconds of holding on through a skid before the fall
 const SAVE_S: f32 = 0.18                // seconds of easing off that end one
@@ -139,7 +142,7 @@ pub fn Game.ride(mut g: Game, mut px: [f32], dt: f32) {
             }
             // Unwind to the nearest half turn, and roll back to regular a second after landing. On the piste the
             // rider stays switch and carves the mirror image.
-            let base: f32 = if r.since > 1.0 && g.piste < 0.5 { TAU } else { PI }
+            let base: f32 = if r.since > 1.0 && g.piste < 0.5 && !g.run() { TAU } else { PI }
             let rest = floor(r.spin / base + 0.5) * base + 0.65 * r.skid_on * r.loose     // a skid swings the tail out
             r.spin_v += ((rest - r.spin) * 70.0 - r.spin_v * 15.0) * dt
             r.spin += r.spin_v * dt
@@ -149,7 +152,7 @@ pub fn Game.ride(mut g: Game, mut px: [f32], dt: f32) {
         r.grab += (0.0 - r.grab) * ease(14.0, dt)
 
         g.link(mut r, dt)
-        if edge > 0.72 && vf > 8.0 && r.tumble <= 0.0 && r.groom < 0.4 {
+        if edge > 0.72 && vf > 8.0 && r.tumble <= 0.0 && r.groom < 0.4 && !g.run() {
             r.slash += dt
             if r.slash > 0.85 && r.slash - dt <= 0.85 {
                 let got = g.earn(40.0)
@@ -405,7 +408,8 @@ priv fn Game.carve(mut g: Game, mut px: [f32]) {
 
 /// The speed that the mountain gives a rider who never leans deep.
 priv fn Game.cruise(g: Game) -> f32 {
-    if g.course() { mix(CRUISE, STEEP, sat((-g.r.p.z - COURSE_S) / GREAT_M)) } else { CRUISE }
+    let pace = if g.course() { mix(CRUISE, STEEP, sat((-g.r.p.z - COURSE_S) / GREAT_M)) } else { CRUISE }
+    if g.run() { pace - SOFT_CRUISE * (1.0 - g.r.groom) } else { pace }
 }
 
 // ── The edge limit ───────────────────────────────────────────────────────────
@@ -445,7 +449,7 @@ priv fn Game.wear_edge(mut g: Game, mut r: Rider, want: f32, deepest: f32, dt: f
     let deep = sat((abs(r.lean) / max(deepest, 0.3) - EASY) / (1.0 - EASY))
     let speed = sqrt(r.v.x * r.v.x + r.v.z * r.v.z)
     if deep > 0.0 {
-        r.wear += deep * sqrt(deep) * clamp(1.05 + 0.19 * (speed - CRUISE), 0.6, 3.4) * dt
+        r.wear += deep * sqrt(deep) * clamp(1.05 + 0.19 * (speed - CRUISE), 0.6, 3.4) * (if g.run() { mix(SOFT_WEAR, 1.0, r.groom) } else { 1.0 }) * dt
     } else {
         // An edge that has just taken a landing comes back slowly.
         let fresh = if g.run() { mix(0.35, 1.0, sat(r.since / 0.6)) } else { 1.0 }
@@ -478,7 +482,8 @@ priv fn Game.link(mut g: Game, mut r: Rider, dt: f32) {
     let lean = abs(r.lean)
     if r.linked > 2.6 && r.arc <= 0.0 { r.pace = max(r.pace - 1.5 * dt, g.cruise()) }
     let side: f32 = if r.lean > 0.0 { 1.0 } else { -1.0 }
-    if r.groom < 0.4 || r.tumble > 0.0 || r.press > 0.3 {
+    // Only the greybox run counts carves in powder.
+    if (r.groom < 0.4 && !g.run()) || r.tumble > 0.0 || r.press > 0.3 {
         r.arc = 0.0
         return
     }
@@ -490,13 +495,15 @@ priv fn Game.link(mut g: Game, mut r: Rider, dt: f32) {
     if r.arc > 0.42 {
         r.chain = if r.linked < 2.6 && side == r.edge * -1.0 { r.chain + 1.0 } else { 1.0 }
         // Each clean carve on a new edge pushes the rider on a little faster.
-        if r.peak > 0.75 && (side != r.edge || r.linked >= 2.6) { r.pace = min(r.pace + 1.0, FASTEST) }
+        let soft = g.run() && r.groom < 0.5
+        let clean = r.peak > (if soft { 0.62 } else { 0.75 })
+        if clean && (side != r.edge || r.linked >= 2.6) { r.pace = min(r.pace + (if soft { 0.5 } else { 1.0 }), if soft { SOFT_FASTEST } else { FASTEST }) }
         r.edge = side
         r.linked = 0.0
         // Carving the mirror image is worth half as much again. The sign tells the page.
         let switched = cos(r.spin) < -0.5
         // On the course a clean carve is worth the same wherever it comes in a chain, and pays in speed besides.
-        let got = if g.course() { if r.peak > 0.75 { g.earn(if r.peak > 1.16 { 40.0 } else { 25.0 }) } else { 0.0 } }
+        let got = if g.course() { if clean { g.earn(if r.peak > 1.16 { 40.0 } else { 25.0 }) } else { 0.0 } }
             else { g.earn((28.0 + 14.0 * min(r.chain, 12.0)) * (if r.peak > 1.16 { 1.7 } else { 1.0 }) * (if switched { 1.5 } else { 1.0 })) }
         g.tell(CARVE, r.chain, if switched { -r.peak } else { r.peak }, got)
     }

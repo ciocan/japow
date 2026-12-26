@@ -114,3 +114,24 @@ test "every chunk of the run leaves both lines open" {
         }
     }
 }
+
+test "snow changes with the wave, and the run steepens to the great gate" {
+    let seed: i32 = -2007
+    for w in 0..12u64 {
+        let from = COURSE_S + w.to_f32() * WAVE_M
+        let soft = w % 2 == 1
+        // Powder and pressed snow take turns, and a wave is all one or the other but for its last few metres.
+        let kind = span_at(seed, from + 1.0).kind
+        assert (kind == BOWL || kind == GLADE || kind == GHOSTS) == soft
+        for q in [2.0f32, 120.0, 220.0] {
+            let z = zone_at(seed, from + q)
+            assert (z.groom < 0.01) == soft && (z.groom > 0.99) == !soft
+            assert z.trees == 0.0 && z.pillow == 0.0 && z.kicks == 0.0
+        }
+    }
+    assert span_at(seed, COURSE_S + GREAT_M - 5.0).kind == SHRINE
+    let top = steeper(seed, COURSE_S + 1.0) - steeper(seed, COURSE_S)
+    let past = steeper(seed, COURSE_S + GREAT_M + 51.0) - steeper(seed, COURSE_S + GREAT_M + 50.0)
+    assert top < 0.001 && abs(past - STEEPER) < 0.001
+    assert steeper(-1500, 900.0) == 0.0 && steeper(7, 900.0) == 0.0
+}

@@ -308,7 +308,7 @@ priv fn Game.show(
     for k in max_i32(here - 1, 0)..here + AHEAD + 1 {
         if g.ground.next <= (k + 1) * CELLS { continue }
         let zs = k.to_f32() * STRIP_M
-        let ys = strip_base(k)
+        let ys = strip_base(g.seed, k)
         let seen = false
         for e in 0..10u64 {
             let q = v3(valley(zs) + ((e % 5).to_f32() - 2.0) * 70.0, ys, -zs - (e / 5).to_f32() * STRIP_M)

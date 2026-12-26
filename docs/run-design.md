@@ -55,10 +55,23 @@ Each half is already familiar, so the difficulty comes from the order. They appe
 
 A zone is the setting for one wave. It decides the snow, the light and the scenery, and never what the chunks ask.
 
-| Snow    | How the edge behaves                                                |
-| ------- | ------------------------------------------------------------------- |
-| Powder  | Wears slowly, but the lean is shallower and carves build less speed |
-| Pressed | Leans deeper and builds more speed, but wears faster                |
+| Snow    | How the edge behaves                                                                | Speed                                                               |
+| ------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Powder  | Leans up to 60 degrees. Full lock lasts about 1.7 seconds                           | Settles 2 m/s below pressed snow. Carves add 0.5 m/s each, up to 22 |
+| Pressed | Leans up to 76 degrees. Full lock lasts about 1 second at the same place on the run | Carves add 1 m/s each, up to 28                                     |
+
+The same chunk layouts work on both, because powder is slower. A search found that every bird can still be reached in powder up to about 21 m/s.
+
+| Wave     | Snow                           | Setting                                                                      |
+| -------- | ------------------------------ | ---------------------------------------------------------------------------- |
+| 1        | Pressed                        | First light                                                                  |
+| 2        | Powder                         | Birches in soft light                                                        |
+| 3        | Pressed                        | Golden evening                                                               |
+| 4        | Powder                         | Snow monsters at pink sunrise                                                |
+| 5        | Pressed                        | Night with lanterns, up to the great gate                                    |
+| 6 and on | In turns, starting with powder | Blue morning, twilight, snow monsters, noon, birches, night, and round again |
+
+The snow changes in the last 16 m of a wave and the light in the last 70 m, so dawn breaks on the way to the great gate.
 
 ## Intensity curve
 
@@ -93,8 +106,7 @@ Wave 4 was first planned with two hard pairs in a row. That left 3 orders, all w
 
 ## Known tensions
 
+- Slalom works up to 23 m/s on pressed snow, which is the settled speed at the great gate. After that it always costs a skid there. In powder the slower speed keeps it open.
 - A drop must not hide the next chunk. The first one stood 2.4 m up from the slope, then 3.6 m, and its crest hid everything behind it until 10 m before the edge. It is a hollow now.
-- Trees were first a gap of 4.6 m that began 24 m in, and they ended 18 of 24 runs by bots with good reactions. The gap is 6 m now and begins at 32 m.
-- Slalom on pressed snow works up to 23 m/s, which is the settled speed at the great gate. After that it always costs a skid.
-- Slalom in powder has not been built. Powder turns are wider, so its poles will have to stand further apart, or late slaloms stay on pressed snow.
+- Trees were first a gap of 4.6 m that began 24 m in, and they ended 18 of 24 runs by bots with good reactions. The gap is 7 m now and begins at 32 m.
 - Wave 1 has only 3 orders. If the opening feels the same every run, cut the wave to two chunks picked from its three.

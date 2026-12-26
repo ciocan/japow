@@ -214,6 +214,11 @@ pub fn Game.aim(g: Game, ahead: f32, risky: bool) -> f32 {
 pub fn Grove.lay_out(mut g: Grove, seed: i32, k: i32, s0: f32) {
     let great = COURSE_S + GREAT_M
     if inside(great, s0) { plant(mut g, k, seed, TORII, 0.0, great, 3.4, 0.0, 0.3) }
+    if on_run(seed) && span_at(seed, s0 + 8.0).kind == SHRINE {
+        // Lanterns light the night from well outside both lines, with a hut now and then.
+        for side in [-1.0f32, 1.0] { plant(mut g, k, seed, LANTERN, side * 19.0, s0 + 8.0, 1.0, 0.0, 0.42) }
+        if k % 4 == 0 { plant(mut g, k, seed, HUT, (if k % 8 == 0 { 28.0 } else { -28.0 }), s0 + 4.0, 1.0, if k % 8 == 0 { -1.2 } else { 1.2 }, 4.4) }
+    }
     let at_k = floor(s0 / CHUNK_M).to_i32()
     for d in 0i32..2 {
         if at_k + d < 1 { continue }
@@ -234,7 +239,7 @@ pub fn Grove.lay_out(mut g: Grove, seed: i32, k: i32, s0: f32) {
                 let q = 32.0 + i.to_f32() * 8.0
                 let middle = line_at(seed, c.from + q, true) * c.side
                 if !inside(c.from + q, s0) { continue }
-                for off in [-3.0f32, 3.0, 6.5, 10.5, 15.0] {
+                for off in [-3.5f32, 3.5, 7.0, 11.0, 15.5] {
                     let stray = if off > 3.0 { at(i.to_i32() + c.k * 8, seed, 74 + off.to_i32()) * 2.4 - 1.2 } else { 0.0 }
                     plant(mut g, k, seed, BIRCH, (middle + off + stray) * c.side, c.from + q + stray, 0.9, off * 9.0 + q, 0.24)
                 }
