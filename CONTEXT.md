@@ -1,0 +1,93 @@
+# Japow
+
+An arcade snowboarding game about how hard you dare to carve. This is the language the design uses.
+
+## Language
+
+**Run**:
+One ride, from dropping in to the fall that ends it.
+_Avoid_: Game, round, level
+
+**Great gate**:
+The large torii 1,200 m down the course, where the mountain reaches its hardest. Reaching it is the goal of a run, not the end of one.
+_Avoid_: Finish line, final gate
+
+**Edge control**:
+The main skill of the game: choosing how far to lean at each moment without falling.
+_Avoid_: Balance, steering skill
+
+**Lean**:
+How far the rider is tipped over onto an edge. More lean turns tighter.
+_Avoid_: Tilt, angle
+
+**Edge limit**:
+The most lean the snow will hold at this moment. It changes with the rider's speed, the snow, how hard they are pressed into it and how worn the edge is.
+_Avoid_: Grip, max lean
+
+**Wear**:
+How far holding a deep lean has brought the edge limit down. Easing off or swapping edges clears it.
+_Avoid_: Heat, load, stamina
+
+**Clean carve**:
+A deep carve finished without a skid. It builds speed.
+_Avoid_: Perfect turn, good carve
+
+**Link**:
+Starting a clean carve on the other edge soon enough that it builds on the last one.
+_Avoid_: Combo, streak
+
+**Skid**:
+The short moment after crossing the edge limit when the board drifts sideways and the rider can still recover.
+_Avoid_: Slide (that is riding a rail), slip, wobble
+
+**Save**:
+Easing off during a skid in time to keep riding.
+_Avoid_: Recovery, catch
+
+**Wash-out**:
+A fall from staying past the edge limit until the skid runs out.
+_Avoid_: Slip, slide, over-carve
+
+**Edge catch**:
+A fall from yanking onto the other edge during a skid.
+_Avoid_: Trip, stumble
+
+**Bad landing**:
+A fall from coming down with a trick too far from finished.
+_Avoid_: Bail, crash landing
+
+**Hit**:
+A fall from riding into something solid, such as a fence, a tree or the side of a rail.
+_Avoid_: Crash (that is any fall), collision
+
+**Chunk**:
+A 60 m piece of course built around one decision, with a safe line and a risky line.
+_Avoid_: Segment, section, obstacle
+
+**Hard pair**:
+Two chunks that are harder back to back than apart, because the first leaves the rider badly placed for the second.
+_Avoid_: Combo, trap
+
+**Wave**:
+Four chunks in a row, about 12 seconds, that build to a peak. Most open with a rest.
+_Avoid_: Stage, level, phase
+
+**Zone**:
+The setting for one wave: its snow, light and scenery. It never decides what the chunks ask.
+_Avoid_: Level, biome
+
+**Safe line**:
+The route through a chunk that asks the least of the rider. It never needs a jump, needs only a gentle lean early in a run, and has no birds.
+_Avoid_: Easy route, natural line
+
+**Risky line**:
+The harder route through the same chunk. Birds wait on it.
+_Avoid_: Hard route, bonus path
+
+**Flock**:
+The birds following the rider. It is the only thing that multiplies the score, and every skid scares off half of it.
+_Avoid_: Multiplier, combo
+
+**Score**:
+Distance, clean carves and air, multiplied by the flock. It is the one number a run is judged by.
+_Avoid_: Points total, gates passed

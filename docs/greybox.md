@@ -1,0 +1,67 @@
+# Japow greybox
+
+A greybox is a rough playable version with plain shapes, built to find out whether a design works. This one tests [game-design.md](game-design.md) and [run-design.md](run-design.md) in two steps. If step 1 fails, stop and change the design before building step 2.
+
+The bet is that a player can feel the edge limit coming through a thumb on a phone, and that riding close to it is fun.
+
+## Step 1: the edge on its own
+
+Use today's carving piste with the gates taken out.
+
+Build:
+
+- wear, the skid and the save
+- wash-outs and edge catches, each ending the run
+- speed gained from clean carves and lost in skids
+- the warning, in sound, spray and the rider's body
+- a line after each fall that names it and gives the speed
+
+Leave out the score, the birds and jumping.
+
+| Question | The design is wrong if |
+|---|---|
+| Can players say why they fell? | They name the right cause fewer than 8 times in 10 |
+| Do they learn to save a skid? | After 10 minutes they save fewer than 1 in 3 |
+| Do they lean deep by choice? | They settle into gentle turns and stay there |
+
+If the first one fails, try a stronger warning before anything else. If the third one fails, clean carves do not pay enough speed.
+
+## Step 2: four chunks
+
+Stay on pressed snow in daylight.
+
+Build:
+
+- open slope, twin gates, long bend and slalom, each with a safe line and a risky line
+- the generation rules, with long bend into twin gates as the one hard pair
+- birds on the risky lines, the flock multiplier, and half the flock lost on every skid
+- the score, from distance and clean carves
+- the mountain steepening to 1,200 m, with a marker where the great gate will stand
+- the result screen, in plain text
+
+With four chunks and no repeat within three, the order would be the same cycle every time. For this step only, relax that rule so that no chunk comes twice in a row.
+
+| Question | The design is wrong if |
+|---|---|
+| Is the risky line tempting? | Players take it less than a third of the time |
+| Does a big flock make them timid? | They ride more gently with five or more birds |
+| Does careful riding lose? | A run on safe lines only scores over half of a brave one |
+| Do they want another go? | Fewer than 4 in 5 restart without being asked |
+
+## Not in the greybox
+
+Kicker, trees, rail, drop, tricks, bad landings, powder, zones, waves, the great gate itself and the daily mountain.
+
+## How to test
+
+- Find about five people who have never played, on their own phones. You know the game too well to count.
+- Say nothing while they play. If you have to explain something, write it down as a failure.
+- After each fall ask "what happened there?" and compare the answer with the cause the game logged.
+- Log every fall with its cause and speed, every skid and whether it was saved, the line taken through each chunk, and the flock size at the time.
+- Include at least one iPhone, which has no vibration in Safari, and one player with the sound off.
+- Keep the pass marks above fixed once testing starts. They are guesses, but moving them afterwards would let any result pass.
+
+## Existing tests that will disagree
+
+- `tests/physics.test.ts` checks that height and speed are "traded, never made". Clean carves now make speed.
+- `tests/gates.test.ts` judges difficulty by gates passed. The new score and goal need new measures.
