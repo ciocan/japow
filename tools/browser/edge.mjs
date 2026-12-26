@@ -61,13 +61,15 @@ async (page) => {
     side = h.u > 0 ? -1 : 1
     await touch('touchStart', mid)
     await touch('touchMove', mid + side * wide)
-    await until(() => window.japow.game.hud.skid > 0.02, 'skidded again')
+    // Sooner than this nobody can have seen the skid, and a swap counts as a save.
+    await until(() => window.japow.game.hud.skid > 0.14, 'skidded again')
     await touch('touchMove', mid - side * wide)
   } else out.problems.push('fell after the save')
   await ended('#fell')
   await touch('touchEnd')
   await page.waitForTimeout(600)
   out.seen.edge = await page.locator('#fell').innerText()
+  if (!out.seen.edge.startsWith('Caught an edge')) out.problems.push('a yank in a skid did not catch an edge')
 
   // The same, but the page asks first.
   await page.goto('http://localhost:4173/?edge=ask')

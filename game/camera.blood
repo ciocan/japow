@@ -42,9 +42,12 @@ pub fn Game.film(mut g: Game, dt: f32, aspect: f32, snap: bool) {
     let near = v3(0.0, 0.95, 0.0)
     let far_y = g.ground.height(g.seed, to.x, to.z) + 3.3 - c.y
     let look = near.mix(v3(to.x - r.p.x, far_y, to.z - r.p.z), 0.88 - 0.80 * c.orbit)
-    c.aim = c.aim.mix(look, glide(snap, dt, 6.5))
+    // The run is over. Whichever way they were heading, look at where they lie, in the clear middle of the end screen.
+    let lying = g.mode == OVER && g.lab()
+    if lying { look = v3(0.0, r.p.y - c.y + 0.25, 0.0) }
+    c.aim = c.aim.mix(look, glide(snap, dt, if lying { 3.2 } else { 6.5 }))
     let aim = c.aim
-    if show > 0.0 {
+    if show > 0.0 && !lying {
         // Look past the hips, straight down the lens, so the turn swings the mountain and not the rider.
         let hips = v3(cos(r.dir), 0.0, sin(r.dir)).mul(0.62 * r.lean * r.laid)
         let away = v3(-c.back.x, 0.0, -c.back.z).norm()

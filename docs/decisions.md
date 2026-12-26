@@ -84,5 +84,6 @@ Two reviewers who had not written the code went through the branch before the me
 - **A clean carve in powder no longer slows down a rider who arrives fast.**
 - **A flip off the end of a rail has to land like any other.**
 - **A drop gives about 0.15 seconds more air.** A person needs 0.2 seconds to see that they have left the ground, and that left too little time for a flip.
+- **The camera turns to the fallen rider.** After a fall to the left they could lie behind the "Ride again" button. The session working on the rider's looks found this one.
 
 With these in, a bot with human flaws falls in all four ways. A slow one on keys ended 40 runs with 14 wash-outs, 10 edge catches, 3 bad landings and 13 hits.

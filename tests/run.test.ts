@@ -112,6 +112,31 @@ test('the safe line never needs a jump and still reaches the great gate', () => 
   }
 })
 
+test('nobody can hold full lock, on any snow or at any speed', () => {
+  const held: number[] = []
+  for (const from of [30, 300, 540, 780, 1000, 1300])
+    for (const side of [-1, 1])
+      for (const n of MANY.slice(0, 6)) {
+        let since = 0
+        const r = run(
+          n,
+          120,
+          (h, t) => {
+            if (h.metres < from) return careful(h, t)
+            since ||= t
+            return side
+          },
+          RUN,
+        )
+        expect(r.end.mode).toBe(OVER)
+        held.push(r.secs - since)
+      }
+  console.log(
+    `full lock ends the run after ${quantile(held).toFixed(1)} s, and ${Math.max(...held).toFixed(1)} s at most`,
+  )
+  expect(Math.max(...held)).toBeLessThan(3)
+})
+
 test('powder is slower, and holds an edge for longer', () => {
   const speeds: Record<string, number[]> = { pressed: [], powder: [] },
     held: Record<string, number[]> = { pressed: [], powder: [] }
