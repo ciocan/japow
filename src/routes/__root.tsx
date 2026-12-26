@@ -1,7 +1,7 @@
 import { createRootRoute, HeadContent, Link, Scripts } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import pop from '../fonts/mochiy-pop-one.woff2?url'
-import { ABOUT, CARD } from '../site'
+import { ABOUT, AUTHOR, CARD, PUBLISHED } from '../site'
 import styles from '../styles.css?url'
 
 export const Route = createRootRoute({
@@ -27,6 +27,10 @@ export const Route = createRootRoute({
         content: 'A snowboarder laid out in a powder carve, with white birds and a red torii gate ahead',
       },
       { name: 'twitter:card', content: 'summary_large_image' },
+      { name: 'author', content: AUTHOR },
+      // LinkedIn does not say which of these it reads.
+      { property: 'article:published_time', content: PUBLISHED },
+      { name: 'publish_date', property: 'og:publish_date', content: PUBLISHED },
       // The name under the icon on a phone's home screen. The titles are too long for it.
       { name: 'apple-mobile-web-app-title', content: 'Japow' },
     ],

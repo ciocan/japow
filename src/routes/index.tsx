@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { Japow } from '../components/japow'
 import wasm from '../engine/japow.wasm?url'
-import { ABOUT, CARD } from '../site'
+import { ABOUT, AUTHOR, CARD, PUBLISHED } from '../site'
 
 const TITLE = 'Japow, a free snowboarding game in your browser'
 
@@ -13,6 +13,8 @@ const GAME = {
   url: 'https://japow.run/',
   description: ABOUT,
   image: CARD,
+  author: { '@type': 'Person', name: AUTHOR },
+  datePublished: PUBLISHED,
   genre: ['Snowboarding', 'Arcade'],
   playMode: 'https://schema.org/SinglePlayer',
   gamePlatform: 'Web browser',

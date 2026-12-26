@@ -128,4 +128,5 @@ The design is in [the leaderboard design](superpowers/specs/2026-12-26-leaderboa
 - **The picture is a shot of the real game.** Agreed. `tools/browser/card.mjs` takes it again when the game changes.
 - **The title of the game's page is longer than its name.** Agreed. "Japow" alone tells a search engine nothing. On a phone's home screen it is still "Japow".
 - **Search engines and AI assistants may read everything.** Radu asked for both. There is no `llms.txt`, because Claude knows of no big AI search engine that reads it.
+- **The tags name Radu as the author, and 26 December 2026 as the date.** Radu asked for both, for LinkedIn. Nothing on the pages themselves shows a name.
 - **The sitemap is written by hand.** Claude. TanStack can make one, but it would say that every page changed at each deploy.
