@@ -114,3 +114,10 @@ The design is in [the leaderboard design](superpowers/specs/2026-12-26-leaderboa
 - **While the form for the name is open, a tap on the mountain does not ride again.** Claude. The buttons still do.
 - **Slow motion and jumpy steering mark a run and do not refuse it.** Claude. Long pauses and nervous thumbs look the same.
 - **One player can hold several places.** Claude. There are no accounts, and arcades did it too.
+
+### The About page, 26 December 2026
+
+- **It is a page of its own at `/about`.** Agreed. It can be linked to and searched for, and it scrolls. The link shows on the title only, so nobody leaves in the middle of a run.
+- **The code is under the AGPL, version 3.** Radu's choice, over MIT. Anyone who puts a changed version online has to share its code.
+- **The page links to the repository and names nobody.** Radu's choice.
+- **It says what is kept.** Claude. The moves, the score and the nickname are on it. Request logs are not, because Radu had IP addresses taken out of them.

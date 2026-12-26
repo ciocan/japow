@@ -134,9 +134,13 @@
   html,
   body {
     height: 100%;
-    overflow: hidden;
     overscroll-behavior: none;
     background: var(--color-sky);
+  }
+  /* The game stays put under your thumbs. Other pages scroll. */
+  html:has(#app),
+  html:has(#app) body {
+    overflow: hidden;
   }
   body {
     -webkit-touch-callout: none;

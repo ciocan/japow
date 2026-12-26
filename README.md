@@ -98,7 +98,7 @@ The page records the time step, steering and buttons of every frame, and the ser
 - `src/engine/` runs it in the browser. `module.ts` loads it and names its buffers, `render.ts` and `shaders.ts` draw, `game.ts` is the main loop, `mode.ts` reads the address, `run-hud.ts` and `coach.ts` are the readout and its lessons, `records.ts` keeps the best scores and picks the daily mountain, and the rest is input and sound. `hud.ts` is the readout of the gates game. Offsets in `module.ts` must match `frame.blood`.
 - `src/server/` is the leaderboard's side of things. `functions.ts` is what the page can ask, `board.ts` has the rules, `tickets.ts` signs the tickets and `cloudflare.server.ts` connects them to Cloudflare. On the page, `online.ts` talks to it and `recording.ts` writes runs down.
 - `src/components/` has the screens. React draws those, and the readouts in `engine/` write the numbers that change every frame straight to the page.
-- `src/routes/` has the page and its head, and `src/styles.css` the Tailwind theme.
+- `src/routes/` has the two pages and their heads: the game at `/` and [the About page](https://japow.run/about) at `/about`. `src/styles.css` has the Tailwind theme.
 
 If a phone cannot hold 60 frames a second, the page lowers resolution first, then tree distance and detail. The steps are `LEVELS` in `render.ts`.
 
@@ -121,6 +121,10 @@ Tests that need long rides use `PRACTICE` mode, where fences do not stop the rid
 - `tests/replay.test.ts` plays 32 runs the way the page does, by thumb and by keys at four frame rates. It fails if riding a recording again gives another score.
 - `tests/board.test.ts` runs the leaderboard on a real SQLite database. It fails if a made-up score, a used ticket, a changed recording or a rude name gets on, or if an honest run does not.
 - `bun tools/parity.ts old.wasm new.wasm` feeds two builds the same thumbs and stops at the first frame where the rides differ. Run it when a change should only touch how things look.
-- `tools/browser/` holds functions that take a Playwright `page`, for a build served on port 4173. `run.mjs` plays the game from the title to the end screen, both ways up. `board.mjs` puts a run on the leaderboard, lies about another and rides with the server out of reach. The others cover the gates game and the playtest builds: two thumbs on the glass at once, the crash and the retry, menus, a picture of every zone and new move, 20,000 frames in a row, GPU cost, and contact sheets of the rider in carves, powder, skids, grabs, flips and on a rail. Those sheets come from `studio.js`, which needs the dev server.
+- `tools/browser/` holds functions that take a Playwright `page`, for a build served on port 4173. `run.mjs` plays the game from the title to the end screen, both ways up. `board.mjs` puts a run on the leaderboard, lies about another and rides with the server out of reach. `about.mjs` reads the About page at five sizes. The others cover the gates game and the playtest builds: two thumbs on the glass at once, the crash and the retry, menus, a picture of every zone and new move, 20,000 frames in a row, GPU cost, and contact sheets of the rider in carves, powder, skids, grabs, flips and on a rail. Those sheets come from `studio.js`, which needs the dev server.
+
+## Licence
+
+Japow is free software under the [GNU Affero General Public License, version 3](LICENSE). You can use it, change it and share it. If you put a changed version online, its players must be able to get its source code.
 
 Fonts are Mochiy Pop One and Zen Maru Gothic, under the SIL Open Font License in `src/fonts`.

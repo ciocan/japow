@@ -99,7 +99,7 @@ async (page) => {
         { timeout: 2000 },
       )
       .catch(() => out.problems.push(what))
-  await everySize('title', ['logo', 'go', 'daily', 'sound', 'top'])
+  await everySize('title', ['logo', 'go', 'daily', 'sound', 'top', 'about-link'])
   await page.locator('#top').click()
   await page.waitForSelector('#board')
   await page.waitForTimeout(700)
