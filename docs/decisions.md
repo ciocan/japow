@@ -76,14 +76,15 @@ Radu asked for the branch to be finished to the standard of a released game and 
 
 Two reviewers who had not written the code went through the branch before the merge. These changed how the game rides.
 
-- **A swap that is already on its way never ends the run.** The lean follows the thumb, so the edge could give out up to 45 ms after the thumb had crossed. The run then ended with no warning. A swap in the first 0.12 seconds of a skid now counts as a save.
+- **A swap that is already on its way never ends the run.** The lean follows the thumb, so the edge could give out up to 45 ms after the thumb had crossed. The run then ended with no warning. A thumb that leaves the edge in the first 0.12 seconds of a skid now counts as a save, however slowly it crosses.
 - **A skid from a landing has no side until the thumb picks one.** It used to be the right side whenever the thumb was in the middle.
-- **A long bend after a kicker or a drop is on the side of the jump.** Past the great gate the jump can come down 28 m into the bend, and then nobody could cross to its other side.
+- **A long bend after a kicker or a drop is on the side of the jump.** Past the great gate the jump comes down 28 m or more into the bend, and then nobody could cross to its other side.
 - **The bend's opening is 0.6 m wider on the inside.** The safe line past a jump runs on the other side from the bend, and at late speeds it met the inner post too often. A straight line down the middle is still blocked. The safe line itself stayed where it was, because nearer the middle of the opening it gathered birds for free.
 - **A jump off the lip still gathers the birds under it,** up to 5.5 m below. The design recommends that jump.
 - **A clean carve in powder no longer slows down a rider who arrives fast.**
 - **A flip off the end of a rail has to land like any other.**
 - **A drop gives about 0.15 seconds more air.** A person needs 0.2 seconds to see that they have left the ground, and that left too little time for a flip.
 - **The camera turns to the fallen rider.** After a fall to the left they could lie behind the "Ride again" button. The session working on the rider's looks found this one.
+- **A rail clears any skid.** The board is on steel, so a skid from before it has nothing left to run on.
 
 With these in, a bot with human flaws falls in all four ways. A slow one on keys ended 40 runs with 14 wash-outs, 10 edge catches, 3 bad landings and 13 hits.

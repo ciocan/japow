@@ -47,11 +47,13 @@ pub fn Game.film(mut g: Game, dt: f32, aspect: f32, snap: bool) {
     if lying { look = v3(0.0, r.p.y - c.y + 0.25, 0.0) }
     c.aim = c.aim.mix(look, glide(snap, dt, if lying { 3.2 } else { 6.5 }))
     let aim = c.aim
-    if show > 0.0 && !lying {
+    // Letting go of the carving view all at once would be a cut.
+    let hold = if lying { std.f32.exp(-6.0 * g.clock) } else { 1.0 }
+    if show > 0.0 {
         // Look past the hips, straight down the lens, so the turn swings the mountain and not the rider.
         let hips = v3(cos(r.dir), 0.0, sin(r.dir)).mul(0.62 * r.lean * r.laid)
         let away = v3(-c.back.x, 0.0, -c.back.z).norm()
-        aim = aim.mix(hips.madd(away, ahead * 0.8).madd(UP, far_y * 0.8), 0.88 * show)
+        aim = aim.mix(hips.madd(away, ahead * 0.8).madd(UP, far_y * 0.8), 0.88 * show * hold)
     }
     let eye = v3(r.p.x + aim.x, c.y + aim.y, r.p.z + aim.z)
 

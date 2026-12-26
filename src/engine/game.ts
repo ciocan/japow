@@ -165,10 +165,10 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
     setTimeout(() => {
       if (signal.aborted) return
       next?.()
+      wiping = false
       governor.reset()
       requestAnimationFrame(() => {
-        host.cover.toggleAttribute('data-on', false)
-        wiping = false
+        if (!wiping) host.cover.toggleAttribute('data-on', false)
       })
     }, 130)
   }
@@ -284,7 +284,7 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
       show('over')
     }
     // The title rides on for ever; send it back up before the mountain gets too steep to join.
-    if (h.mode === TITLE && h.metres > 1500 && screen === 'title') whiteout(() => begin(TITLE))
+    if (h.mode === TITLE && h.metres > 1500 && screen === 'title' && !wiping) whiteout(() => begin(TITLE))
   }
 
   function frame(now: number) {

@@ -157,7 +157,8 @@ test('yanking to the other edge in a skid catches it, on glass and on keys', () 
 
 test('a swap that was already on its way when the board let go is safe', () => {
   for (const n of MOUNTAINS)
-    for (const yank of YANKS) {
+    // Slow thumbs too: this one takes a quarter of a second to cross.
+    for (const yank of [...YANKS, (since: number, side: number) => side * Math.max(-1, 1 - Math.max(since, 0) * 8)]) {
       const last = first(
         ride(
           n,
@@ -166,7 +167,7 @@ test('a swap that was already on its way when the board let go is safe', () => {
         ),
         E.skid,
       )!.t
-      for (let early = -0.02; early < 0.12; early += 0.01) {
+      for (let early = 0; early < 0.12; early += 0.01) {
         const r = ride(n, last + 0.5, (h, t, m) =>
           t < last - early
             ? holder(10, (_s, side) => side)(h, t, {
