@@ -103,5 +103,6 @@ async (page) => {
   await page.waitForSelector('#paused')
   await page.keyboard.press('Escape')
   await page.waitForFunction(() => document.getElementById('app').dataset.screen === 'riding')
+  await page.setViewportSize({ width: 390, height: 844 })
   return out
 }

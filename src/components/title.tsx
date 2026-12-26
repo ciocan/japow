@@ -50,6 +50,11 @@ export function Title({ logo, mode, records, onGo, onDaily }: Props) {
       <h1 aria-label="Japow" className="mt-[7.5vh] w-[min(92vw,60vh,560px)] short:mt-[1vh] short:w-[min(46vw,78vh)]">
         <canvas id="logo" ref={logo} className="w-full" />
       </h1>
+      {mode === 'play' && records.best > 0 && (
+        <p id="best" className="font-pop text-[19px] text-yuzu ink-[4.5px]">
+          Best {records.best.toLocaleString('en')}
+        </p>
+      )}
       <div className="mt-auto flex w-full flex-col items-center gap-[26px] short:flex-row short:items-end short:justify-between short:px-3">
         <ul className="flex justify-center gap-[clamp(6px,3vw,30px)]">
           <How path="M18 22L8 32l10 10M46 22l10 10-10 10" touch="Left thumb leans" keys="Arrows lean" />

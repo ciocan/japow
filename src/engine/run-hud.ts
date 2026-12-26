@@ -22,8 +22,9 @@ function learnt(): Record<string, number> {
 }
 
 export class RunHud {
-  runs = 0
   private score = -1
+  private best = 0 // the score to beat, 0 once it is beaten
+  private hold = 0 // seconds that the callout on show may not be replaced
   private shown = 0
   private birds = -1
   private kmh = -1
@@ -48,12 +49,13 @@ export class RunHud {
       this.counts,
       () => app.hasAttribute('data-touched') || matchMedia('(pointer: coarse)').matches,
     )
-    this.reset(0)
+    this.reset(0, 0)
   }
 
-  /** `far` is the furthest the player has been, in metres. */
-  reset(far: number) {
-    this.runs++
+  /** `far` is the furthest the player has been, in metres, and `best` the score to beat. */
+  reset(far: number, best: number) {
+    this.best = best
+    this.hold = 0
     this.score = this.kmh = this.way = -1
     this.shown = 0
     this.coach.reset()
@@ -64,7 +66,9 @@ export class RunHud {
     this.furthest.style.left = `${Math.min(far / GREAT_M, 1) * 100}%`
   }
 
-  private call(text: string, points = 0) {
+  private call(text: string, points = 0, hold = 0) {
+    if (this.hold > 0) return
+    this.hold = hold
     const d = document.createElement('div')
     d.className = CALL
     d.textContent = text
@@ -98,13 +102,19 @@ export class RunHud {
         this.call('Saved!')
         break
       case E.great:
-        this.call('The great gate!')
+        this.hold = 0
+        this.call('The great gate!', 0, 1.4)
         mark(this.done.parentElement!, 'there', true)
         break
     }
   }
 
   frame(h: Readout, dt: number) {
+    this.hold -= dt
+    if (this.best > 0 && h.score > this.best) {
+      this.best = 0
+      this.call('New best!', 0, 1.2)
+    }
     // Points roll up rather than jump.
     this.shown += (h.score - this.shown) * (1 - Math.exp(-9 * dt))
     if (h.score - this.shown < 1) this.shown = h.score

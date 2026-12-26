@@ -105,7 +105,8 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
   const renderer = new Renderer(view, game)
   const input = new Input(view, signal),
     old = mode === 'old' ? new Hud(signal) : null,
-    hud = old ?? new RunHud(host.app, mode === 'play'),
+    now = old ? null : new RunHud(host.app, mode === 'play'),
+    hud = (old ?? now)!,
     pads = new Pads(),
     sound = new Sound(game),
     governor = new Governor(renderer)
@@ -121,7 +122,8 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
     runs = 0,
     records = readRecords(),
     day: string | null = null, // the daily mountain being ridden
-    buzz = 0
+    buzz = 0,
+    slow = 0 // seconds of slow motion left
   host.onRecords(records)
 
   function show(next: Screen) {
@@ -146,7 +148,8 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
   /** Clear the readout for a new run. */
   function fresh() {
     runs++
-    hud.reset(records.far)
+    old?.reset()
+    now?.reset(records.far, !day ? records.best : records.day === day ? records.dayBest : 0)
     pads.reset(runs < 6 && records.runs < 8)
   }
 
@@ -247,6 +250,8 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
       hud.event(e)
       test?.event(e)
       sound.event(code, a, b)
+      // A fall slows down for a moment, so that you see what went wrong.
+      if (code === E.crash && !old) slow = 0.42
       // Safari has no vibration at all.
       if (!('vibrate' in navigator)) continue
       if (code === E.crash) navigator.vibrate([40, 30, 70])
@@ -281,7 +286,9 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
     const ms = last ? now - last : 16.7
     last = now
     if (ms <= 0) return
-    const dt = Math.min(ms, 50) / 1000
+    const real = Math.min(ms, 50) / 1000,
+      dt = real * (1 - 0.7 * Math.min(slow / 0.25, 1))
+    slow = Math.max(slow - real, 0)
     step(dt)
     renderer.draw(game, dt)
     governor.frame(ms)
