@@ -340,39 +340,82 @@ priv fn pennant() -> Mesh {
     m
 }
 
-/// Shima-enaga, the long-tailed tit of Hokkaido: a snowball with a face. Beak toward -Z.
+/// How far the plumage of a shima-enaga stands from its middle, `z` metres toward the tail.
+priv fn plump(z: f32) -> f32 {
+    // An egg with the blunt end forward: a big soft head with no neck, drawn in where the tail starts.
+    let t = sat((z + 0.172) / 0.352)
+    0.158 * std.f32.pow(max(sin(PI * std.f32.pow(t, 0.74)), 0.0), 0.62)
+}
+
+/// One feather from `a`, `len` long, lying along `way`, `half` wide either side.
+priv fn Mesh.feather(mut m: Mesh, a: V3, way: V3, len: f32, half: f32, col: V3, edge: V3) {
+    let across = way.cross(UP).norm()
+    let tip = a.madd(way, len)
+    let mid = a.madd(way, len * 0.72)
+    m.panel(a.madd(across, -half * 0.7), a.madd(across, half * 0.7), mid.madd(across, half), mid.madd(across, -half), col, FLAP)
+    m.panel(mid.madd(across, -half), mid.madd(across, half), tip.madd(across, half * 0.35), tip.madd(across, -half * 0.35), edge, FLAP)
+}
+
+/// Shima-enaga, the long-tailed tit of Hokkaido: a white head, a black stripe down a pink-brown back, and a tail as
+/// long as the rest of the bird. Beak toward -Z.
 priv fn enaga() -> Mesh {
     let m = Mesh.new()
-    let fluff = v3(0.92, 0.92, 0.91)
-    m.ball(V3.default(), v3(0.165, 0.158, 0.172), 14, 10, -1.0, fluff, FUR)
-    for i in 0..m.count().to_u64() {
-        // A dark stripe down the back with a blush on either side; the rest is snow.
-        let o = i * FLOATS
-        let back = ramp(0.0, 0.06, m.v[o + 2]) * ramp(0.02, 0.07, m.v[o + 1])
-        let mid = 1.0 - ramp(0.035, 0.075, abs(m.v[o]))
-        let c = fluff.mix(v3(0.50, 0.36, 0.33), back * 0.8).mix(v3(0.05, 0.04, 0.045), back * mid)
-        m.v[o + 6] = c.x
-        m.v[o + 7] = c.y
-        m.v[o + 8] = c.z
+    let fluff = v3(0.90, 0.90, 0.89)
+    let rose = v3(0.36, 0.20, 0.17)
+    let soot = v3(0.030, 0.026, 0.030)
+    let rings: u32 = 9
+    let round: u32 = 14
+    for i in 0..=rings {
+        let z = -0.172 + 0.352 * i.to_f32() / rings.to_f32()
+        let r = plump(z)
+        let slope = (plump(z + 0.004) - plump(z - 0.004)) / 0.008
+        for j in 0..round {
+            let a = j.to_f32() / round.to_f32() * TAU
+            // Loose feathers break up the outline.
+            let ruffle = 1.0 + 0.045 * (at(i.to_i32(), j.to_i32(), 61) - 0.5) * 2.0
+            let x = sin(a) * r * ruffle
+            let y = cos(a) * r * 0.94 * ruffle + 0.010 * ramp(0.05, 0.18, z)
+            let n = v3(sin(a), cos(a), -clamp(slope, -3.0, 3.0)).norm()
+            let top = ramp(0.10, 0.75, cos(a)) * ramp(-0.070, -0.015, z)
+            let stripe = 1.0 - ramp(0.030, 0.062, abs(x))
+            let c = fluff.mix(rose, top * 0.85).mix(soot, top * stripe)
+            // A blush under the tail.
+            c = c.mix(v3(0.55, 0.36, 0.32), ramp(0.10, 0.17, z) * ramp(0.2, -0.6, cos(a)) * 0.6)
+            m.vert(v3(x, y, z), n, c, FUR)
+        }
+    }
+    for i in 0..rings {
+        for j in 0..round {
+            let j1 = (j + 1) % round
+            m.quad(i * round + j, i * round + j1, (i + 1) * round + j1, (i + 1) * round + j)
+        }
     }
     for i in 0..2u64 {
         let s: f32 = if i == 0 { -1.0 } else { 1.0 }
-        m.ball(v3(s * 0.062, 0.034, -0.150), v3(0.016, 0.018, 0.014), 7, 5, -1.0, v3(0.006, 0.006, 0.008), GLOSS)
-        // Wing: two blades the shader flaps about the shoulder, pale at the root and dark at the tip.
-        let a = v3(s * 0.13, 0.055, -0.07)
-        let b = v3(s * 0.27, 0.060, -0.06)
-        let c = v3(s * 0.27, 0.050, 0.10)
-        let d = v3(s * 0.12, 0.040, 0.10)
-        let e = v3(s * 0.40, 0.060, 0.00)
-        let f = v3(s * 0.36, 0.050, 0.09)
-        m.panel(a, b, c, d, v3(0.62, 0.55, 0.52), FLAP)
-        m.panel(b, e, f, c, v3(0.10, 0.08, 0.08), FLAP)
+        m.ball(v3(s * 0.066, 0.030, -0.140), v3(0.014, 0.016, 0.014), 5, 3, -1.0, v3(0.006, 0.006, 0.008), GLOSS)
+        // The arm, then flight feathers that fan out from its end and lie back along it. The shader beats them.
+        let shoulder = v3(s * 0.105, 0.062, -0.060)
+        let wrist = v3(s * 0.225, 0.072, -0.072)
+        m.panel(shoulder, wrist, v3(s * 0.235, 0.066, -0.010), v3(s * 0.100, 0.056, 0.020), soot.mul(1.6), FLAP)
+        for k in 0..6u32 {
+            let t = k.to_f32() / 5.0
+            let from = shoulder.mix(wrist, 0.15 + 0.80 * t).add(v3(0.0, -0.004 - 0.001 * k.to_f32(), 0.040))
+            let way = v3(s * mix(0.05, 0.42, t), -0.02, 1.0).norm()
+            // The inner ones are edged in white.
+            m.feather(from, way, mix(0.105, 0.135, t), 0.017, if k < 3 { v3(0.10, 0.085, 0.085) } else { soot.mul(1.8) }, if k < 4 { fluff.mul(0.8) } else { soot.mul(2.4) })
+        }
+        for k in 0..8u32 {
+            let t = k.to_f32() / 7.0
+            let lie = mix(1.02, -0.10, t)
+            let from = wrist.add(v3(s * -0.006, -0.003 * t, 0.030 * (1.0 - t)))
+            m.feather(from, v3(s * cos(lie), 0.03, sin(lie)), mix(0.145, 0.185, sin(t * PI * 0.8)), 0.0125, soot.mul(1.5), soot.mul(2.6))
+        }
+        // Outer tail feathers, black with a white edge. The tail hangs a little, so the player sees it from behind.
+        m.panel(v3(s * 0.010, 0.012, 0.150), v3(s * 0.024, 0.010, 0.150), v3(s * 0.066, -0.078, 0.350), v3(s * 0.030, -0.088, 0.375), soot, MATTE)
+        m.panel(v3(s * 0.024, 0.0095, 0.150), v3(s * 0.032, 0.008, 0.150), v3(s * 0.086, -0.068, 0.320), v3(s * 0.066, -0.0785, 0.350), fluff.mul(0.85), MATTE)
     }
-    m.ball(v3(0.0, 0.012, -0.176), v3(0.011, 0.012, 0.022), 6, 4, -1.0, INK, GLOSS)
-    m.panel(v3(-0.018, 0.02, 0.14), v3(0.018, 0.02, 0.14), v3(0.028, 0.04, 0.40), v3(-0.028, 0.04, 0.40), INK, MATTE)
-    for s in [-1.0f32, 1.0] {
-        m.panel(v3(s * 0.018, 0.019, 0.15), v3(s * 0.032, 0.019, 0.15), v3(s * 0.044, 0.038, 0.38), v3(s * 0.028, 0.039, 0.39), v3(0.8, 0.8, 0.8), MATTE)
-    }
+    m.ball(v3(0.0, 0.006, -0.172), v3(0.010, 0.010, 0.017), 4, 3, -1.0, INK, GLOSS)
+    m.panel(v3(-0.013, 0.019, 0.140), v3(0.013, 0.019, 0.140), v3(0.030, -0.092, 0.395), v3(-0.030, -0.092, 0.395), soot, MATTE)
     m
 }
 

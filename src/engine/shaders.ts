@@ -351,7 +351,7 @@ void main() {
   vec3 c = col * (sunCol.rgb * lit * s + (skyLight(n) * 0.9 + bounce) * mix(0.62, 1.0, ground));
   float edge = 1.0 - clamp(dot(n, v), 0.0, 1.0);
   float into = max(dot(-v, sunDir.xyz), 0.0);
-  c += (sunCol.rgb * s * (0.12 + 0.75 * into) + horizon.rgb * 0.16) * edge * edge * edge * (0.25 + fur) * (col * 0.7 + 0.12);
+  c += (sunCol.rgb * s * (0.12 + 0.75 * into) + horizon.rgb * 0.16) * edge * edge * edge * (0.25 + 0.25 * fur) * (col * 0.7 + 0.12);
   if (gloss > 0.0) {
     vec3 h = normalize(v + sunDir.xyz);
     c += sunCol.rgb * s * pow(max(dot(n, h), 0.0), sheen) * gloss;
@@ -378,8 +378,11 @@ void main() {
   float t = eye.w;
   if (aCol.w == 3.0) {
     if (uFlap > 0.0) {
-      float beat = sin(t * 34.0 + iHow.w * 60.0) * smoothstep(-0.3, 0.3, sin(t * 3.0 + iHow.w * 30.0) + iHow.z);
-      p.y += abs(p.x) * (0.25 + beat * 0.95);
+      // A few beats, then a glide. The tips follow the arms, so the wing bends.
+      float go = smoothstep(-0.3, 0.3, sin(t * 3.0 + iHow.w * 30.0) + iHow.z), out1 = max(abs(p.x) - 0.10, 0.0);
+      float beat = sin(t * 34.0 + iHow.w * 60.0 - out1 * 5.0) * go;
+      p.y += out1 * (0.22 + beat * 1.15);
+      p.x *= 1.0 - 0.18 * abs(beat) * smoothstep(0.1, 0.4, abs(p.x));
     } else {
       p.z += sin(t * 5.0 + p.y * 4.0 + p.x * 3.0 + iHow.w * 20.0) * 0.07;
     }
