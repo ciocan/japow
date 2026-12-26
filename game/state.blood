@@ -12,6 +12,8 @@ pub const PRACTICE: u32 = 3   // riding, but fences do not stop you and falls ge
 pub const LAB: u32 = 8
 /// The same for step 2, a course of chunks with birds and a score.
 pub const COURSE: u32 = 16
+/// And for step 3, the whole run: eight chunks in waves, with jumps.
+pub const RUN: u32 = 32
 
 // What ended a run.
 pub const WASHED: u32 = 1       // held a deep lean through a skid
@@ -245,6 +247,7 @@ pub fn Game.live(g: Game) -> bool { g.mode == RIDING || g.mode == PRACTICE }
 /// Whether this is the greybox mountain. Its seeds are the negative ones.
 pub fn Game.lab(g: Game) -> bool { g.seed < 0 }
 pub fn Game.course(g: Game) -> bool { on_course(g.seed) }
+pub fn Game.run(g: Game) -> bool { on_run(g.seed) }
 
 /// Bank points, multiplied by the flock. Returns what was added.
 pub fn Game.earn(mut g: Game, base: f32) -> f32 {

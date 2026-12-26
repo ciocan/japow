@@ -53,7 +53,9 @@ There is no meter. The player hears a clean hiss turn into a chatter, sees the s
 
 ### Landings
 
-A flick always starts the trick. If there is time, the rider finishes it for you. If not, you land partway round.
+A flick always starts the trick. Up or down is a whole flip, and left or right is half a turn. If there is time, the rider finishes it for you. If not, you land partway round.
+
+A hop off the flat lasts about 0.45 seconds and a flip needs about 0.75, so flips need a kicker or a drop. Those give about a second, which is one flip, or two with speed and a jump off the lip.
 
 | Off by           | Result              |
 | ---------------- | ------------------- |
@@ -114,11 +116,13 @@ A run has no end. It gets harder until the great gate at 1,200 m, about 60 secon
 
 There is one score and one multiplier.
 
-| Source                | Points                     |
-| --------------------- | -------------------------- |
-| Distance              | 1 per metre                |
-| Clean carve           | About 25, more when deeper |
-| Tricks and held grabs | About 100 to 500           |
+| Source      | Points                                                          |
+| ----------- | --------------------------------------------------------------- |
+| Distance    | 1 per metre                                                     |
+| Clean carve | About 25, more when deeper                                      |
+| Flip        | 250, and 600 for two                                            |
+| Spin        | 25 for half a turn, 100 for a whole one, 225 for one and a half |
+| Grab        | 120 for each second held                                        |
 
 The flock multiplies all of it. No birds is x1, one bird is x2, and so on. A run starts with no birds. Birds wait only on risky lines, so they also show the player where those lines are. Every skid scares off half the flock.
 
@@ -159,6 +163,7 @@ Playtests should answer these.
 
 These need a decision that the design talks did not cover.
 
-6. Can the rider still jump a fence? Today that pays double and works from anywhere, which would give twin gates a third answer. Suggestion: allow it, with no points and no birds.
+6. Can the rider still jump a fence? Settled while building: no. A hop is lower than a fence.
 7. How fast does wear clear? Too fast, and quick swaps make the edge free. Too slow, and linking carves stops being the safe way to ride hard. The greybox clears a worn-out edge in about 0.3 seconds.
 8. How many birds wait on each risky line? The greybox has 2 on an open slope, 1 at the twin gates and 3 each on the bend and the slalom. A bot with good reactions averages 3 to 4 birds and scores about 12,000. A perfect one fills its flock of 12 in the first 20 seconds, and after that the risky line offers it nothing new.
+9. Does daring pay for a beginner? Clumsy bots score about 2,200 on the safe line and about 800 going for everything, so weak players may learn to play safe. If they do, the first wave's risky lines need to be easier.

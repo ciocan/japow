@@ -83,7 +83,7 @@ export const HudView = memo(function HudView() {
         </Pad>
         <Pad
           arrows={`${SIDEWAYS}M48 30l12-12 12 12M48 90l12 12 12-12`}
-          className="left-[calc(77%-60px)] group-data-lab/app:hidden short:left-[calc(87%-60px)]"
+          className="left-[calc(77%-60px)] group-data-lab/app:not-group-data-jumps/app:hidden short:left-[calc(87%-60px)]"
         >
           Tap to jump
           <br />

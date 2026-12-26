@@ -2,7 +2,7 @@
 // which screen to show.
 
 import { Sound } from './audio'
-import { edgeFlag, EdgeLog, edgeMode, type Fall } from './edge'
+import { edgeFlag, EdgeLog, edgeMode, scored, type Fall } from './edge'
 import { Hud, type Result } from './hud'
 import { Input } from './input'
 import wasmUrl from './japow.wasm?url'
@@ -96,7 +96,8 @@ export async function play(host: Host, signal: AbortSignal): Promise<Controls | 
     mode = edgeMode(),
     edge = mode && new EdgeLog(mode)
   host.app.toggleAttribute('data-lab', !!edge)
-  host.app.toggleAttribute('data-course', mode === 'course')
+  host.app.toggleAttribute('data-course', scored(mode))
+  host.app.toggleAttribute('data-jumps', mode === 'run')
   const renderer = new Renderer(view, game)
   const input = new Input(view, signal),
     hud = new Hud(signal, mode),

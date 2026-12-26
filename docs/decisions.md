@@ -1,0 +1,40 @@
+# Decisions
+
+Why the redesign is the way it is, in the order we settled it. The rules themselves are in [game-design.md](game-design.md) and [run-design.md](run-design.md).
+
+"Agreed" means Radu and Claude settled it in the design talks. "Claude" means Claude decided it alone while building, so those are the ones to check first.
+
+## Agreed in the design talks, 25 and 26 December 2026
+
+| Decision                                                | Why                                                                                          | Turned down                                                   |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Edge control is the main skill                          | Steering is the one thing the thumb does all run, so the risk sits where every second counts | Line choice or tricks as the main skill. Both feed it instead |
+| A skid comes before a fall on the edge                  | Players learn the limit by touching it, not by dying at it                                   | Instant falls, and falls that only cost birds                 |
+| Lean depth and hold time both wear the edge             | Depth alone needs a 10 pixel precision on glass, and keys are only on or off                 | A limit set by thumb distance alone or by time alone          |
+| Four kinds of fall                                      | Each is a different mistake to learn from                                                    | More ways to tumble, which is art                             |
+| An edge catch comes from yanking in a skid              | Swapping edges is how a rider clears wear, so fast swaps must stay safe                      | Punishing violent swaps                                       |
+| Tricks always start, and grabs last until let go        | A trick that cannot fail is not a risk                                                       | The old safety net                                            |
+| Clean carves build speed                                | The old game was faster for riders who did not carve                                         | A tuck or a brake button                                      |
+| The run has no end and peaks at 1,200 m                 | One fall ending the run stays a threat to good players                                       | A finish line at 60 seconds                                   |
+| One score with one multiplier, the flock                | A player can work out what a risk is worth                                                   | Combos, chains, the park's double points and the switch bonus |
+| Chunks of 60 m with a safe and a risky line             | It fixes the repetition with few parts                                                       | Special chunks for each zone                                  |
+| The mountain's speed is the main thing that gets harder | The same bend at 23 m/s needs twice the force it does at 17                                  | More obstacles                                                |
+| A result screen, and later a daily mountain             | Knowing why you fell is the best reason to go again                                          | Unlocks, missions, leaderboards and new boards                |
+
+## Made while building
+
+### The greybox, steps 1 to 3
+
+- **Wave 4 needs one hard pair, not two in a row.** Agreed after a script showed that two leave only 3 orders, all with a long bend.
+- **The greybox lives behind `?edge` in the address.** Claude. The live game stays as it was, checked by comparing old and new modules frame by frame. To undo it, delete the parts that ask `g.lab()`.
+- **`?edge=ask` asks before it tells.** Claude. If the screen names the fall first, asking a tester why they fell proves nothing.
+- **Bird spacing comes from a search for the best possible ride.** Claude. The first slalom could not be finished above 18 m/s by anyone.
+- **A bird has to be ridden to within 1.25 m.** Claude. The old 2.3 m let the safe line gather some.
+- **A skid scares off half the flock, rounded up.** Claude chose the rounding, so a single bird always leaves.
+- **A hop is lower in the run than in the old game.** Claude. It lasts about 0.45 seconds, too short for a flip, or flipping on the flat would beat every chunk.
+- **A flick sideways is half a turn, not a whole one.** Claude. It gives more steps between safe and greedy.
+- **Trick points are 250 for a flip, 25 for half a turn and 120 for each second of a grab.** Claude. A half turn off the flat is worth one clean carve, so hopping is never the best plan.
+- **A hard landing wears up to 70% of the edge, which then clears slowly for 0.6 seconds.** Claude. That is what makes a kicker into a long bend a hard pair.
+- **The gap in the trees is 6 m and begins at 32 m.** Claude. At 4.6 m it ended 18 of 24 bot runs.
+- **A drop is a hollow, not a hill.** Claude. A hill hid the next chunk.
+- **Nobody can jump a fence in the run.** Claude. A hop lifts the board about 0.4 m and a fence is 0.6 m high, so twin gates keep only two answers. This closes an open question from the design talks.

@@ -77,11 +77,20 @@ const ROUTES: [[u64; 9]; 6] = [
     [0, 5, 8, 6, 2, 7, 1, 3, 4],
 ]
 
+/// The light of each wave of the greybox run, named by the zone it comes from.
+const LIGHTS: [u64; 6] = [PISTE, PARK, GULLY, PIPE, SHRINE, GHOSTS]
+
 /// One zone as it lies on the mountain.
 @derive(Copy)
 pub struct Span { k: i32, lap: i32, from: f32, len: f32, kind: u64, next: u64 }
 
 pub fn span_at(seed: i32, s: f32) -> Span {
+    if on_run(seed) {
+        // Every wave has its own light. The snow is pressed in all of them so far.
+        let w = max(floor((s - COURSE_S) / (4.0 * CHUNK_M)), 0.0)
+        let i = w.to_u64()
+        return Span { k: w.to_i32(), lap: 0, from: COURSE_S + w * 4.0 * CHUNK_M, len: 4.0 * CHUNK_M, kind: LIGHTS[i % 6], next: LIGHTS[(i + 1) % 6] }
+    }
     if seed < 0 { return Span { k: 0, lap: 0, from: 0.0, len: 1.0e6, kind: PISTE, next: PISTE } }
     let lap = floor(s / LAP_M).to_i32()
     let route = ROUTES[(at(lap, seed, 7) * 5.999).to_u64()]
@@ -159,6 +168,7 @@ pub struct Kick {
 pub fn kicks_at(seed: i32, s: f32) -> [Kick; 3] {
     let all = [Kick.default(); 3]
     let seg = floor(s / KICK_M).to_i32()
+    if on_run(seed) && seg >= 1 { return chunk_in(seed, seg).kicks() }
     if seg < 2 || seed < 0 { return all }
     let from = seg.to_f32() * KICK_M
     if zone_at(seed, from + 30.0).park > 0.5 {
@@ -264,6 +274,8 @@ pub struct Row {
     gully: f32
     pipe: f32
     calm: f32       // 1 on the smoothed run-in to a gate
+    chunk: Chunk    // the chunk of the greybox run, for its drops
+    drops: bool
 }
 
 /// Rough snow is raked smooth on the way to a gate, so nothing throws the rider at the last moment.
@@ -283,11 +295,12 @@ pub fn row_at(seed: i32, s: f32) -> Row {
     let swell = noise(s / 47.0, 3.5 + seed.to_f32())
     let rough = zone.pillow + zone.step + zone.bump
     let calm = if rough > 0.2 { calm_at(seed, s) } else { 0.0 }
+    let chunk = if on_run(seed) { chunk_in(seed, floor(s / CHUNK_M).to_i32()) } else { Chunk { k: 0, from: 0.0, kind: OPEN, side: 1.0 } }
     Row {
         seed, s, cx: valley(s), turn: valley_turn(s),
         base: -0.38 * s + 4.5 * sin(s * 0.0196) + 1.4 * sin(s * 0.063 + 1.0)
             + zone.roll * 0.8 * swell * sin(s * 0.2),
-        zone, kicks: kicks_at(seed, s), gully: gully_line(s), pipe: park_line(s), calm,
+        zone, kicks: kicks_at(seed, s), gully: gully_line(s), pipe: park_line(s), calm, chunk, drops: chunk.kind == DROP,
     }
 }
 
@@ -337,6 +350,7 @@ pub fn Row.height(r: Row, u: f32) -> f32 {
     if z.pillow > 0.001 && e < 30.0 { y += z.pillow * (1.0 - r.calm) * pillows(r.seed, x, r.s) }
     if z.pipe > 0.001 { y += z.pipe * 4.2 * ramp(4.5, 10.5, abs(u - r.pipe)) }
     if z.step > 0.001 { y += z.step * 2.7 * mix(cornice(x, r.s), 0.5, r.calm) }
+    if r.drops { y += r.chunk.lift(r.s, u) }
     for k in r.kicks {
         let tail: f32 = if k.jib > 0 { 0.6 } else { 1.8 }
         if k.h > 0.0 && r.s > k.s - k.len && r.s < k.s + tail {
@@ -583,7 +597,7 @@ pub fn Grove.sow(mut g: Grove, seed: i32, k: i32) {
             lay(mut g, k, if b.jib == 1 { RAIL } else { BOX }, p.madd(UP, -RAIL_UP), flat / RAIL_M,
                 std.f32.atan2(p.x - q.x, p.z - q.z), (p.y - q.y) / flat)
         } else {
-            if mid.park > 0.4 {
+            if mid.park > 0.4 || on_run(seed) {
                 let y = row_at(seed, b.s - 0.3).height(b.u)
                 let y1 = row_at(seed, b.s - 1.0).height(b.u)
                 lay(mut g, k, LIP, v3(valley(b.s) + b.u, y + 0.04, -(b.s - 0.3)), b.wide * 0.8, 0.0, (y1 - y) / 0.7)

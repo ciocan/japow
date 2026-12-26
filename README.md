@@ -106,6 +106,7 @@ Tests that need long rides use `PRACTICE` mode, where fences do not stop the rid
 - `tests/park.test.ts` steers at rails, boxes and jumps from the side. It fails if the board ever passes through one, or if riding up a ramp no longer slides.
 - `tests/edge.test.ts` rides the greybox mountain from `docs/greybox.md`, which `?edge` in the address turns on. It fails if the edge gives out too soon or too late, or if a skid does not end the way the thumb says.
 - `tests/course.test.ts` rides step 2 of the same greybox, `?edge=course`, with careful, clumsy and brave players. It fails if daring does not pay, or if any chunk's risky line is never finished or always is.
+- `tests/run.test.ts` rides step 3, `?edge=run`, which has jumps. It fails if a flip thrown in time does not land, if a late one does, or if the safe line ever needs a jump.
 - `tools/browser/` holds functions that take a Playwright `page`, for a build served on port 4173. They cover two thumbs on the glass at once, the crash and the retry, menus, a picture of every zone and new move, 20,000 frames in a row, GPU cost, and close-ups of both carves from three sides.
 
 Fonts are Mochiy Pop One and Zen Maru Gothic, under the SIL Open Font License in `src/fonts`.

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { answer, FALLS, GREAT_M, type Fall, type Tally } from '../engine/edge'
+import { answer, FALLS, GREAT_M, scored, type Fall, type Tally } from '../engine/edge'
 import { FALL } from '../engine/module'
 import { BigButton } from './big-button'
 
@@ -61,7 +61,7 @@ export function Fell({ fall, onAgain }: { fall: Fall; onAgain: () => void }) {
   const [asking, setAsking] = useState(fall.mode === 'ask'),
     [tally, setTally] = useState(fall.tally)
   const what = FALLS[fall.how] ?? { name: 'Fell', why: '' },
-    course = fall.mode === 'course'
+    course = scored(fall.mode)
   const say = (said: number) => {
     setTally(answer(fall.mode, said))
     setAsking(false)

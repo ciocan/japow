@@ -25,7 +25,8 @@ export const TITLE = 0,
   PRACTICE = 3
 /** Added to a mode, starts the greybox mountain of docs/greybox.md. */
 export const LAB = 8,
-  COURSE = 16
+  COURSE = 16,
+  RUN = 32
 /** What ended a run. */
 export const FALL = { wash: 1, edge: 2, landing: 3, hit: 4 } as const
 export const STRIP_FLOATS = 66150
@@ -299,6 +300,7 @@ export class Game {
       skids: h[o + 34],
       saves: h[o + 35],
       skid: h[o + 36],
+      chunk: h[o + 37],
     }
   }
 

@@ -17,7 +17,7 @@ function How({ path, y = 32, touch, keys, air = false }: HowProps) {
   return (
     <li
       data-air={air || undefined}
-      className="w-[106px] text-center text-[15px] leading-[1.2] font-black text-white ink-[4.5px] max-[350px]:w-[92px] max-[350px]:text-[14px] group-data-lab/app:data-air:hidden"
+      className="w-[106px] text-center text-[15px] leading-[1.2] font-black text-white ink-[4.5px] max-[350px]:w-[92px] max-[350px]:text-[14px] group-data-lab/app:not-group-data-jumps/app:data-air:hidden"
     >
       <svg viewBox="0 0 64 64" aria-hidden="true" className="mx-auto mb-1 size-[50px] overflow-visible">
         <path d={path} className={`line-[6] ${GLOW}`} />

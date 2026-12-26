@@ -1,10 +1,12 @@
-// The greybox in docs/greybox.md. In the address, `?edge` rides step 1 and `?edge=course` step 2. `?edge=ask` is
-// step 1 again, but asks why you fell before saying so. Each step keeps a log on the phone, because the playtests are
+// The greybox in docs/greybox.md. In the address, `?edge` rides step 1, `?edge=course` step 2 and `?edge=run` step 3.
+// `?edge=ask` is step 1 again, but asks why you fell before saying so. Each step keeps a log on the phone, because the playtests are
 // judged on what the logs say.
 
-import { COURSE, E, FALL, LAB, type GameEvent, type Readout } from './module'
+import { COURSE, E, FALL, LAB, RUN, type GameEvent, type Readout } from './module'
 
-export type EdgeMode = 'edge' | 'ask' | 'course'
+export type EdgeMode = 'edge' | 'ask' | 'course' | 'run'
+/** Whether a step has chunks, birds and a score. */
+export const scored = (mode: EdgeMode | null) => mode === 'course' || mode === 'run'
 
 /** Seconds ridden, and how many of them in a deep lean. */
 interface Spell {
@@ -19,12 +21,14 @@ interface Run extends Spell {
   skids: number
   saves: number
   said?: number // what the rider thought had happened, 0 for no idea
-  // Step 2 only.
+  // Steps 2 and 3 only.
   score?: number
   metres?: number
   flock?: number // the most birds at once
   lines?: [chunk: number, risky: number][]
   many?: Spell // the part of the run with five birds or more
+  where?: number // the chunk it ended in
+  tricks?: number
 }
 
 /** The last ten runs added up, and how long this phone has ridden in all. */
@@ -60,19 +64,20 @@ export const GREAT_M = 1200
 export function edgeMode(): EdgeMode | null {
   const v = new URLSearchParams(location.search).get('edge')
   if (v === null) return null
-  return v === 'ask' || v === 'course' ? v : 'edge'
+  return v === 'ask' || v === 'course' || v === 'run' ? v : 'edge'
 }
 /** What to add to the mode that the module starts in. */
-export const edgeFlag = (mode: EdgeMode | null) => (mode === null ? 0 : mode === 'course' ? COURSE : LAB)
+export const edgeFlag = (mode: EdgeMode | null) =>
+  mode === null ? 0 : mode === 'run' ? RUN : mode === 'course' ? COURSE : LAB
 
 export const FALLS: Record<number, { name: string; why: string } | undefined> = {
   [FALL.wash]: { name: 'Washed out', why: 'You held the skid too long' },
   [FALL.edge]: { name: 'Caught an edge', why: 'You swapped edges in a skid' },
-  [FALL.landing]: { name: 'Bad landing', why: 'You came down crooked' },
+  [FALL.landing]: { name: 'Bad landing', why: 'You came down before the trick was round' },
   [FALL.hit]: { name: 'Hit something', why: 'You rode into it' },
 }
 
-const key = (mode: EdgeMode) => (mode === 'course' ? 'japow-course' : 'japow-edge')
+const key = (mode: EdgeMode) => (scored(mode) ? `japow-${mode}` : 'japow-edge')
 
 function read(mode: EdgeMode): Run[] {
   try {
@@ -127,6 +132,7 @@ export class EdgeLog {
   private all: Spell = { secs: 0, deep: 0 }
   private many: Spell = { secs: 0, deep: 0 }
   private lines: [number, number][] = []
+  private tricks = 0
 
   constructor(private readonly mode: EdgeMode) {}
 
@@ -134,10 +140,12 @@ export class EdgeLog {
     this.all = { secs: 0, deep: 0 }
     this.many = { secs: 0, deep: 0 }
     this.lines = []
+    this.tricks = 0
   }
 
   event([code, a, b]: GameEvent) {
     if (code === E.line) this.lines.push([a, b])
+    else if (code === E.trick) this.tricks++
   }
 
   frame(h: Readout, dt: number) {
@@ -155,12 +163,14 @@ export class EdgeLog {
       skids: h.skids,
       saves: h.saves,
     }
-    if (this.mode === 'course') {
+    if (scored(this.mode)) {
       run.score = Math.floor(h.score)
       run.metres = Math.floor(h.metres)
       run.flock = h.best
       run.lines = this.lines
       run.many = this.many
+      run.where = h.chunk
+      run.tricks = this.tricks
     }
     const before = read(this.mode),
       runs = [...before, run]

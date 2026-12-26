@@ -4,26 +4,10 @@
 import { expect, setDefaultTimeout, test } from 'bun:test'
 import { E, FALL, OVER } from '../src/engine/module'
 import { brave, careful, run } from './course'
-import type { Ridden } from './course.worker'
-import { ask, clamp, quantile } from './ride'
+import { MANY, ridden, score, secs } from './people'
+import { clamp, quantile } from './ride'
 
 setDefaultTimeout(30_000)
-const MANY = Array.from({ length: 24 }, (_, i) => i + 1)
-
-/** Ride every mountain with one kind of person, sharing them between two workers. */
-async function ridden(who: string, seconds: number) {
-  const halves = [0, 1].map((half) => MANY.filter((n) => n % 2 === half))
-  const out = await Promise.all(
-    halves.map((mountains) => ask<Ridden[]>('./course.worker.ts', { who, mountains, seconds })),
-  )
-  return out.flat()
-}
-const secs = (runs: Ridden[]) => quantile(runs.map((r) => r.secs))
-const score = (runs: Ridden[], q = 0.5) =>
-  quantile(
-    runs.map((r) => r.score),
-    q,
-  )
 
 test('a careful rider reaches the great gate in about a minute, with no birds and no skids', () => {
   const runs = MANY.map((n) => run(n, 75, careful)),
@@ -54,9 +38,9 @@ test('every skid scares off half the flock', () => {
     // Rides for birds, then holds full lock once it has some.
     const ride = brave(n)
     let side = 0
-    const r = run(n, 60, (h, t) => {
+    const r = run(n, 60, (h) => {
       if (h.flock >= 4 && !side) side = h.u > 0 ? -1 : 1
-      return side || ride(h, t)
+      return side || ride(h)
     })
     const skid = r.events.find((e) => e.code === E.skid && e.was.flock >= 4)
     if (!skid) continue

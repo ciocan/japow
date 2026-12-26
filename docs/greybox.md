@@ -1,6 +1,6 @@
 # Japow greybox
 
-A greybox is a rough playable version with plain shapes, built to find out whether a design works. This one tests [game-design.md](game-design.md) and [run-design.md](run-design.md) in two steps. If step 1 fails, stop and change the design before building step 2.
+A greybox is a rough playable version with plain shapes, built to find out whether a design works. This one tests [game-design.md](game-design.md) and [run-design.md](run-design.md) in three steps. If a step fails, change the design before going on to the next.
 
 The bet is that a player can feel the edge limit coming through a thumb on a phone, and that riding close to it is fun.
 
@@ -64,9 +64,27 @@ With four chunks and no repeat within three, the order would be the same cycle e
 | Does careful riding lose?         | A run on safe lines only scores over half of a brave one |
 | Do they want another go?          | Fewer than 4 in 5 restart without being asked            |
 
+## Step 3: the whole run
+
+All eight chunks in five waves, with hard pairs, jumps, and landings that can go wrong. Each wave has its own light. The snow is still pressed everywhere.
+
+### Ride it
+
+Add `?edge=run` to the game's address. `tests/run.test.ts` rides it, and `game/chunks.blood` has the waves and layouts.
+
+| Question                            | The design is wrong if                                        |
+| ----------------------------------- | ------------------------------------------------------------- |
+| Is there more than one way to fall? | Hits end more than 3 runs in 4                                |
+| Do players gamble in the air?       | They fail fewer than 1 trick in 10, or more than half         |
+| Does the run feel varied?           | After ten runs they can describe fewer than 5 of the 8 chunks |
+| Do hard pairs feel fair?            | They blame the game for more than 1 fall in 5                 |
+| Is the great gate a goal?           | Nobody mentions it without being asked                        |
+
+Bots end 14 runs in 17 with a hit. They always ease out of a skid in time, which people will not, so this needs people to answer it.
+
 ## Not in the greybox
 
-Kicker, trees, rail, drop, tricks, bad landings, powder, zones, waves, the great gate itself and the daily mountain.
+Powder, zones beyond their light, the finished great gate and the daily mountain.
 
 ## How to test
 

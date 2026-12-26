@@ -15,6 +15,8 @@ const FASTEST: f32 = 28.0               // m/s that linked carves can build to
 const EASY: f32 = 0.60                  // share of the deepest lean that never wears the edge
 const SKID_S: f32 = 0.40                // seconds of holding on through a skid before the fall
 const SAVE_S: f32 = 0.18                // seconds of easing off that end one
+const CROOKED: f32 = 0.44               // radians off that turn a landing into a skid, 25 degrees
+const LOST: f32 = 1.05                  // and into a fall, 60 degrees
 
 /// Advance the rider by one step.
 pub fn Game.ride(mut g: Game, mut px: [f32], dt: f32) {
@@ -233,7 +235,7 @@ pub fn Game.ride(mut g: Game, mut px: [f32], dt: f32) {
         r.tumble -= dt
         if g.mode == OVER { r.tumble = max(r.tumble, 0.5) } else if r.tumble <= 0.0 { g.stand(mut r) }
     }
-    if g.park > 0.3 {
+    if g.park > 0.3 || g.run() {
         if touching { g.meet_banks(mut r, climb - r.v.y) }
         g.meet_rails(mut r, dt)
     }
@@ -285,7 +287,7 @@ priv fn Game.fly_body(mut g: Game, mut r: Rider, want: f32, dt: f32) {
     // Going for a trick, the rider pushes off harder. The flick can come just after the feet have left.
     if (g.flick != 0.0 || g.whirl != 0.0) && r.since < 0.0 && r.air < 0.2 && r.threw == 0.0 {
         r.threw = 1.0
-        r.v.y += THROW
+        if !g.run() { r.v.y += THROW }
         r.eta = g.fall_time(r)
     }
     let left = max(r.eta, 0.02)
@@ -295,7 +297,13 @@ priv fn Game.fly_body(mut g: Game, mut r: Rider, want: f32, dt: f32) {
     if g.whirl != 0.0 {
         // A whole turn, or half of one when that is all there is time for.
         if (r.spin_to - r.facing * PI) * g.whirl > -0.1 {
+            if g.run() {
+                // Here a flick is half a turn, and always starts. Whether there is time for it is up to the player.
+                r.spin_to += g.whirl * PI
+                g.whirl = 0.0
+            }
             for turn in [TAU, PI] {
+                if g.whirl == 0.0 { break }
                 let to = r.spin_to + g.whirl * turn
                 if abs(to - body) < reach {
                     r.spin_to = to
@@ -316,7 +324,7 @@ priv fn Game.fly_body(mut g: Game, mut r: Rider, want: f32, dt: f32) {
 
     if g.flick != 0.0 {
         let to = r.flip_to + g.flick * TAU
-        if r.flip_to * g.flick >= 0.0 && abs(to - r.flip) < reach {
+        if r.flip_to * g.flick >= 0.0 && (abs(to - r.flip) < reach || g.run()) {
             r.flip_to = to
             g.flick = 0.0
         }
@@ -326,7 +334,7 @@ priv fn Game.fly_body(mut g: Game, mut r: Rider, want: f32, dt: f32) {
     r.flip_v += (clamp(over * 14.0, -tuck, tuck) - r.flip_v) * ease(12.0, dt)
     r.flip += r.flip_v * dt
 
-    let grabbing = g.hold > 0.5 && r.air > 0.22 && abs(over) < 0.4 && left > 0.34
+    let grabbing = g.hold > 0.5 && r.air > 0.22 && abs(over) < 0.4 && (left > 0.34 || g.run())
     if grabbing && r.grab < 0.12 { r.grab_kind = pick_grab(r) }
     r.press += (0.0 - r.press) * ease(9.0, dt)
     r.grab += ((if grabbing { 1.0 } else { 0.0 }) - r.grab) * ease(11.0, dt)
@@ -348,7 +356,12 @@ priv fn Game.pop(mut g: Game, mut r: Rider, climb: f32, snow: f32, dt: f32) {
     if r.kick > 0.0 { return }
     r.kick = 0.0
     if r.tumble > 0.0 { return }
-    r.v.y = max(r.v.y, climb) + 3.9 + 1.5 * sat(r.crouch) + 1.1 * r.press     // an ollie off the tail goes higher
+    if g.run() {
+        // A hop off the flat has no time for a flip. Those need a kicker or a drop.
+        r.v.y = max(r.v.y, climb) + 2.3 + 0.5 * sat(r.crouch)
+    } else {
+        r.v.y = max(r.v.y, climb) + 3.9 + 1.5 * sat(r.crouch) + 1.1 * r.press     // an ollie off the tail goes higher
+    }
     r.p.y = max(r.p.y, snow - 0.05)
     r.off = 1.0
     r.since = -0.12     // time for the board to clear the snow
@@ -434,12 +447,18 @@ priv fn Game.wear_edge(mut g: Game, mut r: Rider, want: f32, deepest: f32, dt: f
     if deep > 0.0 {
         r.wear += deep * sqrt(deep) * clamp(1.05 + 0.19 * (speed - CRUISE), 0.6, 3.4) * dt
     } else {
-        r.wear = max(r.wear - 3.5 * dt, 0.0)
+        // An edge that has just taken a landing comes back slowly.
+        let fresh = if g.run() { mix(0.35, 1.0, sat(r.since / 0.6)) } else { 1.0 }
+        r.wear = max(r.wear - 3.5 * fresh * dt, 0.0)
     }
-    if r.wear < 1.0 { return }
+    if r.wear >= 1.0 { g.lose_edge(mut r, if r.lean > 0.0 { 1.0 } else { -1.0 }) }
+}
+
+/// The board lets go. Holding the thumb toward `side` from here is what washes out.
+priv fn Game.lose_edge(mut g: Game, mut r: Rider, side: f32) {
     r.wear = 1.0
     r.skid = 0.0001
-    r.skid_on = if r.lean > 0.0 { 1.0 } else { -1.0 }
+    r.skid_on = side
     r.eased = 0.0
     r.arc = -9.0        // this carve no longer counts
     r.chain = 0.0
@@ -661,6 +680,10 @@ priv fn Game.land(mut g: Game, mut r: Rider, hit: f32, mut px: [f32]) {
         g.dust = max(g.dust, weight * weight * 0.9)
     }
     if r.tumble > 0.0 { return }
+    if g.run() {
+        g.touch_down(mut r, time, weight, max(abs(tilt), abs(off)), half - r.facing, whole)
+        return
+    }
     if abs(tilt) > 1.05 || abs(off) > 1.12 {
         g.wipe_out(mut r, 0.80, LANDED)
         return
@@ -677,6 +700,25 @@ priv fn Game.land(mut g: Game, mut r: Rider, hit: f32, mut px: [f32]) {
             g.tell(TRICK, turned, whole * 10.0 + (if r.held > 0.18 { r.grab_kind.to_f32() } else { 0.0 }), got)
         }
     }
+}
+
+/// Landing on the greybox run. A trick that is nearly round, or a grab held into the snow, comes down in a skid that
+/// can still be saved. One that is not is a fall.
+priv fn Game.touch_down(mut g: Game, mut r: Rider, time: f32, weight: f32, crooked: f32, turned: f32, flips: f32) {
+    if crooked > LOST {
+        g.wipe_out(mut r, 0.80, LANDED)
+        return
+    }
+    let grabbing = g.hold > 0.5 && r.grab > 0.35
+    // The harder it comes down, the more of the edge it takes.
+    r.wear = max(r.wear, 0.7 * ramp(0.25, 0.75, weight))
+    if (crooked > CROOKED || grabbing) && r.skid <= 0.0 && r.safe <= 0.0 { g.lose_edge(mut r, if g.steer < 0.0 { -1.0 } else { 1.0 }) }
+    let turns = abs(turned)
+    let over = abs(flips)
+    let base = 25.0 * turns * turns + 250.0 * over + 100.0 * max(over - 1.0, 0.0) + (if r.held > 0.18 { 120.0 * r.held } else { 0.0 })
+    if time < 0.3 || base <= 0.0 { return }
+    let got = g.earn(base)
+    g.tell(TRICK, turned, flips * 10.0 + (if r.held > 0.18 { r.grab_kind.to_f32() } else { 0.0 }), got)
 }
 
 /// Fall over. One fall ends the run.

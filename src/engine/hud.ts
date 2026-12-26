@@ -2,7 +2,7 @@
 // times a second, so it writes to the elements in components/hud.tsx itself instead of going through React.
 
 import type { Input } from './input'
-import type { EdgeMode } from './edge'
+import { scored, type EdgeMode } from './edge'
 import { E, RIDING, type GameEvent, type Readout } from './module'
 
 /** Classes for the elements made here. */
@@ -165,7 +165,7 @@ export class Hud {
   private readonly fox = find('fox')
   private readonly rings = find('pads')
 
-  /** `lab` is the greybox step being ridden. Both show the speed, and only step 2 has a score and birds. */
+  /** `lab` is the greybox step being ridden. All show the speed, and all but step 1 a score and birds. */
   constructor(
     signal: AbortSignal,
     private readonly lab: EdgeMode | null = null,
@@ -229,6 +229,8 @@ export class Hud {
     if (this.lab) {
       if (code === E.save) this.call('Saved')
       else if (code === E.great) this.call('The great gate!')
+      else if (code === E.trick) this.call(nameTrick(a, b), points)
+      else if (code === E.slide) this.call(nameSlide(a), points)
       else if (code === E.carve && a > 1) this.call(`Clean carve x${a}`, points)
       return
     }
@@ -288,7 +290,7 @@ export class Hud {
     if (this.lab) {
       const kmh = Math.round(h.speed * 3.6)
       if (kmh !== this.passed) this.gates.textContent = String((this.passed = kmh))
-      if (this.lab !== 'course') return
+      if (!scored(this.lab)) return
     } else if (h.gates !== this.passed && h.mode === RIDING) {
       this.passed = h.gates
       this.gates.textContent = String(h.gates)
@@ -336,7 +338,7 @@ export class Hud {
       b.className = FLOCK
       f.append(b)
     }
-    b.textContent = birds ? `x${birds + 1}` : 'No birds left'
+    b.textContent = birds ? `x${birds + 1}` : this.lab ? 'No birds' : 'No birds left'
     mark(f, 'empty', !birds)
     this.flocked = birds
   }

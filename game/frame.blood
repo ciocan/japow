@@ -40,12 +40,13 @@ const ALL_BINS: u64 = 64           // and one list of shadow casters per kind
 @export("jp_state_size")
 pub fn state_size() -> u32 { std.mem.size_of<Game>().to_u32() }
 
-/// Reset for a new run. `mode` is TITLE, RIDING or PRACTICE, plus LAB or COURSE for the greybox. Follow with `jp_build` until it returns -2.
+/// Reset for a new run. `mode` is TITLE, RIDING or PRACTICE, plus LAB, COURSE or RUN for the greybox. Follow with `jp_build` until it returns -2.
 @export("jp_start")
 pub fn start(mut g: Game, seed: u32, mode: u32) {
     g.seed = (seed % 997).to_i32()
     if (mode & LAB) != 0 { g.seed = -1 - g.seed }
     if (mode & COURSE) != 0 { g.seed = -1000 - g.seed }
+    if (mode & RUN) != 0 { g.seed = -2000 - g.seed }
     g.rng = seed | 1
     g.mode = mode & 7
     g.time = 0.0
@@ -166,7 +167,8 @@ pub fn frame(
     g.nevents = 0
     g.time += time
     g.clock += time
-    g.hold = if g.lab() { 0.0 } else { hold }
+    // The greybox has no presses, and only the run has the air.
+    g.hold = if g.lab() && (!g.run() || hold > 1.5) { 0.0 } else { hold }
     g.steer = if g.live() { clamp(steer, -1.0, 1.0) } else if g.mode == TITLE { g.autopilot() } else { 0.0 }
     // A flick can come a moment before the board is off the snow, so it waits.
     g.fresh = max(g.fresh - time, 0.0)
@@ -174,7 +176,7 @@ pub fn frame(
         g.flick = 0.0
         g.whirl = 0.0
     }
-    if g.live() && !g.lab() {
+    if g.live() && (!g.lab() || g.run()) {
         if (flags & 1) != 0 { g.jump = 0.12 }
         if (flags & 30) != 0 { g.fresh = 0.3 }
         if (flags & 2) != 0 { g.flick = 1.0 }
@@ -372,6 +374,7 @@ priv fn Game.show(
     uni[h + 34] = g.skids.to_f32()
     uni[h + 35] = g.saves.to_f32()
     uni[h + 36] = r.skid
+    uni[h + 37] = if g.course() { chunk_in(g.seed, floor(s / CHUNK_M).to_i32()).kind.to_f32() } else { 0.0 }
     for i in 0..EVENTS * 4 { uni[U_EVENTS + i] = g.events[i] }
 }
 
