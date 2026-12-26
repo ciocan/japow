@@ -32,7 +32,8 @@ export const PadsView = memo(function PadsView() {
     >
       <div id="pads" className="group/pads hidden group-data-touched/app:block pointer-coarse:block">
         <Pad arrows={SIDEWAYS} className="left-[calc(23%-60px)] short:left-[calc(13%-60px)]">
-          Steer
+          <span className="group-data-lab/app:hidden">Steer</span>
+          <span className="not-group-data-lab/app:hidden">Lean</span>
         </Pad>
         <Pad
           arrows={`${SIDEWAYS}M48 30l12-12 12 12M48 90l12 12 12-12`}

@@ -121,6 +121,24 @@ priv fn Game.rest_corner(g: Game, mut y: Body, a: f32, b: f32) {
     }
 }
 
+/// Two pairs of joints that cannot twist far against each other: shoulders on hips, and hips on feet.
+priv fn untwist(mut y: Body, a: u64, b: u64, most: f32) {
+    let low = y.doll[a].sub(y.doll[a + 1])
+    let top = y.doll[b].sub(y.doll[b + 1])
+    let axis = low.cross(top)
+    let s = axis.len()
+    let over = std.f32.atan2(s, low.dot(top)) - most
+    if over <= 0.0 || s < 0.0001 { return }
+    axis = axis.mul(1.0 / s)
+    for i in 0..2u64 {
+        let at = if i == 0 { a } else { b }
+        let mid = y.doll[at].mix(y.doll[at + 1], 0.5)
+        let half = rotate(if i == 0 { low } else { top }, axis, (if i == 0 { 0.25 } else { -0.25 }) * over).mul(0.5)
+        y.doll[at] = mid.add(half)
+        y.doll[at + 1] = mid.sub(half)
+    }
+}
+
 /// Advance a fall.
 pub fn Game.tumble_on(mut g: Game, dt: f32) {
     let r = g.r
@@ -171,6 +189,8 @@ pub fn Game.tumble_on(mut g: Game, dt: f32) {
             y.doll[k.a] = y.doll[k.a].madd(push, LIGHT[k.a])
             y.doll[k.b] = y.doll[k.b].madd(push, -LIGHT[k.b])
         }
+        untwist(mut y, HIP_A, SHO_A, 1.0)
+        untwist(mut y, HIP_A, ANK_A, 1.3)
         for i in 0..POINTS {
             let p = y.doll[i]
             // Snow gives a little, and more where it is deep.
@@ -208,7 +228,8 @@ pub fn Game.flop(g: Game, mut p: Pose) {
     let seat = d[HIP_A].mix(d[HIP_B], 0.5)
     let top = d[SHO_A].mix(d[SHO_B], 0.5)
     // Frames from two directions each: up the spine, and across from the back side to the front one.
-    let pelvis = frame_x(d[WAIST].sub(seat), d[HIP_A].sub(d[HIP_B]))
+    // The waist is so close to the hips that it wobbles, so the shoulders steady it.
+    let pelvis = frame_x(d[WAIST].sub(seat).madd(top.sub(seat), 0.35), d[HIP_A].sub(d[HIP_B]))
     let chest = frame_x(top.sub(d[WAIST]), d[SHO_A].sub(d[SHO_B]))
     let feet = d[ANK_A].mix(d[ANK_B], 0.5)
     let nose = d[ANK_A].sub(d[ANK_B]).norm()

@@ -49,8 +49,8 @@ async (page) => {
       return {
         metres: Math.round(h.metres),
         score: Math.round(h.score),
-        shown: document.getElementById('score').textContent,
-        birds: document.getElementById('flock').textContent,
+        shown: document.getElementById('run-score').textContent,
+        birds: document.getElementById('run-times').textContent,
         chunks: null,
       }
     })

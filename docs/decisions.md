@@ -84,5 +84,19 @@ Two reviewers who had not written the code went through the branch before the me
 - **A clean carve in powder no longer slows down a rider who arrives fast.**
 - **A flip off the end of a rail has to land like any other.**
 - **A drop gives about 0.15 seconds more air.** A person needs 0.2 seconds to see that they have left the ground, and that left too little time for a flip.
+- **The camera turns to the fallen rider.** After a fall to the left they could lie behind the "Ride again" button. The session working on the rider's looks found this one.
 
 With these in, a bot with human flaws falls in all four ways. A slow one on keys ended 40 runs with 14 wash-outs, 10 edge catches, 3 bad landings and 13 hits.
+
+## The rider and the picture, Claude, 26 December 2026
+
+Claude decided these alone on the `real-rider` branch. None of them changes how the game rides. `tools/parity.ts` checks that.
+
+- **The rider is a person, not a fox.** Radu asked for something that matches real footage. The fox companion of the old game stays.
+- **The style is Japanese ground riding.** Duck stance, laid-out carves on both edges and a hand on the snow. [riding-reference.md](riding-reference.md) has the sources and the angles.
+- **A fall is simulated, not animated.** The body falls from the pose it was in, so no two falls look alike.
+- **The warning before a skid is in the body.** The board chatters, the tail steps out, the arms rise and the spray comes in bursts. There is still no meter.
+- **The camera is about 0.8 m closer.** The rider was too small on a phone for the body to say anything.
+- **White balance takes out most of each hour's colour.** Golden and pink light turned all the snow one colour, which no camera shows.
+- **The birds look like real shima-enaga.** From 25 to 50 m they stand out 25 to 31% more than the old ones by day, and 7% more at night.
+- **A frame costs more.** On a MacBook it went from 0.6 to 1.0 ms at phone size. Nobody has timed it on a phone yet.

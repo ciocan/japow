@@ -47,7 +47,10 @@ pub fn Game.film(mut g: Game, dt: f32, aspect: f32, snap: bool) {
     if g.mode == OVER && g.body.limp > 0.0 {
         // The ride is over. Whichever way they faced, the one filming comes to where they lie.
         let lies = g.body.doll[HIP_A].mix(g.body.doll[SHO_A], 0.5)
-        look = v3(lies.x - r.p.x, lies.y - c.y - 0.10, lies.z - r.p.z)
+        look = v3(lies.x - r.p.x, lies.y - c.y - 0.34, lies.z - r.p.z)
+        // On a wide screen the words and buttons fill the middle, so the rider goes to the right of them.
+        let across = v3(-c.back.x, 0.0, -c.back.z).norm().cross(UP)
+        look = look.madd(across, -0.84 * far * c.tall * aspect * ramp(1.0, 1.5, aspect))
     }
     c.aim = c.aim.mix(look, glide(snap, dt, if g.mode == OVER { 3.2 } else { 6.5 }))
     let aim = c.aim

@@ -171,6 +171,7 @@ pub struct Body {
     limp: f32       // 1 while the body falls freely
     doll: [V3; 15]
     was: [V3; 15]
+    held: Held      // where each joint was a step ago
 }
 
 /// A body at rest on a rider who has just been set down.
@@ -180,6 +181,7 @@ pub fn Body.fresh(r: Rider) -> Body {
         ready: 0, look: 0.0, lead: 0.0, lead_v: 0.0, hips: 0.0, hips_v: 0.0, down: 1.0, fold: r.squat, fold_v: 0.0,
         wind: 0.0, poke: 0.0, roll: 0.0, kick: 0.0, jolt: 0.0, jolt_v: 0.0, v: r.v, pull: o,
         hand: [o, o], hand_v: [o, o], hem: UP.mul(-1.0), hem_v: o, limp: 0.0, doll: [o; 15], was: [o; 15],
+        held: Held.none(),
     }
 }
 

@@ -1,0 +1,178 @@
+namespace japow
+
+// The last stage of the rider's pose. Every direction in `rig.blood` comes from others, and when two of them line up a
+// hand or a knee can turn right over between one frame and the next. A landing or a fall can also swap one pose for
+// another at once. So each joint remembers where it was, measured from the part that carries it, and only moves on
+// from there as fast as a body can. Riding stays well inside these limits, so it passes through unchanged.
+
+/// Where every joint was a moment ago.
+@derive(Copy)
+@repr(C)
+pub struct Held {
+    m: M3               // the board, in the world
+    hips: V3            // on the board
+    pelvis: M3
+    chest: M3           // on the pelvis
+    head: M3            // on the chest, like everything that follows but the knees
+    clav: [M3; 2]
+    hand: [M3; 2]
+    wrist: [V3; 2]
+    arm: [V3; 2]        // from shoulder to wrist, one long
+    elbow: [V3; 2]      // the way it points
+    leg: [V3; 2]        // from hip to ankle and the way the knee points, both on the board
+    knee: [V3; 2]
+}
+
+pub fn Held.none() -> Held {
+    let o = V3.default()
+    Held {
+        m: STILL, hips: o, pelvis: STILL, chest: STILL, head: STILL, clav: [STILL, STILL], hand: [STILL, STILL],
+        wrist: [o, o], arm: [UP, UP], elbow: [UP, UP], leg: [UP, UP], knee: [UP, UP],
+    }
+}
+
+/// `b` as seen from `a`, and back again.
+priv fn M3.seen(a: M3, b: M3) -> M3 { M3 { x: a.of(b.x), y: a.of(b.y), z: a.of(b.z) } }
+priv fn M3.on(a: M3, b: M3) -> M3 { M3 { x: a.apply(b.x), y: a.apply(b.y), z: a.apply(b.z) } }
+
+/// The turn that carries `a` onto `b`: a unit axis and an angle from 0 to PI.
+priv fn turn_between(a: M3, b: M3) -> (V3, f32) {
+    let d = turn_onto(b, a)
+    let c = clamp((d.x.x + d.y.y + d.z.z - 1.0) * 0.5, -1.0, 1.0)
+    let axis = v3(d.y.z - d.z.y, d.z.x - d.x.z, d.x.y - d.y.x)
+    let s = axis.len() * 0.5
+    if s < 0.001 {
+        if c > 0.0 { return (UP, 0.0) }
+        // Half a turn. The axis is the one direction it leaves alone.
+        let x = d.x.add(v3(1.0, 0.0, 0.0))
+        let y = d.y.add(v3(0.0, 1.0, 0.0))
+        let z = d.z.add(v3(0.0, 0.0, 1.0))
+        let best = if x.len() > y.len() && x.len() > z.len() { x } else if y.len() > z.len() { y } else { z }
+        return (best.norm(), PI)
+    }
+    (axis.mul(0.5 / s), std.f32.atan2(s, c))
+}
+
+pub fn M3.turned(m: M3, axis: V3, angle: f32) -> M3 {
+    M3 { x: rotate(m.x, axis, angle), y: rotate(m.y, axis, angle), z: rotate(m.z, axis, angle) }
+}
+
+/// Part of the way from one frame to another, by the shortest turn.
+pub fn M3.blend(a: M3, b: M3, t: f32) -> M3 {
+    if t <= 0.0 { return a }
+    if t >= 1.0 { return b }
+    let (axis, angle) = turn_between(a, b)
+    a.turned(axis, angle * t)
+}
+
+/// `b`, or as near to it as `most` radians from `a` allows.
+priv fn M3.toward(a: M3, b: M3, most: f32) -> M3 {
+    let (axis, angle) = turn_between(a, b)
+    if angle <= most { b } else { a.turned(axis, most) }
+}
+
+/// The same for a place, in metres.
+priv fn go_toward(a: V3, b: V3, most: f32) -> V3 {
+    let d = b.sub(a)
+    let l = d.len()
+    if l <= most { b } else { a.madd(d, most / l) }
+}
+
+/// The same for a direction, in radians.
+priv fn point_toward(a: V3, b: V3, most: f32) -> V3 {
+    let axis = a.cross(b)
+    let s = axis.len()
+    if std.f32.atan2(s, a.dot(b)) <= most { return b }
+    if s < 0.0001 { axis = a.cross(if abs(a.y) < 0.8 { UP } else { v3(1.0, 0.0, 0.0) }) }
+    rotate(a, axis.norm(), most)
+}
+
+/// The way a knee or an elbow points. It is carried round with its limb, which has turned from `was` to `now`, and
+/// then rolls about the limb toward `want`.
+priv fn roll_with(side: V3, was: V3, now: V3, want: V3, most: f32) -> V3 {
+    let axis = was.cross(now)
+    let s = axis.len()
+    let carried = if s > 0.0001 { rotate(side, axis.mul(1.0 / s), std.f32.atan2(s, was.dot(now))) } else { side }
+    carried = carried.madd(now, -carried.dot(now)).norm()
+    let to = want.madd(now, -want.dot(now))
+    // Pointing along the limb says nothing about which way to bend it.
+    if to.len() < 0.08 { return carried }
+    let angle = std.f32.atan2(carried.cross(to).dot(now), carried.dot(to))
+    rotate(carried, now, clamp(angle, -most, most))
+}
+
+/// How far a back and a neck bend or twist, in radians.
+const SPINE: f32 = 1.5
+const NECKED: f32 = 1.45
+
+/// The feet from the board, and the hips within reach of them.
+priv fn Pose.stand(mut p: Pose) {
+    for i in 0..2u64 {
+        let sgn: f32 = if i == 0 { 1.0 } else { -1.0 }
+        p.ankle[i] = p.o.madd(p.m.x, STANCE * sgn).add(twist(p.m, DUCK * sgn).apply(v3(0.0, ANKLE.y, ANKLE.z)))
+    }
+    for _ in 0..3u32 {
+        for i in 0..2u64 {
+            let sgn: f32 = if i == 0 { 1.0 } else { -1.0 }
+            let leg = p.hips.add(p.pelvis.apply(v3(HIP.x * sgn, HIP.y - PELVIS.y, 0.0))).sub(p.ankle[i])
+            let far = leg.len()
+            let most = (THIGH + SHIN) * 0.992
+            let least = 0.27
+            if far > most { p.hips = p.hips.madd(leg, most / far - 1.0) } else if far < least { p.hips = p.hips.madd(leg, least / far - 1.0) }
+        }
+    }
+    for i in 0..2u64 {
+        let sgn: f32 = if i == 0 { 1.0 } else { -1.0 }
+        p.hip[i] = p.hips.add(p.pelvis.apply(v3(HIP.x * sgn, HIP.y - PELVIS.y, 0.0)))
+    }
+}
+
+/// Move from what is held toward the pose `p`, for `dt` seconds. Leaves in `p` what to draw.
+pub fn Held.follow(mut h: Held, mut p: Pose, r: Rider, limp: f32, dt: f32) {
+    // A trick turns the board and everything on it as fast as it likes. Only what comes on top of that is held back.
+    let turn = (16.0 + abs(r.spin_v) + abs(r.flip_v) + abs(r.lean_v)) * dt
+    let part = (17.0 - 7.0 * limp) * dt
+    let slide = (if r.air > 0.0 || limp > 0.0 { 9.0 } else { 5.0 }) * dt
+    let raw = p
+    h.m = h.m.toward(raw.m, turn)
+    h.hips = go_toward(h.hips, raw.m.of(raw.hips.sub(raw.o)), slide)
+    h.pelvis = h.pelvis.toward(raw.m.seen(raw.pelvis), part)
+    h.chest = h.chest.toward(STILL.toward(raw.pelvis.seen(raw.chest), SPINE), part)
+    h.head = h.head.toward(STILL.toward(raw.chest.seen(raw.head), NECKED), part)
+
+    // The trunk and legs.
+    p.m = h.m
+    p.pelvis = p.m.on(h.pelvis)
+    p.chest = p.pelvis.on(h.chest)
+    p.head = p.chest.on(h.head)
+    p.hips = p.o.add(p.m.apply(h.hips))
+    p.stand()
+    for i in 0..2u64 {
+        let leg = p.m.of(p.ankle[i].sub(p.hip[i])).norm()
+        h.knee[i] = roll_with(h.knee[i], h.leg[i], leg, raw.m.of(raw.knee[i].side), part)
+        h.leg[i] = leg
+        p.knee[i] = joint(p.hip[i], p.ankle[i], THIGH, SHIN, p.m.apply(h.knee[i]))
+    }
+    p.waist = p.pelvis.blend(p.chest, 0.45)
+    p.belly = p.hips.madd(p.pelvis.y, BELLY.y - PELVIS.y)
+    p.ribs = p.belly.madd(p.waist.y, CHEST.y - BELLY.y)
+    p.neck = p.ribs.add(p.chest.apply(v3(0.0, NECK.y - CHEST.y, NECK.z)))
+
+    // The arms.
+    for i in 0..2u64 {
+        let sgn: f32 = if i == 0 { 1.0 } else { -1.0 }
+        h.wrist[i] = go_toward(h.wrist[i], raw.chest.of(raw.wrist[i].sub(raw.ribs)), slide * 1.4)
+        h.clav[i] = h.clav[i].toward(raw.chest.seen(raw.clav[i]), part)
+        h.hand[i] = h.hand[i].toward(raw.chest.seen(raw.hand[i]), part * 1.2)
+        p.clav[i] = p.chest.on(h.clav[i])
+        let root = p.ribs.add(p.chest.apply(v3(CLAV.x * sgn, CLAV.y - CHEST.y, 0.0)))
+        p.shoulder[i] = root.add(p.clav[i].apply(v3((SHOULDER.x - CLAV.x) * sgn, SHOULDER.y - CLAV.y, 0.0)))
+        let arm = p.ribs.add(p.chest.apply(h.wrist[i])).sub(p.shoulder[i])
+        let now = point_toward(h.arm[i], p.chest.of(arm).norm(), part)
+        p.wrist[i] = p.shoulder[i].madd(p.chest.apply(now), clamp(arm.len(), 0.16, (UPPER_ARM + FOREARM) * 0.985))
+        h.elbow[i] = roll_with(h.elbow[i], h.arm[i], now, raw.chest.of(raw.elbow[i].side), part)
+        h.arm[i] = now
+        p.elbow[i] = joint(p.shoulder[i], p.wrist[i], UPPER_ARM, FOREARM, p.chest.apply(h.elbow[i]))
+        p.hand[i] = p.chest.on(h.hand[i])
+    }
+}

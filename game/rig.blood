@@ -62,8 +62,6 @@ priv fn frame_z(ahead: V3, hint: V3) -> M3 {
 /// `b` as seen from `a`: the parts of a direction along each axis of a frame.
 pub fn M3.of(m: M3, v: V3) -> V3 { v3(v.dot(m.x), v.dot(m.y), v.dot(m.z)) }
 
-pub fn M3.blend(a: M3, b: M3, t: f32) -> M3 { frame_y(a.y.mix(b.y, t), a.z.mix(b.z, t)) }
-
 const STILL: M3 = M3 { x: V3 { x: 1.0, y: 0.0, z: 0.0 }, y: V3 { x: 0.0, y: 1.0, z: 0.0 }, z: V3 { x: 0.0, y: 0.0, z: 1.0 } }
 
 /// The board's frame (x: nose, y: up, z: toe side) and the centre of its top.
@@ -447,8 +445,18 @@ priv fn Game.arms(g: Game, mut p: Pose) {
     }
 }
 
-/// The rider as drawn: posed, with the arms where their springs have them, or thrown about in a fall.
+/// The rider as drawn. `Held` keeps any joint from jumping between two frames.
 pub fn Game.figure(g: Game) -> Pose {
+    let p = g.meant()
+    if g.body.ready > 0 {
+        let h = g.body.held
+        h.follow(mut p, g.r, g.body.limp, STEP)
+    }
+    p
+}
+
+/// The pose to be in: with the arms where their springs have them, or thrown about in a fall.
+priv fn Game.meant(g: Game) -> Pose {
     let p = g.posture()
     let l = lay_of(g.r, Stance { m: p.m, o: p.o, path: v3(sin(g.r.dir), 0.0, -cos(g.r.dir)) })
     for i in 0..2u64 {
@@ -547,9 +555,11 @@ pub fn Game.settle(mut g: Game, dt: f32) {
     let gust = sin(g.time * 13.0) * 0.6 + sin(g.time * 21.0 + 2.0) * 0.4
     y.hem_v = y.hem_v.madd(hang.sub(y.hem).mul(130.0).madd(y.hem_v, -9.0).madd(p.pelvis.z, gust * speed * 0.10), dt)
     y.hem = y.hem.madd(y.hem_v, dt).norm()
-    y.ready = 1
     g.body = y
     g.tumble_on(dt)
+    let now = g.meant()
+    g.body.held.follow(mut now, r, g.body.limp, if snap { 1000.0 } else { dt })
+    g.body.ready = 1
 }
 
 /// Where the lower hand is.
@@ -590,7 +600,10 @@ pub fn Game.pose_rider(g: Game, mut out: [f32], o: u64, org: V3) {
     put_bone(mut out, bone_at(o, B_BELLY), p.waist, BELLY, p.belly.sub(org))
     put_bone(mut out, bone_at(o, B_CHEST), p.chest, CHEST, p.ribs.sub(org))
     put_bone(mut out, bone_at(o, B_HEAD), p.head, NECK, p.neck.sub(org))
-    let hem = frame_y(p.pelvis.y.mix(y.hem.mul(-1.0), 0.75), p.pelvis.z)
+    // The skirt swings from the hips, as far as cloth held at the waist can.
+    let fall = p.pelvis.y.cross(y.hem.mul(-1.0))
+    let swing = std.f32.atan2(fall.len(), -p.pelvis.y.dot(y.hem))
+    let hem = if swing > 0.001 { p.pelvis.turned(fall.norm(), min(swing * 0.75, 0.80) * ramp(PI, 2.6, swing)) } else { p.pelvis }
     let waistline = v3(0.0, 0.860, 0.0)
     put_bone(mut out, bone_at(o, B_HEM), hem, waistline, p.hips.madd(p.pelvis.y, waistline.y - PELVIS.y).sub(org))
     for i in 0..2u64 {
