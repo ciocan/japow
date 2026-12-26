@@ -72,7 +72,7 @@ A deploy can change the module while someone is playing. The page sends the hash
 
 ## Nicknames
 
-2 to 12 characters: letters and digits of any script, spaces and `. _ - !`. A short list of bad words is refused, also when written with digits. The page remembers the last name used.
+2 to 12 characters: letters and digits of any script, spaces and `. _ - !`. A short list of English and Romanian bad words is refused, also when written with digits. The page remembers the last name used.
 
 Typing must not steer or restart the game. While the form is open, only the buttons start a new run, and the game ignores keys pressed in a text field.
 

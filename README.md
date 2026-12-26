@@ -87,7 +87,7 @@ bun run wasm fast     # skip the Blood tests
 The page records the time step, steering and buttons of every frame, and the server rides the recording again on the same module to find the score. It never uses the score that the page sends. The rules are in [the design](docs/superpowers/specs/2026-12-26-leaderboard-design.md).
 
 - Names and scores are in the D1 database `japow`. Recordings are in the R2 bucket `japow-runs`, about 3 to 6 KB for each minute, next to every module they were ridden on.
-- `bun run board` lists the entries of japow.run with the server's marks. `slow` means that far more time passed than the run lasted, and `jitter` that the steering turned back faster than a thumb does. Honest players can earn both.
+- `bun run board` counts the games played on japow.run, and lists the entries with the server's marks. `slow` means that far more time passed than the run lasted, and `jitter` that the steering turned back faster than a thumb does. Honest players can earn both.
 - `bun run board hide <id>` takes an entry off, and `show` puts it back.
 - After a change to the ride or the points, raise `SEASON` in `src/server/board.ts`. Both lists start again.
 - A new file in `migrations/` has to be applied before the code that needs it is pushed: `bun run db:live`.

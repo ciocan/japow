@@ -274,3 +274,13 @@ test('names are short, readable and fit for children', () => {
   ]
   for (const n of bad) expect(nickname(n).name).toBeUndefined()
 })
+
+test('Romanian swear words are refused, and the good words around them are not', () => {
+  const bad =
+    'Pula|PULĂ|pulă mea|pula69|pul4|p.u.l.a|sugi pula|sugipula|plm|Muie|mu1e|muieee|muie steaua|pizdă|p1zda|pizdos'
+  const more = 'futuți|fututi|futu-i|curvă|căcat|coaie|labagiu|târfă|tarfe|poponar|bulangiu|gaozar|sloboz|cur'
+  for (const n of `${bad}|${more}`.split('|')) expect([n, nickname(n).wrong]).toEqual([n, 'Pick another name'])
+  const good =
+    'Popular|Manipulator|Populatie|Scapula|Future|Futurama|Curve|Curcubeu|Muierea|Communist|Curtis|Securea|Cacatua'
+  for (const n of good.split('|')) expect([n, nickname(n).name]).toEqual([n, n])
+})
