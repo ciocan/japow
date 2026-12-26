@@ -31,6 +31,9 @@ export const LAB = 8,
 export const FALL = { wash: 1, edge: 2, landing: 3, hit: 4 } as const
 export const STRIP_FLOATS = 66150
 export const TRAIL_N = 512
+/** Floats in one vertex of the rider, and bones that move them. */
+export const RIDER_FLOATS = 15,
+  RIDER_BONES = 22
 
 /** Offsets into the uniform block and draw list. They mirror game/frame.blood. */
 export const U = {
@@ -43,12 +46,12 @@ export const U = {
   patch: 68,
   hole: 72,
   misc: 76,
-  rider: 80,
   fox: 284,
   strips: 448,
   hud: 520,
   events: 560,
   shade: 608,
+  rider: 640,
 }
 export const D = { strips: 1, counts: 130, shadow: 178, puffs: 194, fox: 195, rects: 196 }
 export const KINDS = 16,
@@ -99,7 +102,7 @@ export interface Model {
 export type Readout = Game['hud']
 
 const SIZES = {
-  uni: 640,
+  uni: 904,
   draws: 448,
   inst: 3600 * 8,
   puffs: 640 * 8,
@@ -234,13 +237,14 @@ export class Game {
   prop(kind: number, lod: number) {
     return this.model((...out) => this.e.jp_prop(kind, lod, ...out), 10)
   }
-  body(who: number) {
-    return this.model((...out) => this.e.jp_body(who, ...out), 13)
+  /** 0 is the rider and 1 the fox. */
+  body(who: 0 | 1) {
+    return this.model((...out) => this.e.jp_body(who, ...out), who === 0 ? RIDER_FLOATS : 13)
   }
 
   private model(call: (...out: number[]) => void, floats: number): Model {
-    const nv = 16384 * floats,
-      ni = 65536
+    const nv = 40000 * floats,
+      ni = 240000
     const v = this.alloc(nv * 4),
       ix = this.alloc(ni * 4),
       sizes = this.alloc(16)

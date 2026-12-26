@@ -2,7 +2,7 @@ namespace japow
 
 // The module's exports. The page owns every buffer and passes it in; Blood fills them.
 
-pub const UNI: u64 = 640            // floats in the uniform block
+pub const UNI: u64 = 904            // floats in the uniform block
 pub const DRAWS: u64 = 448          // ints in the draw list
 pub const INST: u64 = 8             // floats per instance
 pub const INST_MAX: u64 = 3600
@@ -19,12 +19,12 @@ const U_ORG: u64 = 64
 const U_PATCH: u64 = 68
 const U_HOLE: u64 = 72
 const U_MISC: u64 = 76
-const U_RIDER: u64 = 80
 const U_FOX: u64 = 284
 const U_STRIPS: u64 = 448
 const U_HUD: u64 = 520
 const U_EVENTS: u64 = 560
 const U_SHADE: u64 = 608
+const U_RIDER: u64 = 640
 
 // Offsets into the draw list.
 const D_STRIPS: u64 = 1
@@ -96,13 +96,7 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
     g.r = Rider { p: v3(x, y, -s), v: v3(0.0, -2.5, -7.0), up: UP, squat: 0.4, safe: 2.0, pace: CRUISE, ..Rider.default() }
     g.start = s
     g.old = g.r.p
-    let (root, rest) = g.tail_root()
-    let from = root
-    for i in 0..3u64 {
-        from = from.madd(rest, TAIL_LEN[i])
-        g.tail[i] = from
-        g.tail_old[i] = from.madd(g.r.v, -STEP)
-    }
+    g.body = Body.fresh(g.r)
     g.cam = Camera { y, tall: 0.6, orbit: if g.mode == TITLE { 1.0 } else { 0.0 }, ..Camera.default() }
     if g.lab() { return }
     for _ in 0..3u32 { g.hatch(g.r.p.add(v3(g.wild() * 2.0, 2.0, 1.0)), 2) }
@@ -539,6 +533,6 @@ pub fn prop(kind: u32, lod: u32, mut v: [f32], mut ix: [u32], mut sizes: [u32]) 
 
 @export("jp_body")
 pub fn body(who: u32, mut v: [f32], mut ix: [u32], mut sizes: [u32]) {
-    let m = sculpt(who)
-    deliver(m.v, m.ix, SKIN_FLOATS, mut v, mut ix, mut sizes)
+    let m = if who == 0 { sculpt_rider() } else { sculpt_fox() }
+    deliver(m.v, m.ix, if who == 0 { RIDER_FLOATS } else { SKIN_FLOATS }, mut v, mut ix, mut sizes)
 }

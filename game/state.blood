@@ -143,6 +143,46 @@ pub struct Camera {
     orbit: f32
 }
 
+/// How the rider's body follows the ride. Nothing here changes it.
+@derive(Copy)
+@repr(C)
+pub struct Body {
+    ready: u32      // 0 until the springs have somewhere to start from
+    look: f32       // where the eyes are turned, -1..1
+    lead: f32       // how far the shoulders have gone into the next turn
+    lead_v: f32
+    hips: f32       // the same for the hips
+    hips_v: f32
+    down: f32       // 1 on the snow, 0 in the air
+    fold: f32       // how far the legs are folded
+    fold_v: f32
+    wind: f32       // radians the shoulders run ahead of the board
+    poke: f32       // how a grab turns, rolls and tips the board under the body
+    roll: f32
+    kick: f32
+    jolt: f32       // the trunk folding over a landing
+    jolt_v: f32
+    v: V3           // the ride's velocity a step ago
+    pull: V3        // its acceleration, smoothed
+    hand: [V3; 2]   // wrists, measured from the board
+    hand_v: [V3; 2]
+    hem: V3         // the way the skirt of the jacket hangs
+    hem_v: V3
+    limp: f32       // 1 while the body falls freely
+    doll: [V3; 15]
+    was: [V3; 15]
+}
+
+/// A body at rest on a rider who has just been set down.
+pub fn Body.fresh(r: Rider) -> Body {
+    let o = V3.default()
+    Body {
+        ready: 0, look: 0.0, lead: 0.0, lead_v: 0.0, hips: 0.0, hips_v: 0.0, down: 1.0, fold: r.squat, fold_v: 0.0,
+        wind: 0.0, poke: 0.0, roll: 0.0, kick: 0.0, jolt: 0.0, jolt_v: 0.0, v: r.v, pull: o,
+        hand: [o, o], hand_v: [o, o], hem: UP.mul(-1.0), hem_v: o, limp: 0.0, doll: [o; 15], was: [o; 15],
+    }
+}
+
 @repr(C)
 pub struct Game {
     seed: i32
@@ -182,8 +222,7 @@ pub struct Game {
     nevents: u32
     r: Rider
     old: V3             // where the board last touched the snow
-    tail: [V3; 3]
-    tail_old: [V3; 3]
+    body: Body
     cam: Camera
     fox: Fox
     birds: [Bird; 64]

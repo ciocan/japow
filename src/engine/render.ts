@@ -1,7 +1,8 @@
 // WebGL2 renderer. It owns GPU resources only; Blood decides what is drawn and where.
 
+import { drawMarks, riderFs, riderVs } from './rider'
 import * as S from './shaders'
-import { STRIP_FLOATS, TRAIL_N, U, D, KINDS, BINS, type Game } from './module'
+import { STRIP_FLOATS, TRAIL_N, U, D, KINDS, BINS, RIDER_BONES, RIDER_FLOATS, type Game } from './module'
 
 const COLS = 189,
   STRIPS = 32,
@@ -11,6 +12,8 @@ const BIRD = 7,
 const TILTED = new Set([...LAID, 13, 15]) // these, the piste basher and fences lie along the slope
 const STRIDE = 10
 const SHADOW = 1024
+const BODY = 1024, // the rider's own shadow map, and half the metres it covers
+  BODY_M = 1.6
 const PX = 121,
   PZ = 131
 
@@ -54,6 +57,10 @@ export class Renderer {
   private frameBuffer!: WebGLBuffer
   private shadow!: WebGLFramebuffer
   private shadowTexture!: WebGLTexture
+  private bodyShadow!: WebGLFramebuffer
+  private bodyTexture!: WebGLTexture
+  private self = new Float32Array(12)
+  private blur = 0.008
   private stripLods!: { first: number; count: number }[]
   private stripV!: WebGLBuffer
   private strips!: WebGLVertexArrayObject[]
@@ -117,13 +124,15 @@ export class Renderer {
       propD: [S.propVs(true), S.solidFs(true)],
       skin: [S.skinVs(false), S.solidFs(false)],
       skinD: [S.skinVs(true), S.solidFs(true)],
+      rider: [riderVs(false), riderFs(false)],
+      riderD: [riderVs(true), riderFs(true)],
       sky: [S.SKY_VS, S.SKY_FS],
       puff: [S.PUFF_VS, S.PUFF_FS],
       flake: [S.FLAKE_VS, S.FLAKE_FS],
       lens: [S.SKY_VS, S.LENS_FS],
     }
     const linked = Object.entries(src).map(([name, [vs, fs]]) => [name, this.program(vs, fs)] as const)
-    const units = { uSnow: 0, uVapour: 1, uShadow: 2, uTrail: 3, uLattice: 4 }
+    const units = { uSnow: 0, uVapour: 1, uShadow: 2, uTrail: 3, uLattice: 4, uBody: 5, uMarks: 6 }
     for (const [name, p] of linked) {
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
         const logs = (gl.getAttachedShaders(p) ?? []).map((s) => gl.getShaderInfoLog(s)).join('\n')
@@ -165,16 +174,25 @@ export class Renderer {
       gl.generateMipmap(gl.TEXTURE_2D)
       if (aniso && kind === 0) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4)
     }
-    const depth = (this.shadowTexture = make(2, gl.LINEAR, gl.LINEAR, gl.CLAMP_TO_EDGE))
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SHADOW, SHADOW)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL)
-    this.shadow = gl.createFramebuffer()
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadow)
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0)
-    gl.drawBuffers([gl.NONE])
-    gl.readBuffer(gl.NONE)
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    const depth = (unit: number, size: number) => {
+      const t = make(unit, gl.LINEAR, gl.LINEAR, gl.CLAMP_TO_EDGE)
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, size, size)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL)
+      const f = gl.createFramebuffer()
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f)
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, t, 0)
+      gl.drawBuffers([gl.NONE])
+      gl.readBuffer(gl.NONE)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      return [t, f] as const
+    }
+    ;[this.shadowTexture, this.shadow] = depth(2, SHADOW)
+    ;[this.bodyTexture, this.bodyShadow] = depth(5, BODY)
+    make(6, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR, gl.CLAMP_TO_EDGE)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, drawMarks())
+    gl.generateMipmap(gl.TEXTURE_2D)
+    if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4)
     make(3, gl.LINEAR, gl.LINEAR, gl.REPEAT)
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RG16F, TRAIL_N, TRAIL_N)
     make(4, gl.NEAREST, gl.NEAREST, gl.CLAMP_TO_EDGE)
@@ -274,15 +292,17 @@ export class Renderer {
         this.props.push({ vao, count: m.indices })
       }
     }
-    this.bodies = [0, 1].map((who) => {
-      const m = game.body(who)
+    this.bodies = ([0, 1] as const).map((who) => {
+      const m = game.body(who),
+        floats = who === 0 ? RIDER_FLOATS : 13
       const vao = gl.createVertexArray()
       gl.bindVertexArray(vao)
       this.buffer(gl.ARRAY_BUFFER, m.v)
-      this.attrib(0, 3, 13, 0)
-      this.attrib(1, 3, 13, 3)
-      this.attrib(2, 4, 13, 6)
-      this.attrib(3, 3, 13, 10)
+      this.attrib(0, 3, floats, 0)
+      this.attrib(1, 3, floats, 3)
+      this.attrib(2, 4, floats, 6)
+      this.attrib(3, 3, floats, 10)
+      if (who === 0) this.attrib(4, 2, floats, 13)
       this.buffer(gl.ELEMENT_ARRAY_BUFFER, m.ix)
       return { vao, count: m.indices }
     })
@@ -345,6 +365,9 @@ export class Renderer {
     if (u.uRider) gl.uniform4f(u.uRider, ...this.rider)
     if (u.uShade) gl.uniform4fv(u.uShade, this.shade)
     if (u.uFar) gl.uniform1f(u.uFar, this.far)
+    if (u.uSelf) gl.uniform4fv(u.uSelf, this.self)
+    if (u.uBlur) gl.uniform1f(u.uBlur, this.blur)
+    if (u.uGlow) gl.uniform1f(u.uGlow, this.glow)
     return u
   }
 
@@ -369,18 +392,42 @@ export class Renderer {
     this.elements(model.count, 0, n)
   }
 
-  private bodiesPass(name: string, game: Game) {
+  private drawRider(name: string, game: Game) {
     const gl = this.gl,
       u = this.use(name)
-    if (u.uGlow) gl.uniform1f(u.uGlow, this.glow)
-    gl.uniform4fv(u.uBones, game.uni, U.rider, 204)
+    gl.uniform4fv(u.uBones, game.uni, U.rider, RIDER_BONES * 12)
     gl.bindVertexArray(this.bodies[0].vao)
     this.elements(this.bodies[0].count)
-    if (game.draws[D.fox]) {
-      gl.uniform4fv(u.uBones, game.uni, U.fox, 156)
-      gl.bindVertexArray(this.bodies[1].vao)
-      this.elements(this.bodies[1].count)
-    }
+  }
+
+  private drawFox(name: string, game: Game) {
+    if (!game.draws[D.fox]) return
+    const gl = this.gl,
+      u = this.use(name)
+    gl.uniform4fv(u.uBones, game.uni, U.fox, 156)
+    gl.bindVertexArray(this.bodies[1].vao)
+    this.elements(this.bodies[1].count)
+  }
+
+  /** Aim the rider's shadow map from the sun at the rider's belly, in whole texels so its edges stay still. */
+  private aimSelf(f: Float32Array) {
+    const [x, y, z] = f.subarray(U.sky, U.sky + 3),
+      l = Math.hypot(x, z) || 1
+    // Across, up and toward the sun.
+    const across = [z / l, 0, -x / l],
+      up = [y * across[2] - z * across[1], z * across[0] - x * across[2], x * across[1] - y * across[0]]
+    const b = U.rider + 12 // the chest bone, which holds a point 1 m up the model
+    const at = [0, 4, 8].map((r) => f[b + r + 3] + f[b + r + 1] * 0.95)
+    const step = (2 * BODY_M) / BODY
+    ;[across, up].forEach((axis, i) => {
+      const mid = Math.round((axis[0] * at[0] + axis[1] * at[1] + axis[2] * at[2]) / step) * step
+      this.self.set(axis.map((v) => v / (2 * BODY_M)), i * 4)
+      this.self[i * 4 + 3] = 0.5 - mid / (2 * BODY_M)
+    })
+    // Depth grows away from the sun, and takes in the ground far below a jump.
+    const deep = 60,
+      mid = x * at[0] + y * at[1] + z * at[2]
+    this.self.set([-x / deep, -y / deep, -z / deep, (mid + 2.5) / deep], 8)
   }
 
   draw(game: Game, dt: number) {
@@ -396,6 +443,9 @@ export class Renderer {
     this.shade = f.subarray(U.shade, U.shade + 24)
     this.glow = f[U.sky + 3] * 0.1
     this.motion(f, dt)
+    this.aimSelf(f)
+    // The sun is not a point, so the shadow of a rider in the air is soft.
+    this.blur = 0.007 + 0.014 * Math.min(air, 2)
 
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.frameBuffer)
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, f, 0, 80)
@@ -435,8 +485,15 @@ export class Renderer {
       this.instances(u, this.props[kind * 3 + 1], first, n, kind)
       first += n
     }
-    this.bodiesPass('skinD', game)
+    this.drawFox('skinD', game)
+    gl.activeTexture(gl.TEXTURE5)
+    gl.bindTexture(gl.TEXTURE_2D, null)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.bodyShadow)
+    gl.viewport(0, 0, BODY, BODY)
+    gl.clear(gl.DEPTH_BUFFER_BIT)
+    this.drawRider('riderD', game)
     gl.disable(gl.POLYGON_OFFSET_FILL)
+    gl.bindTexture(gl.TEXTURE_2D, this.bodyTexture)
     gl.activeTexture(gl.TEXTURE2)
     gl.bindTexture(gl.TEXTURE_2D, this.shadowTexture)
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
@@ -444,7 +501,8 @@ export class Renderer {
     // Solid things, near ones first.
     gl.viewport(0, 0, this.canvas.width, this.canvas.height)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
-    this.bodiesPass('skin', game)
+    this.drawRider('rider', game)
+    this.drawFox('skin', game)
     // Close props first, with the program that can dissolve them, then the rest.
     for (const close of [true, false]) {
       u = this.use(close ? 'close' : 'prop')

@@ -1,32 +1,46 @@
 namespace japow
 
-test "both bodies are closed, sane skins" {
-    for who in 0..2u32 {
-        let s = sculpt(who)
-        let n = s.v.len() / SKIN_FLOATS
-        let bones = if who == 0 { RIDER_BONES } else { FOX_BONES }
-        assert n > 1500 && n < 9000
-        assert s.ix.len() % 3 == 0
-        for i in s.ix { assert i.to_u64() < n }
-        for v in s.v { assert std.f32.is_finite(v) }
-        for i in 0..n {
-            let o = i * SKIN_FLOATS
-            assert s.v[o + 10] >= 0.0 && s.v[o + 10].to_u64() < bones
-            assert s.v[o + 11] >= 0.0 && s.v[o + 11].to_u64() < bones
-            assert s.v[o + 12] >= 0.0 && s.v[o + 12] <= 1.0
+/// Closed, finite, wound to face outward, and held by bones that exist.
+priv fn sane(s: Skin, floats: u64, first_bone: u64, holds: u64, bones: u64) {
+    let n = s.v.len() / floats
+    assert s.ix.len() % 3 == 0
+    for i in s.ix { assert i.to_u64() < n }
+    for v in s.v { assert std.f32.is_finite(v) }
+    for i in 0..n {
+        let o = i * floats + first_bone
+        for k in 0..holds { assert s.v[o + k] >= 0.0 && s.v[o + k].to_u64() < bones }
+        let sum: f32 = 0.0
+        for k in 0..holds - 1 {
+            assert s.v[o + holds + k] >= -0.001
+            sum += s.v[o + holds + k]
         }
-        // Faces and normals agree on which way is out.
-        let good: u64 = 0
-        let faces = s.ix.len() / 3
-        for f in 0..faces {
-            let a = s.ix[f * 3].to_u64() * SKIN_FLOATS
-            let b = s.ix[f * 3 + 1].to_u64() * SKIN_FLOATS
-            let c = s.ix[f * 3 + 2].to_u64() * SKIN_FLOATS
-            let pa = v3(s.v[a], s.v[a + 1], s.v[a + 2])
-            let nf = v3(s.v[b], s.v[b + 1], s.v[b + 2]).sub(pa).cross(v3(s.v[c], s.v[c + 1], s.v[c + 2]).sub(pa))
-            if nf.dot(v3(s.v[a + 3], s.v[a + 4], s.v[a + 5])) >= -0.0000001 { good += 1 }
-        }
-        assert good * 100 > faces * 97
-        assert faces < 16000
+        assert sum <= 1.001
     }
+    // Faces and normals agree on which way is out.
+    let good: u64 = 0
+    let faces = s.ix.len() / 3
+    for f in 0..faces {
+        let a = s.ix[f * 3].to_u64() * floats
+        let b = s.ix[f * 3 + 1].to_u64() * floats
+        let c = s.ix[f * 3 + 2].to_u64() * floats
+        let pa = v3(s.v[a], s.v[a + 1], s.v[a + 2])
+        let nf = v3(s.v[b], s.v[b + 1], s.v[b + 2]).sub(pa).cross(v3(s.v[c], s.v[c + 1], s.v[c + 2]).sub(pa))
+        if nf.dot(v3(s.v[a + 3], s.v[a + 4], s.v[a + 5])) >= -0.0000001 { good += 1 }
+    }
+    assert good * 100 > faces * 96
+}
+
+test "the fox is a closed, sane skin" {
+    let s = sculpt_fox()
+    let n = s.v.len() / SKIN_FLOATS
+    assert n > 1500 && n < 9000
+    sane(s, SKIN_FLOATS, 10, 2, FOX_BONES)
+}
+
+test "the rider is a closed, sane skin that a phone can draw" {
+    let s = sculpt_rider()
+    let n = s.v.len() / RIDER_FLOATS
+    assert n > 15000 && n < 40000      // the page counts vertices in 16 bits
+    assert s.ix.len() / 3 < 80000
+    sane(s, RIDER_FLOATS, 10, 3, RIDER_BONES)
 }

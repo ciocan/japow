@@ -1,24 +1,16 @@
 namespace japow
 
-// The rider and the fox, sculpted as signed distance fields and polygonised once at start-up.
-// Both are modelled facing +Z with +X on their left, in metres.
+// The fox, sculpted as a signed distance field, and the surface nets that polygonise it and the rider at start-up.
+// It is modelled facing +Z with +X on its left, in metres. The rider is in rider.blood.
 
-pub const RIDER_BONES: u64 = 17
 pub const FOX_BONES: u64 = 13
 pub const SKIN_FLOATS: u64 = 13     // position, normal, colour, material, bone a, bone b, weight of a
 
-const MUSTARD: V3 = V3 { x: 0.80, y: 0.42, z: 0.035 }
-const INDIGO: V3 = V3 { x: 0.030, y: 0.055, z: 0.150 }
-const SLATE: V3 = V3 { x: 0.055, y: 0.085, z: 0.155 }
-const WOOL: V3 = V3 { x: 0.74, y: 0.66, z: 0.54 }
-const BERRY: V3 = V3 { x: 0.52, y: 0.050, z: 0.060 }
-const RUSSET: V3 = V3 { x: 0.58, y: 0.185, z: 0.040 }
 const PELT: V3 = V3 { x: 0.60, y: 0.235, z: 0.065 }
-const CHEEK: V3 = V3 { x: 0.66, y: 0.40, z: 0.29 }
-const BOOT: V3 = V3 { x: 0.045, y: 0.042, z: 0.045 }
+const WOOL: V3 = V3 { x: 0.74, y: 0.66, z: 0.54 }
 
 @derive(Copy, Eq)
-enum Part { None, Jacket, Cuff, Mitten, Pants, Boots, Skin, Gaiter, Beanie, Trim, Lens, Strap, Tail, Coat, Sock, Nose }
+enum Part { None, Tail, Coat, Sock, Nose }
 
 /// The nearest surface found so far.
 @derive(Copy)
@@ -52,54 +44,6 @@ priv fn ellipsoid(p: V3, c: V3, r: V3) -> f32 {
     k0 * (k0 - 1.0) / k1
 }
 
-priv fn rider_field(p: V3) -> Near {
-    let q = v3(abs(p.x), p.y, p.z)
-    let n = Near { d: 9.0, part: .None }
-    if p.y > 0.80 {
-        // Jacket: a padded trunk, shoulders, hem and a hood lying on the back.
-        let flat = v3(p.x, p.y, p.z * 1.22)
-        n.join(capsule(flat, v3(0.0, 1.02, 0.0), v3(0.0, 1.33, 0.0), 0.148, 0.156) * 0.88, .Jacket)
-        n.melt(capsule(q, v3(0.0, 1.395, 0.0), v3(0.165, 1.395, 0.0), 0.088, 0.080), .Jacket, 0.08)
-        n.melt(ellipsoid(p, v3(0.0, 0.935, 0.0), v3(0.182, 0.080, 0.150)), .Jacket, 0.05)
-        n.melt(ellipsoid(p, v3(0.0, 1.475, -0.105), v3(0.115, 0.072, 0.080)), .Jacket, 0.04)
-        n.melt(capsule(q, v3(0.19, 1.40, 0.0), v3(0.40, 1.20, 0.0), 0.079, 0.069), .Jacket, 0.05)
-        n.melt(capsule(q, v3(0.40, 1.20, 0.0), v3(0.575, 1.025, 0.0), 0.070, 0.062), .Jacket, 0.03)
-        n.melt(capsule(q, v3(0.585, 1.015, 0.0), v3(0.600, 1.000, 0.0), 0.062, 0.060), .Cuff, 0.01)
-        n.melt(capsule(q, v3(0.625, 0.975, 0.0), v3(0.690, 0.910, 0.005), 0.052, 0.047), .Mitten, 0.02)
-        n.melt(capsule(q, v3(0.640, 0.965, 0.03), v3(0.668, 0.945, 0.078), 0.025, 0.021), .Mitten, 0.02)
-    }
-    if p.y > 1.38 {
-        n.join(capsule(p, v3(0.0, 1.45, 0.0), v3(0.0, 1.53, 0.012), 0.078, 0.074), .Gaiter)
-        n.join(ellipsoid(p, v3(0.0, 1.655, 0.015), v3(0.089, 0.112, 0.101)), .Skin)
-        n.melt(ellipsoid(p, v3(0.0, 1.585, 0.036), v3(0.080, 0.056, 0.086)), .Gaiter, 0.02)
-        let cap = ellipsoid(p, v3(0.0, 1.700, -0.004), v3(0.114, 0.118, 0.121))
-        n.join(max(cap, 1.690 - p.y + p.z * 0.12), .Beanie)
-        n.melt(ellipsoid(p, v3(0.0, 1.708, 0.0), v3(0.122, 0.028, 0.128)), .Trim, 0.012)
-        let ear = v3(q.x, p.y, p.z * 1.7)
-        n.melt(capsule(ear, v3(0.064, 1.785, 0.0), v3(0.092, 1.895, -0.012), 0.043, 0.007) * 0.75, .Beanie, 0.02)
-        n.join(capsule(ear, v3(0.066, 1.795, 0.040), v3(0.087, 1.865, 0.020), 0.023, 0.005) * 0.75, .Trim)
-        n.join(ellipsoid(p, v3(0.0, 1.668, 0.004), v3(0.108, 0.018, 0.112)), .Strap)
-        n.join(ellipsoid(p, v3(0.0, 1.663, 0.078), v3(0.093, 0.050, 0.036)), .Strap)
-        n.join(ellipsoid(p, v3(0.0, 1.663, 0.088), v3(0.085, 0.042, 0.037)), .Lens)
-    }
-    if p.y < 1.08 {
-        n.melt(ellipsoid(p, v3(0.0, 0.90, 0.0), v3(0.158, 0.115, 0.128)), .Pants, 0.01)
-        n.melt(capsule(q, v3(0.095, 0.90, 0.0), v3(0.14, 0.50, 0.0), 0.100, 0.081), .Pants, 0.04)
-        n.melt(capsule(q, v3(0.14, 0.50, 0.0), v3(0.17, 0.17, 0.0), 0.081, 0.086), .Pants, 0.03)
-        let foot = capsule(q, v3(0.17, 0.058, -0.055), v3(0.17, 0.052, 0.125), 0.060, 0.054)
-        n.join(max(foot, -p.y), .Boots)
-        n.melt(capsule(q, v3(0.17, 0.06, -0.02), v3(0.17, 0.20, -0.02), 0.064, 0.066), .Boots, 0.02)
-    }
-    if p.z < 0.0 && p.y > 0.6 && p.y < 1.1 {
-        let fluff = 0.010 * (noise(p.x * 34.0 + 50.0, p.z * 22.0 + p.y * 30.0) - 0.5)
-        let t0 = capsule(p, v3(0.0, 0.95, -0.11), v3(0.0, 0.84, -0.34), 0.034, 0.078)
-        let t1 = capsule(p, v3(0.0, 0.84, -0.34), v3(0.0, 0.80, -0.60), 0.078, 0.100)
-        let t2 = capsule(p, v3(0.0, 0.80, -0.60), v3(0.0, 0.90, -0.88), 0.100, 0.010)
-        n.join(min(t0, min(t1, t2)) + fluff, .Tail)
-    }
-    n
-}
-
 priv fn fox_field(p: V3) -> Near {
     let q = v3(abs(p.x), p.y, p.z)
     let n = Near { d: 9.0, part: .None }
@@ -123,21 +67,10 @@ priv fn fox_field(p: V3) -> Near {
     n
 }
 
-/// Colour and shading for a point on the surface.
-priv fn paint(who: u32, part: Part, p: V3) -> (V3, f32) {
+/// Colour and shading for a point on the fox.
+priv fn paint(part: Part, p: V3) -> (V3, f32) {
     match part {
-        .Jacket => (if p.y > 1.335 { INDIGO } else { MUSTARD }, MATTE),
-        .Cuff => (INDIGO, MATTE),
-        .Mitten => (BERRY, MATTE),
-        .Pants => (SLATE, MATTE),
-        .Boots => (BOOT, GLOSS),
-        .Skin => (CHEEK, MATTE),
-        .Gaiter => (WOOL, MATTE),
-        .Beanie => (if p.y > 1.868 { INK } else { RUSSET }, FUR),
-        .Trim => (WOOL, FUR),
-        .Lens => (v3(0.10, 0.035, 0.015), GLOSS),
-        .Strap => (INK, MATTE),
-        .Tail => (if who == 0 { RUSSET } else { PELT }.mix(WOOL, ramp(-0.66, -0.74, p.z)), FUR),
+        .Tail => (PELT.mix(WOOL, ramp(-0.66, -0.74, p.z)), FUR),
         .Coat => {
             let white = max(
                 ramp(0.40, 0.33, p.y) * ramp(0.02, 0.12, p.z),
@@ -174,32 +107,11 @@ priv fn Pull.settle(s: Pull, soft: f32) -> Bind {
     Bind { a: s.a, b: s.b, w: 0.5 + 0.5 * ramp(0.0, soft, s.next - s.best) }
 }
 
-/// Which bones move a point.
-priv fn bind(who: u32, part: Part, p: V3) -> Bind {
+/// Which bones move a point of the fox.
+priv fn bind(part: Part, p: V3) -> Bind {
     let q = v3(abs(p.x), p.y, p.z)
     let left = p.x >= 0.0
     let s = Pull { best: 9.0, next: 9.0, a: 0.0, b: 0.0 }
-    if who == 0 {
-        match part {
-            .Skin | .Beanie | .Trim | .Lens | .Strap => { return Bind { a: 2.0, b: 2.0, w: 1.0 } }
-            .Gaiter => { return Bind { a: 2.0, b: 1.0, w: ramp(1.46, 1.55, p.y) } }
-            .Boots => { return Bind { a: if left { 11.0 } else { 12.0 }, b: 0.0, w: 1.0 } }
-            .Tail => {
-                if p.z > -0.47 { return Bind { a: 14.0, b: 13.0, w: ramp(-0.22, -0.44, p.z) } }
-                return Bind { a: 15.0, b: 14.0, w: ramp(-0.48, -0.70, p.z) }
-            }
-            _ => ()
-        }
-        let arm: f32 = if left { 3.0 } else { 5.0 }
-        let leg: f32 = if left { 7.0 } else { 9.0 }
-        s.offer(capsule(p, v3(0.0, 0.88, 0.0), v3(0.0, 0.97, 0.0), 0.14, 0.15), 0.0)
-        s.offer(capsule(p, v3(0.0, 1.18, 0.0), v3(0.0, 1.42, 0.0), 0.16, 0.13), 1.0)
-        s.offer(capsule(q, v3(0.23, 1.365, 0.0), v3(0.40, 1.20, 0.0), 0.07, 0.07), arm)
-        s.offer(capsule(q, v3(0.42, 1.18, 0.0), v3(0.70, 0.90, 0.0), 0.07, 0.05), arm + 1.0)
-        s.offer(capsule(q, v3(0.10, 0.82, 0.0), v3(0.14, 0.52, 0.0), 0.09, 0.08), leg)
-        s.offer(capsule(q, v3(0.14, 0.48, 0.0), v3(0.17, 0.10, 0.0), 0.08, 0.08), leg + 1.0)
-        return s.settle(0.10)
-    }
     match part {
         .Nose => { return Bind { a: 2.0, b: 2.0, w: 1.0 } }
         .Tail => { return Bind { a: 12.0, b: 11.0, w: ramp(-0.44, -0.64, p.z) } }
@@ -221,14 +133,24 @@ priv fn bind(who: u32, part: Part, p: V3) -> Bind {
 
 pub struct Skin { v: Vec<f32>, ix: Vec<u32> }
 
-priv fn field(who: u32, p: V3) -> Near { if who == 0 { rider_field(p) } else { fox_field(p) } }
+/// Points on a surface, and triangles wound to face outward.
+priv struct Shell { p: Vec<V3>, ix: Vec<u32> }
 
-pub fn sculpt(who: u32) -> Skin {
-    let h: f32 = if who == 0 { 0.0260 } else { 0.0190 }
-    let lo = if who == 0 { v3(-0.82, -0.05, -0.95) } else { v3(-0.22, -0.03, -0.92) }
-    let nx: u64 = if who == 0 { 64 } else { 24 }
-    let ny: u64 = if who == 0 { 80 } else { 44 }
-    let nz: u64 = if who == 0 { 48 } else { 80 }
+const FOX: u32 = 1
+
+/// The nearest surface of the fox or of one piece of the rider.
+priv fn field(what: u32, p: V3) -> Near {
+    match what {
+        FOX => fox_field(p),
+        P_JACKET => Near { d: jacket_field(p), part: .None },
+        P_PANTS => Near { d: pants_field(p), part: .None },
+        P_HEAD => Near { d: head_field(p), part: .None },
+        P_GLOVE => Near { d: glove_field(p), part: .None },
+        _ => Near { d: boot_field(p), part: .None },
+    }
+}
+
+priv fn shell(what: u32, lo: V3, nx: u64, ny: u64, nz: u64, h: f32) -> Shell {
     let d = Vec.filled(nx * ny * nz, 9.0f32)
 
     // Skip 4^3 blocks that the surface cannot reach.
@@ -236,13 +158,13 @@ pub fn sculpt(who: u32) -> Skin {
         for by in 0..ny / 4 {
             for bx in 0..nx / 4 {
                 let c = v3((bx * 4).to_f32() + 1.5, (by * 4).to_f32() + 1.5, (bz * 4).to_f32() + 1.5)
-                let mid = field(who, lo.madd(c, h)).d
+                let mid = field(what, lo.madd(c, h)).d
                 let far = abs(mid) > h * 4.6
                 for z in bz * 4..bz * 4 + 4 {
                     for y in by * 4..by * 4 + 4 {
                         for x in bx * 4..bx * 4 + 4 {
                             d[(z * ny + y) * nx + x] = if far { mid }
-                                else { field(who, lo.madd(v3(x.to_f32(), y.to_f32(), z.to_f32()), h)).d }
+                                else { field(what, lo.madd(v3(x.to_f32(), y.to_f32(), z.to_f32()), h)).d }
                         }
                     }
                 }
@@ -250,7 +172,7 @@ pub fn sculpt(who: u32) -> Skin {
         }
     }
 
-    let out = Skin { v: [], ix: [] }
+    let out = Shell { p: [], ix: [] }
     let cell = Vec.filled(nx * ny * nz, 0u32)
     let step: [u64; 3] = [1, nx, nx * ny]
     for z in 0..nz - 1 {
@@ -282,8 +204,8 @@ pub fn sculpt(who: u32) -> Skin {
                 }
                 if hits == 0.0 { continue }
                 let p = lo.madd(v3(x.to_f32(), y.to_f32(), z.to_f32()).madd(sum, 1.0 / hits), h)
-                out.put(who, p)
-                cell[o] = (out.v.len() / SKIN_FLOATS).to_u32()
+                out.p.push(p)
+                cell[o] = out.p.len().to_u32()
             }
         }
     }
@@ -303,16 +225,24 @@ pub fn sculpt(who: u32) -> Skin {
                     let c = cell[o]
                     let e = cell[o - u]
                     if a == 0 || b == 0 || c == 0 || e == 0 { continue }
-                    if inside { out.quad(a - 1, b - 1, c - 1, e - 1) } else { out.quad(a - 1, e - 1, c - 1, b - 1) }
+                    let ix = if inside { [a, b, c, a, c, e] } else { [a, e, c, a, c, b] }
+                    for i in ix { out.ix.push(i - 1) }
                 }
             }
         }
     }
-    if who == 0 { out.weld(snowboard(), 16.0) }
     out
 }
 
-priv fn Skin.quad(mut s: Skin, a: u32, b: u32, c: u32, d: u32) {
+pub fn sculpt_fox() -> Skin {
+    let net = shell(FOX, v3(-0.22, -0.03, -0.92), 24, 44, 80, 0.0190)
+    let s = Skin { v: [], ix: [] }
+    for p in net.p { s.put(p) }
+    for i in net.ix { s.ix.push(i) }
+    s
+}
+
+pub fn Skin.quad(mut s: Skin, a: u32, b: u32, c: u32, d: u32) {
     let ix = [a, b, c, a, c, d]
     for i in ix { s.ix.push(i) }
 }
@@ -322,66 +252,14 @@ priv fn Skin.push(mut s: Skin, p: V3, n: V3, c: V3, mat: f32, b: Bind) {
     for x in row { s.v.push(x) }
 }
 
-priv fn Skin.put(mut s: Skin, who: u32, p: V3) {
+priv fn Skin.put(mut s: Skin, p: V3) {
     let e: f32 = 0.006
     let n = v3(
-        field(who, v3(p.x + e, p.y, p.z)).d - field(who, v3(p.x - e, p.y, p.z)).d,
-        field(who, v3(p.x, p.y + e, p.z)).d - field(who, v3(p.x, p.y - e, p.z)).d,
-        field(who, v3(p.x, p.y, p.z + e)).d - field(who, v3(p.x, p.y, p.z - e)).d,
+        field(FOX, v3(p.x + e, p.y, p.z)).d - field(FOX, v3(p.x - e, p.y, p.z)).d,
+        field(FOX, v3(p.x, p.y + e, p.z)).d - field(FOX, v3(p.x, p.y - e, p.z)).d,
+        field(FOX, v3(p.x, p.y, p.z + e)).d - field(FOX, v3(p.x, p.y, p.z - e)).d,
     ).norm()
-    let part = field(who, p).part
-    let (col, mat) = paint(who, part, p)
-    s.push(p, n, col, mat, bind(who, part, p))
-}
-
-/// Add a rigid mesh that follows one bone.
-priv fn Skin.weld(mut s: Skin, m: Mesh, bone: f32) {
-    let base = (s.v.len() / SKIN_FLOATS).to_u32()
-    for i in 0..m.count().to_u64() {
-        let o = i * FLOATS
-        s.push(
-            v3(m.v[o], m.v[o + 1], m.v[o + 2]), v3(m.v[o + 3], m.v[o + 4], m.v[o + 5]),
-            v3(m.v[o + 6], m.v[o + 7], m.v[o + 8]), m.v[o + 9], Bind { a: bone, b: bone, w: 1.0 },
-        )
-    }
-    for i in m.ix { s.ix.push(base + i) }
-}
-
-/// A 1.62 m swallowtail powder board. +X is the nose, +Z the toe side, y = 0 its running surface.
-priv fn snowboard() -> Mesh {
-    let m = Mesh.new()
-    for side in 0..2u32 {
-        let first = m.count()
-        for i in 0..29u32 {
-            let t = i.to_f32() / 28.0
-            let x = -0.80 + 1.62 * t
-            let nose = ramp(0.50, 0.82, x)
-            let tail = ramp(-0.60, -0.80, x)
-            let half = 0.128 + 0.030 * ramp(0.0, 0.52, abs(x + 0.04)) - 0.045 * tail
-            half *= sqrt(max(1.0 - nose * nose * 0.985, 0.0))
-            let y = 0.17 * nose * nose + 0.045 * tail * tail
-            for j in 0..7u32 {
-                let w = j.to_f32() / 3.0 - 1.0
-                // The tail is notched: its centre stops short of the tips.
-                let notch = 0.13 * tail * (1.0 - abs(w))
-                let top = side == 0
-                let c = v3(x + notch, w * half, if top { 1.0 } else { 0.0 })
-                let n = v3(-0.7 * nose * (if top { 1.0 } else { -1.0 }), if top { 1.0 } else { -1.0 }, 0.0).norm()
-                m.vert(v3(x + notch, y + (if top { 0.014 } else { 0.0 }), w * half), n, c, DECK)
-            }
-        }
-        for i in 0..28u32 {
-            for j in 0..6u32 {
-                let a = first + i * 7 + j
-                if side == 0 { m.quad(a, a + 1, a + 8, a + 7) } else { m.quad(a, a + 7, a + 8, a + 1) }
-            }
-        }
-    }
-    for i in 0..2u64 {
-        let x: f32 = if i == 0 { -0.25 } else { 0.27 }
-        m.slab(v3(x, 0.024, 0.0), v3(0.062, 0.012, 0.135), INK, MATTE)
-        m.slab(v3(x, 0.125, -0.122), v3(0.060, 0.105, 0.010), INK.mul(1.8), GLOSS)
-        m.slab(v3(x, 0.115, 0.045), v3(0.076, 0.014, 0.040), BERRY.mul(0.7), GLOSS)
-    }
-    m
+    let part = field(FOX, p).part
+    let (col, mat) = paint(part, p)
+    s.push(p, n, col, mat, bind(part, p))
 }

@@ -1,0 +1,164 @@
+// A photo studio for the rider. Loaded into the running page by a Playwright snippet:
+//
+//   await page.addInitScript(() => { window.requestAnimationFrame = (f) => { window.__next = f; return 1 } })
+//   await page.goto('http://localhost:4173/?edge=run')
+//   await page.evaluate(async (o) => (await import('/tools/browser/studio.js')).shoot(o), { ... })
+//
+// `shoot` rides a script and draws the moments you ask for from several cameras on one sheet.
+
+const unit = (a) => {
+  const l = Math.hypot(...a)
+  return a.map((v) => v / l)
+}
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+/** Point the frame's camera from `eye` at `to`. Mirrors put_view in game/frame.blood. */
+function aim(game, U, eye, to, tall, aspect) {
+  const u = game.uni,
+    f = unit(to.map((v, i) => v - eye[i])),
+    r = unit(cross(f, [0, 1, 0])),
+    up = cross(r, f)
+  const near = 0.12,
+    far = 900,
+    za = (far + near) / (far - near),
+    zb = (-2 * far * near) / (far - near)
+  const rows = [r.map((v) => v / (tall * aspect)), up.map((v) => v / tall), f.map((v) => v * za), f]
+  rows.forEach((row, i) => {
+    for (let k = 0; k < 3; k++) u[U.view + k * 4 + i] = row[k]
+    u[U.view + 12 + i] = -dot(row, eye)
+  })
+  u[U.view + 14] += zb
+  u.set(eye, U.eye)
+  u.set([...r, tall], U.basis)
+  u.set([...up, aspect], U.basis + 4)
+  u.set(f, U.basis + 8)
+}
+
+/** Where the cameras stand: metres ahead of, to the right of and above the hips, and tan of half the lens. */
+const CAMERAS = {
+  behind: [-3.4, 0, 0.5, 0.36],
+  ahead: [3.4, 0, 1.0, 0.36],
+  left: [0.3, -3.4, 0.35, 0.36],
+  right: [0.3, 3.4, 0.35, 0.36],
+  over: [-1.2, 0.3, 3.6, 0.36],
+  face: [1.7, 0.5, 0.55, 0.3],
+  back: [-1.7, 0.6, 0.6, 0.3],
+}
+
+/** What the thumbs do in each script, given the readout, seconds since it was ready, and a scratch object. */
+const SCRIPTS = {
+  /** Full lean one way then the other, `half` seconds each. */
+  carve: (h, t, o) => [(Math.floor(t / (o.half ?? 1.1)) % 2 ? -1 : 1) * (o.first ?? 1) * (o.depth ?? 1), 0, 0],
+  /** Hold one edge. */
+  hold: (h, t, o) => [(o.first ?? 1) * (o.depth ?? 1), 0, 0],
+  straight: () => [0, 0, 0],
+  /** Jump at once, then `flags` once in the air, holding a grab if asked. */
+  jump: (h, t, o, m) => {
+    if (h.air === 0 && !m.up) {
+      m.up = t > 0.3
+      return [0, 0, m.up ? 1 : 0]
+    }
+    if (h.air > (o.wait ?? 0.03) && !m.sent) {
+      m.sent = true
+      return [0, o.grab ? 1 : 0, o.flags ?? 0]
+    }
+    return [0, o.grab && h.air > 0 && h.air < (o.until ?? 9) ? 1 : 0, 0]
+  },
+}
+
+/**
+ * Ride and photograph.
+ * @param o.seed, o.mode mountain and mode (RUN practice is 35)
+ * @param o.at metres of the run where the script begins; o.chunk waits for a kind of chunk instead
+ * @param o.times seconds into the script to photograph
+ * @param o.cams names from CAMERAS, or 'chase' for the game's own camera
+ */
+export async function shoot(o) {
+  const { game, renderer, begin, U, D } = window.japow
+  const cams = o.cams ?? ['behind', 'ahead', 'left'],
+    W = o.w ?? 400,
+    H = o.h ?? 340,
+    cols = o.times.length
+  let sheet = document.getElementById('sheet')
+  if (!sheet) {
+    sheet = document.body.appendChild(document.createElement('canvas'))
+    sheet.id = 'sheet'
+  }
+  sheet.width = W * cols
+  sheet.height = H * cams.length
+  sheet.style.cssText = 'position:fixed;left:0;top:0;z-index:99999'
+  const ink = sheet.getContext('2d')
+  const mode = o.mode ?? 3
+  game.start(o.seed ?? 4242, mode + (o.add ?? 32))
+  for (let i = 0; i < 4000; i++) {
+    const k = game.build(64)
+    if (k === -2) break
+    if (k >= 0) renderer.strip(k, game.stage)
+  }
+  renderer.freshTrail = true
+  renderer.lastEye = null
+  const dt = 1 / 60,
+    memory = {},
+    log = []
+  let start = -1,
+    t = 0,
+    shot = 0
+  for (let i = 0; i < 60 * (o.limit ?? 150) && shot < cols; i++) {
+    for (let j = 0; j < 2; j++) {
+      const k = game.build(3)
+      if (k >= 0) renderer.strip(k, game.stage)
+    }
+    let h = game.hud
+    if (start < 0) {
+      const off = h.world % 60
+      const ready = o.chunk === undefined ? h.metres > (o.at ?? 40) : h.chunk === o.chunk && off > (o.off ?? 20) && h.metres > (o.at ?? 0)
+      if (ready && h.air === 0 && h.tumble <= 0) start = t
+    }
+    const since = start < 0 ? -1 : t - start
+    const risky = o.line !== 'safe'
+    const guide = () => {
+      const s = (o.add ?? 32) >= 16 ? game.aim(o.look ?? 13, risky) * 3.2 : game.guide()
+      return Math.max(-1, Math.min(1, s))
+    }
+    const [steer, hold, flags] = since < 0 || o.script === 'line' ? [guide(), 0, 0] : SCRIPTS[o.script](h, since, o, memory)
+    game.frame(dt, steer, hold, flags, renderer.aspect, 330, 1)
+    t += dt
+    h = game.hud
+    if (since < 0 || since < o.times[shot]) continue
+    const B = game.uni.subarray(U.rider, U.rider + 12),
+      hip = [B[3] + B[1] * 0.95, B[7] + B[5] * 0.95, B[11] + B[9] * 0.95]
+    const f = [Math.sin(h.dir), -0.3, -Math.cos(h.dir)],
+      r = [Math.cos(h.dir), 0, Math.sin(h.dir)]
+    const save = game.uni.slice(0, 80)
+    cams.forEach((name, row) => {
+      if (name !== 'chase') {
+        const [a, b, c, lens] = CAMERAS[name],
+          k = o.zoom ?? 1
+        const to = [hip[0], hip[1] - (o.drop ?? 0.1), hip[2]]
+        const eye = to.map((v, i) => v + (f[i] * a + r[i] * b + (i === 1 ? c : 0)))
+        aim(game, U, eye, to, lens / k, renderer.aspect)
+      }
+      if (row === 0) renderer.freshTrail = true
+      renderer.draw(game, dt)
+      renderer.gl.finish()
+      const c = renderer.canvas,
+        k = Math.max(W / c.width, H / c.height),
+        sw = W / k,
+        sh = H / k
+      ink.drawImage(c, (c.width - sw) / 2, (c.height - sh) / 2, sw, sh, shot * W, row * H, W, H)
+      ink.fillStyle = '#d00'
+      ink.font = '12px sans-serif'
+      if (row === 0)
+        ink.fillText(
+          `${o.times[shot]}s ${(h.speed * 3.6).toFixed(0)}km/h lean ${h.lean.toFixed(2)} laid ${h.laid.toFixed(2)} wear ${h.wear.toFixed(2)}${h.air ? ' air ' + h.air.toFixed(2) : ''}${h.tumble > 0 ? ' FALL' : ''}`,
+          shot * W + 5,
+          14,
+        )
+      game.uni.set(save, 0)
+    })
+    log.push([o.times[shot], +h.metres.toFixed(0), h.chunk, +h.lean.toFixed(2), +h.air.toFixed(2), +h.tumble.toFixed(2)])
+    shot++
+  }
+  return { shot, log, size: [sheet.width, sheet.height], tris: renderer.tris, calls: renderer.calls, D: !!D }
+}

@@ -32,7 +32,7 @@ pub fn Game.ride(mut g: Game, mut px: [f32], dt: f32) {
         g.slide(mut r, dt)
         g.r = r
         g.old = r.p
-        g.follow_tail(dt)
+        g.settle(dt)
         return
     }
     let want = if r.tumble > 0.0 { 0.0 } else { g.steer }
@@ -245,7 +245,7 @@ pub fn Game.ride(mut g: Game, mut px: [f32], dt: f32) {
     }
     g.r = r
     g.carve(mut px)
-    g.follow_tail(dt)
+    g.settle(dt)
 }
 
 /// The moment the board leaves the snow.
@@ -397,7 +397,7 @@ priv fn Game.carve(mut g: Game, mut px: [f32]) {
             g.trail.groove(mut px, g.old, mark, 0.19 + 0.17 * edge, deep, left, right, 0.6)
         }
         // A hand trailing through the snow leaves its own line.
-        let palm = if r.laid > 0.5 { g.planted() } else { r.p.madd(side, 0.85) }
+        let palm = g.planted()
         let step = palm.sub(g.palm)
         if (if r.groom > 0.5 { r.laid > 0.7 } else { r.hand > 0.3 }) && step.x * step.x + step.z * step.z < 1.0 {
             g.trail.groove(mut px, g.palm, palm, 0.07, mix(0.10, 0.030, r.groom) * r.hand, 0.03, 0.03, mix(0.6, 0.14, r.groom))
@@ -739,6 +739,7 @@ pub fn Game.wipe_out(mut g: Game, mut r: Rider, keep: f32, how: u32) {
     let out = g.mode == RIDING
     let lost = if out { g.flock } else { min_u64(g.flock.to_u64(), 2).to_u32() }
     let was = r.v
+    g.go_limp(was, how)
     g.how = how
     r.v = r.v.mul(keep)
     // Knocked up off the slope, not off the level, or a fall on a steep hill would be a jump.
@@ -887,34 +888,6 @@ priv fn Game.shed(mut g: Game, p: Prop) {
             v3(p.p.x + sin(a) * w, p.p.y + h, p.p.z + cos(a) * w),
             v3(g.wild() * 0.5, -0.8 - g.rand(), g.wild() * 0.5 - 1.5), 0.9 + 0.7 * g.rand(), 0.25 + 0.2 * g.rand(), 0.55, 0.0,
         )
-    }
-}
-
-// ── The tail ─────────────────────────────────────────────────────────────────
-
-pub const TAIL_LEN: [f32; 3] = [0.24, 0.27, 0.30]
-
-/// Three points on springs, pulled back by the wind of riding.
-priv fn Game.follow_tail(mut g: Game, dt: f32) {
-    let (root, rest) = g.tail_root()
-    let anchor = root
-    for i in 0..3u64 {
-        let p = g.tail[i]
-        let v = p.sub(g.tail_old[i]).mul(1.0 / dt)
-        let aim = anchor.madd(rest, TAIL_LEN[i])
-        let wag = sin(g.time * 7.0 + i.to_f32() * 0.9) * 5.0
-        let side = v3(cos(g.r.dir), 0.0, sin(g.r.dir))
-        let a = aim.sub(p).mul(120.0).madd(v, -2.2).madd(side, wag).madd(UP, -2.5)
-        // Damp only motion relative to the rider, so speed streams the tail without shaking it.
-        let calm = v.sub(g.r.v).mul(-8.0)
-        let next = p.madd(v, dt).madd(a.add(calm), dt * dt)
-        let d = next.sub(anchor)
-        let kept = anchor.madd(d.norm(), TAIL_LEN[i])
-        // It drags over the snow, never through it.
-        if g.r.laid > 0.05 { kept.y = max(kept.y, g.ground.height(g.seed, kept.x, kept.z) + 0.09) }
-        g.tail_old[i] = if d.len() > 3.0 { kept.madd(g.r.v, -dt) } else { p }
-        g.tail[i] = kept
-        anchor = kept
     }
 }
 
