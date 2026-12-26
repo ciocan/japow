@@ -1,5 +1,7 @@
 # Japow greybox
 
+The redesigned game is now what the plain address plays, with the design below built out. The steps stay behind `?edge` for playtests: they keep a log and leave the coaching out, so they measure the game and not its words. The gates game it replaced is at `?old`.
+
 A greybox is a rough playable version with plain shapes, built to find out whether a design works. This one tests [game-design.md](game-design.md) and [run-design.md](run-design.md) in three steps. If a step fails, change the design before going on to the next.
 
 The bet is that a player can feel the edge limit coming through a thumb on a phone, and that riding close to it is fun.
@@ -26,7 +28,7 @@ Leave out the score, the birds and jumping.
 
 ### Ride it
 
-Add `?edge` to the game's address. The normal game is unchanged without it.
+Add `?edge` to the game's address.
 
 For a playtest use `?edge=ask`. It asks the player what happened before naming the fall, so the answer cannot be read off the screen. The end screen adds up the last ten runs: skids saved, time spent leaning deep and falls named right. Those are the three numbers for the table above, so photograph that screen when the test ends. The log stays on that phone.
 
@@ -82,10 +84,6 @@ Add `?edge=run` to the game's address. `tests/run.test.ts` rides it, and `game/c
 
 Bots end 14 runs in 17 with a hit. They always ease out of a skid in time, which people will not, so this needs people to answer it.
 
-## Not in the greybox
-
-The finished great gate and the daily mountain.
-
 ## How to test
 
 - Find about five people who have never played, on their own phones. You know the game too well to count.
@@ -94,8 +92,3 @@ The finished great gate and the daily mountain.
 - Log every fall with its cause and speed, every skid and whether it was saved, the line taken through each chunk, and the flock size at the time.
 - Include at least one iPhone, which has no vibration in Safari, and one player with the sound off.
 - Keep the pass marks above fixed once testing starts. They are guesses, but moving them afterwards would let any result pass.
-
-## Existing tests that will disagree
-
-- `tests/physics.test.ts` checks that height and speed are "traded, never made". Clean carves now make speed.
-- `tests/gates.test.ts` judges difficulty by gates passed. The new score and goal need new measures.

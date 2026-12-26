@@ -2,13 +2,17 @@
 // which screen to show.
 
 import { Sound } from './audio'
-import { edgeFlag, EdgeLog, edgeMode, scored, type Fall } from './edge'
+import { EdgeLog, type Fall } from './edge'
 import { Hud, type Result } from './hud'
 import { Input } from './input'
 import wasmUrl from './japow.wasm?url'
 import { drawLogo } from './logo'
-import { D, E, load, OVER, RIDING, TITLE, U } from './module'
+import { RULES, type Mode } from './mode'
+import { D, E, load, OVER, RIDING, TITLE, U, type Readout } from './module'
+import { Pads } from './pads'
+import { dailySeed, readRecords, settle, today, writeRecords, type Ending, type Records } from './records'
 import { LEVELS, Renderer } from './render'
+import { RunHud } from './run-hud'
 
 export type Screen = 'loading' | 'title' | 'riding' | 'paused' | 'over'
 
@@ -19,14 +23,18 @@ export interface Host {
   logo: HTMLCanvasElement
   cover: HTMLElement
   onScreen: (screen: Screen) => void
-  onResult: (result: Result | Fall) => void
+  onResult: (result: Result | Fall | Ending) => void
+  onRecords: (records: Records) => void
   onSound: (on: boolean) => void
   onTrouble: (text: string) => void
 }
 
 /** What the page's buttons can do. */
 export interface Controls {
+  /** Ride again: the same daily mountain if that was the last one, or a new mountain. */
   ride: () => void
+  /** Change between the daily mountain and new ones, and ride. */
+  choose: (daily: boolean) => void
   pause: (on: boolean) => void
   toggleSound: () => void
 }
@@ -89,18 +97,16 @@ async function fetchGame() {
 }
 
 /** Start the title ride. It runs until `signal` aborts. Returns null if that happened while it was loading. */
-export async function play(host: Host, signal: AbortSignal): Promise<Controls | null> {
+export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise<Controls | null> {
   const [game] = await Promise.all([fetchGame(), document.fonts.load('40px "Mochiy Pop One"').catch(() => [])])
   if (signal.aborted) return null
   const { view } = host,
-    mode = edgeMode(),
-    edge = mode && new EdgeLog(mode)
-  host.app.toggleAttribute('data-lab', !!edge)
-  host.app.toggleAttribute('data-course', scored(mode))
-  host.app.toggleAttribute('data-jumps', mode === 'run')
+    test = mode === 'play' || mode === 'old' ? null : new EdgeLog(mode)
   const renderer = new Renderer(view, game)
   const input = new Input(view, signal),
-    hud = new Hud(signal, mode),
+    old = mode === 'old' ? new Hud(signal) : null,
+    hud = old ?? new RunHud(host.app, mode === 'play'),
+    pads = new Pads(),
     sound = new Sound(game),
     governor = new Governor(renderer)
   drawLogo(host.logo)
@@ -111,7 +117,12 @@ export async function play(host: Host, signal: AbortSignal): Promise<Controls | 
     ended = false,
     wiping = false,
     audible = true,
-    shown = 0
+    shown = 0,
+    runs = 0,
+    records = readRecords(),
+    day: string | null = null, // the daily mountain being ridden
+    buzz = 0
+  host.onRecords(records)
 
   function show(next: Screen) {
     screen = next
@@ -120,7 +131,7 @@ export async function play(host: Host, signal: AbortSignal): Promise<Controls | 
 
   /** Start a fresh mountain. */
   function begin(how: number, seed = Math.floor(Math.random() * 1e9)) {
-    game.start(seed, how + edgeFlag(mode))
+    game.start(seed, how + RULES[mode].flag)
     for (let i = 0; i < 4000; i++) {
       const k = game.build(64)
       if (k === -2) break
@@ -129,7 +140,14 @@ export async function play(host: Host, signal: AbortSignal): Promise<Controls | 
     renderer.freshTrail = true
     renderer.lastEye = null
     ended = false
-    hud.reset()
+    fresh()
+  }
+
+  /** Clear the readout for a new run. */
+  function fresh() {
+    runs++
+    hud.reset(records.far)
+    pads.reset(runs < 6 && records.runs < 8)
   }
 
   /** Hide the cut to a new run behind a face full of snow. */
@@ -154,17 +172,41 @@ export async function play(host: Host, signal: AbortSignal): Promise<Controls | 
     // The name of the place gets in the way when runs last seconds, so later runs start without it.
     const go = () => {
       show('riding')
-      edge?.reset()
-      if (hud.runs < 5 && !edge) hud.place(game.hud.zone)
+      test?.reset()
+      if (old && runs < 5) old.place(game.hud.zone)
     }
-    if (screen === 'title' && game.dropIn()) {
-      hud.reset()
+    if (screen === 'title' && !day && game.dropIn()) {
+      fresh()
       go()
     } else
       whiteout(() => {
-        begin(RIDING)
+        if (day) day = today() // it may have turned midnight
+        begin(RIDING, day ? dailySeed(day) : undefined)
         go()
       })
+  }
+
+  function choose(daily: boolean) {
+    day = daily ? today() : null
+    ride()
+  }
+
+  /** What the end screen says about the run, and keep its records. */
+  function finish(h: Readout): Result | Fall | Ending {
+    if (old) return old.result(h)
+    if (test) return test.end(h)
+    const run = settle(records, {
+      score: Math.floor(h.score),
+      metres: Math.floor(h.metres),
+      how: h.how,
+      kmh: Math.round(h.fell * 3.6),
+      flock: h.best,
+      day,
+    })
+    records = run.records
+    writeRecords(records)
+    host.onRecords(records)
+    return run.ending
   }
 
   function pause(on: boolean) {
@@ -203,7 +245,7 @@ export async function play(host: Host, signal: AbortSignal): Promise<Controls | 
     for (const e of game.events) {
       const [code, a, b] = e
       hud.event(e)
-      edge?.event(e)
+      test?.event(e)
       sound.event(code, a, b)
       // Safari has no vibration at all.
       if (!('vibrate' in navigator)) continue
@@ -211,15 +253,22 @@ export async function play(host: Host, signal: AbortSignal): Promise<Controls | 
       else if (code === E.land && a > 0.3) navigator.vibrate(18)
       else if (code === E.gate) navigator.vibrate(8)
       else if (code === E.skid) navigator.vibrate(30)
+      else if (code === E.great) navigator.vibrate([20, 60, 20, 60, 60])
+    }
+    // An edge that is about to go can be felt as well as heard and seen. The buzz quickens as it gets worse.
+    buzz -= dt
+    if (h.wear > 0.55 && buzz <= 0 && h.mode === RIDING && 'vibrate' in navigator) {
+      navigator.vibrate(9)
+      buzz = 0.26 - 0.18 * h.wear
     }
     hud.frame(h, dt)
-    hud.pads(input)
-    if (h.mode === RIDING) edge?.frame(h, dt)
+    pads.frame(input)
+    if (h.mode === RIDING) test?.frame(h, dt)
     sound.frame(h)
     if (h.mode === OVER && h.clock > 0.75 && !ended) {
       ended = true
       shown = performance.now()
-      host.onResult(edge ? edge.end(h) : hud.result(h))
+      host.onResult(finish(h))
       show('over')
     }
     // The title rides on for ever; send it back up before the mountain gets too steep to join.
@@ -292,7 +341,7 @@ export async function play(host: Host, signal: AbortSignal): Promise<Controls | 
 
   // The checks in tools/browser drive the game through this.
   window.japow = { game, renderer, hud, sound, input, governor, begin, step, ride, pause, show, U, D }
-  return { ride, pause: (on) => pause(on), toggleSound }
+  return { ride, choose, pause, toggleSound }
 }
 
 declare global {

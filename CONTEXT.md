@@ -12,6 +12,10 @@ _Avoid_: Game, round, level
 The large torii 1,200 m down the course, where the mountain reaches its hardest. Reaching it is the goal of a run, not the end of one.
 _Avoid_: Finish line, final gate
 
+**Daily mountain**:
+The one course that everybody who shares a date can ride, as often as they like. It keeps its own best score for that day.
+_Avoid_: Challenge, event, daily run
+
 **Edge control**:
 The main skill of the game: choosing how far to lean at each moment without falling.
 _Avoid_: Balance, steering skill

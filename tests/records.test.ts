@@ -1,0 +1,96 @@
+import { expect, test } from 'bun:test'
+import { Coach, LESSONS } from '../src/engine/coach'
+import { readMode } from '../src/engine/mode'
+import { FALL, type Readout } from '../src/engine/module'
+import { boast, dailySeed, dayName, NOTHING, reach, settle, today, type Run } from '../src/engine/records'
+
+const ride = (over: Partial<Run> = {}): Run => ({
+  score: 1000,
+  metres: 500,
+  how: FALL.wash,
+  kmh: 80,
+  flock: 2,
+  day: null,
+  ...over,
+})
+
+test('the address picks the game', () => {
+  expect(readMode('')).toBe('play')
+  expect(readMode('?utm_source=x')).toBe('play')
+  expect(readMode('?old')).toBe('old')
+  expect(readMode('?edge')).toBe('edge')
+  expect(readMode('?edge=ask')).toBe('ask')
+  expect(readMode('?edge=run')).toBe('run')
+  expect(readMode('?edge=nonsense')).toBe('edge')
+})
+
+test('a run is measured against the best before it', () => {
+  const one = settle(NOTHING, ride())
+  expect(one.ending).toMatchObject({ first: true, best: 0, far: 0 })
+  expect(one.records).toMatchObject({ best: 1000, far: 500, runs: 1 })
+  const two = settle(one.records, ride({ score: 700, metres: 900 }))
+  expect(two.ending).toMatchObject({ first: false, best: 1000, far: 500 })
+  expect(two.records).toMatchObject({ best: 1000, far: 900, runs: 2 })
+})
+
+test('a daily mountain keeps its own best, for that day only', () => {
+  const free = settle(NOTHING, ride({ score: 9000 })).records
+  const first = settle(free, ride({ score: 300, day: '2026-12-26' }))
+  expect(first.ending).toMatchObject({ first: true, best: 0 })
+  expect(first.records).toMatchObject({ best: 9000, dayBest: 300, day: '2026-12-26' })
+  const again = settle(first.records, ride({ score: 200, day: '2026-12-26' }))
+  expect(again.ending).toMatchObject({ first: false, best: 300 })
+  expect(again.records.dayBest).toBe(300)
+  const tomorrow = settle(again.records, ride({ score: 100, day: '2026-12-27' }))
+  expect(tomorrow.ending.first).toBe(true)
+  expect(tomorrow.records).toMatchObject({ best: 9000, dayBest: 100, day: '2026-12-27' })
+})
+
+test('everyone who shares a date shares a mountain, and none comes back for years', () => {
+  expect(today(new Date(2026, 0, 5, 23, 59))).toBe('2026-01-05')
+  expect(dayName('2026-01-05')).toBe('5 Jan')
+  const from = Date.UTC(2026, 11, 26),
+    seeds = Array.from({ length: 997 }, (_, i) => dailySeed(today(new Date(from + (i + 0.5) * 86_400_000))))
+  expect(new Set(seeds).size).toBe(997)
+  for (const s of seeds) expect(s >= 0 && s < 997 && Number.isInteger(s)).toBe(true)
+})
+
+test('the end screen says how close the great gate was', () => {
+  expect(reach(840.7)).toBe('360 m short of the great gate')
+  expect(reach(1199.9)).toBe('1 m short of the great gate')
+  expect(reach(1200)).toBe('At the great gate')
+  expect(reach(2400)).toBe('1,200 m past the great gate')
+  const { ending } = settle(NOTHING, ride({ score: 12345, metres: 1300, day: '2026-12-26' }))
+  expect(boast(ending)).toBe('Japow daily, 26 Dec: 12,345 points, 100 m past the great gate. https://japow.run')
+})
+
+/** A rider going gently down the middle. */
+const calm = (over: Partial<Readout> = {}) =>
+  ({ metres: 200, wear: 0, flock: 0, chain: 0, chunk: 0, saves: 0, ...over }) as Readout
+
+test('the coach says one thing at a time, and stops once it has been learnt', () => {
+  const counts: Record<string, number> = {},
+    coach = new Coach(counts, () => true)
+  const lean = LESSONS.find((l) => l.id === 'lean')!
+  for (let run = 0; run < 6; run++) {
+    coach.reset()
+    const said = [coach.frame(calm({ metres: 10 }), 0.016), coach.frame(calm({ metres: 11, flock: 1 }), 0.016)]
+    // The second lesson waits for the first to clear.
+    expect(said).toEqual([
+      run < lean.times ? lean.touch : null,
+      run < lean.times || run > 5 ? null : 'Birds multiply your score',
+    ])
+  }
+  // The edge warning never waits.
+  coach.reset()
+  counts.birds = 0
+  expect(coach.frame(calm({ flock: 1 }), 0.016)).toBe('Birds multiply your score')
+  expect(coach.frame(calm({ flock: 1, wear: 0.8 }), 0.016)).toBe('Edge chattering? Ease off')
+})
+
+test('lessons are short, and name keys to players who have them', () => {
+  for (const l of LESSONS) {
+    expect(l.touch.length).toBeLessThan(48)
+    if (/thumb/.test(l.touch)) expect(l.keys).toBeDefined()
+  }
+})

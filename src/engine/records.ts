@@ -1,0 +1,100 @@
+// What a player has done so far, the daily mountain, and what the end of a run says about them.
+
+import { FALL } from './module'
+
+/** Metres to the great gate, as game/chunks.blood has it. */
+export const GREAT_M = 1200
+
+export const FALLS: Record<number, { name: string; why: string } | undefined> = {
+  [FALL.wash]: { name: 'Washed out', why: 'Held the skid too long' },
+  [FALL.edge]: { name: 'Caught an edge', why: 'Swapped edges in a skid' },
+  [FALL.landing]: { name: 'Bad landing', why: 'Came down before the trick was round' },
+  [FALL.hit]: { name: 'Wiped out', why: 'Rode into something solid' },
+}
+
+/** Kept on the phone between visits. */
+export interface Records {
+  best: number
+  far: number // metres
+  runs: number
+  day: string // the last daily mountain ridden, and the best score on it
+  dayBest: number
+}
+export const NOTHING: Records = { best: 0, far: 0, runs: 0, day: '', dayBest: 0 }
+
+export interface Run {
+  score: number
+  metres: number
+  how: number
+  kmh: number
+  flock: number // the most birds at once
+  day: string | null // the daily mountain it was on
+}
+
+/** A run that has ended, next to what came before it. */
+export interface Ending extends Run {
+  best: number // the score it had to beat: the day's on a daily mountain, the player's own on any other
+  far: number // the furthest before it
+  first: boolean // nothing to compare it with yet
+}
+
+/** Add a run to the records. */
+export function settle(was: Records, run: Run): { records: Records; ending: Ending } {
+  const today = run.day !== null && run.day === was.day,
+    best = run.day === null ? was.best : today ? was.dayBest : 0
+  const records: Records = {
+    ...was,
+    runs: was.runs + 1,
+    far: Math.max(was.far, run.metres),
+    ...(run.day === null
+      ? { best: Math.max(was.best, run.score) }
+      : { day: run.day, dayBest: Math.max(best, run.score) }),
+  }
+  return { records, ending: { ...run, best, far: was.far, first: best === 0 } }
+}
+
+const KEY = 'japow-records'
+
+export function readRecords(): Records {
+  try {
+    return { ...NOTHING, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Records>) }
+  } catch {
+    return { ...NOTHING }
+  }
+}
+export function writeRecords(r: Records) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(r))
+  } catch {
+    /* storage can be blocked */
+  }
+}
+
+const two = (n: number) => String(n).padStart(2, '0')
+
+/** The date where the player is, as 2026-12-26. Everyone who shares the date shares the mountain. */
+export function today(now = new Date()) {
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`
+}
+
+/** The mountain of a day. The module knows 997 of them, and this step visits all before it repeats. */
+export function dailySeed(day: string) {
+  const days = Math.round(Date.parse(`${day}T00:00:00Z`) / 86_400_000)
+  return (days * 389) % 997
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+export const dayName = (day: string) => `${Number(day.slice(8))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`
+
+/** How a run stood to the great gate. */
+export function reach(metres: number) {
+  const past = Math.floor(metres) - GREAT_M
+  if (past >= 0) return past < 1 ? 'At the great gate' : `${past.toLocaleString('en')} m past the great gate`
+  return `${(-past).toLocaleString('en')} m short of the great gate`
+}
+
+/** One line to send a friend. */
+export function boast(e: Ending) {
+  const on = e.day ? `Japow daily, ${dayName(e.day)}` : 'Japow'
+  return `${on}: ${e.score.toLocaleString('en')} points, ${reach(e.metres).toLowerCase()}. https://japow.run`
+}

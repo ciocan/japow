@@ -101,6 +101,13 @@ test "every chunk of the run leaves both lines open" {
                 assert p.s - c.from >= 20.0 && p.s - c.from < CHUNK_M && abs(p.u) < 14.0
                 assert abs(line_at(seed, p.s, false) - p.u) > 2.0
             }
+            if c.kind == TWIN {
+                // The fence between the two openings is two whole panels, however wide the narrow one is.
+                let gates = c.gates()
+                let gap = abs(gates[1].u - gates[0].u) - POST * (gates[0].scale + gates[1].scale)
+                assert abs(gap - 6.5) < 0.01
+                assert gates[1].scale < gates[0].scale
+            }
             // The safe line goes round whatever is built, and the snow under it never falls away.
             for j in c.kicks() { if j.h > 0.0 { assert abs(line_at(seed, j.s, false) - j.u) > j.wide * 1.5 } }
             if c.kind == DROP {

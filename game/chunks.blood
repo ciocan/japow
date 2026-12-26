@@ -22,9 +22,10 @@ pub const TREES: u32 = 5            // through, or around?
 pub const JIB: u32 = 6              // a rail: can I line up in time?
 pub const DROP: u32 = 7             // fly it, or roll it?
 
-/// One chunk. `side` is where its risky line goes, -1 or 1.
+/// One chunk. `side` is where its risky line goes, -1 or 1. `ease` is 1 at the top of the whole run and 0 from its
+/// fourth wave on: the tight places start out wider, so that daring pays a beginner too.
 @derive(Copy)
-pub struct Chunk { k: i32, from: f32, kind: u32, side: f32 }
+pub struct Chunk { k: i32, from: f32, kind: u32, side: f32, ease: f32 }
 
 /// A place on the course: metres down the hill, metres right of the middle, and metres above the snow.
 @derive(Copy, Default)
@@ -89,7 +90,7 @@ priv fn wave_in(seed: i32, w: i32, was: [u32; 3]) -> [u32; 4] {
 priv fn planned(seed: i32, k: i32) -> Chunk {
     let from = k.to_f32() * CHUNK_M
     let side: f32 = if at(k, seed, 72) < 0.5 { -1.0 } else { 1.0 }
-    if k < 1 { return Chunk { k, from, kind: OPEN, side } }
+    if k < 1 { return Chunk { k, from, kind: OPEN, side, ease: 1.0 } }
     let slot = wrap_cell(k - 1, 4).to_u64()
     let was = [99u32; 3]
     let q = [OPEN; 4]
@@ -102,7 +103,7 @@ priv fn planned(seed: i32, k: i32) -> Chunk {
         // The bend throws the rider one way, and the narrow gate is on the other.
         side = if at(k - 1, seed, 72) < 0.5 { 1.0 } else { -1.0 }
     }
-    Chunk { k, from, kind: q[slot], side }
+    Chunk { k, from, kind: q[slot], side, ease: 1.0 - sat((k - 1).to_f32() / 12.0) }
 }
 
 // ── Chunks ───────────────────────────────────────────────────────────────────
@@ -113,7 +114,7 @@ pub fn chunk_in(seed: i32, k: i32) -> Chunk {
     if on_run(seed) { return planned(seed, k) }
     let lead = wrap_cell(k - 1, 4)
     let first = k - lead
-    let now = Chunk { k: first, from: first.to_f32() * CHUNK_M, kind: OPEN, side: if at(first, seed, 72) < 0.5 { -1.0 } else { 1.0 } }
+    let now = Chunk { k: first, from: first.to_f32() * CHUNK_M, kind: OPEN, side: if at(first, seed, 72) < 0.5 { -1.0 } else { 1.0 }, ease: 0.0 }
     for i in first + 1..k + 1 {
         let from = i.to_f32() * CHUNK_M
         let side: f32 = if at(i, seed, 72) < 0.5 { -1.0 } else { 1.0 }
@@ -123,7 +124,7 @@ pub fn chunk_in(seed: i32, k: i32) -> Chunk {
             // A hard pair: the bend throws the rider one way, and the narrow gate is on the other.
             if from - COURSE_S < HARD_M { kind = SLALOM } else { side = -now.side }
         }
-        now = Chunk { k: i, from, kind, side }
+        now = Chunk { k: i, from, kind, side, ease: 0.0 }
     }
     now
 }
@@ -136,7 +137,7 @@ priv fn Chunk.aloft(c: Chunk, q: f32, u: f32, up: f32) -> Point { Point { s: c.f
 /// the twin gates, 26 round the bend and 23 in the slalom. Spread them wider and that fails.
 pub fn Chunk.risky(c: Chunk) -> [Point; 3] {
     let none = Point.default()
-    if c.kind == TWIN { return [c.point(45.0, 11.8), none, none] }
+    if c.kind == TWIN { return [c.point(45.0, 9.5 + c.narrow()), none, none] }
     if c.kind == BEND { return [c.point(26.0, 5.2), c.point(41.0, 9.0), c.point(56.0, 5.2)] }
     if c.kind == SLALOM { return [c.point(20.0, 4.0), c.point(39.0, 0.7), c.point(58.0, 4.0)] }
     if c.kind == KICKER { return [c.aloft(38.0, 5.0, 2.6), c.aloft(46.0, 5.0, 2.4), none] }
@@ -173,12 +174,15 @@ pub fn Chunk.lift(c: Chunk, s: f32, u: f32) -> f32 {
     inside * (DROP_LIP * t * t * (1.0 - ramp(30.0, 32.5, q)) - DROP_DEEP * ramp(30.0, 32.5, q) * (1.0 - ramp(37.0, 59.0, q)))
 }
 
-/// The openings in a chunk's fence, the safe one first.
+/// Half the width of the narrow gate.
+priv fn Chunk.narrow(c: Chunk) -> f32 { 2.3 + 1.2 * c.ease }
+
+/// The openings in a chunk's fence, the safe one first. The narrow one keeps its inner post where it is.
 pub fn Chunk.gates(c: Chunk) -> [Gap; 2] {
     let all = [Gap.default(); 2]
     if c.kind == TWIN {
         all[0] = Gap { s: c.from + 45.0, u: -2.0 * c.side, scale: 5.0 / POST }
-        all[1] = Gap { s: c.from + 45.0, u: 11.8 * c.side, scale: 2.3 / POST }
+        all[1] = Gap { s: c.from + 45.0, u: (9.5 + c.narrow()) * c.side, scale: c.narrow() / POST }
     } else if c.kind == BEND {
         all[0] = Gap { s: c.from + 41.0, u: 7.2 * c.side, scale: 6.0 / POST }
     }
@@ -239,8 +243,9 @@ pub fn Grove.lay_out(mut g: Grove, seed: i32, k: i32, s0: f32) {
                 let q = 32.0 + i.to_f32() * 8.0
                 let middle = line_at(seed, c.from + q, true) * c.side
                 if !inside(c.from + q, s0) { continue }
-                for off in [-3.5f32, 3.5, 7.0, 11.0, 15.5] {
-                    let stray = if off > 3.0 { at(i.to_i32() + c.k * 8, seed, 74 + off.to_i32()) * 2.4 - 1.2 } else { 0.0 }
+                let gap = 3.5 + 0.8 * c.ease
+                for off in [-gap, gap, gap + 3.5, gap + 7.5, gap + 12.0] {
+                    let stray = if off > gap { at(i.to_i32() + c.k * 8, seed, 74 + off.to_i32()) * 2.4 - 1.2 } else { 0.0 }
                     plant(mut g, k, seed, BIRCH, (middle + off + stray) * c.side, c.from + q + stray, 0.9, off * 9.0 + q, 0.24)
                 }
             }

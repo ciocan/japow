@@ -1,8 +1,6 @@
 // The readout while riding: gates, score, flock, callouts, thumbs and the fox's trust. It changes up to sixty
 // times a second, so it writes to the elements in components/hud.tsx itself instead of going through React.
 
-import type { Input } from './input'
-import { scored, type EdgeMode } from './edge'
 import { E, RIDING, type GameEvent, type Readout } from './module'
 
 /** Classes for the elements made here. */
@@ -79,35 +77,19 @@ export interface Result {
 }
 
 /** Set or clear a bare attribute that Tailwind's `data-*` variants look for. */
-function mark(e: Element, name: string, on: boolean) {
+export function mark(e: Element, name: string, on: boolean) {
   e.toggleAttribute(`data-${name}`, on)
 }
 
 /** Play an element's `data-on` animation from the start. */
-function replay(e: HTMLElement) {
+export function replay(e: HTMLElement) {
   mark(e, 'on', false)
   // Reading the layout makes the browser notice that it was off.
   e.getBoundingClientRect()
   mark(e, 'on', true)
 }
 
-const hold = (v: number, most: number) => Math.max(-most, Math.min(most, v))
-
-/** Move a ring under its thumb, with the knob this far from the middle. Without a thumb it goes back to its place. */
-function put(ring: HTMLElement, thumb: { x0: number; y0: number } | null, dx: number, dy: number) {
-  const knob = ring.children[1] as HTMLElement
-  mark(ring, 'on', !!thumb)
-  if (!thumb) {
-    ring.style.transform = knob.style.transform = ''
-    return
-  }
-  // A ring that is not shown has no place to measure from.
-  const x = ring.offsetLeft ? thumb.x0 - ring.offsetLeft - 60 : 0
-  ring.style.transform = `translate(${x.toFixed(1)}px, ${(thumb.y0 - ring.offsetTop - 60).toFixed(1)}px)`
-  knob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`
-}
-
-function find(id: string) {
+export function find(id: string) {
   const e = document.getElementById(id)
   if (!e) throw new Error(`The page has no #${id}.`)
   return e
@@ -145,7 +127,6 @@ function savedBest() {
 export class Hud {
   best = savedBest()
   top = saved('japow-gates')
-  runs = 0
   private passed = 0
   private score = -1
   private flocked = -1
@@ -163,22 +144,15 @@ export class Hud {
   private readonly where = find('place')
   private readonly hint = find('tip')
   private readonly fox = find('fox')
-  private readonly rings = find('pads')
 
-  /** `lab` is the greybox step being ridden. All show the speed, and all but step 1 a score and birds. */
-  constructor(
-    signal: AbortSignal,
-    private readonly lab: EdgeMode | null = null,
-  ) {
+  constructor(signal: AbortSignal) {
     this.hint.addEventListener('animationend', () => this.tip(), { signal })
     this.reset()
   }
 
   reset() {
-    this.runs++
     this.passed = 0
     this.gates.textContent = '0'
-    mark(this.rings, 'new', this.runs < 6)
     this.tips = []
     this.trick = null
     this.shown = 0
@@ -226,14 +200,6 @@ export class Hud {
   }
 
   event([code, a, b, points]: GameEvent) {
-    if (this.lab) {
-      if (code === E.save) this.call('Saved')
-      else if (code === E.great) this.call('The great gate!')
-      else if (code === E.trick) this.call(nameTrick(a, b), points)
-      else if (code === E.slide) this.call(nameSlide(a), points)
-      else if (code === E.carve && a > 1) this.call(`Clean carve x${a}`, points)
-      return
-    }
     switch (code) {
       case E.trick: {
         const name = nameTrick(a, b)
@@ -279,19 +245,8 @@ export class Hud {
     }
   }
 
-  /** Draw the rings under the thumbs, or where the thumbs should go. */
-  pads({ left, right, pull, reach }: Input) {
-    const [l, r] = this.rings.children as Iterable<HTMLElement> as [HTMLElement, HTMLElement]
-    put(l, left, left ? hold(left.x - left.x0, reach) : 0, pull ? 34 : 0)
-    put(r, right, right ? hold(right.x - right.x0, 40) : 0, right ? hold(right.y - right.y0, 40) : 0)
-  }
-
   frame(h: Readout, dt: number) {
-    if (this.lab) {
-      const kmh = Math.round(h.speed * 3.6)
-      if (kmh !== this.passed) this.gates.textContent = String((this.passed = kmh))
-      if (!scored(this.lab)) return
-    } else if (h.gates !== this.passed && h.mode === RIDING) {
+    if (h.gates !== this.passed && h.mode === RIDING) {
       this.passed = h.gates
       this.gates.textContent = String(h.gates)
       replay(this.gates)
@@ -338,7 +293,7 @@ export class Hud {
       b.className = FLOCK
       f.append(b)
     }
-    b.textContent = birds ? `x${birds + 1}` : this.lab ? 'No birds' : 'No birds left'
+    b.textContent = birds ? `x${birds + 1}` : 'No birds left'
     mark(f, 'empty', !birds)
     this.flocked = birds
   }

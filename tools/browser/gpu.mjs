@@ -3,7 +3,7 @@
 async (page) => {
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true })
-  await page.goto('http://localhost:4173/')
+  await page.goto('http://localhost:4173/?old')
   await page.waitForFunction(() => window.japow)
   const out = await page.evaluate(async () => {
     const { game, renderer, begin, governor } = window.japow,

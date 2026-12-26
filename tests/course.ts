@@ -5,6 +5,7 @@ import { clamp, dice, loadGame, seedOf, start, type Move } from './ride'
 
 const DT = 1 / 60
 const g = await loadGame()
+export const game = g
 
 export type Rider = (h: Readout, t: number) => number | Move
 export interface Run {

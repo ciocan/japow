@@ -5,7 +5,7 @@ import pop from '../fonts/mochiy-pop-one.woff2?url'
 import styles from '../styles.css?url'
 
 const ABOUT =
-  'One crash ends the run. Steer a snowboarder through torii gates in deep Hokkaido powder, throw tricks with your other thumb, and see how many you can pass.'
+  'A snowboarding game about holding an edge. Lean harder to ride faster, ease off before the board lets go, and take the brave line for birds. One fall ends the run.'
 
 export const Route = createRootRoute({
   head: () => ({

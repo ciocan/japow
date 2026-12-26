@@ -16,36 +16,30 @@ bun dev --host      # also for phones on your network
 
 ## Play
 
-One crash ends the run, and one tap starts the next. Torii gates come every two or three seconds with a fence on each side. Go through the gap, or jump the fence for twice the points. The gaps narrow over the first 1.3 km. Your result is the number of gates you passed.
+Lean to carve. The deeper you lean and the longer you hold it, the more the edge wears, and a worn edge chatters, sprays and then lets go. Ease off in time and you save it. Hold on, or yank to the other edge, and you fall. One fall ends the run, and one tap starts the next.
+
+Clean carves build speed. The course comes in pieces of 60 m, each with a safe line and a brave one. White birds wait on the brave line, and each one in your flock multiplies every point you score. A skid scares off half of them. The mountain gets steeper and faster up to the great gate at 1,200 m, about a minute down, and faster still after it.
 
 Hold the phone in both hands. The left thumb has the snow and the right thumb has the air.
 
-|              | Touch                                                        | Keys                          |
-| ------------ | ------------------------------------------------------------ | ----------------------------- |
-| Carve        | Slide the left thumb                                         | Arrows or A, D                |
-| Jump         | Touch with the right thumb                                   | Up, W or space                |
-| Flip         | Flick the right thumb up or down                             | Up or down in the air         |
-| Spin         | Flick the right thumb left or right                          | Left or right in the air      |
-| Grab         | Keep the right thumb down in the air                         | Hold shift or up              |
-| Press        | Pull the left thumb down and hold                            | Hold down or S                |
-| Butter       | Slide the left thumb while you press                         | Left or right while you press |
-| Slide a rail | Ride up its ramp, then slide the left thumb to turn sideways | Left or right on the rail     |
+|       | Touch                                     | Keys                       |
+| ----- | ----------------------------------------- | -------------------------- |
+| Lean  | Slide the left thumb                      | Arrows or A, D             |
+| Jump  | Touch with the right thumb                | Up, W or space             |
+| Flip  | Flick the right thumb up or down          | Up or down in the air      |
+| Spin  | Flick the right thumb left or right       | Left or right in the air   |
+| Grab  | Keep the right thumb down, let go to land | Hold shift, let go to land |
+| Pause | The button in the corner                  | Escape or P                |
 
-Every mountain is new. A lap is 4.5 km through nine zones, in one of six orders, and each lap runs a little faster.
+A flick always starts the trick, whether or not there is time to finish it. Flips need a kicker or a drop.
 
-| Zone          | Length | What is there                                                                                     |
-| ------------- | ------ | ------------------------------------------------------------------------------------------------- |
-| Powder bowl   | 340 m  | Rollers and kickers                                                                               |
-| Birch glade   | 420 m  | Close trees                                                                                       |
-| Pillow storm  | 400 m  | Snow-capped boulders in a blizzard                                                                |
-| Golden gully  | 440 m  | A natural half-pipe at sunset                                                                     |
-| Lantern night | 480 m  | Stone lanterns and huts                                                                           |
-| Fun park      | 780 m  | Pressed snow with jumps, rails and boxes. Tricks score double. Every second lap it opens at night |
-| Carving piste | 860 m  | Pressed snow 62 m wide with no trees                                                              |
-| Snow monsters | 440 m  | Firs buried in rime, and cornices to drop off                                                     |
-| Twilight pipe | 320 m  | A cut half-pipe with walls 4 m high                                                               |
+Every mountain is new, except the daily one. That is the same for everyone who shares the date, and keeps its own best.
 
-On pressed snow at speed the rider lays a carve right down on the snow, in the duck-stance style of [Miratori](https://www.youtube.com/watch?v=9vZfW5lICMc). On the toe edge the chest lies along the snow and the back hand slides ahead. On the heel edge the rider sits just off the snow with the front hand planted. Between edges they stand tall. Swap edges within 2.6 seconds to link carves, and each link is worth more than the last. Butter or spin half a turn on the piste and the rider stays switch, and carves the mirror image for half as many points again. Tricks landed within 4 seconds of each other build a combo worth up to three times the points.
+The rules and the reasons for them are in [docs/game-design.md](docs/game-design.md), the course in [docs/run-design.md](docs/run-design.md), the playtest builds in [docs/greybox.md](docs/greybox.md) and every decision in [docs/decisions.md](docs/decisions.md).
+
+### The gates game
+
+[japow.run/?old](https://japow.run/?old) still plays the game this one replaced. Torii gates come every two or three seconds with a fence on each side, and the result is the number you passed. A lap is 4.5 km through nine zones, with a fun park, a carving piste, a gully and a half-pipe. Tricks landed within 4 seconds of each other build a combo, and riding near the fox earns three birds. Its rider can also butter and ride switch: pull the left thumb down to press the tail, and slide it to turn.
 
 ## How it rides
 
@@ -57,7 +51,7 @@ The physics are forces, checked by `tests/physics.test.ts`:
 - The legs carry the body. They straighten to jump, reach for the snow before it comes, and fold by about 30 cm on landing. A jump from bent legs goes higher.
 - Rails and boxes are solid, and so are the sides of the jumps in the park. Get on from the ramp or from above. Running into the side is a fall.
 
-White birds multiply your points. You start with three and can gather twelve. Ride near the fox until its paw prints fill up and it brings you three more.
+The edge limit, the skid, the landings and the powder of the redesign sit on top of those forces, in `wear_edge`, `lose_edge` and `touch_down` in `game/ride.blood`.
 
 ## Check, build and deploy
 
@@ -87,9 +81,9 @@ bun run wasm fast     # skip the Blood tests
 
 ## Where things are
 
-- `game/` is the game, in Blood. `ride.blood` has the physics, `world.blood` the course and time of day, `ground.blood` the terrain, `trail.blood` the tracks, `flora.blood` and `body.blood` the models, `sound.blood` the instruments, and `frame.blood` everything exported to the page.
-- `src/engine/` runs it in the browser. `module.ts` loads it and names its buffers, `render.ts` and `shaders.ts` draw, `game.ts` is the main loop, and the rest is input, sound and the readout. Offsets in `module.ts` must match `frame.blood`.
-- `src/components/` has the screens. React draws those, and `engine/hud.ts` writes the numbers that change every frame straight to the page.
+- `game/` is the game, in Blood. `ride.blood` has the physics, `chunks.blood` the course, `world.blood` the zones and time of day, `ground.blood` the terrain, `trail.blood` the tracks, `flora.blood` and `body.blood` the models, `sound.blood` the instruments, and `frame.blood` everything exported to the page.
+- `src/engine/` runs it in the browser. `module.ts` loads it and names its buffers, `render.ts` and `shaders.ts` draw, `game.ts` is the main loop, `mode.ts` reads the address, `run-hud.ts` and `coach.ts` are the readout and its lessons, `records.ts` keeps the best scores and picks the daily mountain, and the rest is input and sound. `hud.ts` is the readout of the gates game. Offsets in `module.ts` must match `frame.blood`.
+- `src/components/` has the screens. React draws those, and the readouts in `engine/` write the numbers that change every frame straight to the page.
 - `src/routes/` has the page and its head, and `src/styles.css` the Tailwind theme.
 
 If a phone cannot hold 60 frames a second, the page lowers resolution first, then tree distance and detail. The steps are `LEVELS` in `render.ts`.
@@ -106,7 +100,8 @@ Tests that need long rides use `PRACTICE` mode, where fences do not stop the rid
 - `tests/park.test.ts` steers at rails, boxes and jumps from the side. It fails if the board ever passes through one, or if riding up a ramp no longer slides.
 - `tests/edge.test.ts` rides the greybox mountain from `docs/greybox.md`, which `?edge` in the address turns on. It fails if the edge gives out too soon or too late, or if a skid does not end the way the thumb says.
 - `tests/course.test.ts` rides step 2 of the same greybox, `?edge=course`, with careful, clumsy and brave players. It fails if daring does not pay, or if any chunk's risky line is never finished or always is.
-- `tests/run.test.ts` rides step 3, `?edge=run`, which has jumps. It fails if a flip thrown in time does not land, if a late one does, or if the safe line ever needs a jump.
-- `tools/browser/` holds functions that take a Playwright `page`, for a build served on port 4173. They cover two thumbs on the glass at once, the crash and the retry, menus, a picture of every zone and new move, 20,000 frames in a row, GPU cost, and close-ups of both carves from three sides.
+- `tests/run.test.ts` rides the course of the game itself, with powder and jumps. It fails if a flip thrown in time does not land, if a late one does, or if the safe line ever needs a jump.
+- `tests/records.test.ts` checks the best scores, the daily mountain, the words on the end screen and that the coach says one thing at a time.
+- `tools/browser/` holds functions that take a Playwright `page`, for a build served on port 4173. `run.mjs` plays the game from the title to the end screen, both ways up. The others cover the gates game and the playtest builds: two thumbs on the glass at once, the crash and the retry, menus, a picture of every zone and new move, 20,000 frames in a row, GPU cost, and close-ups of both carves from three sides.
 
 Fonts are Mochiy Pop One and Zen Maru Gothic, under the SIL Open Font License in `src/fonts`.

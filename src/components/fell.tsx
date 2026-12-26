@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react'
-import { answer, FALLS, GREAT_M, scored, type Fall, type Tally } from '../engine/edge'
+import { answer, type Fall, type Tally } from '../engine/edge'
+import { RULES } from '../engine/mode'
 import { FALL } from '../engine/module'
+import { FALLS, reach } from '../engine/records'
 import { BigButton } from './big-button'
 
 const GUESSES = [
@@ -47,10 +49,7 @@ function Course({ fall }: { fall: Fall }) {
         {FALLS[fall.how]?.why} at {fall.kmh} km/h
       </Line>
       <Line>
-        {metres >= GREAT_M
-          ? `${metres - GREAT_M} m past the great gate`
-          : `${GREAT_M - metres} m short of the great gate`}
-        , {flock} {flock === 1 ? 'bird' : 'birds'} at most
+        {reach(metres)}, {flock} {flock === 1 ? 'bird' : 'birds'} at most
       </Line>
     </>
   )
@@ -61,7 +60,7 @@ export function Fell({ fall, onAgain }: { fall: Fall; onAgain: () => void }) {
   const [asking, setAsking] = useState(fall.mode === 'ask'),
     [tally, setTally] = useState(fall.tally)
   const what = FALLS[fall.how] ?? { name: 'Fell', why: '' },
-    course = scored(fall.mode)
+    course = RULES[fall.mode].score
   const say = (said: number) => {
     setTally(answer(fall.mode, said))
     setAsking(false)

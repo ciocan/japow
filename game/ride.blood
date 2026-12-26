@@ -11,6 +11,7 @@ const KICK: f32 = 0.07                  // seconds the legs take to straighten
 // The edge limit, for the greybox. docs/game-design.md says what each of these is for.
 pub const CRUISE: f32 = 17.0            // m/s a gentle rider settles at
 const STEEP: f32 = 23.0                 // the same at the great gate of the course, and after it
+const PAST_GATE: f32 = 1.0              // m/s that each wave after the great gate adds to it on the whole run
 const FASTEST: f32 = 28.0               // m/s that linked carves can build to
 const SOFT_CRUISE: f32 = 2.0            // m/s that powder takes off a gentle rider
 const SOFT_FASTEST: f32 = 22.0          // m/s that carves can build to in powder
@@ -409,7 +410,10 @@ priv fn Game.carve(mut g: Game, mut px: [f32]) {
 /// The speed that the mountain gives a rider who never leans deep.
 priv fn Game.cruise(g: Game) -> f32 {
     let pace = if g.course() { mix(CRUISE, STEEP, sat((-g.r.p.z - COURSE_S) / GREAT_M)) } else { CRUISE }
-    if g.run() { pace - SOFT_CRUISE * (1.0 - g.r.groom) } else { pace }
+    if !g.run() { return pace }
+    // Past the great gate it goes on getting faster, a little with every wave, or a careful rider would never fall.
+    let past = max(-g.r.p.z - COURSE_S - GREAT_M, 0.0) / WAVE_M
+    pace + min(past * PAST_GATE, 6.0) - SOFT_CRUISE * (1.0 - g.r.groom)
 }
 
 // ── The edge limit ───────────────────────────────────────────────────────────

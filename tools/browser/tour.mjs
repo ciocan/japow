@@ -1,7 +1,7 @@
 // Playwright snippet: rides one seeded mountain and photographs every zone and every new move, each
 // at the moment it happens. Time is stepped by hand, so each run gives the same pictures.
 async (page) => {
-  const URL_ = 'http://localhost:4173/',
+  const URL_ = 'http://localhost:4173/?old',
     OUT = 'tools/shots/',
     notes = []
   page.on('pageerror', (e) => notes.push('pageerror ' + e.message))

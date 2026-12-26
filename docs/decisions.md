@@ -50,3 +50,19 @@ Radu asked for the remaining steps to be finished overnight, so Claude made thes
 - **The mountain now looks steeper as it gets faster.** The slope goes from 0.38 to 0.47 by the great gate. The speed still comes from the settled speed, so the look can be changed without changing the difficulty.
 - **The light of a wave holds until its last 70 m.** It used to start changing after 40 m, which left almost no night. Dawn now breaks on the way to the great gate.
 - **The gap in the trees went from 6 m to 7 m.** Half the trees now stand in powder, where turns are wider, and they had become the main killer again.
+
+### Step 5, the game itself
+
+Radu asked for the branch to be finished to the standard of a released game and merged when it was. Claude made these alone.
+
+- **The redesign is now the game at `/`.** Earlier the plan was to keep it behind `?edge` until people had tested it. Merging it to a live site only makes sense if players get it. No person has playtested it yet, so this is the first decision to check. To undo it, return `'old'` instead of `'play'` in `readMode` in `src/engine/mode.ts`.
+- **The gates game stays at `?old`.** Its best scores stay on the phone untouched. The new game keeps its own under `japow-records`, because the two scores cannot be compared.
+- **The mountain goes on getting faster after the great gate, by 1 m/s for each wave up to 6.** A careful bot used to ride for ever.
+- **The narrow gate and the gap in the trees start wide and close up over three waves.** They were what ended beginners' first runs.
+- **A bird that finds the flock full pays 50 points, times the flock.** Good riders filled it in 20 seconds and then had no reason to take the risky line.
+- **The great gate is a moment and not a finish.** Three bells, a callout, sparks and a mark on the end screen. The run goes on.
+- **The way to the great gate is drawn along the top, with a mark for the furthest you have been.** A goal that is 60 seconds away has to be seen to pull. It is not a meter for the edge.
+- **The coach says one thing at a time and stops.** Each line shows on two to five runs. The edge warning is the only one that may interrupt.
+- **The daily mountain follows the player's own calendar.** Friends in one place always share it. Friends far apart share it for most of the day.
+- **The end screen leaves the middle clear.** The fallen rider is there, and seeing the fall is half of learning from it.
+- **Share sends text and no picture.** It needs no server and works in every chat.

@@ -322,7 +322,7 @@ pub fn row_at(seed: i32, s: f32) -> Row {
     let swell = noise(s / 47.0, 3.5 + seed.to_f32())
     let rough = zone.pillow + zone.step + zone.bump
     let calm = if rough > 0.2 { calm_at(seed, s) } else { 0.0 }
-    let chunk = if on_run(seed) { chunk_in(seed, floor(s / CHUNK_M).to_i32()) } else { Chunk { k: 0, from: 0.0, kind: OPEN, side: 1.0 } }
+    let chunk = if on_run(seed) { chunk_in(seed, floor(s / CHUNK_M).to_i32()) } else { Chunk { k: 0, from: 0.0, kind: OPEN, side: 1.0, ease: 0.0 } }
     Row {
         seed, s, cx: valley(s), turn: valley_turn(s),
         base: -0.38 * s + 4.5 * sin(s * 0.0196) + 1.4 * sin(s * 0.063 + 1.0)

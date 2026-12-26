@@ -19,7 +19,7 @@ Speed is the range in m/s where the risky line works. A rider arriving faster ha
 | Chunk      | Decision it creates               | Safe line                              | Risky line                                                         | Speed                 | Can follow                                                 |
 | ---------- | --------------------------------- | -------------------------------------- | ------------------------------------------------------------------ | --------------------- | ---------------------------------------------------------- |
 | Open slope | Rest, or build speed?             | Ride straight and let the edge recover | Link deep carves between birds on alternating sides                | Any                   | Anything. It opens waves 1 to 4 and follows the great gate |
-| Twin gates | Which opening?                    | The wide one, near the middle          | The narrow one, off to the side                                    | 14-28                 | Anything. Long bend only from wave 3                       |
+| Twin gates | Which opening?                    | The wide one, near the middle          | The narrow one, off to the side, 4.6 m wide                        | 14-28                 | Anything. Long bend only from wave 3                       |
 | Long bend  | Hold on, or ease off and go wide? | Outside, with a gentle lean            | Inside, one deep lean held almost until it skids                   | 17-26                 | Anything. Kicker or drop only from wave 3                  |
 | Slalom     | How many can I link?              | Straight down beside the poles         | Through every pole, edge to edge                                   | 14-23, less in powder | Anything                                                   |
 | Kicker     | How big a trick?                  | Around it                              | Off it, with birds in the air                                      | 14-28                 | Anything. Slalom only from wave 3                          |
@@ -86,9 +86,20 @@ An intensity curve plans how hard the game presses from moment to moment. This o
 | 5          | 960-1,200 | 48-60   | 7, 8, 9, 10 |                                           | Two or more, with no open slope |
 | Great gate | 1,200     | 60      | 3           | An open slope to enjoy it                 | None                            |
 
-After the great gate, wave 4 repeats with new chunks until the rider falls.
+After the great gate, wave 4 repeats with new chunks until the rider falls. Every wave after it settles 1 m/s faster, up to 6. Without that a careful bot never fell. With it, half the careful bots fall before 3 minutes 40 seconds.
 
-Three things raise the difficulty: which chunks are allowed, how many hard pairs there are, and how steep the mountain is. Steepness does the most. The speed a rider settles at rises steadily from 17 m/s to 23 at the great gate and then stays there. The same bend needs nearly twice the turning force at 23 as at 17, so the safe line slowly stops being gentle.
+Three things raise the difficulty: which chunks are allowed, how many hard pairs there are, and how steep the mountain is. Steepness does the most. The speed a rider settles at rises steadily from 17 m/s to 23 at the great gate. The same bend needs nearly twice the turning force at 23 as at 17, so the safe line slowly stops being gentle.
+
+### The first waves are easier
+
+The two chunks that ask for good aim start out wider and close to their full difficulty over the first three waves.
+
+| Chunk      | At the top | From wave 4 |
+| ---------- | ---------- | ----------- |
+| Twin gates | 7 m        | 4.6 m       |
+| Trees      | 8.6 m      | 7 m         |
+
+Clumsy bots that went for every risky line used to fall here more than anywhere. With the wider gaps their middle score went up by about a quarter with a reaction time of 0.22 seconds, and by more than half with 0.28.
 
 ### Orders the rules allow
 

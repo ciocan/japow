@@ -42,7 +42,7 @@ async (page) => {
     await lift(9)
   }
 
-  await page.goto('http://localhost:4173/')
+  await page.goto('http://localhost:4173/?old')
   await page.waitForFunction(() => window.japow)
   await wait(1500)
   await shot('title')

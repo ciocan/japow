@@ -13,7 +13,7 @@ async (page) => {
       return 1
     }
   })
-  await page.goto('http://localhost:4173/')
+  await page.goto('http://localhost:4173/?old')
   await page.waitForFunction(() => window.japow)
   const run = (opts) =>
     page.evaluate(async (opts) => {

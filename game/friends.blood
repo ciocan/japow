@@ -96,7 +96,8 @@ pub fn Game.fly(mut g: Game, dt: f32) {
                 }
                 b.age = 0.0
                 g.caught += 1
-                let got = if g.lab() { 0.0 } else { g.earn(25.0) }
+                // Birds pay by multiplying. One that finds the flock full pays points, so the risky line is always worth it.
+                let got = if g.run() && b.state == 3 { g.earn(50.0) } else if g.lab() { 0.0 } else { g.earn(25.0) }
                 g.tell(TWEET, g.flock.to_f32(), 0.0, got)
                 g.sparkle(b.p, r.v.mul(0.8), 9)
             } else if b.p.z > r.p.z + 14.0 {

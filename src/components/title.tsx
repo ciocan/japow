@@ -1,24 +1,15 @@
 import type { ReactNode, Ref } from 'react'
+import { RULES, type Mode } from '../engine/mode'
+import { dayName, today, type Records } from '../engine/records'
 import { BigButton } from './big-button'
+import { SMALL } from './small-button'
 
 const GLOW =
   '[filter:drop-shadow(0_0_1.4px_var(--color-ai))_drop-shadow(0_0_1.4px_var(--color-ai))_drop-shadow(0_0_1.4px_var(--color-ai))]'
 
-interface HowProps {
-  path: string
-  y?: number
-  touch: ReactNode
-  keys: ReactNode
-  air?: boolean
-}
-
-/** One control. Those for the air are not on the greybox mountain. */
-function How({ path, y = 32, touch, keys, air = false }: HowProps) {
+function How({ path, y = 32, touch, keys }: { path: string; y?: number; touch: ReactNode; keys: ReactNode }) {
   return (
-    <li
-      data-air={air || undefined}
-      className="w-[106px] text-center text-[15px] leading-[1.2] font-black text-white ink-[4.5px] max-[350px]:w-[92px] max-[350px]:text-[14px] group-data-lab/app:not-group-data-jumps/app:data-air:hidden"
-    >
+    <li className="w-[106px] text-center text-[15px] leading-[1.2] font-black text-white ink-[4.5px] max-[350px]:w-[92px] max-[350px]:text-[14px]">
       <svg viewBox="0 0 64 64" aria-hidden="true" className="mx-auto mb-1 size-[50px] overflow-visible">
         <path d={path} className={`line-[6] ${GLOW}`} />
         <circle cx="32" cy={y} r="8" className="fill-shu stroke-white stroke-3" />
@@ -29,8 +20,28 @@ function How({ path, y = 32, touch, keys, air = false }: HowProps) {
   )
 }
 
-/** The way in: the logo, how to play, and one button. The mountain is already moving behind it. */
-export function Title({ logo, onGo }: { logo: Ref<HTMLCanvasElement>; onGo: () => void }) {
+interface Props {
+  logo: Ref<HTMLCanvasElement>
+  mode: Mode
+  records: Records
+  onGo: () => void
+  onDaily: () => void
+}
+
+/** The day's mountain, the same one for everybody who shares the date. */
+function Daily({ records, onDaily }: Pick<Props, 'records' | 'onDaily'>) {
+  const day = today(),
+    ridden = records.day === day && records.dayBest > 0
+  return (
+    <button id="daily" type="button" onClick={onDaily} className={SMALL}>
+      Daily mountain, {dayName(day)}
+      {ridden && <span className="mt-1.5 block text-[14px] text-shu">Best {records.dayBest.toLocaleString('en')}</span>}
+    </button>
+  )
+}
+
+/** The way in: the logo, how to play, and a button or two. The mountain is already moving behind it. */
+export function Title({ logo, mode, records, onGo, onDaily }: Props) {
   return (
     <main
       id="title"
@@ -41,18 +52,24 @@ export function Title({ logo, onGo }: { logo: Ref<HTMLCanvasElement>; onGo: () =
       </h1>
       <div className="mt-auto flex w-full flex-col items-center gap-[26px] short:flex-row short:items-end short:justify-between short:px-3">
         <ul className="flex justify-center gap-[clamp(6px,3vw,30px)]">
-          <How path="M18 22L8 32l10 10M46 22l10 10-10 10" touch="Left thumb steers" keys="Arrows steer" />
-          <How air path="M32 50V20M21 29l11-11 11 11" y={52} touch="Right thumb jumps" keys="Space jumps" />
-          <How
-            air
-            path="M47 41a18 18 0 1 1 1-15M50 14l-1 13-12-3"
-            touch="Flick it for tricks"
-            keys="Arrows in the air for tricks"
-          />
+          <How path="M18 22L8 32l10 10M46 22l10 10-10 10" touch="Left thumb leans" keys="Arrows lean" />
+          {RULES[mode].jumps && (
+            <>
+              <How path="M32 50V20M21 29l11-11 11 11" y={52} touch="Right thumb jumps" keys="Space jumps" />
+              <How
+                path="M47 41a18 18 0 1 1 1-15M50 14l-1 13-12-3"
+                touch="Flick it for tricks"
+                keys="Arrows in the air for tricks"
+              />
+            </>
+          )}
         </ul>
-        <BigButton id="go" onClick={onGo}>
-          Drop in
-        </BigButton>
+        <div className="flex flex-col items-center gap-5 short:flex-row-reverse">
+          <BigButton id="go" onClick={onGo}>
+            Drop in
+          </BigButton>
+          {mode === 'play' && <Daily records={records} onDaily={onDaily} />}
+        </div>
       </div>
     </main>
   )

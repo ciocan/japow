@@ -138,6 +138,7 @@ export class Sound {
   private on = true
   private zone = 0
   private lull = 1
+  private birds = 0
 
   constructor(private readonly game: Game) {}
 
@@ -246,6 +247,11 @@ export class Sound {
     set(s.chatter.v, on * Math.max(h.wear * h.wear * 0.75, h.loose * 1.1))
     set(s.chatter.f, 1700 - 900 * h.loose)
     set(s.teeth, 13 + 15 * h.wear)
+    // Birds call as a skid scares them off, lower than when they came.
+    if (h.mode === 1)
+      for (let i = 0; i < Math.min(this.birds - h.flock, 4); i++)
+        this.play(s, s.chirp, { rate: 0.8 - i * 0.05, gain: 0.2, at: t + 0.06 + i * 0.09, pan: i * 0.4 - 0.6 })
+    this.birds = h.flock
     this.zone = h.zone
     this.lull = h.mode === 1 ? 0.75 + Math.min(h.flock, 12) * 0.03 : 0.5
     this.music(s)
@@ -301,6 +307,19 @@ export class Sound {
         break
       case E.butter:
         for (let i = 0; i < 3; i++) this.pluck(s, 10 + (i % 2 ? 1 : 0) + i, 0.24, now + i * 0.07, 0.1)
+        break
+      case E.skid:
+        this.play(s, s.thump, { rate: 1.3 * r, gain: 0.4 })
+        break
+      case E.save:
+        this.pluck(s, 7, 0.32, now, -0.2)
+        this.pluck(s, 12, 0.32, now + 0.09, 0.2)
+        break
+      // The one moment every run is aimed at.
+      case E.great:
+        for (let i = 0; i < 3; i++)
+          this.play(s, s.bell, { rate: [1, 1.5, 2][i], gain: 0.5 - i * 0.1, at: now + i * 0.22, room: 0.9 })
+        for (let i = 0; i < 8; i++) this.pluck(s, 5 + i, 0.3, now + 0.1 + i * 0.07, i * 0.12 - 0.4)
         break
       case E.fin:
         ;[9, 7, 5, 4, 0].forEach((n, i) => this.pluck(s, n, 0.3, now + 0.5 + i * 0.24, 0))

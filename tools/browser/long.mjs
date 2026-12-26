@@ -3,7 +3,7 @@
 async (page) => {
   const problems = []
   page.on('pageerror', (e) => problems.push('pageerror ' + e.message))
-  await page.goto('http://localhost:4173/')
+  await page.goto('http://localhost:4173/?old')
   await page.waitForFunction(() => window.japow)
   const out = await page.evaluate(async () => {
     const { game, renderer, begin, pause, governor } = window.japow,

@@ -1,12 +1,8 @@
-// The greybox in docs/greybox.md. In the address, `?edge` rides step 1, `?edge=course` step 2 and `?edge=run` step 3.
-// `?edge=ask` is step 1 again, but asks why you fell before saying so. Each step keeps a log on the phone, because the playtests are
-// judged on what the logs say.
+// The log of the playtest builds in docs/greybox.md. It stays on the phone, and the end screen adds it up, because the
+// playtests are judged on what it says.
 
-import { COURSE, E, FALL, LAB, RUN, type GameEvent, type Readout } from './module'
-
-export type EdgeMode = 'edge' | 'ask' | 'course' | 'run'
-/** Whether a step has chunks, birds and a score. */
-export const scored = (mode: EdgeMode | null) => mode === 'course' || mode === 'run'
+import { E, type GameEvent, type Readout } from './module'
+import { RULES, type Mode } from './mode'
 
 /** Seconds ridden, and how many of them in a deep lean. */
 interface Spell {
@@ -21,7 +17,7 @@ interface Run extends Spell {
   skids: number
   saves: number
   said?: number // what the rider thought had happened, 0 for no idea
-  // Steps 2 and 3 only.
+  // Only in the steps with chunks.
   score?: number
   metres?: number
   flock?: number // the most birds at once
@@ -46,9 +42,9 @@ export interface Tally {
   many: number
 }
 
-/** How a greybox run ended. */
+/** How a playtest run ended. */
 export interface Fall extends Run {
-  mode: EdgeMode
+  mode: Mode
   tally: Tally
   best: number // the best score before this run
 }
@@ -57,36 +53,17 @@ const LATELY = 10,
   MANY = 5
 // 60% of the deepest lean on pressed snow, in radians. Past it the edge wears.
 const DEEP = 0.79
-/** Metres to the great gate, as game/chunks.blood has it. */
-export const GREAT_M = 1200
 
-/** The greybox step the address asks for, or null for the normal game. */
-export function edgeMode(): EdgeMode | null {
-  const v = new URLSearchParams(location.search).get('edge')
-  if (v === null) return null
-  return v === 'ask' || v === 'course' || v === 'run' ? v : 'edge'
-}
-/** What to add to the mode that the module starts in. */
-export const edgeFlag = (mode: EdgeMode | null) =>
-  mode === null ? 0 : mode === 'run' ? RUN : mode === 'course' ? COURSE : LAB
+const key = (mode: Mode) => (RULES[mode].score ? `japow-${mode}` : 'japow-edge')
 
-export const FALLS: Record<number, { name: string; why: string } | undefined> = {
-  [FALL.wash]: { name: 'Washed out', why: 'You held the skid too long' },
-  [FALL.edge]: { name: 'Caught an edge', why: 'You swapped edges in a skid' },
-  [FALL.landing]: { name: 'Bad landing', why: 'You came down before the trick was round' },
-  [FALL.hit]: { name: 'Hit something', why: 'You rode into it' },
-}
-
-const key = (mode: EdgeMode) => (scored(mode) ? `japow-${mode}` : 'japow-edge')
-
-function read(mode: EdgeMode): Run[] {
+function read(mode: Mode): Run[] {
   try {
     return JSON.parse(localStorage.getItem(key(mode)) ?? '[]') as Run[]
   } catch {
     return []
   }
 }
-function write(mode: EdgeMode, runs: Run[]) {
+function write(mode: Mode, runs: Run[]) {
   try {
     localStorage.setItem(key(mode), JSON.stringify(runs))
   } catch {
@@ -119,7 +96,7 @@ function tally(runs: Run[]): Tally {
 }
 
 /** Keep what the rider said about the last fall. */
-export function answer(mode: EdgeMode, said: number): Tally {
+export function answer(mode: Mode, said: number): Tally {
   const runs = read(mode),
     last = runs.at(-1)
   if (last) last.said = said
@@ -134,7 +111,7 @@ export class EdgeLog {
   private lines: [number, number][] = []
   private tricks = 0
 
-  constructor(private readonly mode: EdgeMode) {}
+  constructor(private readonly mode: Mode) {}
 
   reset() {
     this.all = { secs: 0, deep: 0 }
@@ -163,7 +140,7 @@ export class EdgeLog {
       skids: h.skids,
       saves: h.saves,
     }
-    if (scored(this.mode)) {
+    if (RULES[this.mode].score) {
       run.score = Math.floor(h.score)
       run.metres = Math.floor(h.metres)
       run.flock = h.best

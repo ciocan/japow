@@ -103,7 +103,7 @@ A skid is also the brake. An expert can skid on purpose before a tight chunk and
 
 ### The run
 
-A run has no end. It gets harder until the great gate at 1,200 m, about 60 seconds in, and stays at its hardest until the rider falls.
+A run has no end. It gets harder until the great gate at 1,200 m, about 60 seconds in. After that it gets a little faster with every wave until the rider falls.
 
 | Player        | Target                                     |
 | ------------- | ------------------------------------------ |
@@ -123,6 +123,7 @@ There is one score and one multiplier.
 | Flip        | 250, and 600 for two                                            |
 | Spin        | 25 for half a turn, 100 for a whole one, 225 for one and a half |
 | Grab        | 120 for each second held                                        |
+| Extra bird  | 50 for one that finds the flock of 12 full                      |
 
 The flock multiplies all of it. No birds is x1, one bird is x2, and so on. A run starts with no birds. Birds wait only on risky lines, so they also show the player where those lines are. Every skid scares off half the flock.
 
@@ -133,11 +134,17 @@ The flock multiplies all of it. No birds is x1, one bird is x2, and so on. A run
 
 Gates, trick combos, the linked carve bonus, the park's double points and the switch bonus no longer score. Old best scores cannot carry over.
 
+## Teaching
+
+Nobody reads a manual, so the game teaches while it is played. One short line appears when it is useful: how to lean at the start, "Edge chattering? Ease off" when the edge is close to going, how to flip as the first kicker comes up. Each shows on two to five runs and then never again. The playtest builds leave them out.
+
 ## Reasons to replay
 
 The result screen shows the score and its distance from your best, how you fell ("Edge catch at 84 km/h"), how far short of the great gate you were, and your largest flock. A new run starts about a second after a fall, as it does today.
 
-The daily mountain is one course a day, the same for everyone, ridden as often as you like. It rewards learning a course, where random mountains reward reading one. Build it only after the greybox passes.
+The daily mountain is one course a day, the same for everyone, ridden as often as you like. It rewards learning a course, where random mountains reward reading one. The date is the one where the player is. There are 997 mountains and the days step through all of them before one comes back.
+
+A white mark on the way to the great gate shows the furthest you have ever been, both during the run and after it. The share button sends the score and how far it was from the great gate.
 
 ## Non-goals
 
@@ -157,7 +164,7 @@ Playtests should answer these.
 
 1. Can players feel the edge limit without a meter? Everything depends on this one.
 2. Is losing half the flock too harsh? If players ride gently to protect it, yes.
-3. Can a careful rider last forever past the great gate? If so, the mountain has to keep steepening. A perfect bot does. One that is late and wobbles lasts 55 seconds and passes the great gate in 11 of 24 runs, so people may not.
+3. Can a careful rider last forever past the great gate? No longer. The mountain goes on getting faster after it, and of 60 careful bots with human reaction times, 55 fell within four minutes. Whether that is soon enough is for people to say.
 4. Is wave 1 dull after 50 runs? If so, cut it to two chunks.
 5. Is a 9 m rail long enough to feel like a decision? It lasts about half a second at 20 m/s, and it is the first chunk to cut.
 
@@ -165,5 +172,5 @@ These need a decision that the design talks did not cover.
 
 6. Can the rider still jump a fence? Settled while building: no. A hop is lower than a fence.
 7. How fast does wear clear? Too fast, and quick swaps make the edge free. Too slow, and linking carves stops being the safe way to ride hard. The greybox clears a worn-out edge in about 0.3 seconds.
-8. How many birds wait on each risky line? The greybox has 2 on an open slope, 1 at the twin gates and 3 each on the bend and the slalom. A bot with good reactions averages 3 to 4 birds and scores about 12,000. A perfect one fills its flock of 12 in the first 20 seconds, and after that the risky line offers it nothing new.
-9. Does daring pay for a beginner? Clumsy bots score about 2,200 on the safe line and about 800 going for everything, so weak players may learn to play safe. If they do, the first wave's risky lines need to be easier.
+8. How many birds wait on each risky line? The greybox has 2 on an open slope, 1 at the twin gates and 3 each on the bend and the slalom. A bot with good reactions averages 3 to 4 birds and scores about 12,000. A perfect one fills its flock of 12 in the first 20 seconds, so a bird that finds the flock full now pays 50 points, times the flock.
+9. Does daring pay for a beginner? A bot that picks its risks, with a reaction time of 0.22 seconds, scores about 14,800. The same bot scores 1,800 on safe lines only and 11,600 going for everything. So choosing pays best, which is the point. The slowest bots still do better on the safe line.
