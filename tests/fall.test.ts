@@ -1,5 +1,6 @@
 // Does a falling body stay a body? Crashes on purpose, at every speed and on both edges, then checks each frame of
-// the fall: the rider has to stay on the mountain, next to the board, and lie still at the end.
+// the fall: the rider has to stay on the mountain, next to the board, and lie still at the end. The camera has to turn
+// to them without a cut.
 
 import { expect, setDefaultTimeout, test } from 'bun:test'
 import { PRACTICE, RIDER_BONES, RIDING, RUN, U } from '../src/engine/module'
@@ -24,6 +25,8 @@ function crash(seed: number, metres: number, side: number, yank: boolean, mode: 
     far = 0,
     long = 0,
     drift = 0,
+    cut = 0,
+    faced: number[] | null = null,
     before: number[] | null = null
   for (let t = 0; t < 60 * 90; t++) {
     g.build(3)
@@ -31,6 +34,11 @@ function crash(seed: number, metres: number, side: number, yank: boolean, mode: 
     gone ||= h.metres > metres && h.loose > 0.4
     const steer = h.metres < metres ? clamp(g.aim(13, true) * 3.2) : gone && yank ? -side : side
     g.frame(1 / 60, steer, 0, 0, 0.46, 330, 1)
+    // How far the lens turns in this frame, in degrees. Practice then stands the rider up facing downhill, which is a cut.
+    const facing = [...g.uni.subarray(U.basis + 8, U.basis + 11)]
+    if (faced && g.hud.tumble > 0)
+      cut = Math.max(cut, (2 * Math.asin(Math.min(apart(facing, faced) / 2, 1)) * 180) / Math.PI)
+    faced = facing
     if (g.hud.tumble <= 0) {
       if (fell >= 0) break
       continue
@@ -47,7 +55,7 @@ function crash(seed: number, metres: number, side: number, yank: boolean, mode: 
     }
     if (t - fell > 200) break
   }
-  return { fell: fell >= 0, far, long, drift }
+  return { fell: fell >= 0, far, long, drift, cut }
 }
 
 for (const [name, mode] of [
@@ -61,13 +69,14 @@ for (const [name, mode] of [
     // The ride where a body once fell through the mountain.
     all.push(crash(4242, 1640, 1, true, mode))
     const falls = all.filter((c) => c.fell)
-    const worst = (k: 'far' | 'long' | 'drift') => Math.max(...falls.map((c) => c[k]))
+    const worst = (k: 'far' | 'long' | 'drift' | 'cut') => Math.max(...falls.map((c) => c[k]))
     console.log(
       `${name}: ${falls.length} falls, camera within ${worst('far').toFixed(1)} m, body within ${worst('long').toFixed(2)} m of the hips, ` +
-        `moving ${quantile(falls.map((c) => c.drift)).toFixed(2)} m/s at rest, ${worst('drift').toFixed(2)} at most`,
+        `moving ${quantile(falls.map((c) => c.drift)).toFixed(2)} m/s at rest, ${worst('drift').toFixed(2)} at most, camera turning ${worst('cut').toFixed(1)} degrees a frame`,
     )
     expect(falls.length).toBeGreaterThan(30)
     expect(worst('far')).toBeLessThan(11)
     expect(worst('long')).toBeLessThan(1.3)
     expect(worst('drift')).toBeLessThan(1)
+    expect(worst('cut')).toBeLessThan(6)
   })

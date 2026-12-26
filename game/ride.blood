@@ -433,8 +433,8 @@ priv fn Game.wear_edge(mut g: Game, mut r: Rider, want: f32, deepest: f32, dt: f
         // A skid from a landing with the thumb in the middle belongs to neither side until the first real push.
         if r.skid_on == 0.0 && abs(want) > EASY { r.skid_on = sign(want) }
         let holding = want * r.skid_on
-        if holding < -0.35 && r.skid + r.eased < SEEN_S {
-            // Nobody can have seen the skid yet, so this swap was already on its way, and it clears the edge.
+        if holding < -0.35 && r.skid < SEEN_S {
+            // The thumb left the edge before anybody could have seen the skid, so this swap was already on its way.
             g.save_edge(mut r)
             return
         }
@@ -658,6 +658,7 @@ priv fn Game.slide(mut g: Game, mut r: Rider, dt: f32) {
     r.lean_v = 0.0
     r.squat += (0.48 - r.squat) * ease(9.0, dt)
     r.squat_v = 0.0
+    r.skid = 0.0        // the rail has the board now, not the snow
     r.hand += (0.0 - r.hand) * ease(9.0, dt)
     r.laid += (0.0 - r.laid) * ease(9.0, dt)
     r.press += (0.0 - r.press) * ease(9.0, dt)

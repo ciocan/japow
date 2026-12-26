@@ -2,7 +2,7 @@
 
 A snowboarding game for phones, set in deep Hokkaido powder. Japow is what riders call the snow in Japan. Play it at [japow.run](https://japow.run).
 
-The game is written in [Blood](https://github.com/anomalyco/blood) and compiled to a 288 KB WebAssembly module. The page around it is TypeScript, React and Tailwind on [TanStack Start](https://tanstack.com/start), and WebGL2 draws the mountain.
+The game is written in [Blood](https://github.com/anomalyco/blood) and compiled to a 305 KB WebAssembly module. The page around it is TypeScript, React and Tailwind on [TanStack Start](https://tanstack.com/start), and WebGL2 draws the mountain.
 
 ## Run it
 
