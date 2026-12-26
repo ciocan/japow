@@ -71,11 +71,34 @@ async (page) => {
   await page.reload()
   await page.waitForSelector('[data-screen=title]')
   await page.waitForTimeout(700)
-  // Only Safari has this, so stand in for it. Without "playback", an iPhone on silent plays nothing.
-  await page.evaluate(() =>
-    Object.defineProperty(navigator, 'audioSession', { value: { type: 'auto' }, configurable: true }),
-  )
-  const session = () => page.evaluate(() => navigator.audioSession.type)
+  // Stand in for the strictest iPhone: a new context waits to be resumed, and the audio session ignores a page that
+  // is not playing yet. Without "playback", a phone on silent plays nothing.
+  await page.evaluate(() => {
+    let type = 'auto'
+    const session = {
+      get type() {
+        return type
+      },
+      set type(to) {
+        if (window.japow.sound.ctx?.state === 'running') type = to
+      },
+    }
+    Object.defineProperty(navigator, 'audioSession', { value: session, configurable: true })
+    window.AudioContext = class extends AudioContext {
+      constructor(options) {
+        super(options)
+        void super.suspend()
+      }
+    }
+  })
+  const plays = (type, what) =>
+    page
+      .waitForFunction(
+        (type) => window.japow.sound.ctx?.state === 'running' && navigator.audioSession.type === type,
+        type,
+        { timeout: 2000 },
+      )
+      .catch(() => out.problems.push(what))
   await everySize('title', ['logo', 'go', 'daily', 'sound'])
   out.taught = await page.evaluate(() => localStorage.getItem('japow-coach'))
   expect(!out.taught, 'the coach talked to nobody behind the title')
@@ -83,11 +106,15 @@ async (page) => {
   // A new mountain, with coaching.
   await bot()
   await page.locator('#go').click()
-  expect((await session()) === 'playback', 'an iPhone on silent would play nothing')
+  await plays('playback', 'the first run started without sound')
   await page.locator('#sound').click()
-  expect((await session()) === 'ambient', 'muting did not give the sound back to other apps')
+  await plays('ambient', 'muting did not give the sound back to other apps')
   await page.locator('#sound').click()
-  expect((await session()) === 'playback', 'the sound did not come back')
+  await plays('playback', 'the sound did not come back')
+  // A phone call can stop the sound in the middle of a run.
+  await page.evaluate(() => window.japow.sound.ctx.suspend())
+  await page.locator('#view').click({ position: { x: 60, y: 600 } })
+  await plays('playback', 'a thumb did not bring the sound back')
   await past(8)
   await page.waitForTimeout(500)
   out.seen.coach = await text('#run-tip')

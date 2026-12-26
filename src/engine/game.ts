@@ -311,6 +311,8 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
     },
     { signal },
   )
+  // Lifting a finger counts as a tap to the browser, and touching down does not.
+  window.addEventListener('pointerup', () => paused || sound.wake(), { signal })
   window.addEventListener(
     'keydown',
     (e) => {

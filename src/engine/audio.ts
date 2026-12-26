@@ -151,20 +151,34 @@ export class Sound {
 
   /** Browsers only allow sound after a tap, so this runs from the first one. */
   start() {
-    // An iPhone on silent mutes a page unless it asks to play like a music app. That also stops other apps'
-    // music, so let go of it when the game is muted.
-    if (navigator.audioSession) navigator.audioSession.type = this.on ? 'playback' : 'ambient'
-    if (this.studio) {
-      void this.studio.ctx.resume()
-      return
+    if (!this.studio) {
+      const Ctx = window.AudioContext ?? window.webkitAudioContext
+      if (!Ctx) return
+      const ctx = new Ctx({ latencyHint: 'interactive' })
+      ctx.addEventListener('statechange', () => this.claim())
+      this.studio = new Studio(ctx, this.game, this.on)
     }
-    const Ctx = window.AudioContext ?? window.webkitAudioContext
-    if (!Ctx) return
-    this.studio = new Studio(new Ctx({ latencyHint: 'interactive' }), this.game, this.on)
+    // An iPhone can leave even a new context waiting for this.
+    void this.studio.ctx.resume()
+  }
+
+  /** Bring the sound back if the phone stopped it, or never let it start. Call it from a tap. */
+  wake() {
+    if (this.studio && this.studio.ctx.state !== 'running') this.start()
+  }
+
+  /**
+   * An iPhone on silent mutes a page unless it asks to play like a music app. Ask once the sound runs, since a phone
+   * asked any earlier stayed quiet. Asking also stops other apps' music, so let go of it when the game is muted.
+   */
+  private claim() {
+    if (navigator.audioSession && this.studio?.ctx.state === 'running')
+      navigator.audioSession.type = this.on ? 'playback' : 'ambient'
   }
 
   toggle(on: boolean) {
     this.on = on
+    this.claim()
     const s = this.studio
     s?.out.gain.setTargetAtTime(on ? 0.9 : 0, s.ctx.currentTime, 0.05)
   }
