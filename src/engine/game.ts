@@ -392,7 +392,15 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
     },
     { signal },
   )
-  signal.addEventListener('abort', () => sound.close(), { once: true })
+  signal.addEventListener(
+    'abort',
+    () => {
+      sound.close()
+      // Give the graphics back at once when the page has gone. A hot reload keeps the canvas, and needs them still.
+      if (!view.isConnected) renderer.gl.getExtension('WEBGL_lose_context')?.loseContext()
+    },
+    { once: true },
+  )
 
   begin(TITLE)
   show('title')

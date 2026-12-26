@@ -1,4 +1,4 @@
-import { createRootRoute, HeadContent, Scripts } from '@tanstack/react-router'
+import { createRootRoute, HeadContent, Link, Scripts } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import pop from '../fonts/mochiy-pop-one.woff2?url'
 import styles from '../styles.css?url'
@@ -30,7 +30,7 @@ export const Route = createRootRoute({
   shellComponent: Shell,
   notFoundComponent: () => (
     <p>
-      There is nothing on this slope. <a href="/">Go to the game</a>
+      There is nothing on this slope. <Link to="/">Go to the game</Link>
     </p>
   ),
 })

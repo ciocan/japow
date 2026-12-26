@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import type { ReactNode, Ref } from 'react'
 import { RULES, type Mode } from '../engine/mode'
 import { dayName, type Records } from '../engine/records'
@@ -47,14 +48,13 @@ export function Title({ logo, mode, records, day, onGo, onDaily }: Props) {
       id="title"
       className="panel invisible -translate-y-3.5 opacity-0 transition-[opacity,translate,visibility] duration-350 group-data-[screen=title]/app:visible group-data-[screen=title]/app:translate-y-0 group-data-[screen=title]/app:opacity-100"
     >
-      {/* A plain link, so that leaving gives back the graphics and coming back starts afresh. */}
-      <a
+      <Link
         id="about-link"
-        href="/about"
+        to="/about"
         className="focus-ring pointer-events-auto absolute top-[calc(var(--top)-4px)] right-[calc(var(--side)+42px)] flex h-12 touch-manipulation items-center px-1.5 text-[17px] font-black text-white ink-[4.5px]"
       >
         About
-      </a>
+      </Link>
       <h1 aria-label="Japow" className="mt-[7.5vh] w-[min(92vw,60vh,560px)] short:mt-[1vh] short:w-[min(46vw,78vh)]">
         <canvas id="logo" ref={logo} className="w-full" />
       </h1>

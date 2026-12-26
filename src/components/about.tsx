@@ -1,9 +1,29 @@
+import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { TOP } from '../engine/board'
 import { BIG } from './big-button'
 
 const REPO = 'https://github.com/ciocan/japow'
 const LINK = 'focus-ring font-black text-shu-deep underline decoration-2 underline-offset-3'
+
+/** A link to another site. It opens in a new tab, so that the game is still there. */
+function Away({ to, children, ...rest }: { to: string; id?: string; className: string; children: ReactNode }) {
+  return (
+    <Link to={to} target="_blank" rel="noopener noreferrer" {...rest}>
+      {children}
+      <span className="sr-only"> (opens in a new tab)</span>
+    </Link>
+  )
+}
+
+/** The way to the game. Without `exact`, a link to / would count as the current page everywhere. */
+function Game({ id, className, children }: { id: string; className: string; children: ReactNode }) {
+  return (
+    <Link id={id} to="/" activeOptions={{ exact: true }} className={className}>
+      {children}
+    </Link>
+  )
+}
 
 function Part({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
@@ -61,12 +81,12 @@ export function About() {
       className="min-h-dvh bg-linear-to-b from-sky to-[#f3f8fe] to-[560px] px-(--side) pt-(--top) pb-[calc(var(--bottom)+40px)] font-text text-[17px] leading-[1.6] font-bold text-ai [-webkit-touch-callout:default]"
     >
       <div className="mx-auto max-w-[620px]">
-        <a id="back" href="/" className="focus-ring -ml-1 inline-flex h-11 items-center px-1 font-black">
+        <Game id="back" className="focus-ring -ml-1 inline-flex h-11 items-center px-1 font-black">
           <svg viewBox="0 0 24 24" aria-hidden="true" className="mr-1 size-5">
             <path d="M14.5 5.5L8 12l6.5 6.5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
           </svg>
           Back to the game
-        </a>
+        </Game>
 
         <header className="mt-6">
           <h1 className="flex items-end gap-3 font-pop text-[clamp(50px,16vw,84px)] leading-none font-normal text-white ink-[.18em]">
@@ -163,12 +183,12 @@ export function About() {
           <div className="space-y-4">
             <p>
               The game is written in{' '}
-              <a
-                href="https://github.com/anomalyco/blood"
+              <Away
+                to="https://github.com/anomalyco/blood"
                 className="focus-ring text-yuzu underline underline-offset-3"
               >
                 Blood
-              </a>{' '}
+              </Away>{' '}
               and compiled to a 370 KB WebAssembly file. Code makes the mountain, the rider, the birds and every sound,
               so there are no models or recordings to download. WebGL2 draws it, and the page around it is TypeScript
               and React on TanStack Start.
@@ -185,27 +205,27 @@ export function About() {
               The code is open source under the GNU AGPL, version 3. You can use it and change it. If you put a changed
               version online, you have to share its code too.
             </p>
-            <a
+            <Away
               id="repo"
-              href={REPO}
+              to={REPO}
               className="focus-ring mt-2 inline-block rounded-2xl bg-white px-5 py-3.5 leading-none font-black text-ai"
             >
               Code on GitHub
-            </a>
+            </Away>
           </div>
         </section>
 
         <p className="mt-8 text-[15px]">
           The fonts are Mochiy Pop One and Zen Maru Gothic, under the{' '}
-          <a href="https://openfontlicense.org" className={LINK}>
+          <Away to="https://openfontlicense.org" className={LINK}>
             SIL Open Font License
-          </a>
+          </Away>
           .
         </p>
         <p className="mt-14 text-center">
-          <a id="play" href="/" className={`${BIG} inline-block`}>
+          <Game id="play" className={`${BIG} inline-block`}>
             Play
-          </a>
+          </Game>
         </p>
       </div>
     </main>

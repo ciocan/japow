@@ -22,8 +22,9 @@ export default defineConfig({
   plugins: [
     cloudflare({ viteEnvironment: { name: 'ssr' } }),
     tailwindcss(),
-    // The page is the same for everyone, so it is built once and served as a file.
-    tanstackStart({ prerender: { enabled: true, crawlLinks: false } }),
+    // The pages are the same for everyone, so they are built once and served as files. With about/index.html in place
+    // of about.html, Cloudflare would send /about on to /about/.
+    tanstackStart({ prerender: { enabled: true, crawlLinks: false, autoSubfolderIndex: false } }),
     react(),
   ],
 })
