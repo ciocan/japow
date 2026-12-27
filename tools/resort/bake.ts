@@ -1,0 +1,560 @@
+// Turns the survey data of Mount Isola into the map the game rides: public/resorts/isola.bin.
+//   bun tools/resort/map.ts && bun tools/resort/heights.ts && bun tools/resort/canopy.ts && bun tools/resort/horizon.ts
+//   bun tools/resort/bake.ts
+
+import { mkdir } from 'node:fs/promises'
+import { gzipSync } from 'node:zlib'
+import { BIRCH, FIR, heightAt, RIMED, writeResort, type Resort, type Tree } from '../../src/engine/resort'
+import { dice } from '../../tests/ride'
+import { DATA, Grid, things, toMap, writePng } from './geo'
+
+const X0 = -700,
+  Z0 = -500,
+  STEP = 2,
+  COLS = 1001,
+  ROWS = 751,
+  BASE = 440, // below the lowest ground on the map
+  PAD = 40 // metres of survey kept around the map, so that nothing is made up at its edge
+
+interface Point {
+  x: number
+  z: number
+}
+
+const mix = (a: number, b: number, t: number) => a + (b - a) * t
+const ramp = (a: number, b: number, x: number) => {
+  const t = Math.min(Math.max((x - a) / (b - a), 0), 1)
+  return t * t * (3 - 2 * t)
+}
+
+const survey = await Grid.load('isola-1m'),
+  crowns = await Grid.load('canopy-1m'),
+  all = await things()
+
+// ── One-metre layers with room around the map ────────────────────────────────
+
+const W = (COLS - 1) * STEP + 2 * PAD + 1,
+  H = (ROWS - 1) * STEP + 2 * PAD + 1
+const layer = (f: (x: number, z: number) => number) => {
+  const v = new Float32Array(W * H)
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) v[j * W + i] = f(X0 - PAD + i, Z0 - PAD + j)
+  return v
+}
+const spot = (v: Float32Array, x: number, z: number) => v[(Math.round(z) - Z0 + PAD) * W + Math.round(x) - X0 + PAD]
+const bare = layer((x, z) => survey.at(x, z)),
+  wood = layer((x, z) => crowns.at(x, z))
+
+function blur(v: Float32Array, sigma: number) {
+  const r = Math.ceil(sigma * 3),
+    k = Array.from({ length: 2 * r + 1 }, (_, i) => Math.exp(-((i - r) ** 2) / (2 * sigma * sigma))),
+    sum = k.reduce((a, b) => a + b)
+  const pass = (from: Float32Array, dx: number, dz: number) => {
+    const out = new Float32Array(W * H)
+    for (let j = 0; j < H; j++) {
+      for (let i = 0; i < W; i++) {
+        let s = 0
+        for (let q = -r; q <= r; q++) {
+          const a = Math.min(Math.max(i + q * dx, 0), W - 1),
+            b = Math.min(Math.max(j + q * dz, 0), H - 1)
+          s += from[b * W + a] * k[q + r]
+        }
+        out[j * W + i] = s / sum
+      }
+    }
+    return out
+  }
+  return pass(pass(v, 1, 0), 0, 1)
+}
+
+/** Metres to the nearest point where `is` holds, near enough. */
+function away(is: (i: number) => boolean) {
+  const d = Float32Array.from({ length: W * H }, (_, i) => (is(i) ? 0 : 1e6))
+  const near = (o: number, p: number, by: number) => {
+    if (d[p] + by < d[o]) d[o] = d[p] + by
+  }
+  for (let j = 1; j < H; j++) {
+    for (let i = 1; i < W - 1; i++) {
+      const o = j * W + i
+      near(o, o - 1, 1)
+      near(o, o - W, 1)
+      near(o, o - W - 1, Math.SQRT2)
+      near(o, o - W + 1, Math.SQRT2)
+    }
+  }
+  for (let j = H - 2; j >= 0; j--) {
+    for (let i = W - 2; i > 0; i--) {
+      const o = j * W + i
+      near(o, o + 1, 1)
+      near(o, o + W, 1)
+      near(o, o + W + 1, Math.SQRT2)
+      near(o, o + W - 1, Math.SQRT2)
+    }
+  }
+  return d
+}
+
+// ── Pistes ───────────────────────────────────────────────────────────────────
+
+const named = (name: string) => {
+  const t = all.find((q) => q.tags?.['name:en'] === name)
+  if (!t?.geometry) throw new Error(`no ${name} on the map`)
+  return t.geometry.map(toMap)
+}
+const lines = all
+  .filter((t) => t.tags?.['piste:type'] && t.geometry && t.tags['piste:difficulty'] !== undefined)
+  .map((t) => ({ wild: t.tags?.['piste:grooming'] === 'backcountry', p: t.geometry!.map(toMap) }))
+
+/** How far a point is from the nearest groomed piste, less than 0 on its left going down. */
+const REACH = 60
+const across = new Float32Array(W * H).fill(1e6)
+for (const { wild, p } of lines) {
+  if (wild) continue
+  const down = survey.at(p[0].x, p[0].z) >= survey.at(p[p.length - 1].x, p[p.length - 1].z) ? p : p.toReversed()
+  for (let n = 1; n < down.length; n++) {
+    const a = down[n - 1],
+      b = down[n],
+      dx = b.x - a.x,
+      dz = b.z - a.z,
+      l2 = dx * dx + dz * dz
+    const i0 = Math.max(Math.floor(Math.min(a.x, b.x) - REACH) - X0 + PAD, 0),
+      i1 = Math.min(Math.ceil(Math.max(a.x, b.x) + REACH) - X0 + PAD, W - 1),
+      j0 = Math.max(Math.floor(Math.min(a.z, b.z) - REACH) - Z0 + PAD, 0),
+      j1 = Math.min(Math.ceil(Math.max(a.z, b.z) + REACH) - Z0 + PAD, H - 1)
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const x = i + X0 - PAD - a.x,
+          z = j + Z0 - PAD - a.z,
+          t = Math.min(Math.max((x * dx + z * dz) / l2, 0), 1),
+          d = Math.hypot(x - dx * t, z - dz * t)
+        if (d < Math.abs(across[j * W + i])) across[j * W + i] = dx * z - dz * x > 0 ? d : -d
+      }
+    }
+  }
+}
+const treeless = away((i) => wood[i] >= 3)
+/** 1 where the machines go: the cleared ground beside the line, up to 3 m from the trees. */
+const pressed = across.map((d, i) => ramp(3, 7, treeless[i]) * ramp(52, 44, Math.abs(d)))
+
+// ── Snow ─────────────────────────────────────────────────────────────────────
+
+const soft = blur(bare, 2.5),
+  flat = blur(bare, 4)
+/** Two metres and more of it by February, deeper towards the top. A groomer packs its share down. */
+const depth = (y: number, p: number) => mix(1.9, 2.5, ramp(570, 990, y)) * (1 - 0.12 * p)
+const snow = bare.map((_, i) => {
+  const y = mix(soft[i], flat[i], pressed[i])
+  return y + depth(y, pressed[i])
+})
+
+// ── Lift ─────────────────────────────────────────────────────────────────────
+
+const GAP = 4,
+  HANG = 4.2, // the cable over the floor of a station
+  CLEAR = 7.5, // and over the snow anywhere else, so that a chair passes over people's heads
+  LOAD = 215, // newtons a metre: the cable with its chairs
+  PULL = 150_000 // newtons along it
+const ends = named('Isola No3 Quad'),
+  first = ends[0],
+  last = ends[ends.length - 1],
+  long = Math.hypot(last.x - first.x, last.z - first.z),
+  ux = (last.x - first.x) / long,
+  uz = (last.z - first.z) / long
+// OpenStreetMap's line stops at the outer towers. The cable goes on to the wheels inside the stations.
+const FROM = -30,
+  TO = long + 25
+const along = (s: number): Point => ({ x: first.x + ux * s, z: first.z + uz * s })
+const posts = all
+  .filter((t) => t.tags?.aerialway === 'pylon')
+  .map((t) => toMap({ lat: t.lat!, lon: t.lon! }))
+  .map((p) => ({
+    s: (p.x - first.x) * ux + (p.z - first.z) * uz,
+    off: -(p.x - first.x) * uz + (p.z - first.z) * ux,
+  }))
+  .filter((p) => Math.abs(p.off) < 4 && p.s > 5 && p.s < long)
+  .toSorted((a, b) => a.s - b.s)
+  .map((p) => {
+    const q = along(p.s),
+      ground = spot(snow, q.x, q.z)
+    return { x: q.x, z: q.z, s: p.s, ground, top: ground + 9 }
+  })
+const stationFloor = [FROM, TO].map((s) => {
+  const q = along(s)
+  return spot(snow, q.x, q.z)
+})
+const held = [
+  { s: FROM, top: stationFloor[0] + HANG },
+  { s: 0, top: stationFloor[0] + HANG },
+  ...posts,
+  { s: long - 2, top: stationFloor[1] + HANG },
+  { s: TO, top: stationFloor[1] + HANG },
+]
+/** Height of the cable: straight between its supports, less the sag of its own weight. */
+function cable(s: number) {
+  let n = 1
+  while (n < held.length - 1 && held[n].s < s) n++
+  const a = held[n - 1],
+    b = held[n],
+    t = (s - a.s) / (b.s - a.s)
+  return mix(a.top, b.top, t) - (LOAD * (s - a.s) * (b.s - s)) / (2 * PULL)
+}
+// Raise whichever towers stand beside a stretch that hangs too low.
+for (let round = 0; round < 400; round++) {
+  let low = 0,
+    at = 0
+  for (let s = 60; s < long - 45; s += 2) {
+    const q = along(s),
+      miss = CLEAR - (cable(s) - spot(snow, q.x, q.z))
+    if (miss > low) [low, at] = [miss, s]
+  }
+  if (low < 0.05) break
+  const near = posts.toSorted((a, b) => Math.abs(a.s - at) - Math.abs(b.s - at))
+  near[0].top += low * 0.6
+  near[1].top += low * 0.3
+}
+const count = Math.floor((TO - FROM) / GAP) + 1,
+  line = new Float32Array(count * 3)
+for (let i = 0; i < count; i++) {
+  const s = FROM + ((TO - FROM) * i) / (count - 1),
+    q = along(s)
+  line.set([q.x, cable(s) - BASE, q.z], i * 3)
+}
+
+// ── Trees ────────────────────────────────────────────────────────────────────
+
+const forest = (
+  (await Bun.file(`${DATA}vegetation.geojson`).json()) as {
+    features: {
+      properties: Record<string, string>
+      geometry: { type: string; coordinates: number[][][] | number[][][][] }
+    }[]
+  }
+).features.map((f) => ({
+  name: f.properties['凡例名'],
+  shapes: ((f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates) as number[][][][]).map(
+    (rings) => rings.map((r) => r.map(([lon, lat]) => toMap({ lat, lon }))),
+  ),
+}))
+const holds = (rings: Point[][], x: number, z: number) => {
+  let is = false
+  for (const r of rings) {
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      if (r[i].z > z !== r[j].z > z && x < ((r[j].x - r[i].x) * (z - r[i].z)) / (r[j].z - r[i].z) + r[i].x) is = !is
+    }
+  }
+  return is
+}
+const kindAt = (x: number, z: number) => forest.find((f) => f.shapes.some((s) => holds(s, x, z)))?.name ?? ''
+
+const roll = dice(20261227),
+  trees: Tree[] = []
+{
+  // Buckets of 8 m, to ask for neighbours.
+  const bins = new Map<number, Tree[]>(),
+    bin = (x: number, z: number) => Math.floor((x - X0) / 8) + 1000 * Math.floor((z - Z0) / 8)
+  const free = (x: number, z: number, r: number) => {
+    for (let b = -1; b <= 1; b++)
+      for (let a = -1; a <= 1; a++)
+        for (const t of bins.get(bin(x, z) + a + 1000 * b) ?? []) if (Math.hypot(t.x - x, t.z - z) < r) return false
+    return true
+  }
+  const towers = [...posts, along(FROM), along(0), along(long), along(TO)]
+  const add = (x: number, z: number, tall: number, room: number) => {
+    if (x < X0 + 4 || z < Z0 + 4 || x > X0 + (COLS - 3) * STEP || z > Z0 + (ROWS - 3) * STEP) return
+    if (spot(pressed, x, z) > 0.02 || !free(x, z, room)) return
+    // The lift has a lane of its own through the forest: 3.8 m to the outside of a chair, and then room for the crown,
+    // which reaches 0.35 of the height of a birch.
+    const s = (x - first.x) * ux + (z - first.z) * uz,
+      off = Math.abs(-(x - first.x) * uz + (z - first.z) * ux)
+    if (
+      (off < Math.max(6.5, 4.4 + tall * 0.35) && s > FROM && s < TO) ||
+      towers.some((p) => Math.hypot(p.x - x, p.z - z) < 7)
+    )
+      return
+    const y = spot(bare, x, z),
+      name = kindAt(x, z)
+    const firs = /トドマツ植林/.test(name)
+      ? 0.95
+      : /トドマツ/.test(name)
+        ? 0.5
+        : y < 650
+          ? 0.22
+          : y < 800
+            ? 0.085
+            : 0.01
+    const kind = roll() < firs ? FIR : roll() < ramp(800, 900, y) ? RIMED : BIRCH
+    const t = { x, z, tall, kind }
+    trees.push(t)
+    const b = bin(x, z)
+    bins.set(b, [...(bins.get(b) ?? []), t])
+  }
+  // First a tree on every peak of the canopy, the tallest first.
+  const smooth = blur(wood, 0.8),
+    peaks: Tree[] = []
+  for (let j = 3; j < H - 3; j++) {
+    for (let i = 3; i < W - 3; i++) {
+      const o = j * W + i,
+        h = smooth[o]
+      if (h < 2.5) continue
+      let top = true
+      for (let b = -2; b <= 2 && top; b++) for (let a = -2; a <= 2; a++) if (smooth[o + b * W + a] > h) top = false
+      if (top) peaks.push({ x: i + X0 - PAD, z: j + Z0 - PAD, tall: Math.max(wood[o], 3), kind: BIRCH })
+    }
+  }
+  for (const p of peaks.toSorted((a, b) => b.tall - a.tall)) add(p.x, p.z, p.tall, 2.5)
+  const seen = trees.length
+  // The canopy map runs crowns that touch together, so fill in between. How far apart trees stand is a guess, for
+  // somebody who has ridden there to judge: 4.5 m where they are small and 7 m where they are tall.
+  for (let n = 0; n < 400_000; n++) {
+    const x = X0 + roll() * (COLS - 1) * STEP,
+      z = Z0 + roll() * (ROWS - 1) * STEP,
+      h = spot(wood, x, z)
+    if (h > 3.5) add(x, z, h * mix(0.75, 1.05, roll()), 3.5 + 0.2 * h)
+  }
+  console.log(`trees: ${seen} on peaks of the canopy, ${trees.length} in all`)
+}
+
+// ── Light ────────────────────────────────────────────────────────────────────
+
+// Half past ten on a February morning: the sun 27 degrees up in the south-south-east.
+const bearing = (152 * Math.PI) / 180,
+  up = (27 * Math.PI) / 180
+const light: Resort['light'] = [Math.sin(bearing) * Math.cos(up), Math.sin(up), -Math.cos(bearing) * Math.cos(up)]
+const stands = new Float32Array(W * H).fill(1)
+for (const t of trees) {
+  // Bare branches let half of the light by, and firs hardly any.
+  const [wide, dense] = t.kind === FIR ? [0.2, 0.85] : [0.24, 0.42]
+  const reach = t.tall / Math.tan(up)
+  const lx = -light[0] / Math.cos(up),
+    lz = -light[2] / Math.cos(up),
+    root = spot(snow, t.x, t.z)
+  for (let s = 0; s < reach; s++) {
+    const x = t.x + lx * s,
+      z = t.z + lz * s,
+      // Where the ground falls away the shadow has further to go.
+      y = root + t.tall * 0.55 - s * Math.tan(up)
+    if (x < X0 || z < Z0 || x > X0 + 2000 || z > Z0 + 1500) break
+    const over = (y - spot(snow, x, z)) / t.tall
+    if (over < -0.62) break
+    const r = t.tall * wide * Math.max(1 - Math.abs(over) * 1.5, 0.12)
+    for (let q = -Math.ceil(r); q <= Math.ceil(r); q++) {
+      const i = Math.round(x - lz * q) - X0 + PAD,
+        j = Math.round(z + lx * q) - Z0 + PAD
+      if (Math.abs(q) <= r) stands[j * W + i] = Math.min(stands[j * W + i], 1 - dense * (1 - (0.6 * q * q) / (r * r)))
+    }
+  }
+}
+// The mountain shades itself too.
+const lit = layer(() => 1)
+for (let j = 0; j < H; j++) {
+  for (let i = 0; i < W; i++) {
+    const o = j * W + i
+    for (let s = 6; s < 420; s += s < 60 ? 4 : 12) {
+      const a = Math.round(i + (light[0] / Math.cos(up)) * s),
+        b = Math.round(j + (light[2] / Math.cos(up)) * s)
+      if (a < 0 || b < 0 || a >= W || b >= H) break
+      const over = snow[b * W + a] - snow[o] - s * Math.tan(up)
+      if (over > 0) {
+        lit[o] = Math.min(lit[o], 1 - ramp(0, 1.5, over))
+        if (lit[o] === 0) break
+      }
+    }
+  }
+}
+const sunlight = blur(
+    stands.map((v, i) => v * lit[i]),
+    0.7,
+  ),
+  cover = blur(
+    wood.map((h) => ramp(3, 8, h)),
+    5,
+  )
+
+// ── Put it together ──────────────────────────────────────────────────────────
+
+const grid = (f: (o: number) => number) => {
+  const v = new Float32Array(COLS * ROWS)
+  for (let j = 0; j < ROWS; j++)
+    for (let i = 0; i < COLS; i++) v[j * COLS + i] = f((j * STEP + PAD) * W + i * STEP + PAD)
+  return v
+}
+for (const y of snow) if (y < BASE || y > BASE + 655) throw new Error(`${y} m does not fit in the map`)
+const byte = (v: Float32Array) => Uint8Array.from(v, (x) => Math.round(Math.min(Math.max(x, 0), 1) * 255))
+const land = await Grid.load('horizon-60m'),
+  farCols = Math.floor((land.cols - 1) / 2) + 1
+const view = named('Heavenly View')
+/** The station buildings, squared up with the lift. OpenStreetMap has their outlines. */
+const sheds = [first, last].map((end, top) => {
+  const around = all
+    .filter((t) => t.tags?.building && t.geometry)
+    .map((t) => t.geometry!.map(toMap))
+    .map((p) => ({ p, away: Math.min(...p.map((q) => Math.hypot(q.x - end.x, q.z - end.z))) }))
+    .toSorted((q, r) => q.away - r.away)[0].p
+  const s = around.map((q) => (q.x - first.x) * ux + (q.z - first.z) * uz),
+    w = around.map((q) => -(q.x - first.x) * uz + (q.z - first.z) * ux)
+  const from = Math.min(...s),
+    to = Math.max(...s),
+    middle = along((from + to) / 2)
+  console.log(
+    `${top ? 'top' : 'bottom'} station: ${from.toFixed(0)} to ${to.toFixed(0)} m along the line of ${long.toFixed(0)}, ${Math.min(...w).toFixed(0)} to ${Math.max(...w).toFixed(0)} m across`,
+  )
+  return {
+    x: middle.x,
+    z: middle.z,
+    floor: stationFloor[top] - BASE,
+    wide: Math.max(16, 2 * Math.min(Math.abs(Math.min(...w)), Math.abs(Math.max(...w)))),
+    long: Math.max(to - from, 20),
+    high: top ? 8.5 : 9.5,
+  }
+})
+/** The ride starts on Heavenly View, far enough down it to be clear of the top station. */
+const start = (() => {
+  const [, top] = sheds,
+    room = Math.hypot(top.wide, top.long) / 2 + 8
+  for (let i = 1; i < view.length; i++) {
+    const a = view[i - 1],
+      b = view[i],
+      l = Math.hypot(b.x - a.x, b.z - a.z)
+    for (let s = 0; s < l; s++) {
+      const x = a.x + ((b.x - a.x) * s) / l,
+        z = a.z + ((b.z - a.z) * s) / l
+      if (Math.hypot(x - top.x, z - top.z) > room) return { x, z, dir: Math.atan2(b.x - a.x, a.z - b.z) }
+    }
+  }
+  throw new Error('Heavenly View never leaves the top station')
+})()
+/** The pistes that lie on the map, and the one lift that runs. Each name stands halfway along. */
+const names = all
+  .filter((t) => t.tags?.['piste:type'] && t.tags['name:en'] && t.geometry)
+  .map((t) => ({ text: t.tags!['name:en'], p: t.geometry!.map(toMap) }))
+  .filter(({ p }) =>
+    p.every((q) => q.x > X0 && q.z > Z0 && q.x < X0 + (COLS - 1) * STEP && q.z < Z0 + (ROWS - 1) * STEP),
+  )
+  .map(({ text, p }) => {
+    const lengths = p.map((q, i) => (i ? Math.hypot(q.x - p[i - 1].x, q.z - p[i - 1].z) : 0))
+    let left = lengths.reduce((a, b) => a + b, 0) / 2,
+      i = 1
+    while (i < p.length - 1 && left > lengths[i]) left -= lengths[i++]
+    const k = left / lengths[i]
+    return { text, x: p[i - 1].x + (p[i].x - p[i - 1].x) * k, z: p[i - 1].z + (p[i].z - p[i - 1].z) * k, lift: false }
+  })
+names.push({ text: 'No.3 Quad', x: along(long / 2).x, z: along(long / 2).z, lift: true })
+const resort: Resort = {
+  cols: COLS,
+  rows: ROWS,
+  step: STEP,
+  x0: X0,
+  z0: Z0,
+  base: BASE,
+  light,
+  heights: Uint16Array.from(
+    grid((o) => snow[o]),
+    (y) => Math.round((y - BASE) * 100),
+  ),
+  across: Int16Array.from(
+    grid((o) => across[o]),
+    (d) => Math.round(Math.min(Math.max(d, -300), 300) * 100),
+  ),
+  groom: byte(grid((o) => pressed[o])),
+  sun: byte(grid((o) => sunlight[o])),
+  sky: byte(grid((o) => 1 - 0.5 * cover[o])),
+  trees,
+  lift: {
+    line,
+    gap: (TO - FROM) / (count - 1),
+    gauge: 5.2,
+    towers: posts.map((p) => ({ x: p.x, z: p.z, ground: p.ground - BASE, top: p.top - BASE })),
+  },
+  sheds,
+  names,
+  far: {
+    cols: farCols,
+    step: land.step * 2,
+    x0: land.x0,
+    z0: land.z0,
+    heights: Int16Array.from({ length: farCols * farCols }, (_, i) =>
+      Math.round(land.v[Math.floor(i / farCols) * 2 * land.cols + (i % farCols) * 2]),
+    ),
+  },
+  start,
+}
+
+// ── Does it still have the real slopes? ──────────────────────────────────────
+
+const deg = (rise: number, run: number) => (Math.atan2(rise, run) * 180) / Math.PI
+const off: number[] = []
+for (let n = 0; n < 4000; n++) {
+  const x = X0 + 40 + roll() * 1920,
+    z = Z0 + 40 + roll() * 1420,
+    a = roll() * Math.PI * 2,
+    bx = x + Math.cos(a) * 30,
+    bz = z + Math.sin(a) * 30
+  const real = deg(survey.at(bx, bz) - survey.at(x, z), 30),
+    now = deg(heightAt(resort, bx, bz) - heightAt(resort, x, z), 30)
+  off.push(Math.abs(real - now))
+}
+off.sort((a, b) => a - b)
+console.log(
+  `inclines over 30 m against the survey: half within ${off[2000].toFixed(2)} deg, 95% within ${off[3800].toFixed(2)}, most ${off[3999].toFixed(1)}`,
+)
+if (off[3800] > 1) throw new Error('The snow has changed the slopes too much')
+for (const name of ['Heavenly View', 'Heavenly Ridge A', 'Heavenly Ridge B']) {
+  const p = named(name)
+  let run = 0,
+    steep = 0
+  const h: number[] = []
+  for (let n = 1; n < p.length; n++) {
+    const d = Math.hypot(p[n].x - p[n - 1].x, p[n].z - p[n - 1].z)
+    for (let s = 0; s < d; s++) h.push(heightAt(resort, mix(p[n - 1].x, p[n].x, s / d), mix(p[n - 1].z, p[n].z, s / d)))
+  }
+  for (let n = 1; n < h.length; n++) run += Math.hypot(1, h[n] - h[n - 1])
+  for (let n = 30; n < h.length; n++) steep = Math.max(steep, Math.abs(h[n] - h[n - 30]))
+  console.log(
+    `${name}: ${run.toFixed(0)} m, ${deg(Math.abs(h[0] - h[h.length - 1]), h.length).toFixed(1)} deg on average, ${deg(steep, 30).toFixed(1)} at the steepest`,
+  )
+}
+console.log(
+  'towers, metres high:',
+  posts.map((p) => (p.top - p.ground).toFixed(0)).join(' '),
+  '| chairs clear the snow by',
+  Math.min(
+    ...Array.from({ length: Math.floor(long - 120) }, (_, i) => {
+      const q = along(i + 65)
+      return cable(i + 65) - 3.5 - spot(snow, q.x, q.z)
+    }),
+  ).toFixed(1),
+  'm at least',
+)
+
+const out = new URL('../../public/resorts/', import.meta.url).pathname
+await mkdir(out, { recursive: true })
+const packed = gzipSync(writeResort(resort), { level: 9 })
+await Bun.write(`${out}isola.bin`, packed)
+console.log(`${out}isola.bin, ${(packed.length / 1e6).toFixed(2)} MB`)
+
+// A picture of it, to look at: sunlit snow, blue where it is pressed, and the trees.
+const data = new Uint8Array(COLS * ROWS * 3)
+for (let j = 1; j < ROWS - 1; j++) {
+  for (let i = 1; i < COLS - 1; i++) {
+    const o = j * COLS + i,
+      h = resort.heights
+    const dx = (h[o + 1] - h[o - 1]) / 400,
+      dz = (h[o + COLS] - h[o - COLS]) / 400
+    const n = (-dx * light[0] + light[1] - dz * light[2]) / Math.hypot(dx, 1, dz)
+    const s = 60 + 190 * Math.max(n, 0) * 1.4 * (resort.sun[o] / 255) + 20 * (resort.sky[o] / 255),
+      p = resort.groom[o] / 255
+    data.set(
+      [s - 40 * p, s - 15 * p, s + 10].map((c) => Math.min(Math.max(c, 0), 255)),
+      o * 3,
+    )
+  }
+}
+const inks = [
+  [20, 90, 40],
+  [140, 90, 50],
+  [120, 130, 190],
+]
+for (const t of trees)
+  data.set(inks[t.kind], (Math.round((t.z - Z0) / STEP) * COLS + Math.round((t.x - X0) / STEP)) * 3)
+for (const p of posts)
+  data.set([230, 30, 20], (Math.round((p.z - Z0) / STEP) * COLS + Math.round((p.x - X0) / STEP)) * 3)
+await Bun.write(`${DATA}baked.png`, writePng({ w: COLS, h: ROWS, channels: 3, data }))

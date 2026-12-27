@@ -1,0 +1,123 @@
+# Rusutsu, what we know
+
+Collected on 27 December 2026 for the [Rusutsu test](../superpowers/specs/2026-12-27-rusutsu-test-design.md). "Measured" means Claude worked it out from the survey data with the scripts in `tools/resort/`. Everything else has a source.
+
+## Does the survey match the real place?
+
+| What                                 | Measured       | Published        | Source                                                                                                            |
+| ------------------------------------ | -------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Summit of Mount Isola                | 993.3 m        | 994 m            | [Wikipedia](https://en.wikipedia.org/wiki/Rusutsu_Resort)                                                         |
+| Isola No.3 Quad, rise                | 412 m          | 416 m            | [remontees-mecaniques.net][fr]                                                                                    |
+| Isola No.3 Quad, length              | 1,591 m        | 1,660 or 1,668 m | [skiresort.info](https://www.skiresort.info/ski-resort/rusutsu/ski-lifts/l96720/), [remontees-mecaniques.net][fr] |
+| Isola No.1 Quad, length              | 1,723 m        | 1,732 m          | [Wikipedia](https://en.wikipedia.org/wiki/Rusutsu_Resort)                                                         |
+| Isola Gondola, length                | 2,839 m        | 2,858 m          | [Wikipedia](https://en.wikipedia.org/wiki/Rusutsu_Resort)                                                         |
+| Heavenly Ridge A, length and average | 1,273 m, 13.8° | 1,250 m, 14°     | [resort map](https://rusutsu.com/en/trail-map/)                                                                   |
+| Heavenly Ridge B, length and average | 988 m, 12.3°   | 1,000 m, 12°     | [resort map](https://rusutsu.com/en/trail-map/)                                                                   |
+| Heavenly View, length and average    | 2,642 m, 9.0°  | 2,700 m, 9°      | [resort map](https://rusutsu.com/en/trail-map/)                                                                   |
+| Heavenly Spirit, length and average  | 538 m, 17.6°   | 550 m, 19°       | [resort map](https://rusutsu.com/en/trail-map/)                                                                   |
+| Heavenly Canyon, length and average  | 1,531 m, 14.6° | 1,850 m, 13°     | [resort map](https://rusutsu.com/en/trail-map/)                                                                   |
+
+- **The No.3 lift is 4% short** because OpenStreetMap's line stops at the outer towers. In the aerial photo the station buildings carry on for 35 to 55 m past them.
+- **Ridge A's steepest 30 m is 24° down the middle**, against 30° published. A tenth of the ground on the piste is steeper than 25°, so the published figure is probably one short pitch.
+- **Canyon differs most.** The resort's line may start or end somewhere else.
+
+## Terrain data
+
+- The survey agency has a 1 m laser grid for the whole resort. On Mount Isola 99.94% of it was measured. Its 10 m map is off by up to 26 m there, so it is only good for the horizon.
+- It shows forest roads, stream beds and gully edges. It is bare summer ground.
+
+## The pistes under the No.3 lift
+
+Widths are measured between the trees. Slopes are for the cleared ground, over 10 m. Road cuts and banks are left in, and snow will soften them.
+
+| Piste            | From, to       | Middle width | Narrow and wide tenths | Middle slope | Steep tenth | Snow                                         |
+| ---------------- | -------------- | ------------ | ---------------------- | ------------ | ----------- | -------------------------------------------- |
+| Heavenly View    | 989 m to 578 m | 51 m         | 33 and 84 m            | 12°          | 21°         | [Groomed](https://rusutsu.com/en/blog/032/)  |
+| Heavenly Ridge A | 884 m to 582 m | 55 m         | 44 and 85 m            | 17°          | 25°         | Groomed                                      |
+| Heavenly Ridge B | 819 m to 609 m | 50 m         | 38 and 68 m            | 14°          | 19°         | Groomed, with the edges left ungroomed       |
+| Heavenly Spirit  | 894 m to 732 m | 45 m         | 26 and 76 m            | 22°          | 33°         | Ungroomed                                    |
+| Heavenly Canyon  | 988 m to 606 m | 50 m         | 16 and 81 m            | 18°          | 27°         | Ungroomed, with moguls, along a stream gully |
+
+- Ridge A does not start at the summit. It starts at the [top of the No.4 Quad](https://rusutsu.co.jp/ski/gelande). From the No.3 Quad you ride Heavenly View first and then turn onto it.
+- The [steep part of Ridge A is short and under the lift](https://review.kakaku.com/review/65000110251/ReviewCD=1927406/).
+- The [middle of Heavenly View is so gentle](https://yukinoti-ski.com/rusutu-skijou) that a board hardly has to turn.
+- North-west storms can [strip the ridge almost bare](https://rusutsu.com/en/blog/032/), and the snow ends up in Canyon.
+
+### Videos to compare with
+
+Stills from these are the test for the finished ground: put the camera at the same spot and compare.
+
+- [Ridge A from the summit](https://www.youtube.com/watch?v=mCfX6x5Ifto), 22 December 2020, cloudy
+- [Heavenly View](https://www.youtube.com/watch?v=Gk8KyVGOPR0), clear sky, and [again](https://www.youtube.com/watch?v=Llpr1KKUN-4) on 24 February 2018
+- [Heavenly Canyon](https://www.youtube.com/watch?v=tHglpliNf4g), 22 December 2020
+
+What they show: a wide, rounded top with no trees. A snow bank several metres high on the right of Heavenly View. White rime on every twig near the summit, bare brown birch from about halfway, and snowy firs by the base. Bamboo grass pokes through the banks. Signs are orange boards on two posts, with red poles and ropes.
+
+## Forest
+
+The [environment ministry's vegetation map](https://www.biodic.go.jp/ne_research.html) of 2011, over the 226 hectares around the lift:
+
+| Cover                                 | Share | Height above the sea | Middle |
+| ------------------------------------- | ----- | -------------------- | ------ |
+| Erman's birch, half of it over bamboo | 53%   | 629 to 983 m         | 810 m  |
+| Mugwort and grass, mostly the pistes  | 22%   | 565 to 990 m         | 778 m  |
+| Bamboo grass, buried in winter        | 10%   | 609 to 988 m         | 800 m  |
+| White birch, oak and maple            | 13%   | 553 to 848 m         | 660 m  |
+| Fir and larch, partly planted         | 2%    | 562 to 691 m         | 620 m  |
+
+- Trees get shorter with height. Measured, the middle tree is 17 m tall at 570 to 700 m, 14 m at 700 to 800 m, 9 m at 800 to 900 m and 6 m above that.
+- The canopy map shows single crowns and the exact edge of every piste. It finds about 60 trees a hectare, which is too few. It merges crowns that touch, so real spacing has to come from the photos or from Radu.
+- Video shows more firs beside Canyon and the lift than the 2% on the map, so scattered firs are needed inside the birch.
+
+## Isola No.3 Quad
+
+From the [photo report on remontees-mecaniques.net][fr], mostly taken in February 2015, unless it says otherwise.
+
+- Nippon Cable, 1995. Detachable, 4 seats, 4 m/s, 2,400 people an hour. Drive of 460 kW at the top, tension and chair garage at the bottom.
+- The resort [overhauled 143 grips](https://rusutsu.com/en/assets/pdf/safety-report-2015.pdf) in 2015, so there are probably 143 chairs. At this speed and capacity they hang 24 m apart.
+- A rider [timed it at 6 min 30 s](https://blog.ymsro.com/2018/03/Rusutsu-Lift-Gondola-time.html). At 4 m/s it should take about 7.
+- You go up on the right, seen from below.
+- **Towers.** 26 places, 8 of them with two towers close together. Each is one dark brown square post that tapers upward, with a grey steel crossarm, a walkway frame on top and a number plate. OpenStreetMap has 25 of them.
+- **Line.** It climbs to 627 m, dips 10 m to cross the Canyon gully about 280 m along, then climbs steadily. The longest gap between towers is 194 m, near the top.
+- **Chairs.** Black seat, pale grey frame, smoked bubble with a white lower half, "ルスツリゾート" in turquoise and a number in blue. The hanger is one bent grey tube. A piste map is stuck inside the bubble.
+- **Bottom station.** A grey corrugated shed, about 30 by 32 m in OpenStreetMap, with a low gable roof and triangular windows along the front. A light blue panel over the entrance says "ISOLA No.3 QUAD BASE STATION". Inside, the steel is light blue. Three gates stand at the door, with red ropes. Outside are piste maps, a red drinks machine and a chair to try.
+- **Top station.** A smaller grey shed with a blue stripe. Chairs come in by two openings and riders leave through the far side.
+- The No.4 Quad starts beside it, from an open station with a low dark cover.
+
+## The view
+
+Measured from the top of the No.3 Quad with the survey's 10 m grid. All of these are in clear view.
+
+| What                | Bearing | Distance | Above the horizon |
+| ------------------- | ------- | -------- | ----------------- |
+| Mount Yotei         | 325°    | 15.9 km  | 3.1°              |
+| Shiribetsu-dake     | 351°    | 6.8 km   | 0.8°              |
+| Niseko Annupuri     | 310°    | 28.4 km  | 0.5°              |
+| Lake Toya's islands | 207°    | 13.5 km  | -2.4°             |
+| Mount Usu           | 200°    | 19.7 km  | -0.9°             |
+
+The sea shows behind Lake Toya.
+
+## Snow
+
+- Average depth is [85 cm in December, 187 in January, 208 in February and 160 in March](https://www.skiing-hokkaido.com/ja/resorts/rusutsu-resort/). The page does not say where it is measured.
+- On 21 February 2026 it was [250 cm at the summit and 185 cm at the base](https://www.skiresort.info/ski-resort/rusutsu/snow-report/).
+
+## What only Radu can tell us
+
+- How far apart the trees feel when you ride between them.
+- How the snow feels under the board on Ridge A, and how fast you go there.
+- Where you have to unstrap or push on the way back to the lift.
+
+## Sources and what we may do with them
+
+| Source                                                                               | Used for                    | Terms                                                                                                          |
+| ------------------------------------------------------------------------------------ | --------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| [Survey agency height tiles](https://maps.gsi.go.jp/development/ichiran.html)        | Ground and horizon          | Credit. [Probably an approval](https://www.gsi.go.jp/LAW/2930-qa.html) before it goes public                   |
+| Survey agency aerial photos                                                          | Checking by eye only        | Not shipped                                                                                                    |
+| OpenStreetMap                                                                        | Lifts, pistes and buildings | [ODbL](https://osmfoundation.org/wiki/Community_Guidelines/Produced_Work_-_Guideline), with credit             |
+| [Canopy heights, version 2](https://registry.opendata.aws/dataforgood-fb-forestsv2/) | Trees and piste edges       | CC BY 4.0                                                                                                      |
+| [Vegetation map](https://www.biodic.go.jp/copyright/terms_of_service.html)           | Which trees grow where      | Japan's Public Data License 1.0, with credit. Parts drawn on survey agency maps may need the agency's approval |
+| Photos and videos linked here                                                        | Looking only                | They belong to the people who took them. Nothing from them is copied into the game                             |
+
+[fr]: https://www.remontees-mecaniques.net/bdd/reportage-tsd4b-isola-n-3-nippon-cable-5835.html
