@@ -8,7 +8,7 @@ const BOARD_M: f32 = 12.0           // where people wait, metres from the end of
 const OFF_M: f32 = 6.0              // and where they get off, metres before the other end
 const DAY_S: f32 = 84.0             // the clock starts again after this. The time between chairs has to divide it.
 const CABLE_N: u64 = 512
-const LIFTS: u64 = 16
+const LIFTS: u64 = 24
 const ROOM_M: f32 = 4.0             // metres to keep from the walls of a station on the way out of it
 const AWAY_M: f32 = 45.0            // and how far from it the board finds its own way again
 const PAIR: u32 = 1
@@ -40,7 +40,7 @@ pub struct Lift {
     beats: f32          // how many chairs have set off since the rider's
     look: f32           // how far the rider has turned to look around
     off: f32            // seconds since the rider got off, 0 when they have not
-    all: [Cable; 16]
+    all: [Cable; 24]
 }
 
 /// Seconds since the last chair set off. Adding up small steps loses a little each time, so everything about a lift comes

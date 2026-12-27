@@ -37,40 +37,47 @@ function read(): Size {
   }
 }
 
-/** The whole mountain as a picture, one pixel for each point of the map. */
+const EVERY = 2 // points of the map for each pixel of the picture
+
+/** The whole mountain as a picture. */
 function paint(map: Resort) {
-  const { cols, rows, step, heights, groom, sky } = map,
+  const { rows, heights, groom, sky, trees } = map,
+    step = map.step * EVERY,
+    wide = Math.floor((map.cols - 1) / EVERY),
+    deep = Math.floor((rows - 1) / EVERY),
     picture = document.createElement('canvas')
-  picture.width = cols
-  picture.height = rows
+  picture.width = wide
+  picture.height = deep
   const c = picture.getContext('2d')!,
-    image = c.createImageData(cols, rows)
-  for (let j = 0; j < rows; j++) {
-    for (let i = 0; i < cols; i++) {
-      const o = j * cols + i,
-        h = heights[o] / 100 + map.base,
-        east = heights[j * cols + Math.min(i + 1, cols - 1)] / 100 + map.base,
-        south = heights[Math.min(j + 1, rows - 1) * cols + i] / 100 + map.base
+    image = c.createImageData(wide, deep),
+    line = STEP * 100,
+    base = map.base * 100
+  for (let j = 0; j < deep; j++) {
+    for (let i = 0; i < wide; i++) {
+      const o = (j * map.cols + i) * EVERY,
+        h = heights[o] + base,
+        east = heights[o + EVERY] + base,
+        south = heights[o + map.cols * EVERY] + base,
+        at = Math.floor(h / line)
       // Light from the north-west, as on printed maps.
-      const lit = Math.min(Math.max(1 + ((east - h + south - h) / step) * -0.55, 0.62), 1.12)
-      const wood = Math.min((1 - sky[o] / 255) * 2.1, 1) * (1 - groom[o] / 255),
-        piste = groom[o] / 255
-      const line = Math.floor(h / STEP) !== Math.floor(east / STEP) || Math.floor(h / STEP) !== Math.floor(south / STEP)
-      const mix = [
-        [206, 142, 255],
-        [221, 164, 255],
-        [240, 196, 255],
-      ].map(([snow, trees, pressed]) => snow + (trees - snow) * wood + (pressed - snow) * piste)
-      for (let k = 0; k < 3; k++) image.data[o * 4 + k] = Math.min(mix[k] * lit * (line ? 0.86 : 1), 255)
-      image.data[o * 4 + 3] = 255
+      let lit = Math.min(Math.max(1 + ((east - h + south - h) / (100 * step)) * -0.55, 0.62), 1.12)
+      if (at !== Math.floor(east / line) || at !== Math.floor(south / line)) lit *= 0.86
+      const piste = groom[o] / 255,
+        wood = Math.min((1 - sky[o] / 255) * 2.1, 1) * (1 - piste),
+        p = (j * wide + i) * 4
+      image.data[p] = (206 - 64 * wood + 49 * piste) * lit
+      image.data[p + 1] = (221 - 57 * wood + 34 * piste) * lit
+      image.data[p + 2] = (240 - 44 * wood + 15 * piste) * lit
+      image.data[p + 3] = 255
     }
   }
   c.putImageData(image, 0, 0)
   c.fillStyle = 'rgb(58 92 120 / .5)'
-  for (const t of map.trees)
-    if (t.kind === FIR) c.fillRect((t.x - map.x0) / step - 0.8, (t.z - map.z0) / step - 0.8, 1.6, 1.6)
+  for (let i = 0; i < trees.x.length; i++)
+    if (trees.kind[i] === FIR)
+      c.fillRect((trees.x[i] - map.x0) / step - 0.4, (trees.z[i] - map.z0) / step - 0.4, 0.8, 0.8)
   c.strokeStyle = c.fillStyle = LIFT
-  c.lineWidth = 3
+  c.lineWidth = 1.5
   for (const { line } of map.lifts) {
     const n = line.length / 3,
       ends = [0, n - 1].map((k) => [(line[k * 3] - map.x0) / step, (line[k * 3 + 2] - map.z0) / step])
@@ -78,7 +85,7 @@ function paint(map: Resort) {
     c.moveTo(ends[0][0], ends[0][1])
     c.lineTo(ends[1][0], ends[1][1])
     c.stroke()
-    for (const [x, y] of ends) c.fillRect(x - 6, y - 6, 12, 12)
+    for (const [x, y] of ends) c.fillRect(x - 3, y - 3, 6, 6)
   }
   return picture
 }
@@ -126,7 +133,14 @@ export class Minimap {
     c.setTransform(1, 0, 0, 1, 0, 0)
     c.fillStyle = '#cfe0f4'
     c.fillRect(0, 0, wide, wide)
-    c.setTransform(k * map.step, 0, 0, k * map.step, wide / 2 - (mid.x - map.x0) * k, wide / 2 - (mid.z - map.z0) * k)
+    c.setTransform(
+      k * map.step * EVERY,
+      0,
+      0,
+      k * map.step * EVERY,
+      wide / 2 - (mid.x - map.x0) * k,
+      wide / 2 - (mid.z - map.z0) * k,
+    )
     c.drawImage(this.picture, 0, 0)
     const r = wide / 132
     c.setTransform(r, 0, 0, r, wide / 2 + (x - mid.x) * k, wide / 2 + (z - mid.z) * k)

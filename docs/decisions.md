@@ -150,6 +150,11 @@ The design is in [the Rusutsu test design](superpowers/specs/2026-12-27-rusutsu-
 - **Station walls do not stop the rider.** Claude. It is a test, and nobody should get stuck in a shed.
 - **All of Isola is one map, with every lift running.** Radu asked to go on after the test. The design is in [finished Isola](superpowers/specs/2026-12-27-finished-isola-design.md). Signs and restaurants are still missing.
 - **East Mountain is on the same map as Isola, with its six lifts.** Radu asked to continue. The Across lifts join the two, so a seam between them would be in the way. The map is 3.1 by 3.9 km and 4.9 MB.
+- **All three mountains are one map of 4.9 by 6.3 km.** Claude. The lifts across the road join them, the hotel tower is in sight from everywhere, and one map lets people start from any place in the resort. The download is 4.6 MB, less than Isola and East Mountain took before.
+- **The page makes the shadows of the trees itself.** Claude. They were a quarter of the download, and take a fraction of a second to work out.
+- **More than 260 m from every piste and lift the ground is measured every 4 m instead of every 2.** Claude. Nobody rides there by the usual ways. 95% of its slopes are still within 1.1 degrees of the survey, and within 0.8 degrees where people ride.
+- **A click in the view from above starts a ride there.** Radu asked for a fast way to ride from each point of the map. It works on any place, on the name of a piste for its top, and on the name of a lift for its waiting line. Tab, Shift+Tab, W, A, S, D and Enter do the same from the keyboard.
+- **Houses are solid.** Claude. The pistes end beside the hotel, and riding through its walls looked wrong. A slow rider turns along the wall and a fast one falls.
 - **The gondola runs at 4.15 m/s, not the 5 m/s it may do.** Claude. That makes the ride last the 12 min 30 s that a rider timed.
 - **Every lift looks as it does in videos of it.** Radu asked for the details in the pictures. The colours, towers, cabins and stations are matched by eye.
 - **Station names and the name on the cabins are in plain letters, not the resort's logo.** Claude. Both need the resort's permission before this is published.

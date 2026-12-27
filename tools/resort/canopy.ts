@@ -46,7 +46,7 @@ async function block(bx: number, by: number) {
   return new Uint8Array(await file.arrayBuffer())
 }
 
-const ground = await Grid.load('isola-1m')
+const ground = await Grid.load('rusutsu-1m')
 const canopy = new Grid(ground.x0, ground.z0, 1, ground.cols, ground.rows)
 const place = (x: number, z: number) => {
   const p = toPixel(toPlace(x, z), ZOOM)

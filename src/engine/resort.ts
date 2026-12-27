@@ -5,11 +5,12 @@ export const FIR = 0,
   BIRCH = 1,
   RIMED = 2 // a birch white with frozen fog
 
-export interface Tree {
-  x: number
-  z: number
-  tall: number
-  kind: number
+/** Every tree. The lists hold one number for each. */
+export interface Forest {
+  x: Float32Array
+  z: Float32Array
+  tall: Float32Array
+  kind: Uint8Array
 }
 
 export interface Tower {
@@ -41,18 +42,21 @@ export interface LiftMap {
   towers: Tower[]
   /** The stations, bottom and top. */
   sheds: [Shed, Shed]
+  /** 'both' when people ride it in both directions. Its other direction is a lift of its own on the same cable, 'back'. */
+  way: 'up' | 'both' | 'back'
 }
 
 /** Colours that differ from lift to lift. */
 export interface Look {
-  post: 'brown' | 'navy' | 'green'
+  post: 'brown' | 'navy' | 'green' | 'grey'
   hood: 'white' | 'cream' | 'none'
   gear: 'blue' | 'yellow' | 'brown' // the machinery inside the stations
 }
 
 /** `hall` is a long grey shed, `gable` has a steep pointed front, `dome` is round with a glass top and no walls, `stilts`
- *  is a grey box on short legs, `roof` is only a low roof on posts, and `bare` is machinery in the open by a log hut. */
-export type Building = 'hall' | 'gable' | 'dome' | 'stilts' | 'roof' | 'bare'
+ *  is a grey box on short legs, `roof` is only a low roof on posts, `bare` is machinery in the open by a log hut, `deck`
+ *  is the same on a steel platform, and `none` is machinery inside the station of another lift. */
+export type Building = 'hall' | 'gable' | 'dome' | 'stilts' | 'roof' | 'bare' | 'deck' | 'none'
 
 /** A station, in line with its lift. */
 export interface Shed {
@@ -66,12 +70,33 @@ export interface Shed {
   high: number
 }
 
+/** A place to start a ride, and the way to face there. */
+export interface Start {
+  x: number
+  z: number
+  dir: number
+}
+
 /** What a piste or a lift is called, and a place in the middle of it. */
 export interface Name {
   text: string
   x: number
   z: number
   lift: boolean
+  from: Start // the top of the piste, or the place to wait for the lift
+}
+
+export interface House {
+  look: 'tower' | 'hotel' | 'lodge' | 'plain'
+  floor: number
+  high: number
+  p: number[] // x and z of each corner
+}
+
+export interface Road {
+  wide: number
+  clear: number // how much of the asphalt shows, from 0 to 1
+  p: number[] // x and z of each bend
 }
 
 /** Layers of the grid, `cols` by `rows` points `step` metres apart. Row 0 is the northern edge. */
@@ -79,8 +104,8 @@ interface Layers {
   heights: Uint16Array // centimetres above `base`
   across: Int16Array // centimetres from the middle of the nearest piste, less than 0 on its left
   groom: Uint8Array // 0 powder, 255 pressed
-  sun: Uint8Array // how much of the sun the trees let through
-  sky: Uint8Array // and of the sky
+  shade: Uint8Array // how much of the sun the mountain itself lets through
+  sky: Uint8Array // how much of the sky the trees let through
 }
 
 export interface Resort extends Layers {
@@ -90,23 +115,31 @@ export interface Resort extends Layers {
   x0: number
   z0: number
   base: number // metres above the sea that y = 0 stands for
-  light: [number, number, number] // the way to the sun that `sun` was made for
-  trees: Tree[]
+  light: [number, number, number] // the way to the sun
+  sun: Uint8Array // how much of the sun reaches the snow, made by `shadows`
+  trees: Forest
   lifts: LiftMap[]
   names: Name[]
+  houses: House[]
+  roads: Road[]
   /** The country around, in whole metres above the sea. */
   far: { cols: number; step: number; x0: number; z0: number; heights: Int16Array }
-  start: { x: number; z: number; dir: number }
+  start: Start
 }
 
-const MARK = 0x4a525335, // the file's first four bytes, and the version of its layout
-  TREE = 4 // numbers a tree takes: x and z in sixteenths of a metre, height in centimetres, kind
+const MARK = 0x4a525337, // the file's first four bytes, and the version of its layout
+  SQUARE = 32, // metres along the squares that trees are kept in
+  PARTS = 4, // a tree's place and height are kept in quarters of a metre
+  EVERY = 4 // the sky changes slowly, so only every fourth point of it is kept each way
 
-type Head = Omit<Resort, keyof Layers | 'trees' | 'lifts' | 'far'> & {
+type Head = Omit<Resort, keyof Layers | 'trees' | 'lifts' | 'far' | 'sun'> & {
   trees: number
   lifts: (Omit<LiftMap, 'line'> & { points: number })[]
   far: Omit<Resort['far'], 'heights'>
 }
+
+const nodes = (n: number) => Math.ceil((n - 1) / EVERY) + 1,
+  squares = (n: number, step: number) => Math.floor(((n - 1) * step) / SQUARE) + 1
 
 const layout = (h: Head) => {
   const n = h.cols * h.rows
@@ -114,11 +147,15 @@ const layout = (h: Head) => {
     [Float32Array, h.lifts.reduce((all, l) => all + l.points, 0) * 3],
     [Uint16Array, n],
     [Int16Array, n],
-    [Uint16Array, h.trees * TREE],
     [Int16Array, h.far.cols * h.far.cols],
     [Uint8Array, n],
     [Uint8Array, n],
-    [Uint8Array, n],
+    [Uint8Array, nodes(h.cols) * nodes(h.rows)],
+    [Uint8Array, squares(h.cols, h.step) * squares(h.rows, h.step)],
+    [Uint8Array, h.trees],
+    [Uint8Array, h.trees],
+    [Uint8Array, h.trees],
+    [Uint8Array, h.trees],
   ] as const
 }
 
@@ -143,35 +180,56 @@ function stretch<T extends Uint16Array | Int16Array | Uint8Array>(v: T, cols: nu
   return v
 }
 
+/** Quarters of a metre from the edge of the map. */
+const at = (v: number, from: number) => Math.round((v - from) * PARTS)
+
+/** The trees in the order of their squares: how many each square has, and then their places inside it. */
+function pack({ trees, x0, z0, cols, rows, step }: Pick<Resort, 'trees' | 'x0' | 'z0' | 'cols' | 'rows' | 'step'>) {
+  const wide = squares(cols, step),
+    count = new Uint8Array(wide * squares(rows, step)),
+    n = trees.x.length
+  const square = (i: number) =>
+    Math.floor(at(trees.z[i], z0) / (SQUARE * PARTS)) * wide + Math.floor(at(trees.x[i], x0) / (SQUARE * PARTS))
+  const order = Array.from({ length: n }, (_, i) => i).toSorted(
+    (a, b) => square(a) - square(b) || trees.x[a] - trees.x[b],
+  )
+  for (const i of order) if (++count[square(i)] === 0) throw new Error('Too many trees in one square')
+  const list = (f: (i: number) => number) => Uint8Array.from(order, f)
+  return [
+    count,
+    list((i) => at(trees.x[i], x0) % (SQUARE * PARTS)),
+    list((i) => at(trees.z[i], z0) % (SQUARE * PARTS)),
+    list((i) => Math.min(Math.round(trees.tall[i] * PARTS), 255)),
+    list((i) => trees.kind[i]),
+  ]
+}
+
 export function writeResort(r: Resort): Uint8Array<ArrayBuffer> {
-  const { heights, across, groom, sun, sky, trees, lifts, far, ...rest } = r
+  const { heights, across, groom, shade, sky, sun: _made, trees, lifts, far, ...rest } = r
   const { heights: farHeights, ...farGrid } = far,
     line = Float32Array.from(lifts.flatMap((l) => [...l.line]))
   const head: Head = {
     ...rest,
-    trees: trees.length,
+    trees: trees.x.length,
     lifts: lifts.map(({ line: own, ...l }) => Object.assign(l, { points: own.length / 3 })),
     far: farGrid,
   }
-  const wood = Uint16Array.from(
-    trees.flatMap((t) => [
-      Math.round((t.x - r.x0) * 16),
-      Math.round((t.z - r.z0) * 16),
-      Math.round(t.tall * 100),
-      t.kind,
-    ]),
-  )
+  const nc = nodes(r.cols),
+    thin = Uint8Array.from(
+      { length: nc * nodes(r.rows) },
+      (_, o) => sky[Math.min(Math.floor(o / nc) * EVERY, r.rows - 1) * r.cols + Math.min((o % nc) * EVERY, r.cols - 1)],
+    )
   let text = JSON.stringify(head)
   text += ' '.repeat((4 - (text.length % 4)) % 4)
   const parts = [
     line,
     squeeze(heights, r.cols),
     squeeze(across, r.cols),
-    wood,
     farHeights,
     groom,
-    sun,
-    squeeze(sky, r.cols),
+    shade,
+    squeeze(thin, nc),
+    ...pack(r),
   ]
   const out = new Uint8Array(8 + text.length + parts.reduce((n, p) => n + p.byteLength + 3, 0))
   const view = new DataView(out.buffer)
@@ -184,6 +242,54 @@ export function writeResort(r: Resort): Uint8Array<ArrayBuffer> {
     at = (at + p.byteLength + 3) & ~3
   }
   return out.slice(0, at)
+}
+
+/** The shadows of the trees on top of the mountain's own. Making them here saves a third of the download. */
+export function shadows(
+  r: Pick<Resort, 'cols' | 'rows' | 'step' | 'x0' | 'z0' | 'light' | 'heights' | 'trees' | 'shade'>,
+): Uint8Array {
+  const { cols, rows, step, x0, z0, light, heights, trees, shade } = r,
+    flat = Math.hypot(light[0], light[2]) || 1,
+    // The way the shadows fall, and how much lower the light is after each metre.
+    lx = -light[0] / flat,
+    lz = -light[2] / flat,
+    fall = light[1] / flat
+  const out = new Uint8Array(cols * rows).fill(255)
+  for (let n = 0; n < trees.x.length; n++) {
+    const x = (trees.x[n] - x0) / step,
+      z = (trees.z[n] - z0) / step,
+      tall = trees.tall[n]
+    // Bare branches let half of the light by, and firs hardly any.
+    const fir = trees.kind[n] === FIR,
+      wide = tall * (fir ? 0.2 : 0.24),
+      dense = fir ? 0.85 : 0.42
+    const root = heights[Math.min(Math.round(z), rows - 1) * cols + Math.min(Math.round(x), cols - 1)] / 100
+    let past = false
+    for (let s = 0; s < tall / fall && !past; s += step * 0.8) {
+      for (let q = -wide - 0.7; q <= wide + 0.7; q += step * 0.8) {
+        const i = Math.round(x + (lx * s - lz * q) / step),
+          j = Math.round(z + (lz * s + lx * q) / step)
+        if (i < 0 || j < 0 || i >= cols || j >= rows) continue
+        const o = j * cols + i,
+          dx = (i - x) * step,
+          dz = (j - z) * step,
+          off = Math.abs(dz * lx - dx * lz),
+          // Where the ground falls away the shadow has further to go.
+          over = (root + tall * 0.55 - (dx * lx + dz * lz) * fall - heights[o] / 100) / tall
+        if (over < -0.62) {
+          past ||= Math.abs(q) < step
+          continue
+        }
+        const half = wide * Math.max(1 - Math.abs(over) * 1.5, 0.12),
+          soft = Math.min((half + 0.7 - off) / 1.4, 1)
+        if (soft <= 0) continue
+        const lit = 255 * (1 - dense * (1 - 0.6 * Math.min((off * off) / (half * half), 1)) * soft)
+        if (lit < out[o]) out[o] = lit
+      }
+    }
+  }
+  for (let o = 0; o < out.length; o++) out[o] = Math.round((out[o] * shade[o]) / 255)
+  return out
 }
 
 const broken = () => new Error('The map is damaged')
@@ -201,15 +307,12 @@ export function readResort(file: ArrayBuffer): Resort {
     at = (at + part.byteLength + 3) & ~3
     return part
   })
-  const [line, heights, across, wood, farHeights, groom, sun, sky] = parts as [
+  const [line, heights, across, farHeights, groom, shade, thin, count, ...wood] = parts as [
     Float32Array,
     Uint16Array,
     Int16Array,
-    Uint16Array,
     Int16Array,
-    Uint8Array,
-    Uint8Array,
-    Uint8Array,
+    ...Uint8Array[],
   ]
   let from = 0
   const lifts = head.lifts.map(({ points, ...l }) => {
@@ -217,22 +320,49 @@ export function readResort(file: ArrayBuffer): Resort {
     from += points * 3
     return Object.assign(l, { line: own })
   })
-  return {
+  const { cols, rows, step } = head,
+    nc = nodes(cols),
+    sky = new Uint8Array(cols * rows)
+  stretch(thin, nc)
+  for (let j = 0; j < rows; j++) {
+    const b = Math.floor(j / EVERY) * nc,
+      t = (j % EVERY) / EVERY,
+      below = t ? nc : 0
+    for (let i = 0; i < cols; i++) {
+      const o = b + Math.floor(i / EVERY),
+        u = (i % EVERY) / EVERY,
+        next = u ? 1 : 0
+      const top = thin[o] + (thin[o + next] - thin[o]) * u,
+        low = thin[o + below] + (thin[o + below + next] - thin[o + below]) * u
+      sky[j * cols + i] = Math.round(top + (low - top) * t)
+    }
+  }
+  const n = head.trees,
+    trees: Forest = {
+      x: new Float32Array(n),
+      z: new Float32Array(n),
+      tall: Float32Array.from(wood[2], (h) => h / PARTS),
+      kind: wood[3],
+    },
+    wide = squares(cols, step)
+  for (let q = 0, i = 0; q < count.length; q++) {
+    for (let k = 0; k < count[q]; k++, i++) {
+      trees.x[i] = head.x0 + (q % wide) * SQUARE + wood[0][i] / PARTS
+      trees.z[i] = head.z0 + Math.floor(q / wide) * SQUARE + wood[1][i] / PARTS
+    }
+  }
+  const r = {
     ...head,
-    heights: stretch(heights, head.cols),
-    across: stretch(across, head.cols),
+    heights: stretch(heights, cols),
+    across: stretch(across, cols),
     groom,
-    sun,
-    sky: stretch(sky, head.cols),
-    trees: Array.from({ length: head.trees }, (_tree, i) => ({
-      x: head.x0 + wood[i * TREE] / 16,
-      z: head.z0 + wood[i * TREE + 1] / 16,
-      tall: wood[i * TREE + 2] / 100,
-      kind: wood[i * TREE + 3],
-    })),
+    shade,
+    sky,
+    trees,
     lifts,
     far: { ...head.far, heights: farHeights },
   }
+  return { ...r, sun: shadows(r) }
 }
 
 /** Fetch a map. The file is gzipped, because servers do not squeeze files they do not know. */
@@ -259,4 +389,68 @@ export function heightAt(r: Resort, x: number, z: number): number {
     return curve(h[o - 1], h[o], h[o + 1], h[o + 2], fx - i)
   }
   return curve(row(-1), row(0), row(1), row(2), fz - j) / 100
+}
+
+/** Whether a point is inside a house. */
+export function indoors({ p }: House, x: number, z: number): boolean {
+  let is = false
+  for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2)
+    if (p[i + 1] > z !== p[j + 1] > z && x < ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) is = !is
+  return is
+}
+
+/** Metres from a point to the nearest wall of a house. */
+function toWall({ p }: House, x: number, z: number): number {
+  let least = Infinity
+  for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+    const dx = p[i] - p[j],
+      dz = p[i + 1] - p[j + 1],
+      t = Math.min(Math.max(((x - p[j]) * dx + (z - p[j + 1]) * dz) / (dx * dx + dz * dz || 1), 0), 1)
+    least = Math.min(least, Math.hypot(x - p[j] - dx * t, z - p[j + 1] - dz * t))
+  }
+  return least
+}
+
+/** The nearest place to a point where somebody can stand, facing down the piste, or down the slope beside one. */
+export function landing(r: Resort, x: number, z: number): Start {
+  const { cols, rows, step, x0, z0, across, groom, trees } = r,
+    EDGE = 60, // metres from the edge of the map, where riders are turned back
+    REACH = 60
+  const inX = (v: number) => Math.min(Math.max(v, x0 + EDGE), x0 + (cols - 1) * step - EDGE),
+    inZ = (v: number) => Math.min(Math.max(v, z0 + EDGE), z0 + (rows - 1) * step - EDGE)
+  const cx = inX(x),
+    cz = inZ(z),
+    near: number[] = []
+  for (let i = 0; i < trees.x.length; i++)
+    if (Math.abs(trees.x[i] - cx) < REACH + 3 && Math.abs(trees.z[i] - cz) < REACH + 3) near.push(i)
+  const houses = r.houses.filter(({ p }) => Math.hypot(p[0] - cx, p[1] - cz) < 400),
+    towers = r.lifts.flatMap((l) => l.towers).filter((t) => Math.hypot(t.x - cx, t.z - cz) < REACH + 5)
+  const free = (a: number, b: number) =>
+    near.every((i) => Math.hypot(trees.x[i] - a, trees.z[i] - b) > 1.8) &&
+    towers.every((t) => Math.hypot(t.x - a, t.z - b) > 2.5) &&
+    houses.every((h) => !indoors(h, a, b) && toWall(h, a, b) > 3)
+  let at = { x: cx, z: cz }
+  search: for (let far = 0; far <= REACH; far += 1.5) {
+    const n = Math.max(Math.round(far * 3), 1)
+    for (let k = 0; k < n; k++) {
+      const a = inX(cx + Math.sin((k / n) * Math.PI * 2) * far),
+        b = inZ(cz + Math.cos((k / n) * Math.PI * 2) * far)
+      if (!free(a, b)) continue
+      at = { x: a, z: b }
+      break search
+    }
+  }
+  const o = Math.round((at.z - z0) / step) * cols + Math.round((at.x - x0) / step),
+    // `across` grows to the right of somebody going down, by a metre for each metre.
+    gx = (across[o + 1] - across[o - 1]) / (200 * step),
+    gz = (across[o + cols] - across[o - cols]) / (200 * step),
+    grows = Math.hypot(gx, gz)
+  if (groom[o] > 100 && grows > 0.8 && grows < 1.2) return { ...at, dir: Math.atan2(gz, gx) }
+  return {
+    ...at,
+    dir: Math.atan2(
+      heightAt(r, at.x - 5, at.z) - heightAt(r, at.x + 5, at.z),
+      heightAt(r, at.x, at.z + 5) - heightAt(r, at.x, at.z - 5),
+    ),
+  }
 }

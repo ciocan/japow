@@ -221,7 +221,10 @@ pub fn Game.ride(mut g: Game, mut px: [f32], dt: f32) {
     r.p = r.p.madd(r.v, dt)
 
     // Hard stops that ordinary riding never reaches.
-    if g.hill() { g.keep_on_map(mut r, dt) }
+    if g.hill() {
+        g.keep_on_map(mut r, dt)
+        g.stop_at_walls(mut r, dt)
+    }
     let u = if g.hill() { 0.0 } else { r.p.x - valley(-r.p.z) }
     if abs(u) > 38.0 {
         r.p.x = valley(-r.p.z) + clamp(u, -38.0, 38.0)

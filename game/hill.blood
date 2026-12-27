@@ -236,3 +236,59 @@ pub fn hill_fill(mut g: Game, heights: [u16], across: [i16], groom: [u8], sun: [
     }
     done
 }
+
+// ── Houses ───────────────────────────────────────────────────────────────────
+
+const WALLS: u64 = 1200
+const KEEP_M: f32 = 0.5          // metres that a rider's middle keeps from a wall
+const KNOCK: f32 = 5.0           // m/s straight into a wall that knock a rider over
+
+/// One wall of a house: where it begins, the way it runs, its length and the height of its top.
+@derive(Copy, Default)
+@repr(C)
+pub struct Wall { x: f32, z: f32, ux: f32, uz: f32, long: f32, top: f32 }
+
+@repr(C)
+pub struct Town { n: u64, all: [Wall; 1200] }
+
+/// Take the walls from the page: x and z of both ends, and the height of the top.
+@export("jp_hill_walls")
+pub fn hill_walls(mut g: Game, list: [f32]) {
+    let n = min_u64(list.len() / 5, WALLS)
+    g.town.n = n
+    for i in 0..n {
+        let o = i * 5
+        let dx = list[o + 2] - list[o]
+        let dz = list[o + 3] - list[o + 1]
+        let long = max(sqrt(dx * dx + dz * dz), 0.01)
+        g.town.all[i] = Wall { x: list[o], z: list[o + 1], ux: dx / long, uz: dz / long, long, top: list[o + 4] }
+    }
+}
+
+/// Keep the rider out of the houses. A slow one turns and goes along the wall.
+pub fn Game.stop_at_walls(mut g: Game, mut r: Rider, dt: f32) {
+    for i in 0..g.town.n {
+        let w = g.town.all[i]
+        let dx = r.p.x - w.x
+        let dz = r.p.z - w.z
+        let s = dx * w.ux + dz * w.uz
+        if s < -KEEP_M || s > w.long + KEEP_M || r.p.y > w.top { continue }
+        let off = dz * w.ux - dx * w.uz
+        if abs(off) > KEEP_M { continue }
+        // The side they came from, even when this step took them through.
+        let into = r.v.z * w.ux - r.v.x * w.uz
+        let side: f32 = if off - into * dt < 0.0 { -1.0 } else { 1.0 }
+        let back = side * KEEP_M - off
+        r.p.x -= w.uz * back
+        r.p.z += w.ux * back
+        if into * side >= 0.0 { continue }
+        r.v.x += w.uz * into
+        r.v.z -= w.ux * into
+        if abs(into) > KNOCK {
+            g.wipe_out(mut r, 0.5, STRUCK)
+            continue
+        }
+        let along: f32 = if sin(r.dir) * w.ux - cos(r.dir) * w.uz < 0.0 { -1.0 } else { 1.0 }
+        r.dir += clamp(wrap_angle(std.f32.atan2(w.ux * along, -w.uz * along) - r.dir), -1.0, 1.0) * min(5.0 * dt, 1.0)
+    }
+}

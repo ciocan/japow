@@ -236,6 +236,7 @@ pub struct Game {
     ground: Ground
     trail: Trail
     lift: Lift
+    town: Town
 }
 
 @overflow(wrap)

@@ -39,7 +39,7 @@ await keep('osm.json', () =>
 const forest = new URLSearchParams({
   f: 'geojson',
   where: '1=1',
-  geometry: '140.905,42.697,140.951,42.740',
+  geometry: '140.8835,42.697,140.951,42.7605',
   geometryType: 'esriGeometryEnvelope',
   inSR: '4326',
   outSR: '4326',
@@ -47,7 +47,7 @@ const forest = new URLSearchParams({
   outFields: '*',
   returnGeometry: 'true',
 })
-await keep('vegetation.geojson', () =>
+await keep('forest.geojson', () =>
   fetch(`https://arc-gis.biodic.go.jp/arcgis/rest/services/webgis/vg2024/MapServer/0/query?${forest}`, {
     headers: AGENT,
   }),

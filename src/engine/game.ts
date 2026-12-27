@@ -13,6 +13,7 @@ import { RULES, type Mode } from './mode'
 import { D, E, load, OVER, RIDING, TITLE, U, type Readout } from './module'
 import { Online } from './online'
 import type { Overview } from './overview'
+import type { Start } from './resort'
 import { Pads } from './pads'
 import { Recorder } from './recording'
 import { dailySeed, readRecords, settle, today, writeRecords, type Ending, type Records } from './records'
@@ -143,11 +144,11 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
       import('./overview'),
       import('./minimap'),
     ])
-    const map = await fetchResort('isola')
+    const map = await fetchResort('rusutsu')
     if (signal.aborted) return null
     game.loadHill(map)
     renderer.hill = new Hill(renderer, map, game)
-    overview = new Overview(view, game, map, find('names'))
+    overview = new Overview(view, game, map, find('names'), (from) => (from ? drop(from) : above(false)))
     minimap = new Minimap(find('minimap') as HTMLCanvasElement, map)
   }
   const { hill } = renderer
@@ -323,6 +324,22 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
     requestAnimationFrame(gaze)
   }
 
+  /** Start a ride at another place on the mountain, and fly down to it. */
+  function drop({ x, z, dir }: Start) {
+    if (!overview || !hill || screen !== 'above') return
+    game.startHill(x, z, dir)
+    hill.reset()
+    renderer.freshTrail = true
+    renderer.lastEye = null
+    // One frame puts the rider on the snow and the camera behind them.
+    step(1 / 60)
+    // Drawing the ride once brings the shadows along. The view from above covers it before anybody sees it.
+    renderer.draw(game, 1 / 60)
+    overview.land()
+    overview.step(0, renderer.aspect)
+    renderer.above(game)
+  }
+
   /** A frame of the view from above. */
   function gaze(now: number) {
     if (signal.aborted || screen !== 'above') return
@@ -445,7 +462,15 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
       const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
       if (key === 'm') toggleSound()
       else if (overview && screen === 'above') {
-        if (key === 'o' || key === 'Escape' || key === 'Enter') above(false)
+        if (key === 'o' || key === 'Escape') above(false)
+        else if (key === 'Tab') {
+          e.preventDefault()
+          overview.next(e.shiftKey ? -1 : 1)
+        } else if (key === 'Enter') {
+          const at = overview.picked()
+          if (at) drop(at)
+          else above(false)
+        }
       } else if (overview && screen === 'riding' && key === 'o') above(true)
       else if (minimap && screen === 'riding' && key === 'Tab') {
         // On the other screens Tab still goes from button to button.

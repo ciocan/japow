@@ -53,7 +53,7 @@ const KEYS = [
   ['Space', 'Jump'],
   ['Arrows, Shift', 'Tricks and grabs in the air'],
   ['Tab', 'Small map: closer, further, off'],
-  ['O', 'See the mountain from above'],
+  ['O', 'See the mountain from above, and ride from any place on it'],
   ['Enter', 'Skip the rest of the lift'],
   ['M', 'Sound'],
   ['P or Esc', 'Pause'],

@@ -53,9 +53,9 @@ export function Mountain({ minimap, onMinimap, onAbove }: Props) {
         <button
           id="above"
           type="button"
-          aria-label="See the mountain from above"
+          aria-label="See the mountain from above, and ride from any place on it"
           aria-keyshortcuts="O"
-          title="See the mountain from above (O)"
+          title="See the mountain from above and pick a place to ride (O)"
           onClick={() => onAbove(true)}
           className={BUTTON}
         >
@@ -64,20 +64,22 @@ export function Mountain({ minimap, onMinimap, onAbove }: Props) {
           </svg>
         </button>
       </div>
-      <div className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--bottom)+16px)] hidden flex-col items-center gap-3 px-6 text-center group-data-[screen=above]/app:flex">
+      <div className="pointer-events-none absolute inset-x-0 top-[calc(var(--top)+4px)] hidden px-16 text-center group-data-[screen=above]/app:block">
         <p className="text-[16px] font-black text-white ink-[4.5px]">
           <span className="group-data-touched/app:hidden">
-            Drag or arrows to turn, scroll or + and - to zoom, right-drag or WASD to move
+            Click a place or a name to ride from there, or press Tab and Enter
+            <span className="block text-[14px] opacity-85">
+              Drag or arrows turn, scroll or + and - zoom, right-drag or WASD move
+            </span>
           </span>
-          <span className="hidden group-data-touched/app:inline">Drag to turn. Pinch to zoom, two fingers to move</span>
+          <span className="hidden group-data-touched/app:inline">
+            Tap a place or a name to ride from there
+            <span className="block text-[14px] opacity-85">Drag to turn, pinch to zoom, two fingers to move</span>
+          </span>
         </p>
-        <button
-          id="back"
-          type="button"
-          aria-keyshortcuts="O Escape Enter"
-          onClick={() => onAbove(false)}
-          className={SMALL}
-        >
+      </div>
+      <div className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--bottom)+16px)] hidden flex-col items-center gap-3 px-6 text-center group-data-[screen=above]/app:flex">
+        <button id="back" type="button" aria-keyshortcuts="O Escape" onClick={() => onAbove(false)} className={SMALL}>
           Back to the ride
         </button>
       </div>

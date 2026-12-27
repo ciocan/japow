@@ -2,21 +2,15 @@
 // The map is not in git, so these skip themselves on a machine that has not made it with tools/resort/bake.ts.
 
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { gunzipSync } from 'node:zlib'
-import type { Readout } from '../src/engine/module'
-import { heightAt, readResort, writeResort, type Resort } from '../src/engine/resort'
-import { dice, loadGame } from './ride'
-import { Chairs } from '../src/engine/lift'
-import { U } from '../src/engine/module'
+import { cut } from '../src/engine/houses'
+import { heightAt, indoors, landing, readResort, type Resort, shadows, writeResort } from '../src/engine/resort'
+import { file, go, made, put, resort, ride, toward, turn } from './hill'
+import { dice } from './ride'
+import { RIDES } from './lifts'
 
 setDefaultTimeout(60_000)
 
-const file = Bun.file(new URL('../public/resorts/isola.bin', import.meta.url))
-const made = await file.exists()
-if (!made) console.log('No map of Isola here, so the resort tests are skipped. bun tools/resort/bake.ts makes one.')
-const resort = made ? readResort(gunzipSync(await file.arrayBuffer()).buffer) : (null as unknown as Resort)
-
-const tiny: Resort = {
+const bare: Omit<Resort, 'sun'> = {
   cols: 5,
   rows: 4,
   step: 2,
@@ -27,13 +21,14 @@ const tiny: Resort = {
   heights: Uint16Array.from({ length: 20 }, (_, i) => i * 100),
   across: Int16Array.from({ length: 20 }, (_, i) => i - 10),
   groom: new Uint8Array(20).fill(7),
-  sun: new Uint8Array(20).fill(8),
+  shade: new Uint8Array(20).fill(200),
   sky: new Uint8Array(20).fill(9),
-  trees: [
-    { x: -3.5, z: 12.25, tall: 11.5, kind: 1 },
-    { x: 2, z: 15, tall: 6, kind: 0 },
-    { x: 3, z: 15.0625, tall: 7.25, kind: 2 },
-  ],
+  trees: {
+    x: Float32Array.of(-3.5, 2, 3),
+    z: Float32Array.of(12.25, 15, 15.75),
+    tall: Float32Array.of(11.5, 6, 7.25),
+    kind: Uint8Array.of(1, 0, 2),
+  },
   lifts: [2, 3].map((points, n) => ({
     name: `No.${n}`,
     seat: n,
@@ -44,6 +39,7 @@ const tiny: Resort = {
     leave: 1.5,
     look: { post: 'navy', hood: 'cream', gear: 'yellow' },
     door: n - 1,
+    way: 'up',
     line: Float32Array.from({ length: points * 3 }, (_, i) => i + n * 100),
     gap: 4,
     gauge: 5.25,
@@ -53,10 +49,13 @@ const tiny: Resort = {
       { kind: 'dome', sign: '', x: 4, z: 5, floor: 6, wide: 16, long: 12, high: 8 },
     ],
   })),
-  names: [{ text: 'Heavenly View', x: 1, z: 2, lift: false }],
+  names: [{ text: 'Heavenly View', x: 1, z: 2, lift: false, from: { x: 0, z: 11, dir: 2 } }],
+  houses: [{ look: 'lodge', floor: 3, high: 6, p: [0, 11, 2, 11, 2, 13, 0, 13] }],
+  roads: [{ wide: 6.5, clear: 0.4, p: [-4, 10, 4, 16] }],
   far: { cols: 2, step: 120, x0: -60, z0: -60, heights: Int16Array.of(-1, 0, 900, 1898) },
   start: { x: 0, z: 12, dir: 1.5 },
 }
+const tiny: Resort = { ...bare, sun: shadows(bare) }
 
 describe('the map file', () => {
   test('comes back as it went in', () => {
@@ -71,7 +70,47 @@ describe('the map file', () => {
   })
 })
 
-describe.skipIf(!made)('Mount Isola', () => {
+const at = (x: number, z: number) => (z / 2) * 41 + x / 2
+describe('the shadow of a tree', () => {
+  const alone = shadows({
+    cols: 41,
+    rows: 41,
+    step: 2,
+    x0: 0,
+    z0: 0,
+    // The sun stands 45 degrees up in the south, so shadows fall to the north.
+    light: [0, Math.SQRT1_2, Math.SQRT1_2],
+    heights: new Uint16Array(41 * 41).fill(500),
+    shade: new Uint8Array(41 * 41).fill(255),
+    trees: { x: Float32Array.of(40), z: Float32Array.of(40), tall: Float32Array.of(14), kind: Uint8Array.of(0) },
+  })
+  test('falls away from the sun and is as long as the tree is tall', () => {
+    expect(alone[at(40, 34)]).toBeLessThan(80)
+    expect(alone[at(40, 44)]).toBe(255)
+    expect(alone[at(40, 22)]).toBe(255)
+    expect(alone[at(50, 34)]).toBe(255)
+    expect(alone[at(30, 34)]).toBe(255)
+  })
+})
+
+test('an outline is cut into triangles that cover it once', () => {
+  // A house in the shape of an L, both ways round.
+  const ring: [number, number][] = [
+    [0, 0],
+    [10, 0],
+    [10, 4],
+    [4, 4],
+    [4, 9],
+    [0, 9],
+  ]
+  for (const p of [ring, ring.toReversed()]) {
+    const areas = cut(p).map(([a, b, c]) => Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2)
+    expect(areas.length).toBe(4)
+    expect(areas.reduce((a, b) => a + b, 0)).toBeCloseTo(60, 6)
+  }
+})
+
+describe.skipIf(!made)('Rusutsu', () => {
   test('is as high as it should be', () => {
     let top = 0
     for (const h of resort.heights) if (h > top) top = h
@@ -95,8 +134,18 @@ describe.skipIf(!made)('Mount Isola', () => {
       ['East No.2 Pair', 810, 11],
       ['Across No.1 Pair', 149, 3],
       ['Across No.2 Pair', 513, 9],
+      ['Gondola 1 to East', 1654, 10],
+      ['Gondola 1 to West', 1654, 10],
+      ['Tower Pair to East', 1183, 19],
+      ['Tower Pair to the Westin', 1183, 19],
+      ['West Gondola', 1104, 11],
+      ['West No.1 Quad', 619, 10],
+      ['West No.2 Quad', 924, 12],
+      ['West Tiger Pair', 512, 8],
     ]
     expect(resort.lifts.map((l) => l.name)).toEqual(real.map(([name]) => name as string))
+    // Somebody has to test riding each of them too.
+    expect(RIDES.map(([name]) => name)).toEqual(real.map(([name]) => name as string))
     for (const [k, { line, towers, gap }] of resort.lifts.entries()) {
       const n = line.length / 3
       let long = 0
@@ -123,10 +172,11 @@ describe.skipIf(!made)('Mount Isola', () => {
   })
 
   test('keeps its trees off the pressed snow', () => {
-    expect(resort.trees.length).toBeGreaterThan(8000)
-    const on = resort.trees.filter((t) => {
-      const i = Math.round((t.x - resort.x0) / resort.step),
-        j = Math.round((t.z - resort.z0) / resort.step)
+    const { x, z } = resort.trees
+    expect(x.length).toBeGreaterThan(8000)
+    const on = [...x].filter((_, n) => {
+      const i = Math.round((x[n] - resort.x0) / resort.step),
+        j = Math.round((z[n] - resort.z0) / resort.step)
       return resort.groom[j * resort.cols + i] > 100
     })
     expect(on.length).toBe(0)
@@ -139,29 +189,6 @@ describe.skipIf(!made)('Mount Isola', () => {
 
 // ── Riding it ────────────────────────────────────────────────────────────────
 
-const ride = await loadGame()
-if (made) ride.loadHill(resort)
-
-/** Put the rider somewhere, at rest and facing `dir`, and let them settle on the snow. */
-function put(x: number, z: number, dir: number) {
-  ride.startHill(x, z, dir)
-  return ride.hud
-}
-/** Ride for a while. `thumb` gives the steering and whether the brake is on. */
-function go(
-  seconds: number,
-  thumb: (h: Readout, t: number) => [steer: number, brake?: boolean],
-  each?: (h: Readout) => void,
-) {
-  for (let i = 0; i < seconds * 60; i++) {
-    const [steer, brake] = thumb(ride.hud, i / 60)
-    ride.fillHill()
-    ride.frame(1 / 60, steer, brake ? 2 : 0, 0, 0.46, 300, 1)
-    each?.(ride.hud)
-  }
-  return ride.hud
-}
-const turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 /** The way down at a point, over 10 m, and how steep it is in degrees. */
 function down(x: number, z: number) {
   const dx = heightAt(resort, x + 5, z) - heightAt(resort, x - 5, z),
@@ -192,7 +219,7 @@ function find(least: number, most: number, pressed = 200) {
   return out
 }
 
-describe.skipIf(!made)('riding Isola', () => {
+describe.skipIf(!made)('riding Rusutsu', () => {
   test('has the names of the pistes, each on its own snow', () => {
     const names = resort.names.map((n) => n.text)
     for (const n of [
@@ -206,7 +233,7 @@ describe.skipIf(!made)('riding Isola', () => {
       expect(names).toContain(n)
     expect(new Set(names).size).toBe(names.length)
     // Machines never go to these, so the map has no middle for them.
-    const wild = /Spirit|Canyon|Isola [AB]$|Across A|Rusutsu No|Super East/
+    const wild = /Spirit|Canyon|Isola [AB]$|Across A|Rusutsu No|Super East|Tree Run|Tiger|Natural|Sky/
     for (const { text, x, z, lift } of resort.names) {
       if (lift || wild.test(text)) continue
       const o = Math.round((z - resort.z0) / resort.step) * resort.cols + Math.round((x - resort.x0) / resort.step)
@@ -323,145 +350,87 @@ describe.skipIf(!made)('riding Isola', () => {
   })
 })
 
-/** Ride straight at a point, braking above 2.5 m/s. */
-const toward =
-  (x: number, z: number) =>
-  (h: Readout): [number, boolean?] => {
-    const off = turn(Math.atan2(x - h.x, h.z - z) - h.dir)
-    return [Math.max(-1, Math.min(1, off * 2)), h.speed > 2.5]
-  }
-
-/** The shortest and the longest that each ride may take, in seconds. */
-const RIDES: [string, number, number][] = [
-  // Timed by a rider at 7 min 20 s.
-  ['No.1 Quad', 396, 484],
-  ['No.2 Quad', 350, 420],
-  // Riders and lists say six and a half to seven and three quarter minutes.
-  ['No.3 Quad', 385, 465],
-  ['No.4 Quad', 225, 285],
-  ['No.5 Pair', 195, 235],
-  // Timed at 12 min 30 s.
-  ['Isola Gondola', 675, 825],
-  // Timed at 8 min 40 s.
-  ['East Gondola 2', 468, 572],
-  ['East Quad', 345, 420],
-  ['East No.1 Pair', 405, 495],
-  ['East No.2 Pair', 317, 387],
-  ['Across No.1 Pair', 60, 90],
-  ['Across No.2 Pair', 245, 310],
-]
-describe.skipIf(!made).each(RIDES)('the lift %s', (name, least, most) => {
-  const lift = made ? resort.lifts.find((l) => l.name === name)! : null
-  const { line, gauge, full } = lift ?? { line: new Float32Array(6), gauge: 0, full: 0 },
-    n = line.length / 3
-  const [ax, az, bx, bz] = [line[0], line[2], line[n * 3 - 3], line[n * 3 - 1]],
-    way = Math.atan2(bx - ax, az - bz)
-  /** A place beside the lift: metres along it from the bottom, and to the right of its middle. */
-  const beside = (s: number, right: number) => [
-    ax + Math.sin(way) * s + Math.cos(way) * right,
-    az - Math.cos(way) * s + Math.sin(way) * right,
-  ]
-  const UP = gauge / 2 // people go up on the right
-
-  function board() {
-    const [x, z] = beside(-2, UP),
-      [tx, tz] = beside(24, UP)
-    put(x, z, way)
-    go(1, toward(tx, tz))
-    for (let i = 0; i < 40 && ride.hud.chair < 0; i++) go(1, toward(tx, tz))
-    return ride.hud.chair >= 0 && resort.lifts[ride.hud.lift].name === name
-  }
-
-  test('takes as long as the real one and leaves the rider ready to go', () => {
-    expect(board()).toBe(true)
-    const chairs = new Chairs(lift!)
-    let secs = 0,
-      high = 0
-    while (ride.hud.chair >= 0 && secs < 1000) {
-      const h = go(1, () => [0])
-      if (h.chair > 0.1 && h.chair < 0.9) high = Math.max(high, h.speed)
-      // The page draws the chairs from the clock, and the rider has to be sitting on one of them.
-      if (h.chair >= 0) {
-        const near = chairs.at(ride.uni[U.misc + 3], h.chair).filter((c) => c.own)
-        expect(near.length).toBe(1)
-        expect(Math.hypot(near[0].x - h.x, near[0].z - h.z)).toBeLessThan(0.2)
-      }
-      secs++
-    }
-    expect(secs).toBeGreaterThan(least)
-    expect(secs).toBeLessThan(most)
-    expect(Math.abs(high - full)).toBeLessThan(full * 0.1)
-    const h = go(6, () => [0])
-    expect(h.chair).toBe(-1)
-    expect(h.tumble).toBeLessThanOrEqual(0)
-    expect(Math.hypot(h.x - bx, h.z - bz)).toBeLessThan(60)
-    expect(Math.abs(h.ground - heightAt(resort, bx, bz))).toBeLessThan(12)
-    expect(h.speed).toBeGreaterThan(0.5)
-  })
-
-  test('sends a rider who does nothing out of the station, round it and down', () => {
-    const [, top] = lift!.sheds
-    const inside = (x: number, z: number) => {
-      const s = (x - top.x) * Math.sin(way) - (z - top.z) * Math.cos(way),
-        off = (x - top.x) * Math.cos(way) + (z - top.z) * Math.sin(way)
-      return Math.abs(s) < top.long / 2 && Math.abs(off) < top.wide / 2
-    }
-    expect(board()).toBe(true)
-    ride.skipLift()
-    while (ride.hud.chair >= 0) go(1, () => [0])
-    let out = Infinity,
-      high = 0
-    const h = go(
-      75,
-      () => [0],
-      (q) => {
-        high = Math.max(high, q.ground)
-        if (inside(q.x, q.z)) expect(out).toBe(Infinity)
-        else out = Math.min(out, q.clock)
-        expect(q.chair).toBe(-1)
-      },
-    )
-    expect(out).toBeLessThan(Infinity)
-    expect(Math.hypot(h.x - top.x, h.z - top.z)).toBeGreaterThan(60)
-    expect(h.ground).toBeLessThan(high - 5)
-  })
-
-  test('lets the rider skip to the top', () => {
-    expect(board()).toBe(true)
-    go(3, () => [0])
-    ride.skipLift()
-    let secs = 0
-    while (ride.hud.chair >= 0 && secs++ < 60) go(1, () => [0])
-    expect(secs).toBeLessThan(50)
-    expect(Math.hypot(ride.hud.x - bx, ride.hud.z - bz)).toBeLessThan(60)
-  })
-
-  test('leaves alone whoever comes the wrong way', () => {
-    const [x, z] = beside(60, UP),
-      [tx, tz] = beside(-60, UP)
-    put(x, z, way + Math.PI)
-    go(
-      25,
-      (h) => [Math.max(-1, Math.min(1, turn(Math.atan2(tx - h.x, h.z - tz) - h.dir) * 2))],
-      (h) => {
-        expect(h.chair).toBe(-1)
-      },
-    )
-  })
-
-  test('hangs clear of the trees', () => {
-    const long = Math.hypot(bx - ax, bz - az)
-    for (const t of resort.trees) {
-      const s = (t.x - ax) * Math.sin(way) - (t.z - az) * Math.cos(way),
-        off = Math.abs((t.x - ax) * Math.cos(way) + (t.z - az) * Math.sin(way))
-      // A chair is 2.4 m wide, and a birch reaches out by 0.35 of its height.
-      if (s > 0 && s < long && off < 20) expect(off - t.tall * 0.35).toBeGreaterThan(gauge / 2 + 1.2)
-    }
-  })
-})
-
 test.skipIf(!made)('the ride starts outside the stations', () => {
   for (const { sheds } of resort.lifts)
     for (const s of sheds)
       expect(Math.hypot(resort.start.x - s.x, resort.start.z - s.z)).toBeGreaterThan(Math.hypot(s.long, s.wide) / 2)
+})
+
+describe.skipIf(!made)('starting from any place', () => {
+  const { x0, z0, cols, rows, step } = made ? resort : bare,
+    roll = dice(77)
+  const spots = Array.from({ length: 120 }, () => ({
+    x: x0 + roll() * (cols - 1) * step,
+    z: z0 + roll() * (rows - 1) * step,
+  }))
+
+  test('puts the rider close by, on open snow', () => {
+    const { trees, houses } = resort
+    for (const { x, z } of spots) {
+      const at = landing(resort, x, z)
+      const inside = (v: number, low: number, n: number) => Math.min(Math.max(v, low + 60), low + (n - 1) * step - 60)
+      expect(Math.hypot(at.x - inside(x, x0, cols), at.z - inside(z, z0, rows))).toBeLessThan(61)
+      for (let i = 0; i < trees.x.length; i++)
+        if (Math.abs(trees.x[i] - at.x) < 2)
+          expect(Math.hypot(trees.x[i] - at.x, trees.z[i] - at.z)).toBeGreaterThan(1.7)
+      expect(houses.some((h) => indoors(h, at.x, at.z))).toBe(false)
+    }
+  })
+
+  test('the ride goes on from there without a fall', () => {
+    let fell = 0
+    for (const { x, z } of spots) {
+      const at = landing(resort, x, z)
+      put(at.x, at.z, at.dir)
+      const h = go(2, () => [0])
+      expect(Number.isFinite(h.x + h.z + h.ground)).toBe(true)
+      expect(Math.hypot(h.x - at.x, h.z - at.z)).toBeLessThan(40)
+      if (h.tumble > 0) fell++
+    }
+    // Between the trees somebody who does not steer hits one now and then.
+    expect(fell).toBeLessThan(spots.length * 0.15)
+  })
+
+  test('on a piste the rider looks down it', () => {
+    const view = resort.names.find((n) => n.text === 'Heavenly View')!.from,
+      at = landing(resort, view.x, view.z)
+    expect(Math.abs(turn(at.dir - view.dir))).toBeLessThan(0.3)
+  })
+
+  test('every name starts at the top of its piste, or in the line for its lift', () => {
+    for (const { text, lift, from } of resort.names) {
+      put(from.x, from.z, from.dir)
+      // The readout still belongs to the last ride until a frame has run.
+      go(0.1, () => [0])
+      if (lift) {
+        for (let i = 0; i < 20 && ride.hud.chair < 0; i++) go(1, () => [0])
+        expect(ride.hud.chair).toBeGreaterThanOrEqual(0)
+        expect(resort.lifts[ride.hud.lift].name).toBe(text)
+        continue
+      }
+      const high = heightAt(resort, from.x, from.z),
+        h = go(30, () => [0])
+      expect([text, h.ground < high - 1]).toEqual([text, true])
+    }
+  })
+})
+
+describe.skipIf(!made)('the houses', () => {
+  test('stop whoever rides into them', () => {
+    const hotel = resort.houses.find((h) => h.look === 'hotel')!,
+      tower = resort.houses.find((h) => h.look === 'tower')!
+    for (const h of [hotel, tower]) {
+      const n = h.p.length / 2,
+        mx = h.p.reduce((sum, v, i) => sum + (i % 2 ? 0 : v), 0) / n,
+        mz = h.p.reduce((sum, v, i) => sum + (i % 2 ? v : 0), 0) / n
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2,
+          at = landing(resort, mx + Math.sin(a) * 110, mz + Math.cos(a) * 110)
+        put(at.x, at.z, Math.atan2(mx - at.x, at.z - mz))
+        go(50, toward(mx, mz), (q) => {
+          expect(indoors(h, q.x, q.z)).toBe(false)
+        })
+      }
+    }
+  })
 })

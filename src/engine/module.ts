@@ -18,6 +18,7 @@ interface Exports {
   jp_hill_trees: (state: number, list: number, n: number) => void
   jp_hill_lift: (state: number, which: number, line: number, n: number, about: number, m: number) => void
   jp_hill_skip: (state: number) => void
+  jp_hill_walls: (state: number, list: number, n: number) => void
   jp_build: (state: number, stage: number, size: number, rows: number) => number
   jp_frame: (...args: number[]) => void
   jp_replay: (...args: number[]) => number
@@ -247,6 +248,19 @@ export class Game {
       this.e.jp_hill_lift(this.state, i, at, line.length, at + line.byteLength, about.length)
       this.e.blood_free(at, line.byteLength + about.length * 4)
     })
+    // The walls of the houses, which stop whoever rides into them.
+    const walls = r.houses.flatMap(({ p, floor, high }) =>
+      Array.from({ length: p.length / 2 }, (_, i) => {
+        const n = (i * 2 + 2) % p.length
+        return [p[i * 2], p[i * 2 + 1], p[n], p[n + 1], floor + high]
+      }).flat(),
+    )
+    if (walls.length) {
+      const at = this.alloc(walls.length * 4)
+      new Float32Array(this.e.memory.buffer, at, walls.length).set(walls)
+      this.e.jp_hill_walls(this.state, at, walls.length)
+      this.e.blood_free(at, walls.length * 4)
+    }
     this.about = this.alloc(11 * 4)
     this.setHill(r, r.start.x, r.start.z, r.start.dir)
     this.refresh()

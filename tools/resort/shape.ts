@@ -3,7 +3,7 @@
 
 import { DATA, Grid, things, toMap, writePng } from './geo'
 
-const ground = await Grid.load('isola-1m'),
+const ground = await Grid.load('rusutsu-1m'),
   canopy = await Grid.load('canopy-1m')
 const deg = (v: number) => (Math.atan(v) * 180) / Math.PI
 const HEAVENLY = /Heavenly|Isola Grand$|Steamboat/

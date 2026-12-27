@@ -46,7 +46,7 @@ The rules and the reasons for them are in [docs/game-design.md](docs/game-design
 
 ### A real mountain
 
-`/?resort` is a test of riding a real place: Mount Isola and East Mountain at [Rusutsu](docs/resorts/rusutsu.md), with their ten chairlifts and two gondolas to take you back up. Pull the left thumb down, or hold the down arrow, to brake. There is no score, and falls get back up. To take a lift, ride slowly into its station at the bottom, on the right-hand side.
+`/?resort` is a test of riding a real place: All three mountains of [Rusutsu](docs/resorts/rusutsu.md), with their fourteen chairlifts and four gondolas to take you back up. Press O to see the resort from above, and click any place or name to ride from there. Pull the left thumb down, or hold the down arrow, to brake. There is no score, and falls get back up. To take a lift, ride slowly into its station at the bottom, on the right-hand side.
 
 The small map in the corner shows where you are, with north up. The map button or Tab goes from 300 m across to 620 m, to the whole mountain, and then off. The mountain button or O stops the ride and shows the mountain from above, with the names of the pistes. The arrows turn it, + and - zoom, W, A, S and D move across it, and Esc goes back.
 

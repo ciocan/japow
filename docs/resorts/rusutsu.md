@@ -167,3 +167,28 @@ The survey, the pistes and the towers come from the same places as for Isola, an
 - One video from a few years ago says that the Across No.1 Pair was not running then.
 - Looks, from videos of [the gondola](https://www.youtube.com/watch?v=MRSH8A-9sQI), [the Quad](https://www.youtube.com/watch?v=kVFFK6hUV94), [the No.1 Pair](https://www.youtube.com/watch?v=pHrv7P30uYI) and [the Across No.1](https://www.youtube.com/watch?v=792mQD-CXPk): the Quad has open chairs without hoods, dark posts and yellow machinery in the open. The pairs have dark posts and brown machinery beside log huts. The gondola has the same red cabins as Isola, and starts from a station like Isola's, with a pointed front and a yellow panel.
 - On both mountains the ground climbs steeply behind some top stations. There the game lets people off at the side. Nobody has checked which side is right.
+
+## West Mountain
+
+It lies on the other side of Route 230, with the hotels at its foot. The survey, pistes, towers and numbers come from the same places as for the other two.
+
+| Lift            | Seats | Length  | Speed   | An hour | Built | In the game | Towers |
+| --------------- | ----- | ------- | ------- | ------- | ----- | ----------- | ------ |
+| West No.1 Quad  | 4     | 619 m   | 4.0 m/s | 2,400   | 1997  | 615 m       | 10     |
+| West No.2 Quad  | 4     | 924 m   | 4.0 m/s | 2,400   | 1994  | 917 m       | 12     |
+| West Tiger Pair | 2     | 512 m   | 2.3 m/s | 900     | 2005  | 508 m       | 8      |
+| West Gondola    | 4     | 1,104 m | 4.0 m/s | 1,200   | 1983  | 1,095 m     | 11     |
+| East Gondola 1  | 6     | 1,654 m | 5.0 m/s | 1,800   | 1987  | 1,642 m     | 10     |
+| Tower Pair      | 2     | 1,183 m | 4.0 m/s | 900     | 2007  | 1,180 m     | 19     |
+
+- East Gondola 1 crosses the road to East Mountain, and the Tower Pair runs from the Westin to the same place. People ride both of them in both directions, so each has two names on the map. The rider who timed the others needed 6 min 30 s on the gondola, and the game takes about the same.
+- Looks, from videos of [the No.1](https://www.youtube.com/watch?v=y0QdMvXGCl8), [the No.2](https://www.youtube.com/watch?v=x4Plm3iRaXA), [the Tiger Pair](https://www.youtube.com/watch?v=JEk2M0enVD0), [the Tower Pair](https://www.youtube.com/watch?v=7BOSxFzWR9U) and [the West Gondola](https://www.youtube.com/watch?v=2bymDiusUdo): the posts of the three chairlifts are grey. Only the No.2 has hoods. The No.1 ends on a steel platform with a red-brown hut. The Tower Pair has green posts, and hoods over two seats.
+- The West Gondola's own cabins for four are not in any picture found, so it has the red ones of the other gondolas. Its stations are guesses.
+
+### Hotels, houses and roads
+
+- The Westin tower has [23 floors and is 259 ft high](https://skyscraperpage.com/b71693), about 79 m. OpenStreetMap does not have it. The outline comes from the survey agency's aerial photo: three wings, 32 m long and 16 m wide. The brown brick and the dark roof come from photos.
+- The Rusutsu Resort Hotel and 76 other houses have their outlines from OpenStreetMap. It does not know their heights. The hotel is 17 m in the game, and the rest go by their size.
+- Route 230 and the village streets lie where OpenStreetMap has them. How much asphalt shows is a guess.
+- The amusement park is missing: the roller coasters, the big wheel and the monorail.
+- The videos of West Mountain show hardly any firs in the natural forest, so there are fewer there than on Isola.

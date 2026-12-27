@@ -1,9 +1,10 @@
 // The view of a real mountain from above. The ride stands still while it is open, so the page moves the camera itself.
 // Dragging turns the mountain, two fingers or the wheel zoom, and two fingers or the right button move across it. The
-// arrows, + and -, and W, A, S and D do the same.
+// arrows, + and -, and W, A, S and D do the same. A click or a tap on a place or a name starts a ride there. With the
+// keyboard that is Enter, for the name that Tab has chosen or for the ring in the middle.
 
 import { type Game, U } from './module'
-import { heightAt, type Resort } from './resort'
+import { heightAt, landing, type Resort, type Start } from './resort'
 
 /** A camera that looks at a point. Metres on the map, and `yaw` is the way it looks: 0 north, and more to the right. */
 export interface Orbit {
@@ -16,12 +17,16 @@ export interface Orbit {
 }
 
 const NEAR = 4,
-  FAR = 16_000,
+  FAR = 26_000,
   CLOSEST = 60,
-  FURTHEST = 8000,
+  FURTHEST = 14_000,
   LOW = 0.2,
   HIGH = 1.5,
-  BACK = 14 // metres from the rider at which the view from above gives way to the ride
+  BACK = 14, // metres from the rider at which the view from above gives way to the ride
+  STILL = 8, // pixels that a finger may slip and still tap
+  TOP = 0.84, // the share of the picture's height that the whole mountain may fill, above its middle
+  BOTTOM = -0.72, // and below it
+  LOOK = 1300 // metres from a name that Tab has chosen
 
 /** Tangent of half the height of the picture, wider on a tall screen so that the mountain fits across it. */
 const lens = (aspect: number) => (aspect < 1 ? 0.7 : 0.42)
@@ -57,27 +62,73 @@ export function project(view: ArrayLike<number>, x: number, y: number, z: number
   return { x: at(0) / w, y: at(1) / w, w }
 }
 
-/** The whole mountain, seen from the north. The gondola starts there, so the way down runs towards the bottom. */
-export function fit(map: Pick<Resort, 'x0' | 'z0' | 'cols' | 'rows' | 'step'>, aspect: number, y: number): Orbit {
-  const deep = (map.cols - 1) * map.step,
-    wide = (map.rows - 1) * map.step,
-    o = { x: map.x0 + deep / 2, y, z: map.z0 + wide / 2, far: 600, yaw: Math.PI, pitch: 0.95 }
-  const seen = () => {
-    const { view } = aim(o, aspect)
-    return [-0.5, 0.5].every((a) =>
-      [-0.5, 0.5].every((b) => {
-        const p = project(view, o.x + a * deep, y, o.z + b * wide)
-        return p.w > 0 && Math.abs(p.x) < 0.98 && Math.abs(p.y) < 0.92
-      }),
-    )
+/** Where the line of sight through a point of the picture meets the snow. `x` and `y` go from -1 to 1. */
+export function hit(
+  map: Resort,
+  { eye, right, up, ahead, tan }: Omit<ReturnType<typeof aim>, 'view'>,
+  aspect: number,
+  x: number,
+  y: number,
+): { x: number; z: number } | null {
+  const way = [0, 1, 2].map((i) => ahead[i] + right[i] * x * tan * aspect + up[i] * y * tan),
+    l = Math.hypot(...way),
+    x1 = map.x0 + (map.cols - 1) * map.step,
+    z1 = map.z0 + (map.rows - 1) * map.step
+  const at = (s: number) => [0, 1, 2].map((i) => eye[i] + (way[i] / l) * s),
+    on = ([a, , b]: number[]) => a >= map.x0 && a <= x1 && b >= map.z0 && b <= z1
+  let last = 0
+  for (let s = 0; s < FAR;) {
+    const p = at(s),
+      over = p[1] - heightAt(map, p[0], p[2])
+    // Past the edge of the map there is only the country around, and nobody rides there.
+    if (over < 0 && !on(p)) return null
+    if (over < 0) {
+      // Somewhere in the last step. Halve it until it is short.
+      let [low, high] = [last, s]
+      while (high - low > 0.1) {
+        const mid = (low + high) / 2,
+          q = at(mid)
+        if (q[1] < heightAt(map, q[0], q[2])) high = mid
+        else low = mid
+      }
+      const q = at(high)
+      return { x: q[0], z: q[2] }
+    }
+    last = s
+    // No slope here is steep enough to come up through a step this long.
+    s += Math.max(Math.abs(over) * 0.4, 1.5)
   }
-  while (o.far < FURTHEST && !seen()) o.far *= 1.03
+  return null
+}
+
+/** The whole mountain, seen from the north. The hotels stand there, so the way down runs towards the bottom, where the
+ *  button needs some room. */
+export function fit(map: Pick<Resort, 'x0' | 'z0' | 'cols' | 'rows' | 'step'>, aspect: number, y: number): Orbit {
+  const wide = (map.cols - 1) * map.step,
+    deep = (map.rows - 1) * map.step,
+    o = { x: map.x0 + wide / 2, y, z: map.z0 + deep / 2, far: deep * 0.8, yaw: Math.PI, pitch: 0.95 }
+  const corners = () => {
+    const { view } = aim(o, aspect)
+    return [0, 1].flatMap((a) => [0, 1].map((b) => project(view, map.x0 + a * wide, y, map.z0 + b * deep)))
+  }
+  for (; o.far < FURTHEST; o.far *= 1.03) {
+    // Slide the mountain up or down until it lies between the edges, and step back if it is still too large.
+    for (let i = 0; i < 12; i++) {
+      const at = corners().map((p) => p.y),
+        off = (Math.max(...at) + Math.min(...at)) / 2 - (TOP + BOTTOM) / 2
+      // From too close some corners lie behind the camera and mean nothing, so never leave the map.
+      o.z = clamp(o.z + off * o.far * lens(aspect) * 0.8, map.z0, map.z0 + deep)
+    }
+    if (corners().every((p) => p.w > 0 && Math.abs(p.x) < 0.98 && p.y < TOP && p.y > BOTTOM)) break
+  }
   return o
 }
 
 const LABEL =
-  'absolute top-0 left-0 whitespace-nowrap font-text text-[14px] leading-none font-black text-white ink-[4px] will-change-transform'
+  'absolute top-0 left-0 whitespace-nowrap font-text text-[14px] leading-none font-black text-white ink-[4px] will-change-transform data-on:text-yuzu'
 const PIN = `${LABEL} text-[17px] text-yuzu`
+const RING =
+  'absolute top-1/2 left-1/2 size-7 -translate-1/2 rounded-full border-[3.5px] border-yuzu shadow-[0_0_0_2px_var(--color-ai),inset_0_0_0_2px_var(--color-ai)]'
 
 interface Label {
   x: number
@@ -85,13 +136,15 @@ interface Label {
   z: number
   at: HTMLElement
   wide: number
+  box: number[] | null // where it is on the screen, when it is there
+  from: Start | null
 }
 
-function label(text: string, x: number, y: number, z: number, how: string): Label {
+function label(text: string, x: number, y: number, z: number, how: string, from: Start | null = null): Label {
   const at = document.createElement('div')
   at.className = how
   at.textContent = text
-  return { x, y, z, at, wide: 0 }
+  return { x, y, z, at, wide: 0, box: null, from }
 }
 
 export class Overview {
@@ -103,20 +156,30 @@ export class Overview {
   private readonly fingers = new Map<number, { x: number; y: number }>()
   private readonly labels: Label[]
   private readonly you: Label
+  private readonly ring: HTMLElement
+  private chosen: Label | null = null // by Tab
+  private tap: { x: number; y: number } | null = null // where a finger came down, until it moves
+  private sight: Omit<ReturnType<typeof aim>, 'view'> | null = null
+  private aspect = 1
 
   constructor(
     private readonly view: HTMLCanvasElement,
     private readonly game: Game,
     private readonly map: Resort,
     names: HTMLElement,
+    /** Start a ride somewhere else, or with null go back to the one that waits. */
+    private readonly go: (from: Start | null) => void,
   ) {
     this.now = this.goal = { x: 0, y: 0, z: 0, far: 1, yaw: 0, pitch: 1 }
     this.you = label('You', 0, 0, 0, PIN)
     this.labels = [
       this.you,
-      ...map.names.map((n) => label(n.text, n.x, heightAt(map, n.x, n.z) + (n.lift ? 14 : 4), n.z, LABEL)),
+      ...map.names.map((n) => label(n.text, n.x, heightAt(map, n.x, n.z) + (n.lift ? 14 : 4), n.z, LABEL, n.from)),
     ]
-    names.replaceChildren(...this.labels.map((l) => l.at))
+    this.ring = document.createElement('div')
+    this.ring.className = RING
+    this.ring.hidden = true
+    names.replaceChildren(this.ring, ...this.labels.map((l) => l.at))
   }
 
   /** The rider, seen from just behind, where the ride's own camera is. */
@@ -128,6 +191,8 @@ export class Overview {
   open(aspect: number) {
     this.kept = this.game.uni.slice(0, U.misc + 4)
     this.leaving = false
+    this.choose(null)
+    this.tap = null
     this.now = this.rider()
     Object.assign(this.you, { x: this.now.x, y: this.now.y + 1, z: this.now.z })
     const { heights } = this.map
@@ -150,16 +215,97 @@ export class Overview {
     this.goal = to
   }
 
+  /** The ride has started somewhere else. Fly down to it. */
+  land() {
+    this.kept = this.game.uni.slice(0, U.misc + 4)
+    this.close()
+  }
+
+  /** Where Enter starts a ride: at the chosen name, or under the ring. */
+  picked(): Start | null {
+    if (this.chosen) return this.chosen.from
+    return this.ring.hidden ? null : landing(this.map, this.goal.x, this.goal.z)
+  }
+
+  /** Go to the next name, or with -1 to the one before. */
+  next(by: number) {
+    const names = this.labels.filter((l) => l.from),
+      i = this.chosen ? names.indexOf(this.chosen) : by > 0 ? -1 : 0
+    this.choose(names[(i + by + names.length) % names.length])
+    const { x, y, z } = this.chosen!
+    Object.assign(this.goal, { x, y, z, far: Math.min(this.goal.far, LOOK) })
+  }
+
+  private choose(l: Label | null) {
+    this.chosen = l
+    this.ring.hidden = true
+    this.light(l)
+  }
+
+  /** Show one of the names in yellow. */
+  private light(l: Label | null) {
+    for (const q of this.labels) q.at.toggleAttribute('data-on', q === l)
+  }
+
+  /** The name under a point of the screen. */
+  private under(x: number, y: number) {
+    const r = this.view.getBoundingClientRect()
+    return this.labels.find(
+      ({ box: b }) => b && x - r.left > b[0] && x - r.left < b[2] && y - r.top > b[1] - 4 && y - r.top < b[3] + 4,
+    )
+  }
+
+  /** Ride from what is under a point of the screen. */
+  private pick(x: number, y: number) {
+    const name = this.under(x, y)
+    if (name) {
+      this.go(name.from)
+      return
+    }
+    const r = this.view.getBoundingClientRect(),
+      at =
+        this.sight &&
+        hit(this.map, this.sight, this.aspect, ((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2)
+    if (at) this.go(landing(this.map, at.x, at.z))
+  }
+
   private listen(signal: AbortSignal) {
     const { view, fingers } = this
-    view.addEventListener('pointerdown', (e) => fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }), { signal })
-    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
+    view.style.cursor = 'crosshair'
+    signal.addEventListener('abort', () => (view.style.cursor = ''), { once: true })
+    view.addEventListener(
+      'pointerdown',
+      (e) => {
+        fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+        this.tap = fingers.size === 1 && e.button === 0 && !e.shiftKey ? { x: e.clientX, y: e.clientY } : null
+      },
+      { signal },
+    )
+    view.addEventListener(
+      'pointerup',
+      (e) => {
+        const { tap } = this
+        fingers.delete(e.pointerId)
+        this.tap = null
+        if (tap) this.pick(e.clientX, e.clientY)
+      },
+      { signal },
+    )
+    for (const type of ['pointercancel', 'lostpointercapture'] as const)
       view.addEventListener(type, (e) => fingers.delete(e.pointerId), { signal })
     view.addEventListener(
       'pointermove',
       (e) => {
         const f = fingers.get(e.pointerId)
-        if (!f) return
+        if (!f) {
+          const name = this.under(e.clientX, e.clientY)
+          this.light(name ?? this.chosen)
+          view.style.cursor = name ? 'pointer' : 'crosshair'
+          return
+        }
+        // A finger that slips a little still taps, and does not turn the mountain yet.
+        if (this.tap && Math.hypot(e.clientX - this.tap.x, e.clientY - this.tap.y) < STILL) return
+        this.tap = null
         const dx = e.clientX - f.x,
           dy = e.clientY - f.y,
           other = [...fingers].find(([id]) => id !== e.pointerId)?.[1]
@@ -189,6 +335,10 @@ export class Overview {
       'keydown',
       (e) => {
         const step = (this.view.clientHeight || innerHeight) * 0.08
+        if (/^Key[WASD]$/.test(e.code)) {
+          this.choose(null)
+          this.ring.hidden = false
+        }
         if (e.key === 'ArrowLeft') this.turn(-0.2, 0)
         else if (e.key === 'ArrowRight') this.turn(0.2, 0)
         else if (e.key === 'ArrowUp') this.turn(0, 0.12)
@@ -250,6 +400,9 @@ export class Overview {
       a.eye[1] += lift
       for (let i = 0; i < 4; i++) a.view[12 + i] -= a.view[4 + i] * lift
     }
+    const { eye, ...way } = a
+    this.sight = { ...way, eye: eye.map((v, i) => v + org[i]) }
+    this.aspect = aspect
     f.set(a.view, U.view)
     f.set(a.eye, U.eye)
     f.set([...a.right, a.tan, ...a.up, aspect, ...a.ahead], U.basis)
@@ -265,7 +418,8 @@ export class Overview {
       tall = this.view.clientHeight,
       taken: number[][] = [],
       ready = !this.leaving && this.now.far > 40
-    for (const l of this.labels) {
+    // The chosen name comes first, so that no other takes its place.
+    for (const l of this.chosen ? [this.chosen, ...this.labels.filter((q) => q !== this.chosen)] : this.labels) {
       // The page shows them a moment after the view opens, and only then do they have a width.
       l.wide ||= l.at.offsetWidth
       const p = project(view, l.x - org[0], l.y - org[1], l.z - org[2]),
@@ -282,6 +436,7 @@ export class Overview {
         y < tall &&
         taken.every((t) => box[2] < t[0] || box[0] > t[2] || box[3] < t[1] || box[1] > t[3])
       l.at.style.opacity = fits ? '1' : '0'
+      l.box = fits ? box : null
       if (!fits) continue
       taken.push(box)
       l.at.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`

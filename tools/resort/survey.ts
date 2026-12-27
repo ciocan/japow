@@ -3,7 +3,7 @@
 
 import { DATA, Grid, things, toMap, writePng, type Place, type Thing } from './geo'
 
-const ground = await Grid.load('isola-1m')
+const ground = await Grid.load('rusutsu-1m')
 const inside = (p: { x: number; z: number }) =>
   p.x > ground.x0 + 5 && p.z > ground.z0 + 5 && p.x < ground.x0 + ground.cols - 5 && p.z < ground.z0 + ground.rows - 5
 
