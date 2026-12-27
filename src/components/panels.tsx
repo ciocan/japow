@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import type { Result } from '../engine/hud'
 import { BigButton } from './big-button'
 
@@ -46,10 +47,36 @@ export function Over({ result: r, onAgain }: { result: Result; onAgain: () => vo
   )
 }
 
-export function Paused({ onResume }: { onResume: () => void }) {
+const KEYS = [
+  ['Left, right', 'Steer, or look around on the lift'],
+  ['Down', 'Brake'],
+  ['Space', 'Jump'],
+  ['Arrows, Shift', 'Tricks and grabs in the air'],
+  ['Tab', 'Small map: closer, further, off'],
+  ['O', 'See the mountain from above'],
+  ['Enter', 'Skip the rest of the lift'],
+  ['M', 'Sound'],
+  ['P or Esc', 'Pause'],
+]
+
+/** `keys` lists what the keyboard does on a real mountain. Phones leave it out. */
+export function Paused({ keys, onResume }: { keys: boolean; onResume: () => void }) {
   return (
     <section id="paused" className="panel justify-center gap-10 bg-ai-deep/42">
       <h2 className={HEADING}>Paused</h2>
+      {keys && (
+        <dl
+          id="keys"
+          className="grid grid-cols-[auto_auto] gap-x-5 gap-y-1.5 text-[16px] text-white ink-[4.5px] group-data-touched/app:hidden pointer-coarse:hidden short:hidden"
+        >
+          {KEYS.map(([key, does]) => (
+            <Fragment key={key}>
+              <dt className="text-right text-yuzu">{key}</dt>
+              <dd>{does}</dd>
+            </Fragment>
+          ))}
+        </dl>
+      )}
       <BigButton id="resume" onClick={onResume}>
         Keep riding
       </BigButton>

@@ -8,6 +8,14 @@ An arcade snowboarding game about how hard you dare to carve. This is the langua
 One ride, from dropping in to the fall that ends it.
 _Avoid_: Game, round, level
 
+**Resort**:
+A real mountain that the game rides from survey data, such as Mount Isola at Rusutsu. It has no score and no end.
+_Avoid_: Level, map (that is the file it is made from)
+
+**Piste**:
+A named way down a resort, such as Heavenly Ridge A.
+_Avoid_: Run (that is one ride), trail, course
+
 **Great gate**:
 The large torii 1,200 m down the course, where the mountain reaches its hardest. Reaching it is the goal of a run, not the end of one.
 _Avoid_: Finish line, final gate

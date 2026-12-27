@@ -1,5 +1,6 @@
 // WebGL2 renderer. It owns GPU resources only; Blood decides what is drawn and where.
 
+import type { Hill } from './hill'
 import { drawMarks, riderFs, riderVs } from './rider'
 import * as S from './shaders'
 import { STRIP_FLOATS, TRAIL_N, U, D, KINDS, BINS, PUFFS, RIDER_BONES, RIDER_FLOATS, type Game } from './module'
@@ -71,7 +72,9 @@ export class Renderer {
   private props!: Mesh[]
   private bodies!: Mesh[]
   private puffVao!: WebGLVertexArrayObject
-  private bare!: WebGLVertexArrayObject
+  bare!: WebGLVertexArrayObject
+  /** A real mountain to draw instead of the strips. */
+  hill: Hill | null = null
 
   constructor(
     readonly canvas: HTMLCanvasElement,
@@ -114,8 +117,7 @@ export class Renderer {
 
   private programs() {
     const gl = this.gl
-    // Link all of them before asking about any, so drivers can compile in parallel.
-    const src: Record<string, [string, string]> = {
+    this.add({
       strip: [S.STRIP_VS, S.stripFs(false)],
       near: [S.STRIP_VS, S.stripFs(true)],
       patch: [S.PATCH_VS, S.PATCH_FS],
@@ -130,9 +132,31 @@ export class Renderer {
       puff: [S.PUFF_VS, S.PUFF_FS],
       flake: [S.FLAKE_VS, S.FLAKE_FS],
       lens: [S.SKY_VS, S.LENS_FS],
-    }
+    })
+    this.frameBuffer = gl.createBuffer()
+    gl.bindBuffer(gl.UNIFORM_BUFFER, this.frameBuffer)
+    gl.bufferData(gl.UNIFORM_BUFFER, 320, gl.DYNAMIC_DRAW)
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.frameBuffer)
+  }
+
+  /** Compile programs, by name. */
+  add(src: Record<string, [string, string]>) {
+    const gl = this.gl
+    // Link all of them before asking about any, so drivers can compile in parallel.
     const linked = Object.entries(src).map(([name, [vs, fs]]) => [name, this.program(vs, fs)] as const)
-    const units = { uSnow: 0, uVapour: 1, uShadow: 2, uTrail: 3, uLattice: 4, uBody: 5, uMarks: 6 }
+    const units = {
+      uSnow: 0,
+      uVapour: 1,
+      uShadow: 2,
+      uTrail: 3,
+      uLattice: 4,
+      uBody: 5,
+      uMarks: 6,
+      uHeight: 7,
+      uSlope: 8,
+      uCover: 9,
+      uAcross: 10,
+    }
     for (const [name, p] of linked) {
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
         const logs = (gl.getAttachedShaders(p) ?? []).map((s) => gl.getShaderInfoLog(s)).join('\n')
@@ -149,10 +173,6 @@ export class Renderer {
       for (const [id, unit] of Object.entries(units)) if (u[id]) gl.uniform1i(u[id], unit)
       this.p[name] = { p, u }
     }
-    this.frameBuffer = gl.createBuffer()
-    gl.bindBuffer(gl.UNIFORM_BUFFER, this.frameBuffer)
-    gl.bufferData(gl.UNIFORM_BUFFER, 320, gl.DYNAMIC_DRAW)
-    gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.frameBuffer)
   }
 
   private textures(game: Game) {
@@ -358,7 +378,7 @@ export class Renderer {
 
   // ── Drawing ────────────────────────────────────────────────────────────────
 
-  private use(name: string) {
+  readonly use = (name: string) => {
     const { p, u } = this.p[name],
       gl = this.gl
     gl.useProgram(p)
@@ -370,6 +390,16 @@ export class Renderer {
     if (u.uBlur) gl.uniform1f(u.uBlur, this.blur)
     if (u.uGlow) gl.uniform1f(u.uGlow, this.glow)
     return u
+  }
+
+  /** Draw some of the trees in a buffer. `model` counts three levels of detail for each kind. */
+  standing(from: WebGLBuffer, model: number, first: number, n: number) {
+    const gl = this.gl
+    gl.bindVertexArray(this.props[model].vao)
+    gl.bindBuffer(gl.ARRAY_BUFFER, from)
+    gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 32, first * 32)
+    gl.vertexAttribPointer(4, 4, gl.FLOAT, false, 32, first * 32 + 16)
+    this.elements(this.props[model].count, 0, n)
   }
 
   private elements(count: number, first = 0, instances = 0) {
@@ -505,6 +535,7 @@ export class Renderer {
     // Solid things, near ones first.
     gl.viewport(0, 0, this.canvas.width, this.canvas.height)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+    this.hill?.behind(this.use)
     this.drawRider('rider', game)
     this.drawFox('skin', game)
     // Close props first, with the program that can dissolve them, then the rest.
@@ -519,7 +550,12 @@ export class Renderer {
         first += n
       }
     }
-    this.use('patch')
+    if (this.hill) {
+      this.hill.lift(this.use)
+      this.hill.trees(this.use, level.far * 2, level.detail)
+      this.hill.draw(this.use, level.far * 2)
+    }
+    this.use(this.hill ? 'hillPatch' : 'patch')
     gl.bindVertexArray(this.patchVao)
     this.elements(this.patchCount)
     let near: boolean | null = null
@@ -536,9 +572,11 @@ export class Renderer {
       this.elements(lod.count, lod.first)
     }
     gl.bindVertexArray(this.bare)
-    this.use('sky')
     gl.depthMask(false)
-    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    if (!this.hill) {
+      this.use('sky')
+      gl.drawArrays(gl.TRIANGLES, 0, 3)
+    }
 
     // Snow in the air.
     gl.enable(gl.BLEND)
@@ -560,6 +598,27 @@ export class Renderer {
     }
     gl.depthMask(true)
     this.calls += 4
+  }
+
+  /** Draw a real mountain from wherever the camera has been put, while the ride stands still. */
+  above(game: Game) {
+    const gl = this.gl,
+      { hill } = this
+    if (!hill) return
+    this.calls = this.tris = 0
+    const level = LEVELS[this.level]
+    gl.bindBuffer(gl.UNIFORM_BUFFER, this.frameBuffer)
+    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, game.uni, 0, 80)
+    gl.enable(gl.DEPTH_TEST)
+    gl.depthMask(true)
+    gl.disable(gl.BLEND)
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height)
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+    hill.behind(this.use)
+    this.drawRider('rider', game)
+    hill.lift(this.use)
+    hill.trees(this.use, level.far * 2, level.detail, true)
+    hill.draw(this.use, level.far * 2)
   }
 
   /** The camera's motion through falling snow, in double precision. */

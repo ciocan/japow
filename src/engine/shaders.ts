@@ -342,6 +342,10 @@ void main() {
       col = mix(col, vec3(0.9), paw);
     }
   }
+  // Trees on a real mountain carry a mark. Frozen fog makes every twig of the high ones white, and the others are the
+  // brown that a birch wood is in winter.
+  if (vI.x < -8.0) { col = mix(col, vec3(0.80, 0.85, 0.92), 0.82); wrap = 0.4; }
+  else if (vI.x < -4.0 && vMat != 1.0 && vMat != 4.0) col *= vec3(0.42, 0.37, 0.35);
   vec3 q = toShadow(vP + n * 0.09);
   float s = shadowEdge(q) < 0.98 ? shadow1(q) : 1.0;
   float nl = dot(n, sunDir.xyz);
@@ -357,7 +361,7 @@ void main() {
     c += sunCol.rgb * s * pow(max(dot(n, h), 0.0), sheen) * gloss;
     c += airCol(reflect(-v, n)) * gloss * (0.05 + 0.5 * edge * edge * edge);
   }
-  c += col * (vI.x > 0.0 ? vec3(1.0, 0.50, 0.18) * vI.x * (0.08 + 0.75 * night) : vec3(1.0, 0.93, 0.82) * -1.6 * vI.x * night) + emit;
+  if (vI.x > -4.0) c += col * (vI.x > 0.0 ? vec3(1.0, 0.50, 0.18) * vI.x * (0.08 + 0.75 * night) : vec3(1.0, 0.93, 0.82) * -1.6 * vI.x * night) + emit;
   o = vec4(finish(withFog(c, vP)), 1.0);
 }`
 
@@ -425,7 +429,7 @@ void main() {
 }`
 
 export const solidFs = SOLID_FS
-export { BODY_SHADOW, HEAD, LIGHT }
+export { BODY_SHADOW, HEAD, LIGHT, SNOW_SHADE }
 
 // ── Sky, Mt. Yotei and the sea of cloud ──────────────────────────────────────
 

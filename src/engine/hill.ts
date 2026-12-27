@@ -1,0 +1,648 @@
+// Draws a real mountain: the country around it, the ground in squares that are finer close to the camera, and the
+// trees beyond the few that the module looks after.
+
+import { Chairs, shapes } from './lift'
+import type { Game } from './module'
+import { BIRCH, FIR, heightAt, RIMED, type Resort } from './resort'
+import type { Renderer } from './render'
+import * as S from './shaders'
+
+const QUADS = 32, // along each side of a square of ground
+  SMALL = 16, // metres along the smallest square
+  LARGE = 512,
+  NEAR = 90, // metres around the rider in which the module looks after the trees
+  BUCKET = 50, // metres along the squares that trees are kept in
+  MOST = 14_000, // trees in one picture
+  RAYS = 1440, // directions the country around is measured in
+  RINGS = 104,
+  SECTORS = 24,
+  CLOSE = 700, // metres from the middle of the map to the nearest ring, and to the furthest
+  AWAY = 33_000
+
+const MAP = `
+uniform sampler2D uHeight;   // metres
+uniform sampler2D uAcross;   // metres from the middle of the nearest piste
+uniform sampler2D uSlope;    // the normal's x and z
+uniform sampler2D uCover;    // how pressed, sun, sky
+uniform vec4 uMap;           // the corner of the map, its step, how far trees are drawn
+uniform vec2 uCount;
+float curve(float a, float b, float c, float d, float t) {
+  return b + 0.5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a)));
+}
+float row(ivec2 c, float t) {
+  return curve(texelFetch(uHeight, c + ivec2(-1, 0), 0).r, texelFetch(uHeight, c, 0).r,
+    texelFetch(uHeight, c + ivec2(1, 0), 0).r, texelFetch(uHeight, c + ivec2(2, 0), 0).r, t);
+}
+// The same curve that the rider stands on.
+float tall(vec2 w) {
+  vec2 f = clamp((w - uMap.xy) / uMap.z, vec2(1.0), uCount - 2.001);
+  ivec2 c = ivec2(f);
+  f -= vec2(c);
+  return curve(row(c + ivec2(0, -1), f.x), row(c, f.x), row(c + ivec2(0, 1), f.x), row(c + ivec2(0, 2), f.x), f.y);
+}
+`
+
+const GROUND_VS =
+  S.HEAD +
+  MAP +
+  `
+layout(location = 0) in vec3 aGrid;  // 0..1 across and down, 1 on the skirt that hides the seams
+layout(location = 1) in vec3 iTile;  // corner and size
+out vec3 vP;
+void main() {
+  // The last squares reach past the map, so they are folded back to its edge.
+  vec2 w = min(iTile.xy + aGrid.xy * iTile.z, uMap.xy + (uCount - 1.0) * uMap.z);
+  vP = vec3(w.x - org.x, tall(w) - org.y - aGrid.z * iTile.z * 0.05, w.y - org.z);
+  gl_Position = view * vec4(vP, 1.0);
+}`
+
+const GROUND_FS =
+  S.HEAD +
+  `#define SHADOW shadow1\n#define BODY if (dot(p.xz - uRider.xz, p.xz - uRider.xz) < 900.0) s = min(s, pastBody(p + n * 0.01, uBlur));\n` +
+  S.LIGHT +
+  S.BODY_SHADOW +
+  'uniform float uBlur;\n' +
+  S.SNOW_SHADE +
+  MAP +
+  `
+in vec3 vP;
+out vec4 o;
+void main() {
+  if (vP.x > hole.x && vP.x < hole.y && vP.z > hole.z && vP.z < hole.w) discard;
+  vec2 f = clamp((vP.xz + org.xz - uMap.xy) / uMap.z, vec2(0.0), uCount - 1.001);
+  vec2 uv = (f + 0.5) / uCount;
+  vec2 lean = texture(uSlope, uv).xy;
+  vec3 cover = texture(uCover, uv).rgb;
+  vec3 n = vec3(lean.x, sqrt(max(1.0 - dot(lean, lean), 0.0)), lean.y);
+  ivec2 c = ivec2(f);
+  vec2 t = f - vec2(c);
+  float a = texelFetch(uAcross, c, 0).r;
+  float u = mix(mix(a, texelFetch(uAcross, c + ivec2(1, 0), 0).r, t.x),
+    mix(texelFetch(uAcross, c + ivec2(0, 1), 0).r, texelFetch(uAcross, c + ivec2(1, 1), 0).r, t.x), t.y);
+  // Where two pistes meet they count from different sides.
+  if (abs(u - a) > 6.0) u = a;
+  float ao = cover.b, churn = 0.0;
+  vec2 off = abs(vP.xz - uRider.xz);
+  float near = 1.0 - smoothstep(13.0, 15.5, max(off.x, off.y));
+  if (near > 0.0) {
+    const float e = 0.125;
+    vec2 k = texture(uTrail, vP.xz / 32.0).rg;
+    float tx = texture(uTrail, (vP.xz + vec2(e, 0.0)) / 32.0).r;
+    float tz = texture(uTrail, (vP.xz + vec2(0.0, e)) / 32.0).r;
+    n = normalize(n + vec3(k.r - tx, 0.0, k.r - tz) / e * near);
+    ao *= 1.0 - clamp(-k.r * 1.3, 0.0, 0.5) * near;
+    churn = k.g * near;
+  }
+  vec3 col = shadeSnow(vP, n, cover.g, ao, 0.0, churn, cover.r, u);
+  // Past the last tree the forest is a brown haze of twigs over the snow.
+  float dist = length(vP - eye.xyz);
+  // From above, twigs darken the snow between the nearer trees too. Only that view has a hole turned inside out.
+  float under = hole.x > hole.y ? 0.55 * smoothstep(90.0, 320.0, dist) : 0.0;
+  float wood = clamp((1.0 - cover.b) * 2.1, 0.0, 1.0) * max(smoothstep(uMap.w * 0.78, uMap.w, dist), under);
+  if (wood > 0.0) {
+    float grain = texture(uVapour, (vP.xz + org.xz) * 0.021).r;
+    vec3 twigs = vec3(0.17, 0.145, 0.14) * (0.7 + 0.6 * grain) * (sunCol.rgb * 0.42 * cover.g + skyLight(n) * 0.9);
+    col = mix(col, withFog(twigs, vP), wood * 0.80);
+  }
+  o = vec4(finish(col), 1.0);
+}`
+
+const FAR_VS =
+  S.HEAD +
+  `
+layout(location = 0) in vec3 aAt;
+layout(location = 1) in vec4 aHow;   // the normal's x and z, forest, water
+uniform vec2 uRange;
+out vec3 vP; out vec4 vHow;
+void main() {
+  vP = aAt - org.xyz;
+  // The earth falls away, and the air bends the light part of the way back.
+  float d = length(vP.xz - eye.xz);
+  vP.y -= d * d / 14640000.0;
+  vHow = aHow;
+  vec4 q = view * vec4(vP, 1.0);
+  // The same lens with a range of its own.
+  q.z = (q.w * (uRange.y + uRange.x) - 2.0 * uRange.x * uRange.y) / (uRange.y - uRange.x);
+  gl_Position = q;
+}`
+
+const FAR_FS =
+  S.HEAD +
+  S.LIGHT +
+  `
+in vec3 vP; in vec4 vHow;
+out vec4 o;
+void main() {
+  vec3 n = vec3(vHow.x, sqrt(max(1.0 - dot(vHow.xy, vHow.xy), 0.0)), vHow.y);
+  vec2 w = vP.xz + org.xz;
+  float lit = clamp((dot(n, sunDir.xyz) + 0.1) / 1.1, 0.0, 1.0);
+  float grain = texture(uVapour, w * 0.0021).r * 0.6 + texture(uVapour, w * 0.0083).g * 0.4;
+  // Close by, the forest has clearings and the crowns have a grain. Far away both even out.
+  float dist = length(vP - eye.xyz), fine = 1.0 - smoothstep(1800.0, 4500.0, dist);
+  // Two sizes at different angles, so that the pattern does not show where it repeats.
+  vec2 a = mat2(0.80, 0.60, -0.60, 0.80) * w, b = mat2(0.28, -0.96, 0.96, 0.28) * w;
+  float gaps = texture(uVapour, a * 0.00137 + 0.37).r * 0.45 + texture(uVapour, b * 0.0061).g * 0.35 + texture(uVapour, a * 0.0173).r * 0.20;
+  float twigs = texture(uVapour, w * 0.021).r;
+  float wood = smoothstep(0.30, 0.62, vHow.z + (grain - 0.5) * 0.9);
+  wood *= mix(1.0, smoothstep(0.36, 0.50, gaps), fine);
+  vec3 col = mix(vec3(0.88, 0.91, 0.95), vec3(0.17, 0.158, 0.16) * mix(1.0, 0.7 + 0.6 * twigs, fine), wood * 0.82);
+  vec3 c = col * (sunCol.rgb * lit + skyLight(n));
+  vec3 v = normalize(eye.xyz - vP);
+  c = mix(c, vec3(0.02, 0.05, 0.09) + airCol(reflect(-v, vec3(0.0, 1.0, 0.0))) * (0.10 + 0.75 * pow(1.0 - max(v.y, 0.0), 6.0)), vHow.w);
+  o = vec4(finish(withFog(c, vP)), 1.0);
+}`
+
+// The patch of fine snow finds its place across the piste where the old mountain has its lantern light.
+const PATCH_VS = S.PATCH_VS.replace('vec2(b.w, hole.x - 0.35 + aAt.x)', 'vec2(b.w, b.x)').replace(
+  'vec4(b.y, a.w, b.x, keep)',
+  'vec4(b.y, a.w, 0.0, keep)',
+)
+// The mountains on the skyline are real ones here.
+const SKY_FS = S.SKY_FS.replace('if (d.z < -0.15 && haze > 0.02)', 'if (false)')
+
+interface Planted {
+  x: number
+  y: number
+  z: number
+  scale: number
+  yaw: number
+  glow: number
+  seed: number
+  kind: number
+}
+
+const HIGH = [9.05, 9.55, 9.55] // metres the models are tall, for a fir and for birches
+
+export class Hill {
+  private readonly gl: WebGL2RenderingContext
+  private readonly ground: WebGLVertexArrayObject
+  private readonly corners: WebGLBuffer
+  private readonly count: number
+  private readonly tiles = new Float32Array(400 * 3)
+  private readonly far: WebGLVertexArrayObject
+  private readonly sector: number
+  private readonly woods = new Map<number, Planted[]>()
+  private readonly bounds: { x: number; z: number; low: number; high: number }[][] = []
+  private readonly list = new Float32Array(MOST * 8)
+  private readonly buffer: WebGLBuffer
+  private kept = { x: Infinity, z: Infinity }
+  private readonly chairs: Chairs
+  private readonly parts: { vao: WebGLVertexArrayObject; count: number }[]
+  private readonly hung = new Float32Array(400 * 8)
+  private readonly hooks: WebGLBuffer
+  private readonly corner: [number, number]
+
+  constructor(
+    private readonly r: Renderer,
+    private readonly map: Resort,
+    private readonly game: Game,
+  ) {
+    const gl = (this.gl = r.gl)
+    if (
+      !S.PATCH_VS.includes('vec2(b.w, hole.x - 0.35 + aAt.x)') ||
+      !S.SKY_FS.includes('if (d.z < -0.15 && haze > 0.02)')
+    )
+      throw new Error('the shaders of the old mountain have changed under the new one')
+    r.add({
+      ground: [GROUND_VS, GROUND_FS],
+      far: [FAR_VS, FAR_FS],
+      hillPatch: [PATCH_VS, S.PATCH_FS],
+      hillSky: [S.SKY_VS, SKY_FS],
+    })
+    this.corner = [map.x0, map.z0]
+    this.textures()
+    // One square of ground, with a skirt around it.
+    const grid: number[] = [],
+      ix: number[] = [],
+      n = QUADS + 3
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        const a = Math.min(Math.max(i - 1, 0), QUADS),
+          b = Math.min(Math.max(j - 1, 0), QUADS)
+        grid.push(a / QUADS, b / QUADS, i === 0 || j === 0 || i === n - 1 || j === n - 1 ? 1 : 0)
+        const k = j * n + i
+        if (i < n - 1 && j < n - 1) ix.push(k, k + n, k + 1, k + 1, k + n, k + n + 1)
+      }
+    }
+    this.count = ix.length
+    this.ground = this.object(new Float32Array(grid), new Uint16Array(ix), [[0, 3, 3, 0]])
+    this.corners = gl.createBuffer()
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.corners)
+    gl.bufferData(gl.ARRAY_BUFFER, this.tiles.byteLength, gl.DYNAMIC_DRAW)
+    gl.enableVertexAttribArray(1)
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 12, 0)
+    gl.vertexAttribDivisor(1, 1)
+    gl.bindVertexArray(null)
+    ;({ vao: this.far, sector: this.sector } = this.country())
+    this.buffer = gl.createBuffer()
+    this.hooks = gl.createBuffer()
+    this.chairs = new Chairs(map)
+    this.parts = Object.values(shapes(map)).map(({ v, ix }) => {
+      const vao = this.object(new Float32Array(v), new Uint16Array(ix), [
+        [0, 3, 10, 0],
+        [1, 3, 10, 3],
+        [2, 4, 10, 6],
+      ])
+      for (const at of [3, 4]) {
+        gl.enableVertexAttribArray(at)
+        gl.vertexAttribDivisor(at, 1)
+      }
+      return { vao, count: ix.length }
+    })
+    gl.bindVertexArray(null)
+    this.plant()
+    this.heights()
+  }
+
+  private object(
+    v: Float32Array<ArrayBuffer>,
+    ix: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer>,
+    layout: number[][],
+  ) {
+    const gl = this.gl,
+      vao = gl.createVertexArray()
+    gl.bindVertexArray(vao)
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
+    gl.bufferData(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW)
+    for (const [at, size, stride, offset] of layout) {
+      gl.enableVertexAttribArray(at)
+      gl.vertexAttribPointer(at, size, gl.FLOAT, false, stride * 4, offset * 4)
+    }
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer())
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ix, gl.STATIC_DRAW)
+    return vao
+  }
+
+  private textures() {
+    const gl = this.gl,
+      { cols, rows, step, heights, across, groom, sun, sky } = this.map
+    const make = (unit: number, inside: number, format: number, type: number, data: ArrayBufferView, soft: boolean) => {
+      gl.activeTexture(gl.TEXTURE0 + unit)
+      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
+      const filter = soft ? gl.LINEAR : gl.NEAREST
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+      gl.texImage2D(gl.TEXTURE_2D, 0, inside, cols, rows, 0, format, type, data)
+    }
+    const n = cols * rows,
+      slope = new Float32Array(n * 2),
+      cover = new Uint8Array(n * 4)
+    for (let j = 0; j < rows; j++) {
+      for (let i = 0; i < cols; i++) {
+        const o = j * cols + i
+        const dx =
+            (heights[j * cols + Math.min(i + 1, cols - 1)] - heights[j * cols + Math.max(i - 1, 0)]) / (200 * step),
+          dz = (heights[Math.min(j + 1, rows - 1) * cols + i] - heights[Math.max(j - 1, 0) * cols + i]) / (200 * step),
+          l = Math.hypot(dx, 1, dz)
+        slope[o * 2] = -dx / l
+        slope[o * 2 + 1] = -dz / l
+        cover[o * 4] = groom[o]
+        cover[o * 4 + 1] = sun[o]
+        cover[o * 4 + 2] = sky[o]
+      }
+    }
+    make(
+      7,
+      gl.R32F,
+      gl.RED,
+      gl.FLOAT,
+      Float32Array.from(heights, (h) => h / 100),
+      false,
+    )
+    make(8, gl.RG16F, gl.RG, gl.FLOAT, slope, true)
+    make(9, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, cover, true)
+    make(
+      10,
+      gl.R32F,
+      gl.RED,
+      gl.FLOAT,
+      Float32Array.from(across, (d) => d / 100),
+      false,
+    )
+  }
+
+  /** The country out to 33 km, as rings around the middle of the map that are closer together near it. */
+  private country() {
+    const { far, x0, z0, cols, rows, step, base } = this.map,
+      mx = x0 + ((cols - 1) * step) / 2,
+      mz = z0 + ((rows - 1) * step) / 2
+    const read = (x: number, z: number) => {
+      const fx = Math.min(Math.max((x - far.x0) / far.step, 0), far.cols - 1.001),
+        fz = Math.min(Math.max((z - far.z0) / far.step, 0), far.cols - 1.001),
+        i = Math.floor(fx),
+        j = Math.floor(fz),
+        o = j * far.cols + i,
+        h = far.heights
+      const top = h[o] + (h[o + 1] - h[o]) * (fx - i),
+        low = h[o + far.cols] + (h[o + far.cols + 1] - h[o + far.cols]) * (fx - i)
+      return top + (low - top) * (fz - j)
+    }
+    // The country is measured more coarsely than the map, so close to the map it is bent to meet it.
+    const meet = (x: number, z: number) => {
+      const qx = Math.min(Math.max(x, x0), x0 + (cols - 1) * step),
+        qz = Math.min(Math.max(z, z0), z0 + (rows - 1) * step),
+        near = 1 - Math.hypot(x - qx, z - qz) / 400
+      return near > 0 ? (heightAt(this.map, qx, qz) + base - read(qx, qz)) * near : 0
+    }
+    const v = new Float32Array((RAYS + SECTORS) * RINGS * 7),
+      ix: number[] = [],
+      each = RAYS / SECTORS
+    let o = 0
+    for (let s = 0; s < SECTORS; s++) {
+      const first = o / 7
+      for (let a = 0; a <= each; a++) {
+        const t = ((s * each + a) / RAYS) * Math.PI * 2
+        for (let k = 0; k < RINGS; k++) {
+          const d = CLOSE * (AWAY / CLOSE) ** (k / (RINGS - 1)),
+            x = mx + Math.sin(t) * d,
+            z = mz - Math.cos(t) * d
+          const y = read(x, z),
+            e = Math.max(far.step, d * 0.02),
+            gx = (read(x + e, z) - read(x - e, z)) / (2 * e),
+            gz = (read(x, z + e) - read(x, z - e)) / (2 * e),
+            l = Math.hypot(gx, 1, gz)
+          // The map covers its own ground, so whatever lies under it is sunk out of sight.
+          const over = Math.min(x - x0, x0 + (cols - 1) * step - x, z - z0, z0 + (rows - 1) * step - z)
+          // Lake Toya lies at 84 m and the sea at 0, and both are level.
+          const water = (y < 0.5 || Math.abs(y - 84) < 0.6) && gx === 0 && gz === 0
+          // Farmland is level and bare. Forest covers the slopes up to about 1,200 m, where Yotei and its like go white.
+          const steep = (Math.atan(Math.hypot(gx, gz)) * 180) / Math.PI,
+            wood = Math.min(Math.max((steep - 1.5) / 7, 0), 1) * (1 - Math.min(Math.max((y - 1000) / 450, 0), 1))
+          v.set(
+            [
+              x,
+              y + meet(x, z) - base - (over > 0 ? Math.min(over * 0.15, 60) : 0),
+              z,
+              -gx / l,
+              -gz / l,
+              wood,
+              water ? 1 : 0,
+            ],
+            o,
+          )
+          o += 7
+          if (a < each && k < RINGS - 1) {
+            const p = first + a * RINGS + k
+            ix.push(p, p + RINGS, p + 1, p + 1, p + RINGS, p + RINGS + 1)
+          }
+        }
+      }
+    }
+    const vao = this.object(v, new Uint32Array(ix), [
+      [0, 3, 7, 0],
+      [1, 4, 7, 3],
+    ])
+    this.gl.bindVertexArray(null)
+    return { vao, sector: ix.length / SECTORS }
+  }
+
+  /** The lowest and highest ground in every square of every size, to leave out the ones that are out of sight. */
+  private heights() {
+    const { heights, cols, rows, step } = this.map
+    for (let size = LARGE; size >= SMALL; size /= 2) {
+      const nx = Math.ceil(((cols - 1) * step) / size),
+        nz = Math.ceil(((rows - 1) * step) / size),
+        w = size / step
+      this.bounds.push(
+        Array.from({ length: nx * nz }, (_, q) => {
+          let low = Infinity,
+            high = 0
+          for (let j = 0; j <= w; j += 2) {
+            for (let i = 0; i <= w; i += 2) {
+              const h =
+                heights[Math.min(Math.floor(q / nx) * w + j, rows - 1) * cols + Math.min((q % nx) * w + i, cols - 1)] /
+                100
+              low = Math.min(low, h)
+              high = Math.max(high, h)
+            }
+          }
+          return { x: this.map.x0 + (q % nx) * size, z: this.map.z0 + Math.floor(q / nx) * size, low, high }
+        }),
+      )
+    }
+  }
+
+  private plant() {
+    this.map.trees.forEach((t, n) => {
+      const mess = Math.sin(n * 12.9898) * 43758.5453,
+        seed = mess - Math.floor(mess),
+        key = Math.floor((t.x - this.map.x0) / BUCKET) + 100 * Math.floor((t.z - this.map.z0) / BUCKET)
+      const planted = {
+        x: t.x,
+        y: heightAt(this.map, t.x, t.z),
+        z: t.z,
+        scale: t.tall / HIGH[t.kind],
+        yaw: seed * 6.28,
+        glow: t.kind === RIMED ? -9 : t.kind === BIRCH ? -5 : 0,
+        seed,
+        kind: t.kind === FIR ? FIR : BIRCH,
+      }
+      const list = this.woods.get(key)
+      if (list) list.push(planted)
+      else this.woods.set(key, [planted])
+    })
+  }
+
+  /** Hand the module the trees around the rider, which it draws, shakes and runs into. Call it before a frame. */
+  tend(x: number, z: number) {
+    if (Math.hypot(x - this.kept.x, z - this.kept.z) < 12) return
+    this.kept = { x, z }
+    const near: number[] = []
+    for (const list of this.woods.values()) {
+      if (Math.hypot(list[0].x - x, list[0].z - z) > NEAR + BUCKET * 1.5) continue
+      for (const t of list)
+        if (Math.hypot(t.x - x, t.z - z) < NEAR) near.push(t.x, t.y, t.z, t.scale, t.yaw, t.glow, t.kind)
+    }
+    this.game.plantHill(near)
+  }
+
+  /** Forget where the trees were, because the module has. */
+  reset() {
+    this.kept = { x: Infinity, z: Infinity }
+  }
+
+  /** Whether a ball is in the picture. */
+  private seen(f: Float32Array, x: number, y: number, z: number, radius: number) {
+    for (const [row, way] of [
+      [0, 1],
+      [0, -1],
+      [1, 1],
+      [1, -1],
+    ]) {
+      const a = f[3] + way * f[row],
+        b = f[7] + way * f[row + 4],
+        c = f[11] + way * f[row + 8],
+        d = f[15] + way * f[row + 12]
+      if (a * x + b * y + c * z + d < -radius * Math.hypot(a, b, c)) return false
+    }
+    return true
+  }
+
+  private set(u: Record<string, WebGLUniformLocation | null>, reach: number) {
+    const gl = this.gl
+    gl.uniform4f(u.uMap, ...this.corner, this.map.step, reach)
+    gl.uniform2f(u.uCount, this.map.cols, this.map.rows)
+  }
+
+  /** The sky and the country, which lie behind everything else. */
+  behind(use: Renderer['use']) {
+    const gl = this.gl,
+      f = this.game.uni
+    gl.depthMask(false)
+    use('hillSky')
+    gl.bindVertexArray(this.r.bare)
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    gl.depthMask(true)
+    const u = use('far')
+    gl.uniform2f(u.uRange, 20, 60_000)
+    gl.bindVertexArray(this.far)
+    // Which way the camera looks, and how much of the circle it sees.
+    const look = Math.atan2(f[60], -f[62]),
+      // Looking down, the picture takes in the ground on every side.
+      half = f[61] < -0.45 ? Math.PI : Math.atan(f[55] * f[59] * 1.1) + 0.25
+    for (let s = 0; s < SECTORS; s++) {
+      const off = ((s + 0.5) / SECTORS) * Math.PI * 2 - look
+      if (Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > half + Math.PI / SECTORS + 0.6) continue
+      gl.drawElements(gl.TRIANGLES, this.sector, gl.UNSIGNED_INT, s * this.sector * 4)
+      this.r.calls++
+      this.r.tris += this.sector / 3
+    }
+    gl.clear(gl.DEPTH_BUFFER_BIT)
+  }
+
+  /** The ground, in squares that are half as wide each time they are close enough. */
+  draw(use: Renderer['use'], reach: number) {
+    const gl = this.gl,
+      f = this.game.uni,
+      org = [f[64], f[65], f[66]],
+      eye = [f[32] + org[0], f[33] + org[1], f[34] + org[2]]
+    let n = 0
+    const { x0, z0, cols, step } = this.map
+    const visit = (level: number, q: number) => {
+      const b = this.bounds[level][q]
+      if (!b) return
+      const size = LARGE / 2 ** level,
+        high = (b.high + b.low) / 2
+      if (
+        !this.seen(
+          f,
+          b.x + size / 2 - org[0],
+          high - org[1],
+          b.z + size / 2 - org[2],
+          Math.hypot(size * 0.71, (b.high - b.low) / 2 + 2),
+        )
+      )
+        return
+      const away = Math.hypot(
+        Math.max(b.x - eye[0], eye[0] - b.x - size, 0),
+        Math.max(b.low - eye[1], eye[1] - b.high, 0),
+        Math.max(b.z - eye[2], eye[2] - b.z - size, 0),
+      )
+      if (size > SMALL && away < size * 1.15) {
+        const half = size / 2,
+          nx = Math.ceil(((cols - 1) * step) / half),
+          i = Math.round((b.x - x0) / half),
+          j = Math.round((b.z - z0) / half)
+        for (const [a, c] of [
+          [0, 0],
+          [1, 0],
+          [0, 1],
+          [1, 1],
+        ])
+          if (i + a < nx) visit(level + 1, (j + c) * nx + i + a)
+        return
+      }
+      if (n < 400) this.tiles.set([b.x, b.z, size], n++ * 3)
+    }
+    for (let q = 0; q < this.bounds[0].length; q++) visit(0, q)
+    this.set(use('ground'), reach)
+    gl.bindVertexArray(this.ground)
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.corners)
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.tiles, 0, n * 3)
+    gl.drawElementsInstanced(gl.TRIANGLES, this.count, gl.UNSIGNED_SHORT, 0, n)
+    this.r.calls++
+    this.r.tris += (this.count / 3) * n
+  }
+
+  /** The trees that the module does not look after, in their simpler models, or `all` of them. */
+  trees(use: Renderer['use'], reach: number, detail: number, all = false) {
+    const gl = this.gl,
+      f = this.game.uni,
+      org = [f[64], f[65], f[66]],
+      ex = f[32] + org[0],
+      ey = f[33] + org[1],
+      ez = f[34] + org[2],
+      middle = 90 * detail
+    const kinds: Planted[][] = [[], [], [], []]
+    let sum = 0
+    for (const list of this.woods.values()) {
+      const [first] = list
+      const away = Math.hypot(first.x - ex, first.y - ey, first.z - ez)
+      if (away > reach + BUCKET * 1.5) continue
+      if (!this.seen(f, first.x - org[0], first.y + 6 - org[1], first.z - org[2], BUCKET * 1.5 + 12)) continue
+      for (const t of list) {
+        const d = Math.hypot(t.x - ex, t.y - ey, t.z - ez)
+        if (d > reach || sum >= MOST) continue
+        if (!all && Math.hypot(t.x - this.kept.x, t.z - this.kept.z) < NEAR) continue
+        kinds[t.kind * 2 + (d < middle ? 0 : 1)].push(t)
+        sum++
+      }
+    }
+    let o = 0
+    for (const t of kinds.flat()) {
+      this.list.set([t.x - org[0], t.y - org[1], t.z - org[2], t.scale, t.yaw, t.glow, 0, t.seed], o)
+      o += 8
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer)
+    gl.bufferData(gl.ARRAY_BUFFER, this.list.byteLength, gl.DYNAMIC_DRAW)
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.list, 0, o)
+    const u = use('prop')
+    gl.uniform1f(u.uFar, reach)
+    gl.uniform1f(u.uFlap, 0)
+    gl.uniform1f(u.uTilt, 0)
+    let first = 0
+    kinds.forEach((list, k) => {
+      if (list.length) this.r.standing(this.buffer, Math.floor(k / 2) * 3 + 1 + (k % 2), first, list.length)
+      first += list.length
+    })
+  }
+
+  /** The lift, and the chairs where the module has them. */
+  lift(use: Renderer['use']) {
+    const gl = this.gl,
+      f = this.game.uni,
+      org = [f[64], f[65], f[66]]
+    // The next chair comes through where the camera is when somebody gets off, so one that is that close is left out.
+    const eye = [f[32] + org[0], f[33] + org[1], f[34] + org[2]]
+    const at = this.chairs
+      .move(f[79], this.game.hud.chair)
+      .filter((c) => c.own || Math.hypot(c.x - eye[0], c.y - 2.7 - eye[1], c.z - eye[2]) > 4)
+    // First one of everything that stands still, then the chairs, then the chairs with their bubbles down. The rider's
+    // own stays up, or there would be nothing to see.
+    const closed = at.filter((c) => !c.own)
+    this.hung.set([-org[0], -org[1], -org[2], 1, 0, 0, 0, 0])
+    ;[...at, ...closed].forEach((c, i) =>
+      this.hung.set([c.x - org[0], c.y - org[1], c.z - org[2], 1, -c.dir, 0, 0, 0], (i + 1) * 8),
+    )
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.hooks)
+    gl.bufferData(gl.ARRAY_BUFFER, this.hung, gl.DYNAMIC_DRAW)
+    const u = use('prop')
+    gl.uniform1f(u.uFar, 1e6)
+    gl.uniform1f(u.uFlap, 0)
+    gl.uniform1f(u.uTilt, 1)
+    let first = 0
+    ;[1, at.length, closed.length].forEach((n, k) => {
+      const { vao, count } = this.parts[k]
+      gl.bindVertexArray(vao)
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.hooks)
+      gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 32, first * 32)
+      gl.vertexAttribPointer(4, 4, gl.FLOAT, false, 32, first * 32 + 16)
+      gl.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0, n)
+      this.r.calls++
+      this.r.tris += (count / 3) * n
+      first += n
+    })
+  }
+}

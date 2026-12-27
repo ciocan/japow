@@ -3,21 +3,25 @@ import { NOWHERE, placed, type Boards } from '../engine/board'
 import { play, type Controls, type Rank, type Screen } from '../engine/game'
 import type { Fall } from '../engine/edge'
 import type { Result } from '../engine/hud'
+import type { Size } from '../engine/minimap'
 import { readMode, RULES, type Mode } from '../engine/mode'
 import { NOTHING, today, type Ending, type Records } from '../engine/records'
 import { BoardButton, BoardView } from './board'
 import { EndingView } from './ending'
 import { Fell } from './fell'
 import { HudView } from './hud'
+import { Mountain } from './mountain'
 import { PadsView } from './pads'
 import { Over, Paused } from './panels'
 import { RunHudView } from './run-hud'
+import { SMALL } from './small-button'
 import { Title } from './title'
 import { Tools } from './tools'
 
 function explain(e: unknown) {
   const text = e instanceof Error ? e.message : ''
   if (text.startsWith('This browser')) return `${text} Try an up-to-date Safari or Chrome.`
+  if (text.startsWith('The map') || text.startsWith('There is no map')) return `${text}. The mountain cannot be drawn.`
   return 'Japow could not start. Reload the page to try again.'
 }
 
@@ -56,6 +60,7 @@ export function Japow() {
   const [mine, setMine] = useState('') // the player's own line on it
   const [mode, setMode] = useState<Mode>('play')
   const [sound, setSound] = useState(true)
+  const [minimap, setMinimap] = useState<Size>(null)
   const [trouble, setTrouble] = useState('')
 
   useEffect(() => {
@@ -73,6 +78,7 @@ export function Japow() {
         onRank: setRank,
         onBoards: setBoards,
         onSound: setSound,
+        onMinimap: setMinimap,
         onTrouble: setTrouble,
       }
       // The page is built once for everybody, so the address is only known here.
@@ -151,6 +157,13 @@ export function Japow() {
         onSound={() => controls.current?.toggleSound()}
         onPause={() => controls.current?.pause(true)}
       />
+      {mode === 'resort' && (
+        <Mountain
+          minimap={minimap}
+          onMinimap={() => controls.current?.resizeMinimap()}
+          onAbove={(on) => controls.current?.above(on)}
+        />
+      )}
       <Title
         logo={logo}
         mode={mode}
@@ -159,12 +172,23 @@ export function Japow() {
         onGo={ride}
         onDaily={() => choose(true)}
       />
+      {mode === 'resort' && (
+        <button
+          id="skip"
+          type="button"
+          onClick={() => controls.current?.skipLift()}
+          className={`${SMALL} absolute bottom-[calc(var(--bottom)+24px)] left-1/2 hidden -translate-x-1/2 group-data-chair/app:group-data-[screen=riding]/app:block`}
+        >
+          Skip to the top
+          <span className="ml-2 opacity-60 group-data-touched/app:hidden pointer-coarse:hidden">Enter</span>
+        </button>
+      )}
       {screen === 'over' && result && (
         <End result={result} rank={rank} onAgain={ride} onChoose={choose} onSign={sign} />
       )}
       {mode === 'play' && <BoardButton onOpen={() => void openBoard()} />}
       {reading && <BoardView boards={boards} mine={mine} lost={lost} onClose={() => setReading(false)} />}
-      {screen === 'paused' && <Paused onResume={() => controls.current?.pause(false)} />}
+      {screen === 'paused' && <Paused keys={mode === 'resort'} onResume={() => controls.current?.pause(false)} />}
       {trouble && (
         <p
           id="trouble"

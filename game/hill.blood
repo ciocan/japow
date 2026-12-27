@@ -1,0 +1,238 @@
+namespace japow
+
+// A real mountain. The page owns its map, which `tools/resort/bake.ts` makes from survey data, and hands it over
+// every frame. The 200 m around the rider are kept in `Ground.nodes`, half a metre apart, in a square that wraps
+// around as it follows them. x is metres east and z metres south, so the way north is -z, as it is down the old valley.
+
+/// Added to a mode, rides the map given to `jp_hill_set`.
+pub const RESORT: u32 = 64
+/// No mountain made up from a seed has this one.
+pub const HILL_SEED: i32 = 5000
+pub fn on_hill(seed: i32) -> bool { seed == HILL_SEED }
+
+const HILL_N: i32 = 400             // cells along each side of the window
+const HILL_HALF: i32 = 200
+const RIM: f32 = 34.0               // metres from the edge of the map where riders start to be turned back
+
+@derive(Copy, Default)
+@repr(C)
+pub struct Hill {
+    x0: f32
+    z0: f32
+    step: f32
+    cols: i32
+    rows: i32
+    light: V3       // toward the sun
+    at: V3          // where a ride starts; y is the heading
+    ci: i32         // the cell in the middle of the window
+    cj: i32
+    ready: u32
+}
+
+pub fn Game.hill(g: Game) -> bool { on_hill(g.seed) }
+
+/// The layers of the map, `cols` by `rows` points each.
+pub struct Map { heights: [u16], across: [i16], groom: [u8], sun: [u8], sky: [u8] }
+
+@inline
+priv fn hill_cell(i: i32, j: i32) -> u64 { (wrap_cell(j, HILL_N) * HILL_N + wrap_cell(i, HILL_N)).to_u64() }
+
+/// A smooth curve through b and c, `t` of the way between them, and its slope there. `curve` in
+/// src/engine/resort.ts is the same.
+@inline
+priv fn curve(a: f32, b: f32, c: f32, d: f32, t: f32) -> f32 {
+    b + 0.5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a)))
+}
+@inline
+priv fn curve_slope(a: f32, b: f32, c: f32, d: f32, t: f32) -> f32 {
+    0.5 * (c - a + t * (2.0 * (2.0 * a - 5.0 * b + 4.0 * c - d) + t * 3.0 * (3.0 * (b - c) + d - a)))
+}
+
+/// Work out one cell of the window from the map around it.
+priv fn Hill.read(h: Hill, map: Map, i: i32, j: i32) -> Node {
+    let fx = clamp((i.to_f32() * CELL - h.x0) / h.step, 1.0, h.cols.to_f32() - 2.001)
+    let fz = clamp((j.to_f32() * CELL - h.z0) / h.step, 1.0, h.rows.to_f32() - 2.001)
+    let a = floor(fx)
+    let b = floor(fz)
+    let u = fx - a
+    let v = fz - b
+    let wide = h.cols.to_u64()
+    let o = (b.to_u64() - 1) * wide + a.to_u64() - 1
+    let row = [0.0f32; 4]
+    let run = [0.0f32; 4]
+    for k in 0..4u64 {
+        let p = o + k * wide
+        let (y0, y1, y2, y3) = (map.heights[p].to_f32(), map.heights[p + 1].to_f32(), map.heights[p + 2].to_f32(), map.heights[p + 3].to_f32())
+        row[k] = curve(y0, y1, y2, y3, u)
+        run[k] = curve_slope(y0, y1, y2, y3, u)
+    }
+    let per = 0.01 / h.step
+    let dx = curve(run[0], run[1], run[2], run[3], v) * per
+    let dz = curve_slope(row[0], row[1], row[2], row[3], v) * per
+    let n = v3(-dx, 1.0, -dz).norm()
+    let q = o + wide + 1
+    let byte = 1.0 / 255.0
+    // Two pistes that meet count from different sides, and there is nothing halfway between their numbers.
+    let left = map.across[q].to_f32()
+    let side = mix(mix(left, map.across[q + 1].to_f32(), u), mix(map.across[q + wide].to_f32(), map.across[q + wide + 1].to_f32(), u), v)
+    Node {
+        h: curve(row[0], row[1], row[2], row[3], v) * 0.01, nx: n.x, nz: n.z,
+        ao: blend(map.sky, q, wide, u, v) * byte, glow: (if abs(side - left) > 600.0 { left } else { side }) * 0.01,
+        sun: blend(map.sun, q, wide, u, v) * byte, groom: blend(map.groom, q, wide, u, v) * byte,
+    }
+}
+
+@inline
+priv fn blend(m: [u8], q: u64, wide: u64, u: f32, v: f32) -> f32 {
+    mix(mix(m[q].to_f32(), m[q + 1].to_f32(), u), mix(m[q + wide].to_f32(), m[q + wide + 1].to_f32(), u), v)
+}
+
+/// Bring the window to the rider. Returns how many cells were worked out.
+priv fn Ground.follow_hill(mut g: Ground, map: Map, x: f32, z: f32) -> i32 {
+    let ci = floor(x / CELL).to_i32()
+    let cj = floor(z / CELL).to_i32()
+    let mi = ci - g.hill.ci
+    let mj = cj - g.hill.cj
+    let whole = g.hill.ready == 0 || mi >= HILL_N || mi <= -HILL_N || mj >= HILL_N || mj <= -HILL_N
+    if !whole && mi == 0 && mj == 0 { return 0 }
+    g.hill.ci = ci
+    g.hill.cj = cj
+    g.hill.ready = 1
+    let done: i32 = 0
+    for j in cj - HILL_HALF..cj + HILL_HALF {
+        let new_row = whole || (mj > 0 && j >= cj + HILL_HALF - mj) || (mj < 0 && j < cj - HILL_HALF - mj)
+        let from = if new_row || mi < 0 { ci - HILL_HALF } else { ci + HILL_HALF - mi }
+        let to = if new_row || mi > 0 { ci + HILL_HALF } else { ci - HILL_HALF - mi }
+        for i in from..to {
+            g.nodes[hill_cell(i, j)] = g.hill.read(map, i, j)
+            done += 1
+        }
+    }
+    done
+}
+
+/// The four cells around a point and how far it is between them. Points outside the window take its edge.
+@inline
+priv fn Ground.hill_spot(g: Ground, x: f32, z: f32) -> (i32, i32, f32, f32) {
+    let fx = clamp(x / CELL, (g.hill.ci - HILL_HALF).to_f32(), (g.hill.ci + HILL_HALF - 2).to_f32() + 0.99)
+    let fz = clamp(z / CELL, (g.hill.cj - HILL_HALF).to_f32(), (g.hill.cj + HILL_HALF - 2).to_f32() + 0.99)
+    let a = floor(fx)
+    let b = floor(fz)
+    (a.to_i32(), b.to_i32(), fx - a, fz - b)
+}
+
+pub fn Ground.hill_height(g: Ground, x: f32, z: f32) -> f32 {
+    let (i, j, u, v) = g.hill_spot(x, z)
+    mix(mix(g.nodes[hill_cell(i, j)].h, g.nodes[hill_cell(i + 1, j)].h, u), mix(g.nodes[hill_cell(i, j + 1)].h, g.nodes[hill_cell(i + 1, j + 1)].h, u), v)
+}
+
+pub fn Ground.hill_groom(g: Ground, x: f32, z: f32) -> f32 {
+    let (i, j, u, v) = g.hill_spot(x, z)
+    mix(mix(g.nodes[hill_cell(i, j)].groom, g.nodes[hill_cell(i + 1, j)].groom, u), mix(g.nodes[hill_cell(i, j + 1)].groom, g.nodes[hill_cell(i + 1, j + 1)].groom, u), v)
+}
+
+/// The same texels as `Ground.window`, for a patch that starts at cell (i0, j1) and runs north. Nothing glows on
+/// the hill, so that place holds the metres from the middle of the piste.
+pub fn Ground.hill_window(g: Ground, mut out: [f32], i0: i32, row0: i32, org: V3) {
+    for j in 0..32u64 {
+        for i in 0..32u64 {
+            let c = i0 + i.to_i32()
+            let n = g.nodes[hill_cell(c, -(row0 + j.to_i32()))]
+            let o = (j * 32 + i) * 4
+            out[o] = n.h - org.y
+            out[o + 1] = n.nx
+            out[o + 2] = n.nz
+            out[o + 3] = n.ao
+            let q = o + 4096
+            out[q] = n.glow
+            out[q + 1] = n.sun
+            out[q + 2] = c.to_f32() * CELL - org.x
+            out[q + 3] = n.groom
+        }
+    }
+}
+
+/// Take the trees around the rider from the page: x, y, z, scale, yaw, glow and kind for each. They replace the last ones.
+@export("jp_hill_trees")
+pub fn hill_trees(mut g: Game, list: [f32]) {
+    for i in 0..STRIPS { g.grove.n[i] = 0 }
+    let n = min_u64(list.len() / 7, STRIPS * PER)
+    for i in 0..n {
+        let o = i * 7
+        let slot = i / PER
+        let kind = list[o + 6].to_u32()
+        g.grove.all[i] = Prop {
+            p: v3(list[o], list[o + 1], list[o + 2]), s: -list[o + 2], scale: list[o + 3], yaw: list[o + 4], glow: list[o + 5],
+            radius: if kind == FIR { 0.26 } else { 0.20 }, kind, ..Prop.default()
+        }
+        g.grove.n[slot] += 1
+    }
+}
+
+/// Clear morning light from where the shadows on the map say it comes, and air that shows mountains 30 km away.
+pub fn Hill.sky(h: Hill) -> Sky {
+    Sky {
+        sun: v3(3.3, 2.95, 2.45), zenith: v3(0.075, 0.20, 0.56), horizon: v3(0.52, 0.69, 0.92), dir: h.light,
+        fog: 0.000028, snowfall: 0.0, cloud: 0.12, night: 0.0,
+    }
+}
+
+/// The heading of the steepest way down where the ground rises `dx` a metre to the east and `dz` to the south.
+pub fn way_down(dx: f32, dz: f32) -> f32 { std.f32.atan2(-dx, dz) }
+
+/// Turn riders back before the map ends, and stop whatever gets past that.
+pub fn Game.keep_on_map(g: Game, mut r: Rider, dt: f32) {
+    let h = g.ground.hill
+    let x1 = h.x0 + (h.cols - 1).to_f32() * h.step
+    let z1 = h.z0 + (h.rows - 1).to_f32() * h.step
+    // How far in from each edge, and the way back from the nearest.
+    let in_x = min(r.p.x - h.x0, x1 - r.p.x)
+    let in_z = min(r.p.z - h.z0, z1 - r.p.z)
+    let near = min(in_x, in_z)
+    if near < RIM && r.v.x * r.v.x + r.v.z * r.v.z > 0.01 {
+        let ex: f32 = if in_x > RIM { 0.0 } else if r.p.x - h.x0 < x1 - r.p.x { RIM - in_x } else { in_x - RIM }
+        let ez: f32 = if in_z > RIM { 0.0 } else if r.p.z - h.z0 < z1 - r.p.z { RIM - in_z } else { in_z - RIM }
+        let off = wrap_angle(std.f32.atan2(ex, -ez) - r.dir)
+        if abs(off) > 1.2 {
+            let bend = clamp(off, -1.0, 1.0) * min((RIM - near) * 0.22, 3.5) * dt
+            r.dir += bend
+            let (vx, vz) = (r.v.x, r.v.z)
+            r.v.x = vx * cos(bend) - vz * sin(bend)
+            r.v.z = vz * cos(bend) + vx * sin(bend)
+        }
+    }
+    let x = clamp(r.p.x, h.x0 + 5.0, x1 - 5.0)
+    let z = clamp(r.p.z, h.z0 + 5.0, z1 - 5.0)
+    if x != r.p.x { r.v.x = 0.0 }
+    if z != r.p.z { r.v.z = 0.0 }
+    r.p.x = x
+    r.p.z = z
+}
+
+/// Say what map is coming: its corner, its step, its points each way, the way to the sun, and where to start.
+@export("jp_hill_set")
+pub fn hill_set(mut g: Game, about: [f32]) {
+    if about.len() < 11 { return }
+    g.ground.hill = Hill {
+        x0: about[0], z0: about[1], step: about[2], cols: about[3].to_i32(), rows: about[4].to_i32(),
+        light: v3(about[5], about[6], about[7]), at: v3(about[8], about[9], about[10]), ci: 0, cj: 0, ready: 0,
+    }
+}
+
+/// Call before every frame on a hill, and once after `jp_start`. Returns the cells worked out, or -1 if the layers
+/// are not as large as `jp_hill_set` said.
+@export("jp_hill")
+pub fn hill_fill(mut g: Game, heights: [u16], across: [i16], groom: [u8], sun: [u8], sky: [u8]) -> i32 {
+    let n = (g.ground.hill.cols * g.ground.hill.rows).to_u64()
+    if n < 16 || heights.len() < n || across.len() < n || groom.len() < n || sun.len() < n || sky.len() < n { return -1 }
+    let first = g.ground.hill.ready == 0
+    let done = g.ground.follow_hill(Map { heights, across, groom, sun, sky }, g.r.p.x, g.r.p.z)
+    if first {
+        // Nobody knew how high the ground was until now.
+        g.r.p.y = g.ground.hill_height(g.r.p.x, g.r.p.z)
+        g.old = g.r.p
+        g.body = Body.fresh(g.r)
+        g.cam.y = g.r.p.y
+    }
+    done
+}

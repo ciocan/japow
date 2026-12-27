@@ -116,7 +116,7 @@ pub fn span_at(seed: i32, s: f32) -> Span {
         let i = w.to_u64()
         return Span { k: w.to_i32(), lap: 0, from: COURSE_S + w * WAVE_M, len: WAVE_M, kind: setting(i), next: setting(i + 1) }
     }
-    if seed < 0 { return Span { k: 0, lap: 0, from: 0.0, len: 1.0e6, kind: PISTE, next: PISTE } }
+    if seed < 0 || on_hill(seed) { return Span { k: 0, lap: 0, from: 0.0, len: 1.0e6, kind: PISTE, next: PISTE } }
     let lap = floor(s / LAP_M).to_i32()
     let route = ROUTES[(at(lap, seed, 7) * 5.999).to_u64()]
     let from = lap.to_f32() * LAP_M
@@ -132,7 +132,7 @@ pub fn span_at(seed: i32, s: f32) -> Span {
 }
 
 priv fn zone_at(seed: i32, s: f32) -> Zone {
-    if seed < 0 && !on_run(seed) { return ZONES[PISTE] }
+    if (seed < 0 && !on_run(seed)) || on_hill(seed) { return ZONES[PISTE] }
     let sp = span_at(seed, s)
     let own = on_run(seed)
     let a = if own { run_zone(sp.kind) } else { ZONES[sp.kind] }

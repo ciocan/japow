@@ -19,7 +19,8 @@ pub fn Game.film(mut g: Game, dt: f32, aspect: f32, snap: bool) {
 
     c.orbit += ((if g.mode == TITLE { 1.0 } else if g.mode == OVER { 0.55 } else { 0.0 }) - c.orbit) * glide(snap, dt, 1.3)
     let swing = c.orbit * (0.98 + 0.24 * sin(g.time * 0.17))
-    let yaw = r.dir * mix(0.72, 0.46, show) + swing
+    // The valley has one way down, so there the view may lag behind the turns. On a hill it has to come round.
+    let yaw = r.dir * (if g.hill() { 1.0 } else { mix(0.72, 0.46, show) }) + swing + (if g.hill() { g.lift.look } else { 0.0 })
     let far = (if aspect < 1.0 { 5.1 } else { 4.6 }) + 0.7 * quick + min(r.air, 1.0) * 1.0 + c.orbit * 0.4 - 0.5 * show - (if g.mode == OVER { 0.7 } else { 0.0 })
     let want = v3(-sin(yaw) * far, 0.0, cos(yaw) * far)
     c.back = c.back.mix(want, glide(snap, dt, 5.0))
@@ -34,6 +35,8 @@ pub fn Game.film(mut g: Game, dt: f32, aspect: f32, snap: bool) {
     let heavy = 0.20 * sat(abs(r.lean) - 0.4) * (if r.air > 0.0 { 0.0 } else { 1.0 })
     let lift = mix(2.15 - 0.45 * show - heavy, 1.15, c.orbit)
     let high = max(mix(ground + lift, c.y + lift + 2.1 * (1.0 - c.orbit) + 0.3, 0.45), ground + 0.95)
+    // On a chair the ground is far below, so the view keeps to the chair: over its back, looking on past the rider.
+    if g.hill() && g.chair() >= 0.0 { high = c.y + 2.5 }
     p.y = c.y + c.back.y
     c.back.y += (high - c.y - c.back.y) * glide(snap, dt, 7.0)
     p.y = max(c.y + c.back.y, ground + 0.75)

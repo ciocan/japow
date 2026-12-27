@@ -27,6 +27,7 @@ pub struct Ground {
     glow: [f32; 189]
     groom: [f32; 567]       // beside `probe`, how pressed each point is
     nodes: [Node; 164864]   // INNER * RING_ROWS
+    hill: Hill              // a real mountain, which keeps its own window in `nodes`
 }
 
 pub fn column(i: u64) -> f32 {
@@ -237,6 +238,7 @@ pub struct Spot { h: f32, dx: f32, dz: f32, u: f32, groom: f32 }
 
 /// Height at (x, z), read from the grid when it is loaded and from the formula otherwise.
 pub fn Ground.height(g: Ground, seed: i32, x: f32, z: f32) -> f32 {
+    if on_hill(seed) { return g.hill_height(x, z) }
     let s = -z
     let u = clamp(x - valley(s), -39.9, 39.4)
     let fr = s / CELL
@@ -253,6 +255,7 @@ pub fn Ground.height(g: Ground, seed: i32, x: f32, z: f32) -> f32 {
 
 /// How pressed the snow is at the nearest grid point.
 priv fn Ground.pressed(g: Ground, seed: i32, x: f32, z: f32) -> f32 {
+    if on_hill(seed) { return g.hill_groom(x, z) }
     let u = clamp(x - valley(-z), -39.9, 39.4)
     let row = floor(-z / CELL).to_i32()
     if row >= g.next || row < g.next - RING_ROWS { return row_at(seed, -z).groom(u) }
@@ -265,7 +268,7 @@ pub fn Ground.spot(g: Ground, seed: i32, x: f32, z: f32) -> Spot {
         h: g.height(seed, x, z),
         dx: (g.height(seed, x + e, z) - g.height(seed, x - e, z)) / (2.0 * e),
         dz: (g.height(seed, x, z + e) - g.height(seed, x, z - e)) / (2.0 * e),
-        u: x - valley(-z),
+        u: if on_hill(seed) { 0.0 } else { x - valley(-z) },
         groom: g.pressed(seed, x, z),
     }
 }

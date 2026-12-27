@@ -1,5 +1,7 @@
 // Loads the Blood module and gives its buffers names. Shared by the game and the tests.
 
+import type { Resort } from './resort'
+
 /** The module's exports, as game/frame.blood declares them. */
 interface Exports {
   memory: WebAssembly.Memory
@@ -11,6 +13,11 @@ interface Exports {
   jp_guide: (state: number) => number
   jp_aim: (state: number, ahead: number, risky: number) => number
   jp_drop_in: (state: number) => number
+  jp_hill_set: (state: number, about: number, n: number) => void
+  jp_hill: (state: number, ...layers: number[]) => number
+  jp_hill_trees: (state: number, list: number, n: number) => void
+  jp_hill_lift: (state: number, line: number, n: number, gap: number, gauge: number, leave: number) => void
+  jp_hill_skip: (state: number) => void
   jp_build: (state: number, stage: number, size: number, rows: number) => number
   jp_frame: (...args: number[]) => void
   jp_replay: (...args: number[]) => number
@@ -27,7 +34,8 @@ export const TITLE = 0,
 /** Added to a mode, starts the greybox mountain of docs/greybox.md. */
 export const LAB = 8,
   COURSE = 16,
-  RUN = 32
+  RUN = 32,
+  RESORT = 64
 /** What ended a run. */
 export const FALL = { wash: 1, edge: 2, landing: 3, hit: 4 } as const
 export const STRIP_FLOATS = 66150
@@ -92,6 +100,7 @@ export const JUMP = 1,
   SPIN_RIGHT = 16
 
 type Floats = Float32Array<ArrayBuffer>
+type Layer = Uint16Array | Int16Array | Uint8Array
 type BufferName = keyof typeof SIZES
 /** One event: its code, two details that depend on the code, and the points it earned. */
 export type GameEvent = [code: number, a: number, b: number, points: number]
@@ -145,6 +154,9 @@ export class Game {
   private readonly at = {} as Record<BufferName, number>
   private readonly state: number
   private seen?: ArrayBuffer
+  private layers: number[] = [] // the map of a resort in the module's memory: where each layer is and its length
+  private about = 0
+  private map?: Resort
   uni!: Floats
   inst!: Floats
   puffs!: Floats
@@ -199,6 +211,57 @@ export class Game {
   }
   dropIn() {
     return this.e.jp_drop_in(this.state) === 1
+  }
+
+  /** Give the module the map of a resort. It stays in its memory until the page closes. */
+  loadHill(r: Resort) {
+    this.layers = [r.heights, r.across, r.groom, r.sun, r.sky].flatMap((layer: Layer) => {
+      const at = this.alloc(layer.byteLength)
+      new Uint8Array(this.e.memory.buffer, at, layer.byteLength).set(
+        new Uint8Array(layer.buffer, layer.byteOffset, layer.byteLength),
+      )
+      return [at, layer.length]
+    })
+    const { line, gap, gauge } = r.lift,
+      at = this.alloc(line.byteLength)
+    new Float32Array(this.e.memory.buffer, at, line.length).set(line)
+    this.e.jp_hill_lift(this.state, at, line.length, gap, gauge, r.start.dir)
+    this.e.blood_free(at, line.byteLength)
+    this.about = this.alloc(11 * 4)
+    this.setHill(r, r.start.x, r.start.z, r.start.dir)
+    this.refresh()
+  }
+
+  private setHill(r: Resort, x: number, z: number, dir: number) {
+    const { x0, z0, step, cols, rows, light } = (this.map = r)
+    new Float32Array(this.e.memory.buffer, this.about, 11).set([x0, z0, step, cols, rows, ...light, x, dir, z])
+    this.e.jp_hill_set(this.state, this.about, 11)
+  }
+
+  /** Start a ride on the map, from its own start or from anywhere on it. */
+  startHill(x = this.map!.start.x, z = this.map!.start.z, dir = this.map!.start.dir) {
+    this.setHill(this.map!, x, z, dir)
+    this.start(1, PRACTICE + RESORT)
+    this.fillHill()
+  }
+
+  /** The trees around the rider, seven numbers each: x, y, z, scale, yaw, glow and kind. */
+  plantHill(trees: number[]) {
+    const at = this.alloc(trees.length * 4 || 4)
+    new Float32Array(this.e.memory.buffer, at, trees.length).set(trees)
+    this.e.jp_hill_trees(this.state, at, trees.length)
+    this.e.blood_free(at, trees.length * 4 || 4)
+    this.refresh()
+  }
+
+  /** Leave out the rest of a ride on the lift. */
+  skipLift() {
+    this.e.jp_hill_skip(this.state)
+  }
+
+  /** Bring the ground to the rider. Call it before every frame on a map. */
+  fillHill() {
+    return this.e.jp_hill(this.state, ...this.layers)
   }
 
   /** @returns the finished strip, -1 when the budget ran out, -2 when the view is complete. */
@@ -352,6 +415,10 @@ export class Game {
       saves: h[o + 35],
       skid: h[o + 36],
       chunk: h[o + 37],
+      ground: h[o + 38],
+      chair: h[o + 39], // how far up the lift, from 0 to 1, or -1 when not on it
+      x: h[U.org] + h[U.rider + 192 + 3],
+      z: h[U.org + 2] + h[U.rider + 192 + 11],
     }
   }
 

@@ -130,3 +130,23 @@ The design is in [the leaderboard design](superpowers/specs/2026-12-26-leaderboa
 - **Search engines and AI assistants may read everything.** Radu asked for both. There is no `llms.txt`, because Claude knows of no big AI search engine that reads it.
 - **The tags name Radu as the author, and 26 December 2026 as the date.** Radu asked for both, for LinkedIn. Nothing on the pages themselves shows a name.
 - **The sitemap is written by hand.** Claude. TanStack can make one, but it would say that every page changed at each deploy.
+
+## The real mountain, 27 December 2026
+
+The design is in [the Rusutsu test design](superpowers/specs/2026-12-27-rusutsu-test-design.md), and what we know about the place is in [rusutsu.md](resorts/rusutsu.md).
+
+- **Rusutsu first, then Grand Hirafu.** Agreed. Radu has ridden Rusutsu and can tell whether it feels right.
+- **The test is the Isola No.3 Quad and the pistes under it.** Agreed.
+- **It has no score, and falls get back up.** Agreed.
+- **Pulling the left thumb down brakes.** Agreed. In the gates game that presses the tail.
+- **The real ground is a second kind of ground in the same game.** Agreed. `tools/parity.ts` shows that the main game rides as it did.
+- **The sun stands where it does at half past ten on a February morning, on a clear day.** Claude. The shadows are worked out once, for that hour only.
+- **Trees that touch on the canopy map are filled in at 4.5 to 7 m apart.** Claude, and a guess. Radu should judge it by riding between them.
+- **Speed on a resort comes only from the slope, with a little more wind than in the main game.** Claude. Straight down Ridge A without turning stays under 110 km/h.
+- **Getting off the lift steers itself for 12 seconds unless the player does.** Claude. The ground rises past the top station, so the way down from there leads back under the chairs. The board goes straight on, then round the station to Heavenly View.
+- **A small map and a view from above.** Radu asked for both. The ride stands still while the view from above is open.
+- **The small map has three sizes, and every button has a key, with Tab for the map.** Radu asked for both. The sizes are Claude's: 300 m, 620 m and the whole mountain, with north up. M is the sound in every mode.
+- **The view from above starts at the lifts.** Claude. It looks west, from the lifts at the bottom towards the summit.
+- **Station walls do not stop the rider.** Claude. It is a test, and nobody should get stuck in a shed.
+- **Only the No.3 Quad runs.** Claude. The other lifts, their stations and all signs are still missing.
+- **The map stays out of git and the work stays off `main`** until the licences are settled. Agreed.

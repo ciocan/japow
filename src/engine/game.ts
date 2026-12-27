@@ -4,20 +4,22 @@
 import { Sound } from './audio'
 import { NOWHERE, placed, type Boards, type Place } from './board'
 import { EdgeLog, type Fall } from './edge'
-import { Hud, type Result } from './hud'
+import { find, Hud, type Result } from './hud'
 import { Input, typing } from './input'
 import wasmUrl from './japow.wasm?url'
 import { drawLogo } from './logo'
+import type { Minimap, Size } from './minimap'
 import { RULES, type Mode } from './mode'
 import { D, E, load, OVER, RIDING, TITLE, U, type Readout } from './module'
 import { Online } from './online'
+import type { Overview } from './overview'
 import { Pads } from './pads'
 import { Recorder } from './recording'
 import { dailySeed, readRecords, settle, today, writeRecords, type Ending, type Records } from './records'
 import { LEVELS, Renderer } from './render'
 import { RunHud } from './run-hud'
 
-export type Screen = 'loading' | 'title' | 'riding' | 'paused' | 'over'
+export type Screen = 'loading' | 'title' | 'riding' | 'paused' | 'above' | 'over'
 
 /** Where the last run stands on the leaderboard, and what to say instead when it cannot go there. */
 export interface Rank {
@@ -37,6 +39,7 @@ export interface Host {
   onRank: (rank: Rank) => void
   onBoards: (boards: Boards) => void
   onSound: (on: boolean) => void
+  onMinimap: (size: Size) => void
   onTrouble: (text: string) => void
 }
 
@@ -48,6 +51,12 @@ export interface Controls {
   choose: (daily: boolean) => void
   pause: (on: boolean) => void
   toggleSound: () => void
+  /** Leave out the rest of a ride on a chairlift. */
+  skipLift: () => void
+  /** See a real mountain from above, or fly back to the ride. */
+  above: (on: boolean) => void
+  /** Show the small map at the next size, or turn it off after the last one. */
+  resizeMinimap: () => void
   /** Put a name to the run that has just ended. */
   sign: Online['sign']
   /** Read the leaderboard again. Returns false if it could not be reached. */
@@ -122,8 +131,26 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
   const [game] = await Promise.all([fetchGame(), document.fonts.load('40px "Mochiy Pop One"').catch(() => [])])
   if (signal.aborted) return null
   const { view } = host,
-    test = mode === 'play' || mode === 'old' ? null : new EdgeLog(mode)
+    test = mode === 'play' || mode === 'old' || mode === 'resort' ? null : new EdgeLog(mode)
   const renderer = new Renderer(view, game)
+  let overview: Overview | null = null,
+    minimap: Minimap | null = null
+  if (mode === 'resort') {
+    // Only this mode needs the map and what draws it, so nobody else downloads them.
+    const [{ Hill }, { fetchResort }, { Overview }, { Minimap }] = await Promise.all([
+      import('./hill'),
+      import('./resort'),
+      import('./overview'),
+      import('./minimap'),
+    ])
+    const map = await fetchResort('isola')
+    if (signal.aborted) return null
+    game.loadHill(map)
+    renderer.hill = new Hill(renderer, map, game)
+    overview = new Overview(view, game, map, find('names'))
+    minimap = new Minimap(find('minimap') as HTMLCanvasElement, map)
+  }
+  const { hill } = renderer
   const input = new Input(view, signal),
     old = mode === 'old' ? new Hud(signal) : null,
     now = old ? null : new RunHud(host.app, mode === 'play'),
@@ -149,6 +176,9 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
     buzz = 0,
     slow = 0 // seconds of slow motion left
   host.onRecords(records)
+  host.onMinimap(minimap?.size ?? null)
+
+  const onChair = () => !!hill && game.hud.chair >= 0 && game.hud.chair < 0.93
 
   function show(next: Screen) {
     screen = next
@@ -158,11 +188,16 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
   /** Start a fresh mountain. */
   function begin(how: number, seed = Math.floor(Math.random() * 1e9)) {
     recorder.reset()
-    game.start(seed, how + RULES[mode].flag)
-    for (let i = 0; i < 4000; i++) {
-      const k = game.build(64)
-      if (k === -2) break
-      if (k >= 0) renderer.strip(k, game.stage)
+    if (hill) {
+      game.startHill()
+      hill.reset()
+    } else {
+      game.start(seed, how + RULES[mode].flag)
+      for (let i = 0; i < 4000; i++) {
+        const k = game.build(64)
+        if (k === -2) break
+        if (k >= 0) renderer.strip(k, game.stage)
+      }
     }
     renderer.freshTrail = true
     renderer.lastEye = null
@@ -272,6 +307,47 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
     }
   }
 
+  /** Leave the ride where it is and look at the mountain from above, or fly back and ride on. */
+  function above(on: boolean) {
+    if (!overview || on !== (screen === 'riding')) return
+    if (!on) {
+      overview.close()
+      return
+    }
+    paused = true
+    input.clear()
+    sound.pause()
+    show('above')
+    overview.open(renderer.aspect)
+    last = 0
+    requestAnimationFrame(gaze)
+  }
+
+  /** A frame of the view from above. */
+  function gaze(now: number) {
+    if (signal.aborted || screen !== 'above') return
+    const dt = last ? Math.min(now - last, 50) / 1000 : 1 / 60
+    last = now
+    if (!overview!.step(dt, renderer.aspect)) {
+      governor.reset()
+      pause(false)
+      return
+    }
+    renderer.above(game)
+    requestAnimationFrame(gaze)
+  }
+
+  function resizeMinimap() {
+    if (!minimap) return
+    minimap.change()
+    host.onMinimap(minimap.size)
+  }
+
+  /** Leave out the rest of a ride on the lift. Close to the top there is nothing left to leave out. */
+  function skipLift() {
+    if (screen === 'riding' && onChair()) whiteout(() => game.skipLift())
+  }
+
   function toggleSound() {
     audible = !audible
     host.onSound(audible)
@@ -281,7 +357,11 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
   }
 
   function step(dt: number) {
-    game.build(0)
+    if (hill) {
+      const { x, z } = game.hud
+      game.fillHill()
+      hill.tend(x, z)
+    } else game.build(0)
     for (let i = 0; i < 2; i++) {
       const k = game.build(2)
       if (k === -2) break
@@ -315,6 +395,8 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
       navigator.vibrate(9)
       buzz = 0.26 - 0.18 * h.wear
     }
+    if (hill) host.app.toggleAttribute('data-chair', onChair())
+    minimap?.frame(h.x, h.z, h.dir)
     hud.frame(h, dt)
     pads.frame(input)
     if (h.mode === RIDING) test?.frame(h, dt)
@@ -360,11 +442,29 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
     'keydown',
     (e) => {
       if (e.repeat || typing(e)) return
-      if (e.key === 'Escape' || e.key === 'p') pause(!paused)
-      else if ((e.key === 'Enter' || e.key === ' ') && !(e.target instanceof HTMLButtonElement)) {
+      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
+      if (key === 'm') toggleSound()
+      else if (overview && screen === 'above') {
+        if (key === 'o' || key === 'Escape' || key === 'Enter') above(false)
+      } else if (overview && screen === 'riding' && key === 'o') above(true)
+      else if (minimap && screen === 'riding' && key === 'Tab') {
+        // On the other screens Tab still goes from button to button.
+        e.preventDefault()
+        resizeMinimap()
+      } else if (key === 'Escape' || key === 'p') pause(!paused)
+      else if (key === 'Enter' && screen === 'riding') skipLift()
+      else if ((key === 'Enter' || key === ' ') && !(e.target instanceof HTMLButtonElement)) {
         if ((screen === 'title' && !held()) || again()) ride()
         else if (screen === 'paused') pause(false)
       }
+    },
+    { signal },
+  )
+  // A button that was clicked keeps the keyboard, and then the next jump would press it again.
+  window.addEventListener(
+    'click',
+    (e) => {
+      if (screen === 'riding' || screen === 'above') (e.target as Element).closest('button')?.blur()
     },
     { signal },
   )
@@ -403,7 +503,8 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
   )
 
   begin(TITLE)
-  show('title')
+  // The mountain is what this mode is for, so it starts at the top without a title.
+  show(hill ? 'riding' : 'title')
   requestAnimationFrame(frame)
 
   // The checks in tools/browser drive the game through this.
@@ -413,6 +514,9 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
     choose,
     pause,
     toggleSound,
+    skipLift,
+    above,
+    resizeMinimap,
     sign: (name) => online?.sign(name) ?? Promise.resolve({ wrong: 'Not on this mountain' }),
     refresh: () => online?.refresh() ?? Promise.resolve(false),
   }

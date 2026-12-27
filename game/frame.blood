@@ -48,6 +48,7 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
     if (mode & COURSE) != 0 { g.seed = -1000 - g.seed }
     if (mode & RUN) != 0 { g.seed = -2000 - g.seed }
     g.rng = seed | 1
+    if (mode & RESORT) != 0 { g.seed = HILL_SEED }
     g.mode = mode & 7
     g.time = 0.0
     g.clock = 0.0
@@ -89,6 +90,10 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
     g.fox = Fox { last: -1, ..Fox.default() }
     g.trail.ready = 0
     g.trail.n = 0
+    if g.hill() {
+        g.start_on_hill()
+        return
+    }
     g.ground.reset(g.seed, 0)
 
     let s = if g.course() { COURSE_S } else { 42.0 }
@@ -103,6 +108,31 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
     for _ in 0..3u32 { g.hatch(g.r.p.add(v3(g.wild() * 2.0, 2.0, 1.0)), 2) }
     g.flock = 3
     g.best_flock = 3
+}
+
+/// Set the rider down where the map says a ride starts. Their height comes with the first of the ground.
+priv fn Game.start_on_hill(mut g: Game) {
+    let h = g.ground.hill
+    g.ground.hill.ready = 0
+    g.r = Rider { p: v3(h.at.x, 0.0, h.at.z), v: V3.default(), up: UP, dir: h.at.y, squat: 0.4, safe: 2.0, pace: CRUISE, ..Rider.default() }
+    g.start = -h.at.z
+    g.lift.ride = -1.0
+    g.lift.off = 0.0
+    g.old = g.r.p
+    g.body = Body.fresh(g.r)
+    g.cam = Camera { tall: 0.6, ..Camera.default() }
+}
+
+/// The fine patch of snow, with the rider in the middle of it, whichever way they are going.
+priv fn Game.show_patch(g: Game, mut uni: [f32], mut patch: [f32], org: V3) {
+    let u0 = floor((g.r.p.x - PATCH_U * 0.5) * 10.0) * 0.1
+    let s0 = floor((-g.r.p.z - PATCH_S * 0.5) * 10.0) * 0.1
+    let i0 = floor(u0 / CELL).to_i32()
+    let row0 = floor(s0 / CELL).to_i32()
+    let rz = -row0.to_f32() * CELL - org.z
+    put3(mut uni, U_PATCH, v3(u0 - i0.to_f32() * CELL, s0 - row0.to_f32() * CELL, rz), i0.to_f32())
+    put3(mut uni, U_HOLE, v3(u0 + 0.35 - org.x, u0 + PATCH_U - 0.35 - org.x, -(s0 + PATCH_S - 0.35) - org.z), -(s0 + 0.35) - org.z)
+    g.ground.hill_window(mut patch, i0, row0, org)
 }
 
 /// Leave the title screen. Returns 1 when the run simply carries on from here, and 0 when the
@@ -132,7 +162,7 @@ pub fn aim(mut g: Game, ahead: f32, risky: u32) -> f32 { g.aim(ahead, risky != 0
 /// strip's parity), -1 when the budget ran out, or -2 when everything in view exists.
 @export("jp_build")
 pub fn build(mut g: Game, mut stage: [f32], budget: u32) -> i32 {
-    if stage.len() < STRIP_FLOATS * 2 { return -2 }
+    if stage.len() < STRIP_FLOATS * 2 || g.hill() { return -2 }
     let last = floor(-g.r.p.z / STRIP_M).to_i32() + AHEAD
     if g.ground.next > (last + 1) * CELLS { return -2 }
     let k = floor(g.ground.next.to_f32() / CELLS.to_f32()).to_i32()
@@ -238,7 +268,7 @@ priv fn Game.advance(mut g: Game, mut px: [f32], dt: f32, steer: f32, hold: f32,
     g.drift(time)
     g.fly(time)
     g.follow_course()
-    g.chase(mut px, time)
+    if !g.hill() { g.chase(mut px, time) }
     g.film(time, clamp(aspect, 0.3, 4.0), snap)
     g.dust = max(g.dust - time * 0.8, 0.0)
     let span = span_at(g.seed, -g.r.p.z)
@@ -290,14 +320,15 @@ priv fn Game.show(
     // Positions leave here relative to a nearby multiple of 32 m, so they stay exact at any distance.
     let org = v3(floor(r.p.x / 32.0) * 32.0, floor(r.p.y / 32.0) * 32.0, floor(r.p.z / 32.0) * 32.0)
     let eye = c.p.sub(org)
-    let near: f32 = 0.12
-    let zfar: f32 = 900.0
+    // The page draws the far country of a hill behind this, with a range of its own.
+    let near: f32 = if g.hill() { 0.2 } else { 0.12 }
+    let zfar: f32 = if g.hill() { 4500.0 } else { 900.0 }
     let za = (zfar + near) / (zfar - near)
     let zb = -2.0 * zfar * near / (zfar - near)
     put_view(mut uni, U_VIEW, c.r, c.u, c.f, eye, 1.0 / (c.tall * c.aspect), 1.0 / c.tall, za, zb, true)
 
-    let sky = sky_at(g.seed, s)
-    let mid = v3(r.p.x + sin(r.dir * 0.6) * 15.0, r.p.y - 4.0, r.p.z - 15.0)
+    let sky = if g.hill() { g.ground.hill.sky() } else { sky_at(g.seed, s) }
+    let mid = if g.hill() { v3(r.p.x + c.f.x * 15.0, r.p.y - 4.0, r.p.z + c.f.z * 15.0) } else { v3(r.p.x + sin(r.dir * 0.6) * 15.0, r.p.y - 4.0, r.p.z - 15.0) }
     let lr = UP.cross(sky.dir).norm()
     let lu = sky.dir.cross(lr)
     let half: f32 = 30.0
@@ -318,8 +349,9 @@ priv fn Game.show(
     put3(mut uni, U_BASIS + 4, c.u, c.aspect)
     put3(mut uni, U_BASIS + 8, c.f, 0.0)
     put3(mut uni, U_ORG, org, s)
-    put3(mut uni, U_MISC, v3(g.dust, sqrt(r.v.dot(r.v)), r.lean), g.fox.trust)
+    put3(mut uni, U_MISC, v3(g.dust, sqrt(r.v.dot(r.v)), r.lean), if g.hill() { g.lift.clock } else { g.fox.trust })
 
+    if g.hill() { g.show_patch(mut uni, mut patch, org) } else {
     // The fine patch of snow around the board.
     let u0 = clamp(floor((r.p.x - valley(s) - PATCH_U * 0.5) * 10.0) * 0.1, -39.4, 27.0)
     let s0 = max(floor((s - 8.0) * 10.0) * 0.1, 1.0)
@@ -329,6 +361,7 @@ priv fn Game.show(
     put3(mut uni, U_PATCH, v3(u0 + 40.0 - i0.to_f32() * CELL, s0 - row0.to_f32() * CELL, rz), i0.to_f32())
     put3(mut uni, U_HOLE, v3(u0 + 0.35, u0 + PATCH_U - 0.35, -(s0 + PATCH_S - 0.35) - org.z), -(s0 + 0.35) - org.z)
     g.ground.window(mut patch, i0, row0, org)
+    }
 
     g.pose_rider(mut uni, U_RIDER, org)
     g.pose_shade(mut uni, U_SHADE, org)
@@ -339,8 +372,9 @@ priv fn Game.show(
     // Strips of mountain in front of the camera.
     let here = floor(s / STRIP_M).to_i32()
     let strips: u64 = 0
+    let first = max(floor((s - 8.0) * 10.0) * 0.1, 1.0)     // where the fine patch begins
     for k in max_i32(here - 1, 0)..here + AHEAD + 1 {
-        if g.ground.next <= (k + 1) * CELLS { continue }
+        if g.hill() || g.ground.next <= (k + 1) * CELLS { continue }
         let zs = k.to_f32() * STRIP_M
         let ys = strip_base(g.seed, k)
         let seen = false
@@ -353,7 +387,7 @@ priv fn Game.show(
         let o = D_STRIPS + strips * 4
         draws[o] = ring(k).to_i32()
         draws[o + 1] = if abs(away) < 2.5 { 0 } else if away < 7.0 { 1 } else { 2 }
-        draws[o + 2] = if zs < s0 + PATCH_S && zs + STRIP_M > s0 { 1 } else { 0 }
+        draws[o + 2] = if zs < first + PATCH_S && zs + STRIP_M > first { 1 } else { 0 }
         draws[o + 3] = k
         uni[U_STRIPS + strips * 2] = ys - org.y
         uni[U_STRIPS + strips * 2 + 1] = -zs - org.z
@@ -383,7 +417,7 @@ priv fn Game.show(
     uni[h + 11] = g.nevents.to_f32()
     uni[h + 12] = r.sink
     uni[h + 13] = g.best_flock.to_f32()
-    uni[h + 14] = r.p.x - valley(s)
+    uni[h + 14] = if g.hill() { r.p.x } else { r.p.x - valley(s) }
     uni[h + 15] = r.dir
     uni[h + 16] = r.spin
     uni[h + 17] = r.flip
@@ -409,6 +443,8 @@ priv fn Game.show(
     uni[h + 35] = g.saves.to_f32()
     uni[h + 36] = r.skid
     uni[h + 37] = if g.course() { chunk_in(g.seed, floor(s / CHUNK_M).to_i32()).kind.to_f32() } else { 0.0 }
+    uni[h + 38] = g.ground.height(g.seed, r.p.x, r.p.z)
+    uni[h + 39] = g.chair()
     for i in 0..EVENTS * 4 { uni[U_EVENTS + i] = g.events[i] }
 }
 
@@ -464,7 +500,7 @@ priv fn Game.place(mut g: Game, mut inst: [f32], mut draws: [i32], org: V3, far:
                 counts[(tag - 1).to_u64()] += 1
             }
             let m = q.sub(mid)
-            if abs(m.dot(lr)) < 30.0 + rad && abs(m.dot(lu)) < 30.0 + rad && p.kind != FLAG && p.kind != LIP && p.p.z < c.p.z + 14.0 {
+            if abs(m.dot(lr)) < 30.0 + rad && abs(m.dot(lu)) < 30.0 + rad && p.kind != FLAG && p.kind != LIP && (g.hill() || p.p.z < c.p.z + 14.0) {
                 tag = tag | 256
                 casters[p.kind.to_u64()] += 1
             }

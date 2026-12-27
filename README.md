@@ -44,6 +44,20 @@ The rules and the reasons for them are in [docs/game-design.md](docs/game-design
 
 [japow.run/?old](https://japow.run/?old) still plays the game this one replaced. Torii gates come every two or three seconds with a fence on each side, and the result is the number you passed. A lap is 4.5 km through nine zones, with a fun park, a carving piste, a gully and a half-pipe. Tricks landed within 4 seconds of each other build a combo, and riding near the fox earns three birds. Its rider can also butter and ride switch: pull the left thumb down to press the tail, and slide it to turn.
 
+### A real mountain
+
+`/?resort` is a test of riding a real place: Mount Isola at [Rusutsu](docs/resorts/rusutsu.md), with the Isola No.3 Quad to take you back up. Pull the left thumb down, or hold the down arrow, to brake. There is no score, and falls get back up. To take the lift, ride slowly into the shed at the bottom, on the right-hand side.
+
+The small map in the corner shows where you are, with north up. The map button or Tab goes from 300 m across to 620 m, to the whole mountain, and then off. The mountain button or O stops the ride and shows the mountain from above, with the names of the pistes. The arrows turn it, + and - zoom, W, A, S and D move across it, and Esc goes back.
+
+Enter skips the rest of a lift ride, M turns the sound on and off, and P pauses and lists the keys.
+
+It needs a map that is not in the repository, because the licences for publishing it are not settled. These scripts download the survey data and make the map:
+
+```sh
+for step in map heights canopy horizon bake; do bun tools/resort/$step.ts; done
+```
+
 ## How it rides
 
 The physics are forces, checked by `tests/physics.test.ts`:
@@ -120,6 +134,7 @@ Tests that need long rides use `PRACTICE` mode, where fences do not stop the rid
 - `tests/run.test.ts` rides the course of the game itself, with powder and jumps. It fails if a flip thrown in time does not land, if a late one does, or if the safe line ever needs a jump.
 - `tests/records.test.ts` checks the best scores, the daily mountain, the words on the end screen and that the coach says one thing at a time.
 - `tests/replay.test.ts` plays 32 runs the way the page does, by thumb and by keys at four frame rates. It fails if riding a recording again gives another score.
+- `tests/resort.test.ts` checks the map of the real mountain against published figures, then rides it: braking on the steep, skating on the flat, the edge of the map and the lift. It skips itself without the map.
 - `tests/pages.test.ts` checks that the sitemap lists every page, and that the picture for links has the size its tags give and is small enough for WhatsApp.
 - `tests/board.test.ts` runs the leaderboard on a real SQLite database. It fails if a made-up score, a used ticket, a changed recording or a rude name gets on, or if an honest run does not.
 - `bun tools/parity.ts old.wasm new.wasm` feeds two builds the same thumbs and stops at the first frame where the rides differ. Run it when a change should only touch how things look.

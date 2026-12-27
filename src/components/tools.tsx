@@ -10,6 +10,7 @@ export function Tools({ sound, onSound, onPause }: { sound: boolean; onSound: ()
         id="sound"
         type="button"
         aria-label="Sound"
+        aria-keyshortcuts="M"
         aria-pressed={sound}
         onClick={onSound}
         className={`grid ${BUTTON}`}
@@ -25,6 +26,7 @@ export function Tools({ sound, onSound, onPause }: { sound: boolean; onSound: ()
         id="pause"
         type="button"
         aria-label="Pause"
+        aria-keyshortcuts="P Escape"
         onClick={onPause}
         className={`hidden group-data-[screen=riding]/app:grid ${BUTTON}`}
       >
