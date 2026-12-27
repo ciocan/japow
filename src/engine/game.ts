@@ -41,6 +41,8 @@ export interface Host {
   onBoards: (boards: Boards) => void
   onSound: (on: boolean) => void
   onMinimap: (size: Size) => void
+  /** How much of a real mountain has arrived, from 0 to 1. */
+  onPart: (share: number) => void
   onTrouble: (text: string) => void
 }
 
@@ -50,6 +52,8 @@ export interface Controls {
   ride: () => void
   /** Change between the daily mountain and new ones, and ride. */
   choose: (daily: boolean) => void
+  /** Leave the run and go back to the title. */
+  home: () => void
   pause: (on: boolean) => void
   toggleSound: () => void
   /** Leave out the rest of a ride on a chairlift. */
@@ -144,7 +148,7 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
       import('./overview'),
       import('./minimap'),
     ])
-    const map = await fetchResort('rusutsu')
+    const map = await fetchResort('rusutsu', signal, host.onPart)
     if (signal.aborted) return null
     game.loadHill(map)
     renderer.hill = new Hill(renderer, map, game)
@@ -263,6 +267,22 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
     ride()
   }
 
+  /** Leave a run that is paused or over, and show the title with a new mountain behind it. */
+  function home() {
+    if (hill || (screen !== 'paused' && screen !== 'over')) return
+    sound.start()
+    whiteout(() => {
+      day = null
+      input.clear()
+      begin(TITLE)
+      show('title')
+      if (!paused) return
+      paused = false
+      last = 0
+      requestAnimationFrame(frame)
+    })
+  }
+
   /** What the end screen says about the run, and keep its records. */
   function finish(h: Readout): Result | Fall | Ending {
     if (old) return old.result(h)
@@ -321,6 +341,16 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
     show('above')
     overview.open(renderer.aspect)
     last = 0
+    requestAnimationFrame(gaze)
+  }
+
+  /** Show a real mountain from above first, with the ride waiting at its top. */
+  function arrive() {
+    step(1 / 60)
+    renderer.draw(game, 1 / 60)
+    paused = true
+    show('above')
+    overview!.open(renderer.aspect, true)
     requestAnimationFrame(gaze)
   }
 
@@ -461,6 +491,9 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
       if (e.repeat || typing(e)) return
       const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
       if (key === 'm') toggleSound()
+      // The way out is a button in the game, and a link on a real mountain.
+      else if (key === 'h' && (screen === 'paused' || screen === 'over'))
+        document.querySelector<HTMLElement>('#leave')?.click()
       else if (overview && screen === 'above') {
         if (key === 'o' || key === 'Escape') above(false)
         else if (key === 'Tab') {
@@ -528,15 +561,18 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
   )
 
   begin(TITLE)
-  // The mountain is what this mode is for, so it starts at the top without a title.
-  show(hill ? 'riding' : 'title')
-  requestAnimationFrame(frame)
+  if (hill) arrive()
+  else {
+    show('title')
+    requestAnimationFrame(frame)
+  }
 
   // The checks in tools/browser drive the game through this.
   window.japow = { game, renderer, hud, sound, input, governor, begin, step, ride, pause, show, U, D }
   return {
     ride,
     choose,
+    home,
     pause,
     toggleSound,
     skipLift,

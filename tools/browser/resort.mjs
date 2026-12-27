@@ -11,7 +11,12 @@ async (page) => {
   const port = globalThis.JAPOW_PORT ?? 4173
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`http://localhost:${port}/?resort`)
-  await page.waitForFunction(() => window.japow?.renderer.hill, null, { timeout: 40000 })
+  // It opens on the view from above. Escape drops in at the summit.
+  const shows = (screen) =>
+    page.waitForFunction((s) => document.querySelector('#app')?.dataset.screen === s, screen, { timeout: 40000 })
+  await shows('above')
+  await page.keyboard.press('Escape')
+  await shows('riding')
   await page.evaluate(() => {
     const { game, input } = window.japow
     // Every 45 m down OpenStreetMap's lines for Heavenly View and Heavenly Ridge A, then in to the lift.

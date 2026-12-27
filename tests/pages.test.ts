@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test'
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { PLACES, RUSUTSU } from '../src/resorts'
+import { made, resort } from './hill'
 
 test('the sitemap lists every page', () => {
   const pages = readdirSync('src/routes')
@@ -18,4 +20,17 @@ test('the picture for links is what its tags say', () => {
   let at = 2
   while (jpeg[at + 1] !== 0xc0 && jpeg[at + 1] !== 0xc2) at += 2 + jpeg.readUInt16BE(at + 2)
   expect([jpeg.readUInt16BE(at + 7), jpeg.readUInt16BE(at + 5)]).toEqual([1200, 630])
+})
+
+test('every resort that says it is ready has a page', () => {
+  const ready = PLACES.filter((p) => p.to)
+  expect(ready.length).toBeGreaterThan(0)
+  for (const { to } of ready) expect(existsSync(`src/routes${to}.tsx`)).toBe(true)
+})
+
+test.skipIf(!made)('what the page says about Rusutsu is true of its map', () => {
+  const facts = Object.fromEntries(RUSUTSU.facts)
+  // The way back on a lift that runs both ways has a name of its own, and is still the same lift.
+  expect(facts.Lifts).toBe(String(resort.lifts.filter((l) => l.way !== 'back').length))
+  expect(facts.Runs).toBe(String(resort.names.filter((n) => !n.lift).length))
 })

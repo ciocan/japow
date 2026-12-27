@@ -11,6 +11,8 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
+import { Route as ResortsRouteImport } from './routes/resorts'
+import { Route as RusutsuRouteImport } from './routes/rusutsu'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -22,31 +24,49 @@ const AboutRoute = AboutRouteImport.update({
   path: '/about',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ResortsRoute = ResortsRouteImport.update({
+  id: '/resorts',
+  path: '/resorts',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RusutsuRoute = RusutsuRouteImport.update({
+  id: '/rusutsu',
+  path: '/rusutsu',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/resorts': typeof ResortsRoute
+  '/rusutsu': typeof RusutsuRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/resorts': typeof ResortsRoute
+  '/rusutsu': typeof RusutsuRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/resorts': typeof ResortsRoute
+  '/rusutsu': typeof RusutsuRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/about'
+  fullPaths: '/' | '/about' | '/resorts' | '/rusutsu'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/about'
-  id: '__root__' | '/' | '/about'
+  to: '/' | '/about' | '/resorts' | '/rusutsu'
+  id: '__root__' | '/' | '/about' | '/resorts' | '/rusutsu'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
+  ResortsRoute: typeof ResortsRoute
+  RusutsuRoute: typeof RusutsuRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -65,12 +85,28 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AboutRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/resorts': {
+      id: '/resorts'
+      path: '/resorts'
+      fullPath: '/resorts'
+      preLoaderRoute: typeof ResortsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/rusutsu': {
+      id: '/rusutsu'
+      path: '/rusutsu'
+      fullPath: '/rusutsu'
+      preLoaderRoute: typeof RusutsuRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
+  ResortsRoute: ResortsRoute,
+  RusutsuRoute: RusutsuRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

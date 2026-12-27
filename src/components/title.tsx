@@ -30,13 +30,18 @@ interface Props {
   onDaily: () => void
 }
 
+const CHOICE = `${SMALL} min-w-[158px] text-center max-[350px]:min-w-0 max-[350px]:px-3.5 max-[350px]:text-[15px]`,
+  UNDER = 'mt-1.5 block text-[14px] text-shu max-[350px]:text-[13px]'
+
 /** The day's mountain, the same one for everybody who shares the date. */
 function Daily({ records, day, onDaily }: Pick<Props, 'records' | 'day' | 'onDaily'>) {
   const ridden = records.day === day && records.dayBest > 0
   return (
-    <button id="daily" type="button" onClick={onDaily} className={SMALL}>
-      {day ? `Daily mountain, ${dayName(day)}` : 'Daily mountain'}
-      {ridden && <span className="mt-1.5 block text-[14px] text-shu">Best {records.dayBest.toLocaleString('en')}</span>}
+    <button id="daily" type="button" onClick={onDaily} className={CHOICE}>
+      Daily mountain
+      <span className={UNDER}>
+        {ridden ? `Best ${records.dayBest.toLocaleString('en')}` : day ? dayName(day) : '\u00a0'}
+      </span>
     </button>
   )
 }
@@ -81,7 +86,15 @@ export function Title({ logo, mode, records, day, onGo, onDaily }: Props) {
           <BigButton id="go" onClick={onGo}>
             Drop in
           </BigButton>
-          {mode === 'play' && <Daily records={records} day={day} onDaily={onDaily} />}
+          {mode === 'play' && (
+            <div className="flex items-stretch gap-3">
+              <Daily records={records} day={day} onDaily={onDaily} />
+              <Link id="real" to="/resorts" className={CHOICE}>
+                Real resorts
+                <span className={UNDER}>Rusutsu, Hokkaido</span>
+              </Link>
+            </div>
+          )}
         </div>
       </div>
     </main>

@@ -1,6 +1,8 @@
+import { Link } from '@tanstack/react-router'
 import { Fragment } from 'react'
 import type { Result } from '../engine/hud'
 import { BigButton } from './big-button'
+import { SMALL } from './small-button'
 
 const HEADING =
   'font-pop text-[clamp(38px,11.5vmin,60px)] leading-[1.1] font-normal text-white ink-[.22em] short:text-[34px]'
@@ -57,14 +59,15 @@ const KEYS = [
   ['Enter', 'Skip the rest of the lift'],
   ['M', 'Sound'],
   ['P or Esc', 'Pause'],
+  ['H', 'All resorts, from this screen'],
 ]
 
-/** `keys` lists what the keyboard does on a real mountain. Phones leave it out. */
-export function Paused({ keys, onResume }: { keys: boolean; onResume: () => void }) {
+/** A real mountain also has a list of its keys, which phones leave out, and a way back to the other resorts. */
+export function Paused({ real, onResume, onHome }: { real: boolean; onResume: () => void; onHome: () => void }) {
   return (
     <section id="paused" className="panel justify-center gap-10 bg-ai-deep/42">
       <h2 className={HEADING}>Paused</h2>
-      {keys && (
+      {real && (
         <dl
           id="keys"
           className="grid grid-cols-[auto_auto] gap-x-5 gap-y-1.5 text-[16px] text-white ink-[4.5px] group-data-touched/app:hidden pointer-coarse:hidden short:hidden"
@@ -80,6 +83,16 @@ export function Paused({ keys, onResume }: { keys: boolean; onResume: () => void
       <BigButton id="resume" onClick={onResume}>
         Keep riding
       </BigButton>
+      {real ? (
+        <Link id="leave" to="/resorts" aria-keyshortcuts="H" className={SMALL}>
+          All resorts
+        </Link>
+      ) : (
+        <button id="leave" type="button" aria-keyshortcuts="H" onClick={onHome} className={SMALL}>
+          Home
+          <span className="ml-2 opacity-60 group-data-touched/app:hidden pointer-coarse:hidden">H</span>
+        </button>
+      )}
     </section>
   )
 }

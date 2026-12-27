@@ -2,29 +2,9 @@ import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { TOP } from '../engine/board'
 import { BIG } from './big-button'
+import { Away, Back, Game, LINK, PAGE } from './links'
 
 const REPO = 'https://github.com/ciocan/japow'
-const LINK = 'focus-ring font-black text-shu-deep underline decoration-2 underline-offset-3'
-
-/** A link to another site. It opens in a new tab, so that the game is still there. */
-function Away({ to, children, ...rest }: { to: string; id?: string; className: string; children: ReactNode }) {
-  return (
-    <Link to={to} target="_blank" rel="noopener noreferrer" {...rest}>
-      {children}
-      <span className="sr-only"> (opens in a new tab)</span>
-    </Link>
-  )
-}
-
-/** The way to the game. Without `exact`, a link to / would count as the current page everywhere. */
-function Game({ id, className, children }: { id: string; className: string; children: ReactNode }) {
-  return (
-    <Link id={id} to="/" activeOptions={{ exact: true }} className={className}>
-      {children}
-    </Link>
-  )
-}
-
 function Part({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section aria-labelledby={id} className="mt-12">
@@ -76,17 +56,9 @@ function Pairs({ of, side }: { of: string[][]; side: string }) {
 /** What the game is, how it works and how it is made. */
 export function About() {
   return (
-    <main
-      id="about"
-      className="min-h-dvh bg-linear-to-b from-sky to-[#f3f8fe] to-[560px] px-(--side) pt-(--top) pb-[calc(var(--bottom)+40px)] font-text text-[17px] leading-[1.6] font-bold text-ai [-webkit-touch-callout:default]"
-    >
+    <main id="about" className={PAGE}>
       <div className="mx-auto max-w-[620px]">
-        <Game id="back" className="focus-ring -ml-1 inline-flex h-11 items-center px-1 font-black">
-          <svg viewBox="0 0 24 24" aria-hidden="true" className="mr-1 size-5">
-            <path d="M14.5 5.5L8 12l6.5 6.5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-          </svg>
-          Back to the game
-        </Game>
+        <Back />
 
         <header className="mt-6">
           <h1 className="flex items-end gap-3 font-pop text-[clamp(50px,16vw,84px)] leading-none font-normal text-white ink-[.18em]">
@@ -152,6 +124,16 @@ export function About() {
           <p>
             Every mountain is new, except this one. The daily mountain is the same for everybody who shares the date, so
             you can learn it and try again as often as you like.
+          </p>
+        </Part>
+
+        <Part id="real" title="Real resorts">
+          <p>
+            You can also ride a mountain that exists. The ground, the forest and the lifts of{' '}
+            <Link to="/resorts" className={LINK}>
+              real resorts
+            </Link>{' '}
+            come from survey data. There are no points there and a fall ends nothing.
           </p>
         </Part>
 

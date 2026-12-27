@@ -1,11 +1,16 @@
+import { Link } from '@tanstack/react-router'
 import { memo } from 'react'
 import type { Size } from '../engine/minimap'
+import { RUSUTSU } from '../resorts'
+import { BigButton } from './big-button'
+import { Arrow } from './links'
 import { SMALL } from './small-button'
 
 const BUTTON =
   'focus-ring pointer-events-auto hidden size-12 cursor-pointer place-items-center group-data-[screen=riding]/app:grid'
-const ICON =
-  'size-[30px] line-[2.6] [filter:drop-shadow(0_0_1px_var(--color-ai))_drop-shadow(0_0_1px_var(--color-ai))_drop-shadow(0_0_1.5px_var(--color-ai))]'
+const EDGE =
+    '[filter:drop-shadow(0_0_1px_var(--color-ai))_drop-shadow(0_0_1px_var(--color-ai))_drop-shadow(0_0_1.5px_var(--color-ai))]',
+  ICON = `size-[30px] line-[2.6] ${EDGE}`
 
 /** The names of the pistes in the view from above. engine/overview.ts fills them in, so React must render this once. */
 const Names = memo(function Names() {
@@ -18,14 +23,71 @@ const Names = memo(function Names() {
   )
 })
 
+const NAME = 'font-pop text-[clamp(38px,10vw,56px)] leading-[1.1] font-normal text-yuzu ink-[.16em]'
+
+/** Back to the page with all the resorts. */
+export function Leave() {
+  return (
+    <Link
+      to="/resorts"
+      className="focus-ring pointer-events-auto absolute top-[calc(var(--top)-4px)] left-[calc(var(--side)-6px)] flex h-12 touch-manipulation items-center pr-2 text-[17px] font-black text-white ink-[4.5px]"
+    >
+      <Arrow className={EDGE} />
+      Resorts
+    </Link>
+  )
+}
+
+/** While the map is on its way. */
+export function Arriving({ share }: { share: number }) {
+  return (
+    <div id="arriving" className="absolute inset-0 grid place-content-center gap-5 text-center">
+      <p className={NAME}>{RUSUTSU.name}</p>
+      <progress
+        aria-label="The mountain is loading"
+        value={share}
+        className="h-4 w-[min(70vw,280px)] appearance-none overflow-hidden rounded-full border-[3px] border-ai bg-white [&::-moz-progress-bar]:bg-shu [&::-webkit-progress-bar]:bg-white [&::-webkit-progress-value]:bg-shu"
+      />
+    </div>
+  )
+}
+
+/** The first look at the mountain: what it is called, and a way onto the snow. */
+function First({ onGo }: { onGo: () => void }) {
+  return (
+    <div id="first" className="pointer-events-none absolute inset-0 hidden group-data-[screen=above]/app:block">
+      <Leave />
+      <header className="absolute inset-x-0 top-[calc(var(--top)+38px)] text-center md:right-auto md:left-(--side) md:text-left">
+        <h1 className={NAME}>{RUSUTSU.name}</h1>
+        <p className="mt-1.5 text-[16px] font-black text-white ink-[4.5px]">
+          {RUSUTSU.facts
+            .slice(0, 3)
+            .map(([what, number]) => `${number} ${what.toLowerCase()}`)
+            .join(', ')}
+        </p>
+      </header>
+      <div className="absolute inset-x-0 bottom-(--bottom) flex flex-col items-center gap-3.5 short:right-auto short:left-(--side)">
+        <BigButton id="drop" onClick={onGo}>
+          Drop in
+        </BigButton>
+        <p className="text-[16px] font-black text-white ink-[4.5px]">
+          <span className="pointer-coarse:hidden">or click a run, a lift or any place</span>
+          <span className="hidden pointer-coarse:inline">or tap a run, a lift or any place</span>
+        </p>
+      </div>
+    </div>
+  )
+}
+
 interface Props {
+  first: boolean // nobody has ridden yet
   minimap: Size
   onMinimap: () => void
   onAbove: (on: boolean) => void
 }
 
 /** What only a real mountain has: the small map, and the view from above. */
-export function Mountain({ minimap, onMinimap, onAbove }: Props) {
+export function Mountain({ first, minimap, onMinimap, onAbove }: Props) {
   return (
     <>
       <Names />
@@ -64,25 +126,37 @@ export function Mountain({ minimap, onMinimap, onAbove }: Props) {
           </svg>
         </button>
       </div>
-      <div className="pointer-events-none absolute inset-x-0 top-[calc(var(--top)+4px)] hidden px-16 text-center group-data-[screen=above]/app:block">
-        <p className="text-[16px] font-black text-white ink-[4.5px]">
-          <span className="group-data-touched/app:hidden">
-            Click a place or a name to ride from there, or press Tab and Enter
-            <span className="block text-[14px] opacity-85">
-              Drag or arrows turn, scroll or + and - zoom, right-drag or WASD move
-            </span>
-          </span>
-          <span className="hidden group-data-touched/app:inline">
-            Tap a place or a name to ride from there
-            <span className="block text-[14px] opacity-85">Drag to turn, pinch to zoom, two fingers to move</span>
-          </span>
-        </p>
-      </div>
-      <div className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--bottom)+16px)] hidden flex-col items-center gap-3 px-6 text-center group-data-[screen=above]/app:flex">
-        <button id="back" type="button" aria-keyshortcuts="O Escape" onClick={() => onAbove(false)} className={SMALL}>
-          Back to the ride
-        </button>
-      </div>
+      {first ? (
+        <First onGo={() => onAbove(false)} />
+      ) : (
+        <>
+          <div className="pointer-events-none absolute inset-x-0 top-[calc(var(--top)+4px)] hidden px-16 text-center group-data-[screen=above]/app:block">
+            <p className="text-[16px] font-black text-white ink-[4.5px]">
+              <span className="group-data-touched/app:hidden">
+                Click a place or a name to ride from there, or press Tab and Enter
+                <span className="block text-[14px] opacity-85">
+                  Drag or arrows turn, scroll or + and - zoom, right-drag or WASD move
+                </span>
+              </span>
+              <span className="hidden group-data-touched/app:inline">
+                Tap a place or a name to ride from there
+                <span className="block text-[14px] opacity-85">Drag to turn, pinch to zoom, two fingers to move</span>
+              </span>
+            </p>
+          </div>
+          <div className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--bottom)+16px)] hidden flex-col items-center gap-3 px-6 text-center group-data-[screen=above]/app:flex">
+            <button
+              id="back"
+              type="button"
+              aria-keyshortcuts="O Escape"
+              onClick={() => onAbove(false)}
+              className={SMALL}
+            >
+              Back to the ride
+            </button>
+          </div>
+        </>
+      )}
     </>
   )
 }

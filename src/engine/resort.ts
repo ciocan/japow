@@ -365,12 +365,24 @@ export function readResort(file: ArrayBuffer): Resort {
   return { ...r, sun: shadows(r) }
 }
 
-/** Fetch a map. The file is gzipped, because servers do not squeeze files they do not know. */
-export async function fetchResort(name: string): Promise<Resort> {
-  const r = await fetch(`/resorts/${name}.bin`)
+/** Fetch a map, and tell how much of it is here, from 0 to 1. The file is gzipped, because servers do not squeeze files
+ *  they do not know. */
+export async function fetchResort(name: string, signal: AbortSignal, onPart: (share: number) => void): Promise<Resort> {
+  const r = await fetch(`/resorts/${name}.bin`, { signal })
   // A server that has no such file may answer with the page instead.
   if (!r.ok || !r.body || r.headers.get('content-type')?.includes('html')) throw new Error('There is no map here')
-  return readResort(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+  const size = Number(r.headers.get('content-length'))
+  let here = 0
+  const counted = r.body.pipeThrough(
+    new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
+      transform(part, out) {
+        here += part.length
+        if (size) onPart(Math.min(here / size, 1))
+        out.enqueue(part)
+      },
+    }),
+  )
+  return readResort(await new Response(counted.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
 }
 
 /** A smooth curve through b and c, `t` of the way between them. `hillHeight` in game/hill.blood does the same. */

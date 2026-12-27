@@ -2,10 +2,30 @@ const BUTTON = 'focus-ring size-12 cursor-pointer place-items-center'
 const ICON =
   'size-[30px] line-[2.6] [filter:drop-shadow(0_0_1px_var(--color-ai))_drop-shadow(0_0_1px_var(--color-ai))_drop-shadow(0_0_1.5px_var(--color-ai))]'
 
-/** Sound and pause, in the top corner. */
-export function Tools({ sound, onSound, onPause }: { sound: boolean; onSound: () => void; onPause: () => void }) {
+interface Props {
+  sound: boolean
+  over: boolean // a run has ended, and its end is on the screen
+  onSound: () => void
+  onPause: () => void
+  onHome: () => void
+}
+
+/** Sound and pause, in the top corner. After a run the way home stands there, where the title has About. */
+export function Tools({ sound, over, onSound, onPause, onHome }: Props) {
   return (
     <div className="absolute top-[calc(var(--top)-4px)] right-[calc(var(--side)-6px)] flex">
+      {over && (
+        <button
+          id="leave"
+          type="button"
+          aria-keyshortcuts="H"
+          title="Home (H)"
+          onClick={onHome}
+          className="focus-ring flex h-12 cursor-pointer touch-manipulation items-center px-1.5 text-[17px] font-black text-white ink-[4.5px]"
+        >
+          Home
+        </button>
+      )}
       <button
         id="sound"
         type="button"

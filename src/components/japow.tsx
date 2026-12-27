@@ -10,7 +10,7 @@ import { BoardButton, BoardView } from './board'
 import { EndingView } from './ending'
 import { Fell } from './fell'
 import { HudView } from './hud'
-import { Mountain } from './mountain'
+import { Arriving, Leave, Mountain } from './mountain'
 import { PadsView } from './pads'
 import { Over, Paused } from './panels'
 import { RunHudView } from './run-hud'
@@ -43,8 +43,8 @@ function End({ result, rank, onAgain, onChoose, onSign }: EndProps) {
   return <EndingView ending={result} rank={rank} onAgain={onAgain} onOther={other} onSign={onSign} />
 }
 
-/** The whole game. React owns the screens and engine/game.ts owns everything that moves. */
-export function Japow() {
+/** The whole game. React owns the screens and engine/game.ts owns everything that moves. `real` rides Rusutsu. */
+export function Japow({ real = false }: { real?: boolean }) {
   const app = useRef<HTMLDivElement>(null),
     view = useRef<HTMLCanvasElement>(null)
   const logo = useRef<HTMLCanvasElement>(null),
@@ -58,10 +58,12 @@ export function Japow() {
   const [reading, setReading] = useState(false) // the leaderboard is open
   const [lost, setLost] = useState(false)
   const [mine, setMine] = useState('') // the player's own line on it
-  const [mode, setMode] = useState<Mode>('play')
+  const [mode, setMode] = useState<Mode>(real ? 'resort' : 'play')
   const [sound, setSound] = useState(true)
   const [minimap, setMinimap] = useState<Size>(null)
   const [trouble, setTrouble] = useState('')
+  const [share, setShare] = useState(0) // of a real mountain's map
+  const [ridden, setRidden] = useState(false) // there is a ride to go back to
 
   useEffect(() => {
     const stop = new AbortController()
@@ -72,17 +74,21 @@ export function Japow() {
         view: view.current,
         logo: logo.current,
         cover: cover.current,
-        onScreen: setScreen,
+        onScreen: (next: Screen) => {
+          setScreen(next)
+          if (next === 'riding') setRidden(true)
+        },
         onResult: setResult,
         onRecords: setRecords,
         onRank: setRank,
         onBoards: setBoards,
         onSound: setSound,
         onMinimap: setMinimap,
+        onPart: setShare,
         onTrouble: setTrouble,
       }
       // The page is built once for everybody, so the address is only known here.
-      const asked = readMode(location.search)
+      const asked = real ? 'resort' : readMode(location.search)
       setMode(asked)
       try {
         controls.current = await play(host, asked, stop.signal)
@@ -97,7 +103,7 @@ export function Japow() {
       stop.abort()
       controls.current = null
     }
-  }, [])
+  }, [real])
 
   useEffect(() => {
     if (!reading) return undefined
@@ -114,6 +120,7 @@ export function Japow() {
   }
 
   const ride = () => controls.current?.ride(),
+    home = () => controls.current?.home(),
     choose = (daily: boolean) => controls.current?.choose(daily),
     rules = RULES[mode],
     asking = screen === 'over' && placed(rank.place)
@@ -156,9 +163,12 @@ export function Japow() {
         sound={sound}
         onSound={() => controls.current?.toggleSound()}
         onPause={() => controls.current?.pause(true)}
+        over={screen === 'over'}
+        onHome={home}
       />
       {mode === 'resort' && (
         <Mountain
+          first={!ridden}
           minimap={minimap}
           onMinimap={() => controls.current?.resizeMinimap()}
           onAbove={(on) => controls.current?.above(on)}
@@ -188,7 +198,11 @@ export function Japow() {
       )}
       {mode === 'play' && <BoardButton onOpen={() => void openBoard()} />}
       {reading && <BoardView boards={boards} mine={mine} lost={lost} onClose={() => setReading(false)} />}
-      {screen === 'paused' && <Paused keys={mode === 'resort'} onResume={() => controls.current?.pause(false)} />}
+      {mode === 'resort' && screen === 'loading' && !trouble && <Arriving share={share} />}
+      {screen === 'paused' && (
+        <Paused real={mode === 'resort'} onResume={() => controls.current?.pause(false)} onHome={home} />
+      )}
+      {mode === 'resort' && trouble && <Leave />}
       {trouble && (
         <p
           id="trouble"

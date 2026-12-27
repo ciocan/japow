@@ -25,7 +25,7 @@ const NEAR = 4,
   BACK = 14, // metres from the rider at which the view from above gives way to the ride
   STILL = 8, // pixels that a finger may slip and still tap
   TOP = 0.84, // the share of the picture's height that the whole mountain may fill, above its middle
-  BOTTOM = -0.72, // and below it
+  BOTTOM = -0.64, // and below it
   LOOK = 1300 // metres from a name that Tab has chosen
 
 /** Tangent of half the height of the picture, wider on a tall screen so that the mountain fits across it. */
@@ -188,7 +188,8 @@ export class Overview {
     return { x, y: ground + 1, z, far: 8, yaw: dir, pitch: 0.3 }
   }
 
-  open(aspect: number) {
+  /** Rise from the rider to the whole mountain. The first time, `first`, there has been no ride to rise from. */
+  open(aspect: number, first = false) {
     this.kept = this.game.uni.slice(0, U.misc + 4)
     this.leaving = false
     this.choose(null)
@@ -197,6 +198,9 @@ export class Overview {
     Object.assign(this.you, { x: this.now.x, y: this.now.y + 1, z: this.now.z })
     const { heights } = this.map
     this.goal = fit(this.map, aspect, heights[heights.length >> 1] / 100)
+    this.you.at.textContent = first ? 'Drop in here' : 'You'
+    this.you.wide = 0
+    if (first) this.now = { ...this.goal }
     // Turn the short way round.
     this.now.yaw =
       this.goal.yaw + Math.atan2(Math.sin(this.now.yaw - this.goal.yaw), Math.cos(this.now.yaw - this.goal.yaw))

@@ -120,6 +120,8 @@ The sea shows behind Lake Toya.
 | [Vegetation map](https://www.biodic.go.jp/copyright/terms_of_service.html)           | Which trees grow where      | Japan's Public Data License 1.0, with credit. Parts drawn on survey agency maps may need the agency's approval |
 | Photos and videos linked here                                                        | Looking only                | They belong to the people who took them. Nothing from them is copied into the game                             |
 
+The survey agency's [questions and answers](https://www.gsi.go.jp/LAW/2930-qa.html) do not mention games. The closest cases need an approval under article 30 of the Survey Act: a 3D map made from its heights (2-4) and a database made from survey data (2-6). Credit alone is enough when a page loads the tiles live from the agency (1-12), and Japow ships its own copy. An approval is free (4-3) and takes about 7 to 14 days (5-1).
+
 [fr]: https://www.remontees-mecaniques.net/bdd/reportage-tsd4b-isola-n-3-nippon-cable-5835.html
 
 ## The other Isola lifts
