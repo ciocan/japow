@@ -1,4 +1,4 @@
-// Turns the survey data of Mount Isola into the map the game rides: public/resorts/isola.bin.
+// Turns the survey data of Mount Isola and East Mountain into the map the game rides: public/resorts/isola.bin.
 //   bun tools/resort/map.ts && bun tools/resort/heights.ts && bun tools/resort/canopy.ts && bun tools/resort/horizon.ts
 //   bun tools/resort/bake.ts
 
@@ -23,11 +23,11 @@ import {
 import { dice } from '../../tests/ride'
 import { DATA, Grid, things, toMap, writePng } from './geo'
 
-const X0 = -1100,
-  Z0 = -2800,
+const X0 = -1760,
+  Z0 = -2860,
   STEP = 2,
-  COLS = 1201,
-  ROWS = 1901,
+  COLS = 1531,
+  ROWS = 1931,
   BASE = 380, // below the lowest ground on the map
   PAD = 40 // metres of survey kept around the map, so that nothing is made up at its edge
 
@@ -178,6 +178,14 @@ interface Plan extends Pick<LiftMap, 'name' | 'seat' | 'full' | 'creep' | 'stay'
 }
 const quad = { seat: QUAD, full: 4, creep: 1, stay: 22, every: 6 },
   navy: Look = { post: 'navy', hood: 'cream', gear: 'yellow' }
+const pair = {
+  seat: PAIR,
+  stay: 5,
+  every: 6,
+  look: { post: 'brown', hood: 'none', gear: 'brown' },
+  ends: ['bare', 'bare'],
+  signs: ['', ''],
+} satisfies Partial<Plan>
 const LIFTS: Plan[] = [
   {
     ...quad,
@@ -244,6 +252,33 @@ const LIFTS: Plan[] = [
     ends: ['gable', 'hall'],
     signs: ['Mt. ISOLA BASE STATION', ''],
   },
+  {
+    // Timed at 8 min 40 s.
+    seat: CABIN,
+    full: 4.54,
+    creep: 0.6,
+    stay: 35,
+    every: 12,
+    osm: 'East Gondola No.2',
+    name: 'East Gondola 2',
+    real: 2071,
+    look: { post: 'green', hood: 'white', gear: 'yellow' },
+    ends: ['gable', 'hall'],
+    signs: ['', ''],
+  },
+  {
+    ...quad,
+    osm: 'East Quad',
+    name: 'East Quad',
+    real: 1381,
+    look: { post: 'brown', hood: 'none', gear: 'yellow' },
+    ends: ['bare', 'bare'],
+    signs: ['', ''],
+  },
+  { ...pair, full: 1.6, creep: 1.6, osm: 'East No1 Pair Lift', name: 'East No.1 Pair', real: 721 },
+  { ...pair, full: 2.3, creep: 2.3, osm: 'East No2 Pair Lift', name: 'East No.2 Pair', real: 810 },
+  { ...pair, full: 1.8, creep: 1.8, osm: 'Across No1 Pair Lift', name: 'Across No.1 Pair', real: 149 },
+  { ...pair, full: 1.8, creep: 1.8, osm: 'Across No2 Pair Lift', name: 'Across No.2 Pair', real: 513 },
 ]
 // The module's clock starts again every 84 seconds, and that has to fall between two chairs.
 for (const l of LIFTS) if (84 % l.every) throw new Error(`${l.name}: 84 s is not a whole number of chairs`)
@@ -275,7 +310,8 @@ const rigs = LIFTS.map(({ osm, real, ends: kinds, signs, ...how }) => {
     uz = (last.z - first.z) / long,
     rise = survey.at(last.x, last.z) - survey.at(first.x, first.z)
   // OpenStreetMap's lines stop short of the wheels inside the stations, so the cable goes on to its real length.
-  const more = Math.max(real - Math.hypot(long, rise) - 12, 0),
+  // The published length has the sag of the cable in it, which is under a hundredth.
+  const more = Math.max(real * 0.993 - Math.hypot(long, rise), 0),
     FROM = -more * 0.55,
     TO = long + more * 0.45
   const along = (s: number): Point => ({ x: first.x + ux * s, z: first.z + uz * s })
@@ -358,6 +394,14 @@ const rigs = LIFTS.map(({ osm, real, ends: kinds, signs, ...how }) => {
       high: kind === 'gable' ? 17 : top ? 8.5 : 9.5,
     }
   }
+  const leave = downFrom(along(TO)),
+    // The steepest four metres on the way out. Nobody can skate up more than about 11 degrees.
+    climb = Math.max(
+      ...[-6, -3, 0, 3, 6, 9, 12, 15].map((s) => {
+        const [a, b] = [along(TO + s), along(TO + s + 4)]
+        return (spot(snow, b.x, b.z) - spot(snow, a.x, a.z)) / 4
+      }),
+    )
   const map: LiftMap = {
     ...how,
     line,
@@ -365,7 +409,8 @@ const rigs = LIFTS.map(({ osm, real, ends: kinds, signs, ...how }) => {
     gauge: 5.2,
     towers: posts.map((p) => ({ x: p.x, z: p.z, ground: p.ground - BASE, top: p.top - BASE })),
     sheds: [station(0), station(1)],
-    leave: downFrom(along(TO)),
+    leave,
+    door: climb > 0.19 ? Math.sign(Math.sin(leave - Math.atan2(ux, -uz))) : 0,
   }
   const clear = Math.min(
     ...Array.from(
@@ -374,7 +419,7 @@ const rigs = LIFTS.map(({ osm, real, ends: kinds, signs, ...how }) => {
     ),
   )
   console.log(
-    `${how.name}: cable ${Math.hypot(TO - FROM, rise).toFixed(0)} m of ${real}, ${posts.length} towers up to ${Math.max(...posts.map((p) => p.top - p.ground)).toFixed(0)} m, seats clear the snow by ${clear.toFixed(1)}, stations ${map.sheds.map((q) => `${q.kind} ${q.long.toFixed(0)} by ${q.wide.toFixed(0)}`).join(' and ')}`,
+    `${how.name}: cable ${Math.hypot(TO - FROM, rise).toFixed(0)} m of ${real}, ${posts.length} towers up to ${Math.max(...posts.map((p) => p.top - p.ground)).toFixed(0)} m, seats clear the snow by ${clear.toFixed(1)}, stations ${map.sheds.map((q) => `${q.kind} ${q.long.toFixed(0)} by ${q.wide.toFixed(0)}`).join(' and ')}, off ${['on the left', 'straight on', 'on the right'][map.door + 1]}`,
   )
   return { map, posts, along, beside, FROM, TO, long }
 })
@@ -597,7 +642,8 @@ const resort: Resort = {
     (d) => Math.round(Math.min(Math.max(d, -300), 300) * 100),
   ),
   groom: byte(grid((o) => pressed[o])),
-  sun: byte(grid((o) => sunlight[o])),
+  // 32 steps of shadow are enough for the eye, and pack much smaller than 256.
+  sun: byte(grid((o) => Math.round(sunlight[o] * 31) / 31)),
   sky: byte(grid((o) => 1 - 0.5 * cover[o])),
   trees,
   lifts: rigs.map((r) => r.map),

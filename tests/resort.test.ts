@@ -43,6 +43,7 @@ const tiny: Resort = {
     stay: 22,
     leave: 1.5,
     look: { post: 'navy', hood: 'cream', gear: 'yellow' },
+    door: n - 1,
     line: Float32Array.from({ length: points * 3 }, (_, i) => i + n * 100),
     gap: 4,
     gauge: 5.25,
@@ -88,6 +89,12 @@ describe.skipIf(!made)('Mount Isola', () => {
       ['No.4 Quad', 1140, 16],
       ['No.5 Pair', 498, 6],
       ['Isola Gondola', 2858, 24],
+      ['East Gondola 2', 2071, 15],
+      ['East Quad', 1381, 17],
+      ['East No.1 Pair', 721, 11],
+      ['East No.2 Pair', 810, 11],
+      ['Across No.1 Pair', 149, 3],
+      ['Across No.2 Pair', 513, 9],
     ]
     expect(resort.lifts.map((l) => l.name)).toEqual(real.map(([name]) => name as string))
     for (const [k, { line, towers, gap }] of resort.lifts.entries()) {
@@ -199,7 +206,7 @@ describe.skipIf(!made)('riding Isola', () => {
       expect(names).toContain(n)
     expect(new Set(names).size).toBe(names.length)
     // Machines never go to these, so the map has no middle for them.
-    const wild = /Spirit|Canyon|Isola [AB]$|Across A|Rusutsu No/
+    const wild = /Spirit|Canyon|Isola [AB]$|Across A|Rusutsu No|Super East/
     for (const { text, x, z, lift } of resort.names) {
       if (lift || wild.test(text)) continue
       const o = Math.round((z - resort.z0) / resort.step) * resort.cols + Math.round((x - resort.x0) / resort.step)
@@ -335,6 +342,13 @@ const RIDES: [string, number, number][] = [
   ['No.5 Pair', 195, 235],
   // Timed at 12 min 30 s.
   ['Isola Gondola', 675, 825],
+  // Timed at 8 min 40 s.
+  ['East Gondola 2', 468, 572],
+  ['East Quad', 345, 420],
+  ['East No.1 Pair', 405, 495],
+  ['East No.2 Pair', 317, 387],
+  ['Across No.1 Pair', 60, 90],
+  ['Across No.2 Pair', 245, 310],
 ]
 describe.skipIf(!made).each(RIDES)('the lift %s', (name, least, most) => {
   const lift = made ? resort.lifts.find((l) => l.name === name)! : null

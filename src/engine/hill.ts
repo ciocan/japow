@@ -77,10 +77,11 @@ void main() {
   ivec2 c = ivec2(f);
   vec2 t = f - vec2(c);
   float a = texelFetch(uAcross, c, 0).r;
-  float u = mix(mix(a, texelFetch(uAcross, c + ivec2(1, 0), 0).r, t.x),
-    mix(texelFetch(uAcross, c + ivec2(0, 1), 0).r, texelFetch(uAcross, c + ivec2(1, 1), 0).r, t.x), t.y);
-  // Where two pistes meet they count from different sides.
-  if (abs(u - a) > 6.0) u = a;
+  float right = texelFetch(uAcross, c + ivec2(1, 0), 0).r, below = texelFetch(uAcross, c + ivec2(0, 1), 0).r;
+  float last = texelFetch(uAcross, c + ivec2(1, 1), 0).r;
+  float u = mix(mix(a, right, t.x), mix(below, last, t.x), t.y);
+  // Where two pistes meet they count from different sides. The machines leave plain pressed snow there.
+  if (max(max(a, right), max(below, last)) - min(min(a, right), min(below, last)) > 6.0) u = 0.0;
   float ao = cover.b, churn = 0.0;
   vec2 off = abs(vP.xz - uRider.xz);
   float near = 1.0 - smoothstep(13.0, 15.5, max(off.x, off.y));
@@ -193,7 +194,6 @@ export class Hill {
   private kept = { x: Infinity, z: Infinity }
   private readonly lifts: { chairs: Chairs; seat: number; stands: Part; ball: [number, number, number, number] }[]
   private readonly seats: (Part | null)[][]
-  private readonly hung = new Float32Array(2000 * 8)
   private readonly hooks: WebGLBuffer
   private readonly corner: [number, number]
 
@@ -660,9 +660,8 @@ export class Hill {
         list.push(...places)
       }),
     )
-    this.hung.set(list.slice(0, this.hung.length))
     gl.bindBuffer(gl.ARRAY_BUFFER, this.hooks)
-    gl.bufferData(gl.ARRAY_BUFFER, this.hung, gl.DYNAMIC_DRAW)
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(list), gl.DYNAMIC_DRAW)
     const u = use('prop')
     gl.uniform1f(u.uFar, 1e6)
     gl.uniform1f(u.uFlap, 0)

@@ -32,6 +32,8 @@ export interface LiftMap {
   stay: number // seconds that a chair creeps at each end
   leave: number // the way that the nearest piste runs at the top
   look: Look
+  /** Where people get off: 0 straight on, or out of the right side (1) or the left (-1) where the ground ahead climbs. */
+  door: number
   /** x, y, z of the middle between the two cables, every `gap` metres from the bottom to the top. */
   line: Float32Array
   gap: number
@@ -44,13 +46,13 @@ export interface LiftMap {
 /** Colours that differ from lift to lift. */
 export interface Look {
   post: 'brown' | 'navy' | 'green'
-  hood: 'white' | 'cream'
-  gear: 'blue' | 'yellow' // the machinery inside the stations
+  hood: 'white' | 'cream' | 'none'
+  gear: 'blue' | 'yellow' | 'brown' // the machinery inside the stations
 }
 
 /** `hall` is a long grey shed, `gable` has a steep pointed front, `dome` is round with a glass top and no walls, `stilts`
- *  is a grey box on short legs, and `roof` is only a low roof on posts. */
-export type Building = 'hall' | 'gable' | 'dome' | 'stilts' | 'roof'
+ *  is a grey box on short legs, `roof` is only a low roof on posts, and `bare` is machinery in the open by a log hut. */
+export type Building = 'hall' | 'gable' | 'dome' | 'stilts' | 'roof' | 'bare'
 
 /** A station, in line with its lift. */
 export interface Shed {

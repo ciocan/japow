@@ -149,6 +149,7 @@ The design is in [the Rusutsu test design](superpowers/specs/2026-12-27-rusutsu-
 - **The view from above starts at the lifts.** Claude. It looks west, from the lifts at the bottom towards the summit.
 - **Station walls do not stop the rider.** Claude. It is a test, and nobody should get stuck in a shed.
 - **All of Isola is one map, with every lift running.** Radu asked to go on after the test. The design is in [finished Isola](superpowers/specs/2026-12-27-finished-isola-design.md). Signs and restaurants are still missing.
+- **East Mountain is on the same map as Isola, with its six lifts.** Radu asked to continue. The Across lifts join the two, so a seam between them would be in the way. The map is 3.1 by 3.9 km and 4.9 MB.
 - **The gondola runs at 4.15 m/s, not the 5 m/s it may do.** Claude. That makes the ride last the 12 min 30 s that a rider timed.
 - **Every lift looks as it does in videos of it.** Radu asked for the details in the pictures. The colours, towers, cabins and stations are matched by eye.
 - **Station names and the name on the cabins are in plain letters, not the resort's logo.** Claude. Both need the resort's permission before this is published.

@@ -222,11 +222,24 @@ export class Game {
       )
       return [at, layer.length]
     })
-    r.lifts.forEach(({ line, gap, gauge, leave, full, creep, every, stay, seat, sheds: [, top] }, i) => {
+    r.lifts.forEach(({ line, gap, gauge, leave, full, creep, every, stay, seat, sheds: [, top], door }, i) => {
       const n = line.length,
         way = Math.atan2(line[n - 3] - line[0], line[2] - line[n - 1]),
         beyond = (top.x - line[n - 3]) * Math.sin(way) - (top.z - line[n - 1]) * Math.cos(way) + top.long / 2
-      const about = [gap, gauge, leave, full, creep, every, stay, seat, beyond, top.wide / 2],
+      // Through a side door the board turns at once. In the open there is no wall to get past either.
+      const walls = top.kind !== 'bare' && top.kind !== 'roof'
+      const about = [
+          gap,
+          gauge,
+          leave,
+          full,
+          creep,
+          every,
+          stay,
+          seat,
+          door ? -1000 : beyond,
+          walls ? top.wide / 2 : 4,
+        ],
         at = this.alloc(line.byteLength + about.length * 4)
       const to = new Float32Array(this.e.memory.buffer, at, line.length + about.length)
       to.set(line)

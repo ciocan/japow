@@ -149,3 +149,21 @@ From videos of the lifts, looked at and not copied: [the gondola](https://www.yo
 - The No.1 and No.2 have cream lower halves on their hoods, and yellow machinery.
 - The No.4 starts from a round brown station on square legs with a dome of black glass. An arm along the lift reads "No4 QUAD BASE STATION", and a log cabin stands beside it. It ends in a grey box on short legs with two doorways framed in blue.
 - No picture found so far shows a sign on the No.1 or No.2, or the top station of the gondola.
+
+## East Mountain
+
+The survey, the pistes and the towers come from the same places as for Isola, and the numbers from [Japanese Wikipedia](https://ja.wikipedia.org/wiki/ルスツリゾート).
+
+| Lift             | Seats | Length  | Speed   | An hour | Built | In the game | Towers |
+| ---------------- | ----- | ------- | ------- | ------- | ----- | ----------- | ------ |
+| East Gondola 2   | 6     | 2,071 m | 5.0 m/s | 1,800   | 1987  | 2,056 m     | 15     |
+| East Quad        | 4     | 1,381 m | 4.0 m/s | 2,400   | 1987  | 1,371 m     | 17     |
+| East No.1 Pair   | 2     | 721 m   | 1.6 m/s | 1,200   | 1997  | 716 m       | 11     |
+| East No.2 Pair   | 2     | 810 m   | 2.3 m/s | 1,200   | 1995  | 804 m       | 11     |
+| Across No.1 Pair | 2     | 149 m   | 1.8 m/s | 1,200   | 1988  | 147 m       | 3      |
+| Across No.2 Pair | 2     | 513 m   | 1.8 m/s | 1,200   | 1989  | 509 m       | 9      |
+
+- The same rider timed the East Gondola 2 at 8 min 40 s, which is what it takes in the game, and the East No.2 Pair at 5 min 10 s. At its published speed the pair needs 5 min 50 s, and the game uses that.
+- One video from a few years ago says that the Across No.1 Pair was not running then.
+- Looks, from videos of [the gondola](https://www.youtube.com/watch?v=MRSH8A-9sQI), [the Quad](https://www.youtube.com/watch?v=kVFFK6hUV94), [the No.1 Pair](https://www.youtube.com/watch?v=pHrv7P30uYI) and [the Across No.1](https://www.youtube.com/watch?v=792mQD-CXPk): the Quad has open chairs without hoods, dark posts and yellow machinery in the open. The pairs have dark posts and brown machinery beside log huts. The gondola has the same red cabins as Isola, and starts from a station like Isola's, with a pointed front and a yellow panel.
+- On both mountains the ground climbs steeply behind some top stations. There the game lets people off at the side. Nobody has checked which side is right.
