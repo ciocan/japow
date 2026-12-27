@@ -22,6 +22,18 @@ test('the picture for links is what its tags say', () => {
   expect([jpeg.readUInt16BE(at + 7), jpeg.readUInt16BE(at + 5)]).toEqual([1200, 630])
 })
 
+test('the icons for a home screen are as big as they say', () => {
+  const { icons, start_url } = JSON.parse(readFileSync('public/manifest.webmanifest', 'utf8')) as {
+    icons: { src: string; sizes: string }[]
+    start_url: string
+  }
+  expect(start_url).toBe('/')
+  for (const { src, sizes } of [...icons, { src: '/icon-180.png', sizes: '180x180' }]) {
+    const png = readFileSync(`public${src}`)
+    expect(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`).toBe(sizes)
+  }
+})
+
 test('every resort that says it is ready has a page', () => {
   const ready = PLACES.filter((p) => p.to)
   expect(ready.length).toBeGreaterThan(0)

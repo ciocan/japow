@@ -52,6 +52,12 @@ The small map in the corner shows where you are, with north up. The map button o
 
 Enter skips the rest of a lift ride, M turns the sound on and off, and P pauses and lists the keys.
 
+### Full screen
+
+On an Android phone the game fills the screen when a ride starts. The button in the top corner, or F on a keyboard, turns that on and off. Leaving it with a swipe or Esc pauses the ride, and later rides stay in the window.
+
+An iPhone has no full screen for web pages, in any browser. The button there explains how to put Japow on the home screen, and from that icon it opens without the browser around it.
+
 The maps are in `public/resorts`. These scripts download the survey data and make them again:
 
 ```sh

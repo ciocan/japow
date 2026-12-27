@@ -56,7 +56,7 @@ export function Title({ logo, mode, records, day, onGo, onDaily }: Props) {
       <Link
         id="about-link"
         to="/about"
-        className="focus-ring pointer-events-auto absolute top-[calc(var(--top)-4px)] right-[calc(var(--side)+42px)] flex h-12 touch-manipulation items-center px-1.5 text-[17px] font-black text-white ink-[4.5px]"
+        className="focus-ring pointer-events-auto absolute top-[calc(var(--top)-4px)] right-[calc(var(--side)+42px)] group-data-fills/app:right-[calc(var(--side)+90px)] flex h-12 touch-manipulation items-center px-1.5 text-[17px] font-black text-white ink-[4.5px]"
       >
         About
       </Link>
@@ -69,7 +69,7 @@ export function Title({ logo, mode, records, day, onGo, onDaily }: Props) {
         </p>
       )}
       <div className="mt-auto flex w-full flex-col items-center gap-[26px] short:flex-row short:items-end short:justify-between short:px-3">
-        <ul className="flex justify-center gap-[clamp(6px,3vw,30px)] short:max-[660px]:hidden">
+        <ul className="flex justify-center gap-[clamp(6px,3vw,30px)] short:max-[780px]:hidden">
           <How path="M18 22L8 32l10 10M46 22l10 10-10 10" touch="Left thumb leans" keys="Arrows lean" />
           {RULES[mode].jumps && (
             <>

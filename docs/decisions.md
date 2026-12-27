@@ -168,3 +168,11 @@ The design is in [the Rusutsu test design](superpowers/specs/2026-12-27-rusutsu-
 - **Mount Yotei has a model of its own, and the forest around Hirafu is measured.** Claude. A photo from the slopes showed that the guess from steepness was wrong there. Rusutsu keeps the guess for now.
 - **The map of Rusutsu is published before the survey agency has answered.** Radu, on 27 December 2026. [What we may do with the sources](resorts/rusutsu.md#sources-and-what-we-may-do-with-them) says what is still open. To undo it, take `public/resorts/rusutsu.bin` out of git and set `to: null` for Rusutsu in `src/resorts.ts`, which turns the button into "Coming soon".
 - **The map of Grand Hirafu is published on the same terms.** Radu, on 27 December 2026. Neither the survey agency nor the resort has been asked yet. To undo it, take `public/resorts/hirafu.bin` out of git and set `to: null` for Hirafu in `src/resorts.ts`.
+
+## Full screen, 27 December 2026
+
+- **The game can fill the screen, on phones and in Chrome.** Radu asked for it.
+- **On a phone a ride starts in full screen, and on a computer it takes the button or F.** Claude. The bars of a browser take a good part of a phone's screen. Somebody who leaves the full screen is not sent back to it, until they press the button or load the page again.
+- **Leaving it by a swipe or by Esc pauses the ride.** Claude. It happens by accident, and everything moves under the thumbs.
+- **iPhones and iPads get an icon on the home screen instead.** Claude. [WebKit has no full screen for pages on an iPhone](https://bugs.webkit.org/show_bug.cgi?id=206854), and that goes for Chrome there too. On an iPad [a swipe down closes it](https://developer.mozilla.org/en-US/docs/Web/API/Element/requestFullscreen#browser_compatibility), which is the brake here.
+- **Some iPhones may still leave a strip free.** Since iOS 26.1 [the status bar can stay on top of such an app](https://bugs.webkit.org/show_bug.cgi?id=301994) or [a band stays empty at the bottom](https://bugs.webkit.org/show_bug.cgi?id=313800). A page cannot change that.

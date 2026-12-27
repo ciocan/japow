@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { NOWHERE, placed, type Boards } from '../engine/board'
 import { play, type Controls, type Rank, type Screen } from '../engine/game'
 import type { Fall } from '../engine/edge'
@@ -10,6 +10,7 @@ import { RUSUTSU, type Place } from '../resorts'
 import { BoardButton, BoardView } from './board'
 import { EndingView } from './ending'
 import { Fell } from './fell'
+import { FromIcon, immerse, useFullScreen } from './full-screen'
 import { HudView } from './hud'
 import { Arriving, Leave, Mountain } from './mountain'
 import { PadsView } from './pads'
@@ -67,6 +68,10 @@ export function Japow({ real }: { real?: Place }) {
   const [trouble, setTrouble] = useState('')
   const [share, setShare] = useState(0) // of a real mountain's map
   const [ridden, setRidden] = useState(false) // there is a ride to go back to
+  const [telling, setTelling] = useState(false) // how to fill the screen from an icon
+  // On a phone it is easy to leave the full screen by accident, and then everything moves under your thumbs.
+  const left = useCallback(() => controls.current?.pause(true), []),
+    full = useFullScreen(left)
 
   useEffect(() => {
     const stop = new AbortController()
@@ -79,7 +84,9 @@ export function Japow({ real }: { real?: Place }) {
         cover: cover.current,
         onScreen: (next: Screen) => {
           setScreen(next)
-          if (next === 'riding') setRidden(true)
+          if (next !== 'riding') return
+          setRidden(true)
+          immerse()
         },
         onResult: setResult,
         onRecords: setRecords,
@@ -109,13 +116,15 @@ export function Japow({ real }: { real?: Place }) {
   }, [real, place])
 
   useEffect(() => {
-    if (!reading) return undefined
+    if (!reading && !telling) return undefined
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setReading(false)
+      if (e.key !== 'Escape') return
+      setReading(false)
+      setTelling(false)
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [reading])
+  }, [reading, telling])
 
   async function openBoard() {
     setReading(true)
@@ -126,7 +135,9 @@ export function Japow({ real }: { real?: Place }) {
     home = () => controls.current?.home(),
     choose = (daily: boolean) => controls.current?.choose(daily),
     rules = RULES[mode],
-    asking = screen === 'over' && placed(rank.place)
+    asking = screen === 'over' && placed(rank.place),
+    // It would be one button too many beside your thumbs, and under the text of the view from above.
+    fills = full.way !== null && screen !== 'loading' && screen !== 'riding' && (screen !== 'above' || !ridden)
 
   /** Save the name. Returns what is wrong with it, or null once it is on the board. */
   async function sign(name: string) {
@@ -142,7 +153,8 @@ export function Japow({ real }: { real?: Place }) {
       ref={app}
       id="app"
       data-screen={screen}
-      data-held={asking || reading ? '' : undefined}
+      data-held={asking || reading || telling ? '' : undefined}
+      data-fills={fills ? '' : undefined}
       data-lab={mode === 'old' ? undefined : ''}
       data-bare={rules.score ? undefined : ''}
       data-still={rules.jumps ? undefined : ''}
@@ -164,6 +176,8 @@ export function Japow({ real }: { real?: Place }) {
       <PadsView />
       <Tools
         sound={sound}
+        full={fills ? full.on : null}
+        onFull={() => (full.way === 'icon' ? setTelling(true) : full.toggle())}
         onSound={() => controls.current?.toggleSound()}
         onPause={() => controls.current?.pause(true)}
         over={screen === 'over'}
@@ -202,6 +216,7 @@ export function Japow({ real }: { real?: Place }) {
       )}
       {mode === 'play' && <BoardButton onOpen={() => void openBoard()} />}
       {reading && <BoardView boards={boards} mine={mine} lost={lost} onClose={() => setReading(false)} />}
+      {telling && <FromIcon onClose={() => setTelling(false)} />}
       {mode === 'resort' && screen === 'loading' && !trouble && <Arriving place={place} share={share} />}
       {screen === 'paused' && (
         <Paused real={mode === 'resort'} onResume={() => controls.current?.pause(false)} onHome={home} />

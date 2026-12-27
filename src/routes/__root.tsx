@@ -33,9 +33,15 @@ export const Route = createRootRoute({
       { name: 'publish_date', property: 'og:publish_date', content: PUBLISHED },
       // The name under the icon on a phone's home screen. The titles are too long for it.
       { name: 'apple-mobile-web-app-title', content: 'Japow' },
+      // From that icon the game fills the screen. On an iPhone it goes under the clock too.
+      { name: 'mobile-web-app-capable', content: 'yes' },
+      { name: 'apple-mobile-web-app-capable', content: 'yes' },
+      { name: 'apple-mobile-web-app-status-bar-style', content: 'black-translucent' },
     ],
     links: [
       { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
+      { rel: 'apple-touch-icon', href: '/icon-180.png' },
+      { rel: 'manifest', href: '/manifest.webmanifest' },
       { rel: 'stylesheet', href: styles },
       { rel: 'preload', href: pop, as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' },
     ],

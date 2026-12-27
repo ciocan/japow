@@ -58,6 +58,7 @@ const KEYS = [
   ['O', 'See the mountain from above, and ride from any place on it'],
   ['Enter', 'Skip the rest of the lift'],
   ['M', 'Sound'],
+  ['F', 'Full screen'],
   ['P or Esc', 'Pause'],
   ['H', 'All resorts, from this screen'],
 ]
