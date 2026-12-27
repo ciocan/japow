@@ -1,4 +1,4 @@
-// The map of a real resort: the shape of the ground, the trees, the lift and the country around. `tools/resort/bake.ts`
+// The map of a real resort: the shape of the ground, the trees, the lifts and the country around. `tools/resort/bake.ts`
 // writes it from survey data, and the page, the tests and the module read it. x is metres east, z is metres south.
 
 export const FIR = 0,
@@ -19,16 +19,43 @@ export interface Tower {
   top: number // of the cables
 }
 
+export const QUAD = 0, // four seats under a hood
+  PAIR = 1, // two seats in the open, on a rope that never slows down
+  CABIN = 2
+
 export interface LiftMap {
+  name: string
+  seat: number
+  full: number // m/s out on the line
+  creep: number // and inside a station
+  every: number // seconds between chairs
+  stay: number // seconds that a chair creeps at each end
+  leave: number // the way that the nearest piste runs at the top
+  look: Look
   /** x, y, z of the middle between the two cables, every `gap` metres from the bottom to the top. */
   line: Float32Array
   gap: number
   gauge: number // metres between the cables
   towers: Tower[]
+  /** The stations, bottom and top. */
+  sheds: [Shed, Shed]
 }
 
-/** A hut on the map, along the lift. */
+/** Colours that differ from lift to lift. */
+export interface Look {
+  post: 'brown' | 'navy' | 'green'
+  hood: 'white' | 'cream'
+  gear: 'blue' | 'yellow' // the machinery inside the stations
+}
+
+/** `hall` is a long grey shed, `gable` has a steep pointed front, `dome` is round with a glass top and no walls, `stilts`
+ *  is a grey box on short legs, and `roof` is only a low roof on posts. */
+export type Building = 'hall' | 'gable' | 'dome' | 'stilts' | 'roof'
+
+/** A station, in line with its lift. */
 export interface Shed {
+  kind: Building
+  sign: string
   x: number
   z: number
   floor: number
@@ -63,27 +90,26 @@ export interface Resort extends Layers {
   base: number // metres above the sea that y = 0 stands for
   light: [number, number, number] // the way to the sun that `sun` was made for
   trees: Tree[]
-  lift: LiftMap
-  sheds: Shed[]
+  lifts: LiftMap[]
   names: Name[]
   /** The country around, in whole metres above the sea. */
   far: { cols: number; step: number; x0: number; z0: number; heights: Int16Array }
   start: { x: number; z: number; dir: number }
 }
 
-const MARK = 0x4a525332, // the file's first four bytes, and the version of its layout
-  TREE = 4 // numbers a tree takes: x and z in 5 cm steps, height in centimetres, kind
+const MARK = 0x4a525335, // the file's first four bytes, and the version of its layout
+  TREE = 4 // numbers a tree takes: x and z in sixteenths of a metre, height in centimetres, kind
 
-type Head = Omit<Resort, keyof Layers | 'trees' | 'lift' | 'far'> & {
+type Head = Omit<Resort, keyof Layers | 'trees' | 'lifts' | 'far'> & {
   trees: number
-  lift: Omit<LiftMap, 'line'> & { points: number }
+  lifts: (Omit<LiftMap, 'line'> & { points: number })[]
   far: Omit<Resort['far'], 'heights'>
 }
 
 const layout = (h: Head) => {
   const n = h.cols * h.rows
   return [
-    [Float32Array, h.lift.points * 3],
+    [Float32Array, h.lifts.reduce((all, l) => all + l.points, 0) * 3],
     [Uint16Array, n],
     [Int16Array, n],
     [Uint16Array, h.trees * TREE],
@@ -94,22 +120,57 @@ const layout = (h: Head) => {
   ] as const
 }
 
+/** Smooth ground follows from its neighbours. Kept as the difference from that, it packs three times smaller. */
+function squeeze<T extends Uint16Array | Int16Array | Uint8Array>(v: T, cols: number): T {
+  const out = v.slice() as T
+  for (let o = v.length - 1; o > 0; o--) {
+    const left = o % cols ? v[o - 1] : 0,
+      above = o >= cols ? v[o - cols] : 0
+    out[o] = v[o] - left - above + (left && above ? v[o - cols - 1] : 0)
+  }
+  return out
+}
+
+/** Undo `squeeze`, in place. */
+function stretch<T extends Uint16Array | Int16Array | Uint8Array>(v: T, cols: number): T {
+  for (let o = 1; o < v.length; o++) {
+    const left = o % cols ? v[o - 1] : 0,
+      above = o >= cols ? v[o - cols] : 0
+    v[o] += left + above - (left && above ? v[o - cols - 1] : 0)
+  }
+  return v
+}
+
 export function writeResort(r: Resort): Uint8Array<ArrayBuffer> {
-  const { heights, across, groom, sun, sky, trees, lift, far, ...rest } = r
-  const { line, ...lines } = lift,
-    { heights: farHeights, ...farGrid } = far
-  const head: Head = { ...rest, trees: trees.length, lift: { ...lines, points: line.length / 3 }, far: farGrid }
+  const { heights, across, groom, sun, sky, trees, lifts, far, ...rest } = r
+  const { heights: farHeights, ...farGrid } = far,
+    line = Float32Array.from(lifts.flatMap((l) => [...l.line]))
+  const head: Head = {
+    ...rest,
+    trees: trees.length,
+    lifts: lifts.map(({ line: own, ...l }) => Object.assign(l, { points: own.length / 3 })),
+    far: farGrid,
+  }
   const wood = Uint16Array.from(
     trees.flatMap((t) => [
-      Math.round((t.x - r.x0) * 20),
-      Math.round((t.z - r.z0) * 20),
+      Math.round((t.x - r.x0) * 16),
+      Math.round((t.z - r.z0) * 16),
       Math.round(t.tall * 100),
       t.kind,
     ]),
   )
   let text = JSON.stringify(head)
   text += ' '.repeat((4 - (text.length % 4)) % 4)
-  const parts = [line, heights, across, wood, farHeights, groom, sun, sky]
+  const parts = [
+    line,
+    squeeze(heights, r.cols),
+    squeeze(across, r.cols),
+    wood,
+    farHeights,
+    groom,
+    sun,
+    squeeze(sky, r.cols),
+  ]
   const out = new Uint8Array(8 + text.length + parts.reduce((n, p) => n + p.byteLength + 3, 0))
   const view = new DataView(out.buffer)
   view.setUint32(0, MARK)
@@ -148,21 +209,26 @@ export function readResort(file: ArrayBuffer): Resort {
     Uint8Array,
     Uint8Array,
   ]
-  const { points: _, ...lines } = head.lift
+  let from = 0
+  const lifts = head.lifts.map(({ points, ...l }) => {
+    const own = line.subarray(from, from + points * 3)
+    from += points * 3
+    return Object.assign(l, { line: own })
+  })
   return {
     ...head,
-    heights,
-    across,
+    heights: stretch(heights, head.cols),
+    across: stretch(across, head.cols),
     groom,
     sun,
-    sky,
+    sky: stretch(sky, head.cols),
     trees: Array.from({ length: head.trees }, (_tree, i) => ({
-      x: head.x0 + wood[i * TREE] / 20,
-      z: head.z0 + wood[i * TREE + 1] / 20,
+      x: head.x0 + wood[i * TREE] / 16,
+      z: head.z0 + wood[i * TREE + 1] / 16,
       tall: wood[i * TREE + 2] / 100,
       kind: wood[i * TREE + 3],
     })),
-    lift: { ...lines, line },
+    lifts,
     far: { ...head.far, heights: farHeights },
   }
 }

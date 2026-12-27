@@ -16,7 +16,7 @@ interface Exports {
   jp_hill_set: (state: number, about: number, n: number) => void
   jp_hill: (state: number, ...layers: number[]) => number
   jp_hill_trees: (state: number, list: number, n: number) => void
-  jp_hill_lift: (state: number, line: number, n: number, gap: number, gauge: number, leave: number) => void
+  jp_hill_lift: (state: number, which: number, line: number, n: number, about: number, m: number) => void
   jp_hill_skip: (state: number) => void
   jp_build: (state: number, stage: number, size: number, rows: number) => number
   jp_frame: (...args: number[]) => void
@@ -222,11 +222,18 @@ export class Game {
       )
       return [at, layer.length]
     })
-    const { line, gap, gauge } = r.lift,
-      at = this.alloc(line.byteLength)
-    new Float32Array(this.e.memory.buffer, at, line.length).set(line)
-    this.e.jp_hill_lift(this.state, at, line.length, gap, gauge, r.start.dir)
-    this.e.blood_free(at, line.byteLength)
+    r.lifts.forEach(({ line, gap, gauge, leave, full, creep, every, stay, seat, sheds: [, top] }, i) => {
+      const n = line.length,
+        way = Math.atan2(line[n - 3] - line[0], line[2] - line[n - 1]),
+        beyond = (top.x - line[n - 3]) * Math.sin(way) - (top.z - line[n - 1]) * Math.cos(way) + top.long / 2
+      const about = [gap, gauge, leave, full, creep, every, stay, seat, beyond, top.wide / 2],
+        at = this.alloc(line.byteLength + about.length * 4)
+      const to = new Float32Array(this.e.memory.buffer, at, line.length + about.length)
+      to.set(line)
+      to.set(about, line.length)
+      this.e.jp_hill_lift(this.state, i, at, line.length, at + line.byteLength, about.length)
+      this.e.blood_free(at, line.byteLength + about.length * 4)
+    })
     this.about = this.alloc(11 * 4)
     this.setHill(r, r.start.x, r.start.z, r.start.dir)
     this.refresh()
@@ -416,7 +423,8 @@ export class Game {
       skid: h[o + 36],
       chunk: h[o + 37],
       ground: h[o + 38],
-      chair: h[o + 39], // how far up the lift, from 0 to 1, or -1 when not on it
+      chair: h[o + 39] < 0 ? -1 : h[o + 39] % 1, // how far up a lift, from 0 to 1, or -1 when not on one
+      lift: Math.floor(h[o + 39]), // and which one
       x: h[U.org] + h[U.rider + 192 + 3],
       z: h[U.org + 2] + h[U.rider + 192 + 11],
     }

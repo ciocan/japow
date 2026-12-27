@@ -4,16 +4,31 @@
 
 import { mkdir } from 'node:fs/promises'
 import { gzipSync } from 'node:zlib'
-import { BIRCH, FIR, heightAt, RIMED, writeResort, type Resort, type Tree } from '../../src/engine/resort'
+import {
+  BIRCH,
+  CABIN,
+  FIR,
+  heightAt,
+  PAIR,
+  QUAD,
+  RIMED,
+  writeResort,
+  type Building,
+  type LiftMap,
+  type Look,
+  type Resort,
+  type Shed,
+  type Tree,
+} from '../../src/engine/resort'
 import { dice } from '../../tests/ride'
 import { DATA, Grid, things, toMap, writePng } from './geo'
 
-const X0 = -700,
-  Z0 = -500,
+const X0 = -1100,
+  Z0 = -2800,
   STEP = 2,
-  COLS = 1001,
-  ROWS = 751,
-  BASE = 440, // below the lowest ground on the map
+  COLS = 1201,
+  ROWS = 1901,
+  BASE = 380, // below the lowest ground on the map
   PAD = 40 // metres of survey kept around the map, so that nothing is made up at its edge
 
 interface Point {
@@ -146,78 +161,223 @@ const snow = bare.map((_, i) => {
   return y + depth(y, pressed[i])
 })
 
-// ── Lift ─────────────────────────────────────────────────────────────────────
+// ── Lifts ────────────────────────────────────────────────────────────────────
 
-const GAP = 4,
-  HANG = 4.2, // the cable over the floor of a station
-  CLEAR = 7.5, // and over the snow anywhere else, so that a chair passes over people's heads
+const GAP = 6,
+  CLEAR = 7.5, // the cable over the snow, so that a chair passes over people's heads
   LOAD = 215, // newtons a metre: the cable with its chairs
   PULL = 150_000 // newtons along it
-const ends = named('Isola No3 Quad'),
-  first = ends[0],
-  last = ends[ends.length - 1],
-  long = Math.hypot(last.x - first.x, last.z - first.z),
-  ux = (last.x - first.x) / long,
-  uz = (last.z - first.z) / long
-// OpenStreetMap's line stops at the outer towers. The cable goes on to the wheels inside the stations.
-const FROM = -30,
-  TO = long + 25
-const along = (s: number): Point => ({ x: first.x + ux * s, z: first.z + uz * s })
-const posts = all
-  .filter((t) => t.tags?.aerialway === 'pylon')
-  .map((t) => toMap({ lat: t.lat!, lon: t.lon! }))
-  .map((p) => ({
+
+/** How each lift runs and looks. Lengths, speeds and people an hour are from Japanese Wikipedia, and the looks are from
+ *  videos of each lift, see docs/resorts/rusutsu.md. */
+interface Plan extends Pick<LiftMap, 'name' | 'seat' | 'full' | 'creep' | 'stay' | 'every' | 'look'> {
+  osm: string
+  real: number // metres of cable
+  ends: [Building, Building]
+  signs: [string, string]
+}
+const quad = { seat: QUAD, full: 4, creep: 1, stay: 22, every: 6 },
+  navy: Look = { post: 'navy', hood: 'cream', gear: 'yellow' }
+const LIFTS: Plan[] = [
+  {
+    ...quad,
+    osm: 'Isola No1 Quad',
+    name: 'No.1 Quad',
+    real: 1732,
+    look: navy,
+    ends: ['hall', 'hall'],
+    signs: ['', ''],
+  },
+  {
+    ...quad,
+    osm: 'Isola No2 Quad',
+    name: 'No.2 Quad',
+    real: 1421,
+    look: navy,
+    ends: ['hall', 'hall'],
+    signs: ['', ''],
+  },
+  {
+    ...quad,
+    osm: 'Isola No3 Quad',
+    name: 'No.3 Quad',
+    real: 1660,
+    look: { post: 'brown', hood: 'white', gear: 'blue' },
+    ends: ['hall', 'hall'],
+    signs: ['ISOLA No.3 QUAD BASE STATION', ''],
+  },
+  {
+    ...quad,
+    full: 5,
+    osm: 'Isola No4 Quad',
+    name: 'No.4 Quad',
+    real: 1140,
+    look: { post: 'brown', hood: 'cream', gear: 'blue' },
+    ends: ['dome', 'stilts'],
+    signs: ['No.4 QUAD BASE STATION', ''],
+  },
+  {
+    // Its chairs are bolted to the rope, so they never slow down.
+    seat: PAIR,
+    full: 2.3,
+    creep: 2.3,
+    stay: 5,
+    every: 7,
+    osm: 'Isola No5 Pair Lift',
+    name: 'No.5 Pair',
+    real: 498,
+    look: { post: 'brown', hood: 'white', gear: 'blue' },
+    ends: ['roof', 'roof'],
+    signs: ['', ''],
+  },
+  {
+    // It may go at 5 m/s, but a rider timed 12 min 30 s, which is this.
+    seat: CABIN,
+    full: 4.15,
+    creep: 0.6,
+    stay: 35,
+    every: 12,
+    osm: 'Isola Gondola',
+    name: 'Isola Gondola',
+    real: 2858,
+    look: { post: 'green', hood: 'white', gear: 'yellow' },
+    ends: ['gable', 'hall'],
+    signs: ['Mt. ISOLA BASE STATION', ''],
+  },
+]
+// The module's clock starts again every 84 seconds, and that has to fall between two chairs.
+for (const l of LIFTS) if (84 % l.every) throw new Error(`${l.name}: 84 s is not a whole number of chairs`)
+const pylons = all.filter((t) => t.tags?.aerialway === 'pylon').map((t) => toMap({ lat: t.lat!, lon: t.lon! })),
+  buildings = all.filter((t) => t.tags?.building && t.geometry).map((t) => t.geometry!.map(toMap))
+
+/** Which way the nearest groomed piste runs, a little way down from a point. */
+function downFrom(at: Point) {
+  let best = { d: Infinity, dir: 0 }
+  for (const { wild, p } of lines) {
+    if (wild) continue
+    const down = survey.at(p[0].x, p[0].z) >= survey.at(p[p.length - 1].x, p[p.length - 1].z) ? p : p.toReversed()
+    for (let n = 0; n < down.length - 1; n++) {
+      const d = Math.hypot(down[n].x - at.x, down[n].z - at.z)
+      if (d >= best.d) continue
+      const to = down.slice(n + 1).find((q) => Math.hypot(q.x - at.x, q.z - at.z) > 45) ?? down[down.length - 1]
+      best = { d, dir: Math.atan2(to.x - at.x, at.z - to.z) }
+    }
+  }
+  return best.dir
+}
+
+const rigs = LIFTS.map(({ osm, real, ends: kinds, signs, ...how }) => {
+  const mapped = named(osm),
+    ends = [mapped[0], mapped[mapped.length - 1]].toSorted((a, b) => survey.at(a.x, a.z) - survey.at(b.x, b.z)),
+    [first, last] = ends,
+    long = Math.hypot(last.x - first.x, last.z - first.z),
+    ux = (last.x - first.x) / long,
+    uz = (last.z - first.z) / long,
+    rise = survey.at(last.x, last.z) - survey.at(first.x, first.z)
+  // OpenStreetMap's lines stop short of the wheels inside the stations, so the cable goes on to its real length.
+  const more = Math.max(real - Math.hypot(long, rise) - 12, 0),
+    FROM = -more * 0.55,
+    TO = long + more * 0.45
+  const along = (s: number): Point => ({ x: first.x + ux * s, z: first.z + uz * s })
+  /** Metres along the lift, and to the right of it. */
+  const beside = (p: Point) => ({
     s: (p.x - first.x) * ux + (p.z - first.z) * uz,
     off: -(p.x - first.x) * uz + (p.z - first.z) * ux,
-  }))
-  .filter((p) => Math.abs(p.off) < 4 && p.s > 5 && p.s < long)
-  .toSorted((a, b) => a.s - b.s)
-  .map((p) => {
-    const q = along(p.s),
-      ground = spot(snow, q.x, q.z)
-    return { x: q.x, z: q.z, s: p.s, ground, top: ground + 9 }
   })
-const stationFloor = [FROM, TO].map((s) => {
-  const q = along(s)
-  return spot(snow, q.x, q.z)
-})
-const held = [
-  { s: FROM, top: stationFloor[0] + HANG },
-  { s: 0, top: stationFloor[0] + HANG },
-  ...posts,
-  { s: long - 2, top: stationFloor[1] + HANG },
-  { s: TO, top: stationFloor[1] + HANG },
-]
-/** Height of the cable: straight between its supports, less the sag of its own weight. */
-function cable(s: number) {
-  let n = 1
-  while (n < held.length - 1 && held[n].s < s) n++
-  const a = held[n - 1],
-    b = held[n],
-    t = (s - a.s) / (b.s - a.s)
-  return mix(a.top, b.top, t) - (LOAD * (s - a.s) * (b.s - s)) / (2 * PULL)
-}
-// Raise whichever towers stand beside a stretch that hangs too low.
-for (let round = 0; round < 400; round++) {
-  let low = 0,
-    at = 0
-  for (let s = 60; s < long - 45; s += 2) {
-    const q = along(s),
-      miss = CLEAR - (cable(s) - spot(snow, q.x, q.z))
-    if (miss > low) [low, at] = [miss, s]
+  const posts = pylons
+    .map(beside)
+    .filter((p) => Math.abs(p.off) < 4 && p.s > 5 && p.s < long)
+    .toSorted((a, b) => a.s - b.s)
+    .map((p) => {
+      const q = along(p.s),
+        ground = spot(snow, q.x, q.z)
+      return { x: q.x, z: q.z, s: p.s, ground, top: ground + 9 }
+    })
+  const hang = how.seat === CABIN ? 3.3 : 4.2, // the cable over the floor of a station
+    floors = [FROM, TO].map((s) => spot(snow, along(s).x, along(s).z))
+  const held = [
+    { s: FROM - 0.01, top: floors[0] + hang },
+    { s: 0, top: floors[0] + hang },
+    ...posts,
+    { s: long - 2, top: floors[1] + hang },
+    { s: TO + 0.01, top: floors[1] + hang },
+  ].toSorted((a, b) => a.s - b.s)
+  /** Height of the cable: straight between its supports, less the sag of its own weight. */
+  const cable = (s: number) => {
+    let n = 1
+    while (n < held.length - 1 && held[n].s < s) n++
+    const a = held[n - 1],
+      b = held[n],
+      t = (s - a.s) / (b.s - a.s)
+    return mix(a.top, b.top, t) - (LOAD * (s - a.s) * (b.s - s)) / (2 * PULL)
   }
-  if (low < 0.05) break
-  const near = posts.toSorted((a, b) => Math.abs(a.s - at) - Math.abs(b.s - at))
-  near[0].top += low * 0.6
-  near[1].top += low * 0.3
-}
-const count = Math.floor((TO - FROM) / GAP) + 1,
-  line = new Float32Array(count * 3)
-for (let i = 0; i < count; i++) {
-  const s = FROM + ((TO - FROM) * i) / (count - 1),
-    q = along(s)
-  line.set([q.x, cable(s) - BASE, q.z], i * 3)
-}
+  // Raise whichever towers stand beside a stretch that hangs too low.
+  for (let round = 0; round < 400; round++) {
+    let low = 0,
+      at = 0
+    for (let s = 60; s < long - 45; s += 2) {
+      const q = along(s),
+        miss = CLEAR - (cable(s) - spot(snow, q.x, q.z))
+      if (miss > low) [low, at] = [miss, s]
+    }
+    if (low < 0.05) break
+    const near = posts.toSorted((a, b) => Math.abs(a.s - at) - Math.abs(b.s - at))
+    near[0].top += low * 0.6
+    near[1].top += low * 0.3
+  }
+  const count = Math.floor((TO - FROM) / GAP) + 1,
+    line = new Float32Array(count * 3)
+  for (let i = 0; i < count; i++) {
+    const s = FROM + ((TO - FROM) * i) / (count - 1),
+      q = along(s)
+    line.set([q.x, cable(s) - BASE, q.z], i * 3)
+  }
+  /** A station, squared up with the lift. OpenStreetMap has the outlines of most of them. */
+  const station = (top: 0 | 1): Shed => {
+    const end = ends[top],
+      kind = kinds[top],
+      around = buildings
+        .map((p) => ({ p: p.map(beside), away: Math.min(...p.map((q) => Math.hypot(q.x - end.x, q.z - end.z))) }))
+        .toSorted((q, r) => q.away - r.away)[0],
+      known = around.away < 26 && (kind === 'hall' || kind === 'gable')
+    // Without an outline the wheels are at one end, and the rest covers the chairs that come in.
+    const least = kind === 'dome' ? 20 : kind === 'stilts' ? 18 : 12,
+      s = known ? around.p.map((q) => q.s) : top ? [TO + 2 - least, TO + 2] : [FROM - 2, FROM - 2 + least],
+      wide = known ? 2 * Math.min(...[Math.min, Math.max].map((f) => Math.abs(f(...around.p.map((q) => q.off))))) : 0
+    const from = Math.min(...s),
+      to = Math.max(...s),
+      middle = along((from + to) / 2)
+    return {
+      kind,
+      sign: signs[top],
+      x: middle.x,
+      z: middle.z,
+      floor: floors[top] - BASE,
+      wide: Math.min(Math.max(16, wide), 26),
+      long: known ? Math.min(Math.max(to - from, 20), 45) : to - from,
+      high: kind === 'gable' ? 17 : top ? 8.5 : 9.5,
+    }
+  }
+  const map: LiftMap = {
+    ...how,
+    line,
+    gap: (TO - FROM) / (count - 1),
+    gauge: 5.2,
+    towers: posts.map((p) => ({ x: p.x, z: p.z, ground: p.ground - BASE, top: p.top - BASE })),
+    sheds: [station(0), station(1)],
+    leave: downFrom(along(TO)),
+  }
+  const clear = Math.min(
+    ...Array.from(
+      { length: Math.floor(long - 120) },
+      (_, i) => cable(i + 65) - 3.5 - spot(snow, along(i + 65).x, along(i + 65).z),
+    ),
+  )
+  console.log(
+    `${how.name}: cable ${Math.hypot(TO - FROM, rise).toFixed(0)} m of ${real}, ${posts.length} towers up to ${Math.max(...posts.map((p) => p.top - p.ground)).toFixed(0)} m, seats clear the snow by ${clear.toFixed(1)}, stations ${map.sheds.map((q) => `${q.kind} ${q.long.toFixed(0)} by ${q.wide.toFixed(0)}`).join(' and ')}`,
+  )
+  return { map, posts, along, beside, FROM, TO, long }
+})
 
 // ── Trees ────────────────────────────────────────────────────────────────────
 
@@ -257,19 +417,18 @@ const roll = dice(20261227),
         for (const t of bins.get(bin(x, z) + a + 1000 * b) ?? []) if (Math.hypot(t.x - x, t.z - z) < r) return false
     return true
   }
-  const towers = [...posts, along(FROM), along(0), along(long), along(TO)]
+  const towers = rigs.flatMap((r) => [...r.posts, r.along(r.FROM), r.along(0), r.along(r.long), r.along(r.TO)])
   const add = (x: number, z: number, tall: number, room: number) => {
     if (x < X0 + 4 || z < Z0 + 4 || x > X0 + (COLS - 3) * STEP || z > Z0 + (ROWS - 3) * STEP) return
     if (spot(pressed, x, z) > 0.02 || !free(x, z, room)) return
-    // The lift has a lane of its own through the forest: 3.8 m to the outside of a chair, and then room for the crown,
+    // A lift has a lane of its own through the forest: 3.8 m to the outside of a chair, and then room for the crown,
     // which reaches 0.35 of the height of a birch.
-    const s = (x - first.x) * ux + (z - first.z) * uz,
-      off = Math.abs(-(x - first.x) * uz + (z - first.z) * ux)
-    if (
-      (off < Math.max(6.5, 4.4 + tall * 0.35) && s > FROM && s < TO) ||
-      towers.some((p) => Math.hypot(p.x - x, p.z - z) < 7)
-    )
-      return
+    const lane = Math.max(6.5, 4.4 + tall * 0.35)
+    if (towers.some((p) => Math.abs(p.x - x) < 7 && Math.hypot(p.x - x, p.z - z) < 7)) return
+    for (const r of rigs) {
+      const { s, off } = r.beside({ x, z })
+      if (Math.abs(off) < lane && s > r.FROM && s < r.TO) return
+    }
     const y = spot(bare, x, z),
       name = kindAt(x, z)
     const firs = /トドマツ植林/.test(name)
@@ -304,7 +463,7 @@ const roll = dice(20261227),
   const seen = trees.length
   // The canopy map runs crowns that touch together, so fill in between. How far apart trees stand is a guess, for
   // somebody who has ridden there to judge: 4.5 m where they are small and 7 m where they are tall.
-  for (let n = 0; n < 400_000; n++) {
+  for (let n = 0; n < 1_200_000; n++) {
     const x = X0 + roll() * (COLS - 1) * STEP,
       z = Z0 + roll() * (ROWS - 1) * STEP,
       h = spot(wood, x, z)
@@ -332,7 +491,7 @@ for (const t of trees) {
       z = t.z + lz * s,
       // Where the ground falls away the shadow has further to go.
       y = root + t.tall * 0.55 - s * Math.tan(up)
-    if (x < X0 || z < Z0 || x > X0 + 2000 || z > Z0 + 1500) break
+    if (x < X0 || z < Z0 || x > X0 + (COLS - 1) * STEP || z > Z0 + (ROWS - 1) * STEP) break
     const over = (y - spot(snow, x, z)) / t.tall
     if (over < -0.62) break
     const r = t.tall * wide * Math.max(1 - Math.abs(over) * 1.5, 0.12)
@@ -382,33 +541,9 @@ const byte = (v: Float32Array) => Uint8Array.from(v, (x) => Math.round(Math.min(
 const land = await Grid.load('horizon-60m'),
   farCols = Math.floor((land.cols - 1) / 2) + 1
 const view = named('Heavenly View')
-/** The station buildings, squared up with the lift. OpenStreetMap has their outlines. */
-const sheds = [first, last].map((end, top) => {
-  const around = all
-    .filter((t) => t.tags?.building && t.geometry)
-    .map((t) => t.geometry!.map(toMap))
-    .map((p) => ({ p, away: Math.min(...p.map((q) => Math.hypot(q.x - end.x, q.z - end.z))) }))
-    .toSorted((q, r) => q.away - r.away)[0].p
-  const s = around.map((q) => (q.x - first.x) * ux + (q.z - first.z) * uz),
-    w = around.map((q) => -(q.x - first.x) * uz + (q.z - first.z) * ux)
-  const from = Math.min(...s),
-    to = Math.max(...s),
-    middle = along((from + to) / 2)
-  console.log(
-    `${top ? 'top' : 'bottom'} station: ${from.toFixed(0)} to ${to.toFixed(0)} m along the line of ${long.toFixed(0)}, ${Math.min(...w).toFixed(0)} to ${Math.max(...w).toFixed(0)} m across`,
-  )
-  return {
-    x: middle.x,
-    z: middle.z,
-    floor: stationFloor[top] - BASE,
-    wide: Math.max(16, 2 * Math.min(Math.abs(Math.min(...w)), Math.abs(Math.max(...w)))),
-    long: Math.max(to - from, 20),
-    high: top ? 8.5 : 9.5,
-  }
-})
 /** The ride starts on Heavenly View, far enough down it to be clear of the top station. */
 const start = (() => {
-  const [, top] = sheds,
+  const [, top] = rigs.find((r) => r.map.name === 'No.3 Quad')!.map.sheds,
     room = Math.hypot(top.wide, top.long) / 2 + 8
   for (let i = 1; i < view.length; i++) {
     const a = view[i - 1],
@@ -422,22 +557,29 @@ const start = (() => {
   }
   throw new Error('Heavenly View never leaves the top station')
 })()
-/** The pistes that lie on the map, and the one lift that runs. Each name stands halfway along. */
-const names = all
+/** The pistes that lie on the map, and the lifts. Each name stands halfway along the longest line that has it. */
+const measured = all
   .filter((t) => t.tags?.['piste:type'] && t.tags['name:en'] && t.geometry)
-  .map((t) => ({ text: t.tags!['name:en'], p: t.geometry!.map(toMap) }))
+  .map((t) => ({ text: t.tags!['name:en'].replace('-', ' '), p: t.geometry!.map(toMap) }))
   .filter(({ p }) =>
     p.every((q) => q.x > X0 && q.z > Z0 && q.x < X0 + (COLS - 1) * STEP && q.z < Z0 + (ROWS - 1) * STEP),
   )
   .map(({ text, p }) => {
     const lengths = p.map((q, i) => (i ? Math.hypot(q.x - p[i - 1].x, q.z - p[i - 1].z) : 0))
-    let left = lengths.reduce((a, b) => a + b, 0) / 2,
+    return { text, p, lengths, sum: lengths.reduce((a, b) => a + b, 0) }
+  })
+  .toSorted((a, b) => b.sum - a.sum)
+const names = measured
+  .filter((m, i) => measured.findIndex((o) => o.text === m.text) === i)
+  .map(({ text, p, lengths, sum }) => {
+    let left = sum / 2,
       i = 1
     while (i < p.length - 1 && left > lengths[i]) left -= lengths[i++]
     const k = left / lengths[i]
-    return { text, x: p[i - 1].x + (p[i].x - p[i - 1].x) * k, z: p[i - 1].z + (p[i].z - p[i - 1].z) * k, lift: false }
+    return { text, x: mix(p[i - 1].x, p[i].x, k), z: mix(p[i - 1].z, p[i].z, k), lift: false }
   })
-names.push({ text: 'No.3 Quad', x: along(long / 2).x, z: along(long / 2).z, lift: true })
+for (const { map, along, long } of rigs)
+  names.push({ text: map.name, x: along(long / 2).x, z: along(long / 2).z, lift: true })
 const resort: Resort = {
   cols: COLS,
   rows: ROWS,
@@ -458,13 +600,7 @@ const resort: Resort = {
   sun: byte(grid((o) => sunlight[o])),
   sky: byte(grid((o) => 1 - 0.5 * cover[o])),
   trees,
-  lift: {
-    line,
-    gap: (TO - FROM) / (count - 1),
-    gauge: 5.2,
-    towers: posts.map((p) => ({ x: p.x, z: p.z, ground: p.ground - BASE, top: p.top - BASE })),
-  },
-  sheds,
+  lifts: rigs.map((r) => r.map),
   names,
   far: {
     cols: farCols,
@@ -483,8 +619,8 @@ const resort: Resort = {
 const deg = (rise: number, run: number) => (Math.atan2(rise, run) * 180) / Math.PI
 const off: number[] = []
 for (let n = 0; n < 4000; n++) {
-  const x = X0 + 40 + roll() * 1920,
-    z = Z0 + 40 + roll() * 1420,
+  const x = X0 + 40 + roll() * ((COLS - 1) * STEP - 80),
+    z = Z0 + 40 + roll() * ((ROWS - 1) * STEP - 80),
     a = roll() * Math.PI * 2,
     bx = x + Math.cos(a) * 30,
     bz = z + Math.sin(a) * 30
@@ -497,7 +633,15 @@ console.log(
   `inclines over 30 m against the survey: half within ${off[2000].toFixed(2)} deg, 95% within ${off[3800].toFixed(2)}, most ${off[3999].toFixed(1)}`,
 )
 if (off[3800] > 1) throw new Error('The snow has changed the slopes too much')
-for (const name of ['Heavenly View', 'Heavenly Ridge A', 'Heavenly Ridge B']) {
+for (const name of [
+  'Heavenly View',
+  'Heavenly Ridge A',
+  'Heavenly Ridge B',
+  'Isola Grand',
+  'Steamboat-A',
+  'Steamboat-B',
+  'Furikozawa',
+]) {
   const p = named(name)
   let run = 0,
     steep = 0
@@ -512,19 +656,6 @@ for (const name of ['Heavenly View', 'Heavenly Ridge A', 'Heavenly Ridge B']) {
     `${name}: ${run.toFixed(0)} m, ${deg(Math.abs(h[0] - h[h.length - 1]), h.length).toFixed(1)} deg on average, ${deg(steep, 30).toFixed(1)} at the steepest`,
   )
 }
-console.log(
-  'towers, metres high:',
-  posts.map((p) => (p.top - p.ground).toFixed(0)).join(' '),
-  '| chairs clear the snow by',
-  Math.min(
-    ...Array.from({ length: Math.floor(long - 120) }, (_, i) => {
-      const q = along(i + 65)
-      return cable(i + 65) - 3.5 - spot(snow, q.x, q.z)
-    }),
-  ).toFixed(1),
-  'm at least',
-)
-
 const out = new URL('../../public/resorts/', import.meta.url).pathname
 await mkdir(out, { recursive: true })
 const packed = gzipSync(writeResort(resort), { level: 9 })
@@ -555,6 +686,6 @@ const inks = [
 ]
 for (const t of trees)
   data.set(inks[t.kind], (Math.round((t.z - Z0) / STEP) * COLS + Math.round((t.x - X0) / STEP)) * 3)
-for (const p of posts)
+for (const p of rigs.flatMap((r) => r.posts))
   data.set([230, 30, 20], (Math.round((p.z - Z0) / STEP) * COLS + Math.round((p.x - X0) / STEP)) * 3)
 await Bun.write(`${DATA}baked.png`, writePng({ w: COLS, h: ROWS, channels: 3, data }))

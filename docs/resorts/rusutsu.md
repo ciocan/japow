@@ -121,3 +121,31 @@ The sea shows behind Lake Toya.
 | Photos and videos linked here                                                        | Looking only                | They belong to the people who took them. Nothing from them is copied into the game                             |
 
 [fr]: https://www.remontees-mecaniques.net/bdd/reportage-tsd4b-isola-n-3-nippon-cable-5835.html
+
+## The other Isola lifts
+
+[Japanese Wikipedia](https://ja.wikipedia.org/wiki/ルスツリゾート) lists how they run. The last two columns are ours: the cable in the game, and the towers that OpenStreetMap has.
+
+| Lift          | Seats | Length  | Speed   | An hour | Built | Hood | In the game | Towers |
+| ------------- | ----- | ------- | ------- | ------- | ----- | ---- | ----------- | ------ |
+| No.1 Quad     | 4     | 1,732 m | 4.0 m/s | 2,400   | 1989  | yes  | 1,723 m     | 21     |
+| No.2 Quad     | 4     | 1,421 m | 4.0 m/s | 2,400   | 1990  | yes  | 1,409 m     | 19     |
+| No.4 Quad     | 4     | 1,140 m | 5.0 m/s | 2,400   | 1996  | yes  | 1,128 m     | 16     |
+| No.5 Pair     | 2     | 498 m   | 2.3 m/s | 1,028   | 2006  | no   | 499 m       | 6      |
+| Isola Gondola | 6     | 2,858 m | 5.0 m/s | 1,800   | 1988  |      | 2,846 m     | 24     |
+
+- A rider [timed](https://blog.ymsro.com/2018/03/Rusutsu-Lift-Gondola-time.html) the No.1 Quad at 7 min 20 s and the gondola at 12 min 30 s. At 5 m/s the gondola would need under 10 minutes, so it ran at about 4.
+- [One lift catalogue](https://signallift1.com/ski-resort-dictionary/liftpb/liftpb1/) counts 29 towers on the gondola, five more than OpenStreetMap has.
+- The No.5 Pair runs only for part of the season.
+- OpenStreetMap has no buildings at the top of the No.4 Quad or at either end of the No.5 Pair, so the game draws a low roof there.
+
+### How they look
+
+From videos of the lifts, looked at and not copied: [the gondola](https://www.youtube.com/watch?v=BMzxohQQntE) and [again](https://www.youtube.com/watch?v=zbBXAhuinRQ), [No.1](https://www.youtube.com/watch?v=Y9brA7DjEjQ), [No.2](https://www.youtube.com/watch?v=YOeI3sYYfrk), [No.4](https://www.youtube.com/watch?v=wcnoaTl7LyY) and [under the No.5](https://www.youtube.com/watch?v=iXtuHM6fUmE).
+
+- All towers are one tapered square post with grey arms. On top is a beam on zigzag legs. The posts are navy on the No.1 and No.2, dark brown on the No.3, No.4 and No.5, and dark green on the gondola.
+- Gondola cabins are crimson with smoked brown glass and a dark band under it. White letters read ルスツ高原 with a number, 51 and 61 for example. The hanger is grey and swings out to one side. The cabins of the East gondolas look the same.
+- The gondola's bottom station is grey with a steep pointed front, a black ladder up each edge and a yellow panel that reads "Mt. ISOLA BASE STATION". A low white building with blue columns stands before it. The machinery inside is yellow.
+- The No.1 and No.2 have cream lower halves on their hoods, and yellow machinery.
+- The No.4 starts from a round brown station on square legs with a dome of black glass. An arm along the lift reads "No4 QUAD BASE STATION", and a log cabin stands beside it. It ends in a grey box on short legs with two doorways framed in blue.
+- No picture found so far shows a sign on the No.1 or No.2, or the top station of the gondola.

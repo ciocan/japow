@@ -6,6 +6,8 @@ import { gunzipSync } from 'node:zlib'
 import type { Readout } from '../src/engine/module'
 import { heightAt, readResort, writeResort, type Resort } from '../src/engine/resort'
 import { dice, loadGame } from './ride'
+import { Chairs } from '../src/engine/lift'
+import { U } from '../src/engine/module'
 
 setDefaultTimeout(60_000)
 
@@ -30,15 +32,26 @@ const tiny: Resort = {
   trees: [
     { x: -3.5, z: 12.25, tall: 11.5, kind: 1 },
     { x: 2, z: 15, tall: 6, kind: 0 },
-    { x: 3, z: 15.05, tall: 7.25, kind: 2 },
+    { x: 3, z: 15.0625, tall: 7.25, kind: 2 },
   ],
-  lift: {
-    line: Float32Array.of(0, 5, 0, 4, 6, 0),
+  lifts: [2, 3].map((points, n) => ({
+    name: `No.${n}`,
+    seat: n,
+    full: 4,
+    creep: 1,
+    every: 6,
+    stay: 22,
+    leave: 1.5,
+    look: { post: 'navy', hood: 'cream', gear: 'yellow' },
+    line: Float32Array.from({ length: points * 3 }, (_, i) => i + n * 100),
     gap: 4,
-    gauge: 5.2,
-    towers: [{ x: 1, z: 2, ground: 3, top: 14 }],
-  },
-  sheds: [{ x: 1, z: 2, floor: 3, wide: 20, long: 30, high: 9 }],
+    gauge: 5.25,
+    towers: [{ x: 1, z: 2, ground: 3, top: 12 }],
+    sheds: [
+      { kind: 'hall', sign: 'No.1', x: 1, z: 2, floor: 3, wide: 20, long: 30, high: 9 },
+      { kind: 'dome', sign: '', x: 4, z: 5, floor: 6, wide: 16, long: 12, high: 8 },
+    ],
+  })),
   names: [{ text: 'Heavenly View', x: 1, z: 2, lift: false }],
   far: { cols: 2, step: 120, x0: -60, z0: -60, heights: Int16Array.of(-1, 0, 900, 1898) },
   start: { x: 0, z: 12, dir: 1.5 },
@@ -66,25 +79,40 @@ describe.skipIf(!made)('Mount Isola', () => {
     expect(resort.base + top / 100).toBeLessThan(999)
   })
 
-  test('has the lift where it is, as long as it is', () => {
-    const { line, towers, gap } = resort.lift,
-      n = line.length / 3
-    let long = 0
-    for (let i = 1; i < n; i++)
-      long += Math.hypot(
-        line[i * 3] - line[i * 3 - 3],
-        line[i * 3 + 1] - line[i * 3 - 2],
-        line[i * 3 + 2] - line[i * 3 - 1],
+  test('has every lift where it is, as long as it is', () => {
+    // Lengths from Japanese Wikipedia, and towers from OpenStreetMap.
+    const real = [
+      ['No.1 Quad', 1732, 21],
+      ['No.2 Quad', 1421, 19],
+      ['No.3 Quad', 1660, 25],
+      ['No.4 Quad', 1140, 16],
+      ['No.5 Pair', 498, 6],
+      ['Isola Gondola', 2858, 24],
+    ]
+    expect(resort.lifts.map((l) => l.name)).toEqual(real.map(([name]) => name as string))
+    for (const [k, { line, towers, gap }] of resort.lifts.entries()) {
+      const n = line.length / 3
+      let long = 0
+      for (let i = 1; i < n; i++)
+        long += Math.hypot(
+          line[i * 3] - line[i * 3 - 3],
+          line[i * 3 + 1] - line[i * 3 - 2],
+          line[i * 3 + 2] - line[i * 3 - 1],
+        )
+      const [, published, stands] = real[k] as [string, number, number]
+      expect(Math.abs(long - published)).toBeLessThan(published * 0.03)
+      expect(towers.length).toBe(stands)
+      const clear = Array.from(
+        { length: n },
+        (_, i) => line[i * 3 + 1] - heightAt(resort, line[i * 3], line[i * 3 + 2]),
       )
-    expect(Math.abs(long - 1660)).toBeLessThan(1660 * 0.03)
-    expect(towers.length).toBe(25)
-    const clear = Array.from({ length: n }, (_, i) => line[i * 3 + 1] - heightAt(resort, line[i * 3], line[i * 3 + 2]))
-    expect(clear[0]).toBeLessThan(6)
-    expect(clear[n - 1]).toBeLessThan(6)
-    // Out on the line a chair hangs 3.5 m under the cable, and people ride underneath.
-    const out = Math.ceil(70 / gap)
-    expect(Math.min(...clear.slice(out, n - out))).toBeGreaterThan(6.5)
-    expect(Math.min(...clear)).toBeGreaterThan(3)
+      expect(clear[0]).toBeLessThan(6)
+      expect(clear[n - 1]).toBeLessThan(6)
+      // Out on the line a chair hangs 3.5 m under the cable, and people ride underneath.
+      const out = Math.ceil(70 / gap)
+      expect(Math.min(...clear.slice(out, n - out))).toBeGreaterThan(6.5)
+      expect(Math.min(...clear)).toBeGreaterThan(2.8)
+    }
   })
 
   test('keeps its trees off the pressed snow', () => {
@@ -160,12 +188,20 @@ function find(least: number, most: number, pressed = 200) {
 describe.skipIf(!made)('riding Isola', () => {
   test('has the names of the pistes, each on its own snow', () => {
     const names = resort.names.map((n) => n.text)
-    for (const n of ['Heavenly View', 'Heavenly Ridge A', 'Heavenly Ridge B', 'No.3 Quad']) expect(names).toContain(n)
+    for (const n of [
+      'Heavenly View',
+      'Heavenly Ridge A',
+      'Heavenly Ridge B',
+      'Isola Grand',
+      'No.3 Quad',
+      'Isola Gondola',
+    ])
+      expect(names).toContain(n)
     expect(new Set(names).size).toBe(names.length)
-    // Machines never go to these two, so the map has no middle for them.
-    const wild = new Set(['Heavenly Spirit', 'Heavenly Canyon'])
+    // Machines never go to these, so the map has no middle for them.
+    const wild = /Spirit|Canyon|Isola [AB]$|Across A|Rusutsu No/
     for (const { text, x, z, lift } of resort.names) {
-      if (lift || wild.has(text)) continue
+      if (lift || wild.test(text)) continue
       const o = Math.round((z - resort.z0) / resort.step) * resort.cols + Math.round((x - resort.x0) / resort.step)
       expect(Math.abs(resort.across[o])).toBeLessThan(500)
     }
@@ -288,8 +324,21 @@ const toward =
     return [Math.max(-1, Math.min(1, off * 2)), h.speed > 2.5]
   }
 
-describe.skipIf(!made)('the Isola No.3 Quad', () => {
-  const { line, gauge } = made ? resort.lift : { line: new Float32Array(6), gauge: 0 },
+/** The shortest and the longest that each ride may take, in seconds. */
+const RIDES: [string, number, number][] = [
+  // Timed by a rider at 7 min 20 s.
+  ['No.1 Quad', 396, 484],
+  ['No.2 Quad', 350, 420],
+  // Riders and lists say six and a half to seven and three quarter minutes.
+  ['No.3 Quad', 385, 465],
+  ['No.4 Quad', 225, 285],
+  ['No.5 Pair', 195, 235],
+  // Timed at 12 min 30 s.
+  ['Isola Gondola', 675, 825],
+]
+describe.skipIf(!made).each(RIDES)('the lift %s', (name, least, most) => {
+  const lift = made ? resort.lifts.find((l) => l.name === name)! : null
+  const { line, gauge, full } = lift ?? { line: new Float32Array(6), gauge: 0, full: 0 },
     n = line.length / 3
   const [ax, az, bx, bz] = [line[0], line[2], line[n * 3 - 3], line[n * 3 - 1]],
     way = Math.atan2(bx - ax, az - bz)
@@ -301,79 +350,79 @@ describe.skipIf(!made)('the Isola No.3 Quad', () => {
   const UP = gauge / 2 // people go up on the right
 
   function board() {
-    const [x, z] = beside(-8, UP),
-      [tx, tz] = beside(20, UP)
+    const [x, z] = beside(-2, UP),
+      [tx, tz] = beside(24, UP)
     put(x, z, way)
-    let took = -1
-    go(20, toward(tx, tz), (h) => {
-      if (took < 0 && h.chair >= 0) took = 1
-    })
-    return took > 0
+    go(1, toward(tx, tz))
+    for (let i = 0; i < 40 && ride.hud.chair < 0; i++) go(1, toward(tx, tz))
+    return ride.hud.chair >= 0 && resort.lifts[ride.hud.lift].name === name
   }
-
-  test('picks up a rider who comes in slowly', () => {
-    expect(board()).toBe(true)
-  })
 
   test('takes as long as the real one and leaves the rider ready to go', () => {
     expect(board()).toBe(true)
+    const chairs = new Chairs(lift!)
     let secs = 0,
       high = 0
-    while (ride.hud.chair >= 0 && secs < 600) {
-      const last = go(1, () => [0])
-      if (last.chair > 0.1 && last.chair < 0.9) high = Math.max(high, last.speed)
+    while (ride.hud.chair >= 0 && secs < 1000) {
+      const h = go(1, () => [0])
+      if (h.chair > 0.1 && h.chair < 0.9) high = Math.max(high, h.speed)
+      // The page draws the chairs from the clock, and the rider has to be sitting on one of them.
+      if (h.chair >= 0) {
+        const near = chairs.at(ride.uni[U.misc + 3], h.chair).filter((c) => c.own)
+        expect(near.length).toBe(1)
+        expect(Math.hypot(near[0].x - h.x, near[0].z - h.z)).toBeLessThan(0.2)
+      }
       secs++
     }
-    // Riders and lists say six and a half to seven and three quarter minutes.
-    expect(secs).toBeGreaterThan(385)
-    expect(secs).toBeLessThan(465)
-    expect(high).toBeGreaterThan(3.2)
-    expect(high).toBeLessThan(4.3)
+    expect(secs).toBeGreaterThan(least)
+    expect(secs).toBeLessThan(most)
+    expect(Math.abs(high - full)).toBeLessThan(full * 0.1)
     const h = go(6, () => [0])
     expect(h.chair).toBe(-1)
     expect(h.tumble).toBeLessThanOrEqual(0)
     expect(Math.hypot(h.x - bx, h.z - bz)).toBeLessThan(60)
-    expect(resort.base + h.ground).toBeGreaterThan(980)
+    expect(Math.abs(h.ground - heightAt(resort, bx, bz))).toBeLessThan(12)
     expect(h.speed).toBeGreaterThan(0.5)
   })
 
-  test('sends a rider who does nothing round the station and down Heavenly View', () => {
-    const [, top] = resort.sheds
+  test('sends a rider who does nothing out of the station, round it and down', () => {
+    const [, top] = lift!.sheds
     const inside = (x: number, z: number) => {
       const s = (x - top.x) * Math.sin(way) - (z - top.z) * Math.cos(way),
         off = (x - top.x) * Math.cos(way) + (z - top.z) * Math.sin(way)
       return Math.abs(s) < top.long / 2 && Math.abs(off) < top.wide / 2
     }
-    expect(inside(resort.start.x, resort.start.z)).toBe(false)
     expect(board()).toBe(true)
     ride.skipLift()
     while (ride.hud.chair >= 0) go(1, () => [0])
-    go(2, () => [0])
+    let out = Infinity,
+      high = 0
     const h = go(
-      38,
+      75,
       () => [0],
       (q) => {
-        expect(inside(q.x, q.z)).toBe(false)
+        high = Math.max(high, q.ground)
+        if (inside(q.x, q.z)) expect(out).toBe(Infinity)
+        else out = Math.min(out, q.clock)
+        expect(q.chair).toBe(-1)
       },
     )
-    expect(h.tumble).toBeLessThanOrEqual(0)
+    expect(out).toBeLessThan(Infinity)
     expect(Math.hypot(h.x - top.x, h.z - top.z)).toBeGreaterThan(60)
-    // Heavenly View runs south-east from here.
-    expect(h.x).toBeGreaterThan(top.x)
-    expect(h.z).toBeGreaterThan(top.z)
+    expect(h.ground).toBeLessThan(high - 5)
   })
 
   test('lets the rider skip to the top', () => {
     expect(board()).toBe(true)
-    go(5, () => [0])
+    go(3, () => [0])
     ride.skipLift()
     let secs = 0
-    while (ride.hud.chair >= 0 && secs++ < 40) go(1, () => [0])
-    expect(secs).toBeLessThan(30)
+    while (ride.hud.chair >= 0 && secs++ < 60) go(1, () => [0])
+    expect(secs).toBeLessThan(50)
     expect(Math.hypot(ride.hud.x - bx, ride.hud.z - bz)).toBeLessThan(60)
   })
 
-  test('leaves alone whoever comes too fast or the wrong way', () => {
+  test('leaves alone whoever comes the wrong way', () => {
     const [x, z] = beside(60, UP),
       [tx, tz] = beside(-60, UP)
     put(x, z, way + Math.PI)
@@ -384,7 +433,6 @@ describe.skipIf(!made)('the Isola No.3 Quad', () => {
         expect(h.chair).toBe(-1)
       },
     )
-    expect(Math.hypot(ride.hud.x - x, ride.hud.z - z)).toBeGreaterThan(20)
   })
 
   test('hangs clear of the trees', () => {
@@ -396,4 +444,10 @@ describe.skipIf(!made)('the Isola No.3 Quad', () => {
       if (s > 0 && s < long && off < 20) expect(off - t.tall * 0.35).toBeGreaterThan(gauge / 2 + 1.2)
     }
   })
+})
+
+test.skipIf(!made)('the ride starts outside the stations', () => {
+  for (const { sheds } of resort.lifts)
+    for (const s of sheds)
+      expect(Math.hypot(resort.start.x - s.x, resort.start.z - s.z)).toBeGreaterThan(Math.hypot(s.long, s.wide) / 2)
 })

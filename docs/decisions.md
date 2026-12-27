@@ -143,10 +143,13 @@ The design is in [the Rusutsu test design](superpowers/specs/2026-12-27-rusutsu-
 - **The sun stands where it does at half past ten on a February morning, on a clear day.** Claude. The shadows are worked out once, for that hour only.
 - **Trees that touch on the canopy map are filled in at 4.5 to 7 m apart.** Claude, and a guess. Radu should judge it by riding between them.
 - **Speed on a resort comes only from the slope, with a little more wind than in the main game.** Claude. Straight down Ridge A without turning stays under 110 km/h.
-- **Getting off the lift steers itself for 12 seconds unless the player does.** Claude. The ground rises past the top station, so the way down from there leads back under the chairs. The board goes straight on, then round the station to Heavenly View.
+- **Getting off a lift steers itself unless the player does.** Claude. The way down from a top station often leads back under the chairs. The board goes straight out, past the side of the station and on to the nearest piste, until it is 45 m away.
 - **A small map and a view from above.** Radu asked for both. The ride stands still while the view from above is open.
 - **The small map has three sizes, and every button has a key, with Tab for the map.** Radu asked for both. The sizes are Claude's: 300 m, 620 m and the whole mountain, with north up. M is the sound in every mode.
 - **The view from above starts at the lifts.** Claude. It looks west, from the lifts at the bottom towards the summit.
 - **Station walls do not stop the rider.** Claude. It is a test, and nobody should get stuck in a shed.
-- **Only the No.3 Quad runs.** Claude. The other lifts, their stations and all signs are still missing.
+- **All of Isola is one map, with every lift running.** Radu asked to go on after the test. The design is in [finished Isola](superpowers/specs/2026-12-27-finished-isola-design.md). Signs and restaurants are still missing.
+- **The gondola runs at 4.15 m/s, not the 5 m/s it may do.** Claude. That makes the ride last the 12 min 30 s that a rider timed.
+- **Every lift looks as it does in videos of it.** Radu asked for the details in the pictures. The colours, towers, cabins and stations are matched by eye.
+- **Station names and the name on the cabins are in plain letters, not the resort's logo.** Claude. Both need the resort's permission before this is published.
 - **The map stays out of git and the work stays off `main`** until the licences are settled. Agreed.

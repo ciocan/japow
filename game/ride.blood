@@ -114,7 +114,7 @@ pub fn Game.ride(mut g: Game, mut px: [f32], dt: f32) {
             if g.hill() {
                 // On the flat there is no way down to find. A board that hardly moves is stepped round by hand.
                 let steep = sat(sqrt(spot.dx * spot.dx + spot.dz * spot.dz) * 9.0 - 0.3)
-                let (home, pull) = g.lift.homing(way_down(spot.dx, spot.dz), steep)
+                let (home, pull) = g.lift.homing(r.p, way_down(spot.dx, spot.dz), steep)
                 r.dir += wrap_angle(home - r.dir) * (1.0 - min(abs(want) * 2.7, 1.0)) * 1.1 * pull * (1.0 - r.press) * dt
                 r.dir += want * 2.2 * sat(1.0 - vf / 4.5) * dt
             } else {

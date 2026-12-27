@@ -1,7 +1,7 @@
 // Draws a real mountain: the country around it, the ground in squares that are finer close to the camera, and the
 // trees beyond the few that the module looks after.
 
-import { Chairs, shapes } from './lift'
+import { Chairs, seatOf, seats, still } from './lift'
 import type { Game } from './module'
 import { BIRCH, FIR, heightAt, RIMED, type Resort } from './resort'
 import type { Renderer } from './render'
@@ -14,7 +14,7 @@ const QUADS = 32, // along each side of a square of ground
   BUCKET = 50, // metres along the squares that trees are kept in
   MOST = 14_000, // trees in one picture
   RAYS = 1440, // directions the country around is measured in
-  RINGS = 104,
+  RINGS = 132,
   SECTORS = 24,
   CLOSE = 700, // metres from the middle of the map to the nearest ring, and to the furthest
   AWAY = 33_000
@@ -160,6 +160,11 @@ const PATCH_VS = S.PATCH_VS.replace('vec2(b.w, hole.x - 0.35 + aAt.x)', 'vec2(b.
 // The mountains on the skyline are real ones here.
 const SKY_FS = S.SKY_FS.replace('if (d.z < -0.15 && haze > 0.02)', 'if (false)')
 
+interface Part {
+  vao: WebGLVertexArrayObject
+  count: number
+}
+
 interface Planted {
   x: number
   y: number
@@ -178,7 +183,7 @@ export class Hill {
   private readonly ground: WebGLVertexArrayObject
   private readonly corners: WebGLBuffer
   private readonly count: number
-  private readonly tiles = new Float32Array(400 * 3)
+  private readonly tiles = new Float32Array(600 * 3)
   private readonly far: WebGLVertexArrayObject
   private readonly sector: number
   private readonly woods = new Map<number, Planted[]>()
@@ -186,9 +191,9 @@ export class Hill {
   private readonly list = new Float32Array(MOST * 8)
   private readonly buffer: WebGLBuffer
   private kept = { x: Infinity, z: Infinity }
-  private readonly chairs: Chairs
-  private readonly parts: { vao: WebGLVertexArrayObject; count: number }[]
-  private readonly hung = new Float32Array(400 * 8)
+  private readonly lifts: { chairs: Chairs; seat: number; stands: Part; ball: [number, number, number, number] }[]
+  private readonly seats: (Part | null)[][]
+  private readonly hung = new Float32Array(2000 * 8)
   private readonly hooks: WebGLBuffer
   private readonly corner: [number, number]
 
@@ -236,8 +241,7 @@ export class Hill {
     ;({ vao: this.far, sector: this.sector } = this.country())
     this.buffer = gl.createBuffer()
     this.hooks = gl.createBuffer()
-    this.chairs = new Chairs(map)
-    this.parts = Object.values(shapes(map)).map(({ v, ix }) => {
+    const part = ({ v, ix }: { v: number[]; ix: number[] }) => {
       const vao = this.object(new Float32Array(v), new Uint16Array(ix), [
         [0, 3, 10, 0],
         [1, 3, 10, 3],
@@ -248,6 +252,18 @@ export class Hill {
         gl.vertexAttribDivisor(at, 1)
       }
       return { vao, count: ix.length }
+    }
+    this.seats = seats().map((kind) => kind.map((shape) => shape && part(shape)))
+    this.lifts = map.lifts.map((l) => {
+      const n = l.line.length,
+        middle = [0, 1, 2].map((a) => (l.line[a] + l.line[n - 3 + a]) / 2),
+        far = Math.hypot(l.line[0] - middle[0], l.line[1] - middle[1], l.line[2] - middle[2]) + 40
+      return {
+        chairs: new Chairs(l),
+        seat: seatOf(l),
+        stands: part(still(l)),
+        ball: [middle[0], middle[1], middle[2], far],
+      }
     })
     gl.bindVertexArray(null)
     this.plant()
@@ -554,7 +570,7 @@ export class Hill {
           if (i + a < nx) visit(level + 1, (j + c) * nx + i + a)
         return
       }
-      if (n < 400) this.tiles.set([b.x, b.z, size], n++ * 3)
+      if (n < 600) this.tiles.set([b.x, b.z, size], n++ * 3)
     }
     for (let q = 0; q < this.bounds[0].length; q++) visit(0, q)
     this.set(use('ground'), reach)
@@ -609,32 +625,49 @@ export class Hill {
     })
   }
 
-  /** The lift, and the chairs where the module has them. */
+  /** The lifts, and their chairs where the module has them. */
   lift(use: Renderer['use']) {
     const gl = this.gl,
       f = this.game.uni,
-      org = [f[64], f[65], f[66]]
-    // The next chair comes through where the camera is when somebody gets off, so one that is that close is left out.
-    const eye = [f[32] + org[0], f[33] + org[1], f[34] + org[2]]
-    const at = this.chairs
-      .move(f[79], this.game.hud.chair)
-      .filter((c) => c.own || Math.hypot(c.x - eye[0], c.y - 2.7 - eye[1], c.z - eye[2]) > 4)
-    // First one of everything that stands still, then the chairs, then the chairs with their bubbles down. The rider's
-    // own stays up, or there would be nothing to see.
-    const closed = at.filter((c) => !c.own)
-    this.hung.set([-org[0], -org[1], -org[2], 1, 0, 0, 0, 0])
-    ;[...at, ...closed].forEach((c, i) =>
-      this.hung.set([c.x - org[0], c.y - org[1], c.z - org[2], 1, -c.dir, 0, 0, 0], (i + 1) * 8),
+      org = [f[64], f[65], f[66]],
+      eye = [f[32] + org[0], f[33] + org[1], f[34] + org[2]],
+      { chair, lift } = this.game.hud
+    // First one place for everything that stands still, and then a list for each model.
+    const list: number[] = [-org[0], -org[1], -org[2], 1, 0, 0, 0, 0],
+      draws: [Part, number, number][] = [],
+      open: number[][] = this.seats.map(() => []),
+      closed: number[][] = this.seats.map(() => [])
+    this.lifts.forEach(({ chairs, seat, stands, ball }, i) => {
+      if (!this.seen(f, ball[0] - org[0], ball[1] - org[1], ball[2] - org[2], ball[3])) return
+      draws.push([stands, 0, 1])
+      for (const c of chairs.at(f[79], i === lift ? chair : -1)) {
+        const x = c.x - org[0],
+          y = c.y - org[1],
+          z = c.z - org[2]
+        // The next chair comes through where the camera is when somebody gets off, so one that is that close is left out.
+        if (!c.own && Math.hypot(c.x - eye[0], c.y - 2.7 - eye[1], c.z - eye[2]) < 4) continue
+        if (!this.seen(f, x, y - 2, z, 4)) continue
+        open[seat].push(x, y, z, 1, -c.dir, 0, 0, 0)
+        // The rider's own stays open, or there would be nothing to see.
+        if (!c.own) closed[seat].push(x, y, z, 1, -c.dir, 0, 0, 0)
+      }
+    })
+    this.seats.forEach((kind, k) =>
+      [open[k], closed[k]].forEach((places, which) => {
+        const shape = kind[which]
+        if (!shape || !places.length) return
+        draws.push([shape, list.length / 8, places.length / 8])
+        list.push(...places)
+      }),
     )
+    this.hung.set(list.slice(0, this.hung.length))
     gl.bindBuffer(gl.ARRAY_BUFFER, this.hooks)
     gl.bufferData(gl.ARRAY_BUFFER, this.hung, gl.DYNAMIC_DRAW)
     const u = use('prop')
     gl.uniform1f(u.uFar, 1e6)
     gl.uniform1f(u.uFlap, 0)
     gl.uniform1f(u.uTilt, 1)
-    let first = 0
-    ;[1, at.length, closed.length].forEach((n, k) => {
-      const { vao, count } = this.parts[k]
+    for (const [{ vao, count }, first, n] of draws) {
       gl.bindVertexArray(vao)
       gl.bindBuffer(gl.ARRAY_BUFFER, this.hooks)
       gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 32, first * 32)
@@ -642,7 +675,6 @@ export class Hill {
       gl.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0, n)
       this.r.calls++
       this.r.tris += (count / 3) * n
-      first += n
-    })
+    }
   }
 }

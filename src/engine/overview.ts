@@ -16,9 +16,9 @@ export interface Orbit {
 }
 
 const NEAR = 4,
-  FAR = 9000,
+  FAR = 16_000,
   CLOSEST = 60,
-  FURTHEST = 4200,
+  FURTHEST = 8000,
   LOW = 0.2,
   HIGH = 1.5,
   BACK = 14 // metres from the rider at which the view from above gives way to the ride
@@ -57,11 +57,11 @@ export function project(view: ArrayLike<number>, x: number, y: number, z: number
   return { x: at(0) / w, y: at(1) / w, w }
 }
 
-/** The whole mountain, seen from the east. The lifts start there, so the way down runs towards the bottom. */
+/** The whole mountain, seen from the north. The gondola starts there, so the way down runs towards the bottom. */
 export function fit(map: Pick<Resort, 'x0' | 'z0' | 'cols' | 'rows' | 'step'>, aspect: number, y: number): Orbit {
   const deep = (map.cols - 1) * map.step,
     wide = (map.rows - 1) * map.step,
-    o = { x: map.x0 + deep / 2, y, z: map.z0 + wide / 2, far: 600, yaw: -Math.PI / 2, pitch: 0.95 }
+    o = { x: map.x0 + deep / 2, y, z: map.z0 + wide / 2, far: 600, yaw: Math.PI, pitch: 0.95 }
   const seen = () => {
     const { view } = aim(o, aspect)
     return [-0.5, 0.5].every((a) =>

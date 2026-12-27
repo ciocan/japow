@@ -16,12 +16,12 @@ async (page) => {
     const { game, input } = window.japow
     // Every 45 m down OpenStreetMap's lines for Heavenly View and Heavenly Ridge A, then in to the lift.
     const way = [[-544,205],[-520,245],[-489,281],[-455,311],[-418,339],[-381,366],[-344,395],[-307,422],[-273,451],[-240,483],[-206,515],[-168,542],[-128,565],[-94,596],[-67,633],[-32,663],[2,694],[39,720],[82,736],[125,747],[169,730],[211,712],[248,684],[282,654],[313,622],[344,588],[376,556],[410,524],[449,500],[489,478],[528,454],[561,423],[583,383],[594,338],[606,294],[624,252],[650,214],[683,182],[714,149],[751,121],[788,94],[830,75],[872,58],[915,42],[957,22],[993,-6]]
-    const l = game.map.lift.line,
+    const l = game.map.lifts.find((q) => q.name === 'No.3 Quad').line,
       n = l.length / 3,
       w = Math.atan2(l[n * 3 - 3] - l[0], l[2] - l[n * 3 - 1]),
       at = (s) => [
-        l[0] + Math.sin(w) * s + (Math.cos(w) * game.map.lift.gauge) / 2,
-        l[2] - Math.cos(w) * s + (Math.sin(w) * game.map.lift.gauge) / 2,
+        l[0] + Math.sin(w) * s + (Math.cos(w) * game.map.lifts[2].gauge) / 2,
+        l[2] - Math.cos(w) * s + (Math.sin(w) * game.map.lifts[2].gauge) / 2,
       ]
     const lift = at(-8)
     way.push(at(-26), lift, at(12))

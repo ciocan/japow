@@ -69,16 +69,17 @@ function paint(map: Resort) {
   c.fillStyle = 'rgb(58 92 120 / .5)'
   for (const t of map.trees)
     if (t.kind === FIR) c.fillRect((t.x - map.x0) / step - 0.8, (t.z - map.z0) / step - 0.8, 1.6, 1.6)
-  const { line } = map.lift,
-    n = line.length / 3,
-    ends = [0, n - 1].map((k) => [(line[k * 3] - map.x0) / step, (line[k * 3 + 2] - map.z0) / step])
   c.strokeStyle = c.fillStyle = LIFT
   c.lineWidth = 3
-  c.beginPath()
-  c.moveTo(ends[0][0], ends[0][1])
-  c.lineTo(ends[1][0], ends[1][1])
-  c.stroke()
-  for (const [x, y] of ends) c.fillRect(x - 6, y - 6, 12, 12)
+  for (const { line } of map.lifts) {
+    const n = line.length / 3,
+      ends = [0, n - 1].map((k) => [(line[k * 3] - map.x0) / step, (line[k * 3 + 2] - map.z0) / step])
+    c.beginPath()
+    c.moveTo(ends[0][0], ends[0][1])
+    c.lineTo(ends[1][0], ends[1][1])
+    c.stroke()
+    for (const [x, y] of ends) c.fillRect(x - 6, y - 6, 12, 12)
+  }
   return picture
 }
 
