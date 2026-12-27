@@ -161,5 +161,5 @@ The design is in [the Rusutsu test design](superpowers/specs/2026-12-27-rusutsu-
 - **Houses are solid.** Claude. The pistes end beside the hotel, and riding through its walls looked wrong. A slow rider turns along the wall and a fast one falls.
 - **The gondola runs at 4.15 m/s, not the 5 m/s it may do.** Claude. That makes the ride last the 12 min 30 s that a rider timed.
 - **Every lift looks as it does in videos of it.** Radu asked for the details in the pictures. The colours, towers, cabins and stations are matched by eye.
-- **Station names and the name on the cabins are in plain letters, not the resort's logo.** Claude. Both need the resort's permission before this is published.
-- **The map stays out of git and the work stays off `main`** until the licences are settled. Agreed.
+- **Station names and the name on the cabins are in plain letters, not the resort's logo.** Claude. The resort has not been asked yet.
+- **The map of Rusutsu is published before the survey agency has answered.** Radu, on 27 December 2026. [What we may do with the sources](resorts/rusutsu.md#sources-and-what-we-may-do-with-them) says what is still open. To undo it, take `public/resorts/rusutsu.bin` out of git and set `to: null` for Rusutsu in `src/resorts.ts`, which turns the button into "Coming soon".

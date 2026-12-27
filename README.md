@@ -52,7 +52,7 @@ The small map in the corner shows where you are, with north up. The map button o
 
 Enter skips the rest of a lift ride, M turns the sound on and off, and P pauses and lists the keys.
 
-It needs a map that is not in the repository, because the licences for publishing it are not settled. These scripts download the survey data and make the map:
+The map is `public/resorts/rusutsu.bin`. These scripts download the survey data and make it again:
 
 ```sh
 for step in map heights canopy horizon bake; do bun tools/resort/$step.ts; done
@@ -143,5 +143,7 @@ Tests that need long rides use `PRACTICE` mode, where fences do not stop the rid
 ## Licence
 
 Japow is free software under the [GNU Affero General Public License, version 3](LICENSE). You can use it, change it and share it. If you put a changed version online, its players must be able to get its source code.
+
+The maps in `public/resorts` are not under that license. They are made from Japanese survey data, OpenStreetMap under the ODbL, and other sources that keep [their own terms](docs/resorts/rusutsu.md#sources-and-what-we-may-do-with-them).
 
 Fonts are Mochiy Pop One and Zen Maru Gothic, under the SIL Open Font License in `src/fonts`.

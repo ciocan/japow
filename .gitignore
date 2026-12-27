@@ -13,6 +13,7 @@ dist/
 tools/shots/
 # vite.config.ts copies this from src/engine/japow.wasm
 src/server/judge.wasm
-# Survey and map data for the resorts, until their licences are settled
+# Downloaded survey and map data, and maps that are not published
 tools/resort/data/
-public/resorts/
+public/resorts/*
+!public/resorts/rusutsu.bin
