@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { memo } from 'react'
 import type { Size } from '../engine/minimap'
-import { RUSUTSU } from '../resorts'
+import type { Place } from '../resorts'
 import { BigButton } from './big-button'
 import { Arrow } from './links'
 import { SMALL } from './small-button'
@@ -23,7 +23,7 @@ const Names = memo(function Names() {
   )
 })
 
-const NAME = 'font-pop text-[clamp(38px,10vw,56px)] leading-[1.1] font-normal text-yuzu ink-[.16em]'
+const NAME = 'font-pop text-[clamp(38px,10vw,56px)] short:text-[34px] leading-[1.1] font-normal text-yuzu ink-[.16em]'
 
 /** Back to the page with all the resorts. */
 export function Leave() {
@@ -39,10 +39,10 @@ export function Leave() {
 }
 
 /** While the map is on its way. */
-export function Arriving({ share }: { share: number }) {
+export function Arriving({ place, share }: { place: Place; share: number }) {
   return (
     <div id="arriving" className="absolute inset-0 grid place-content-center gap-5 text-center">
-      <p className={NAME}>{RUSUTSU.name}</p>
+      <p className={NAME}>{place.name}</p>
       <progress
         aria-label="The mountain is loading"
         value={share}
@@ -53,18 +53,13 @@ export function Arriving({ share }: { share: number }) {
 }
 
 /** The first look at the mountain: what it is called, and a way onto the snow. */
-function First({ onGo }: { onGo: () => void }) {
+function First({ place, onGo }: { place: Place; onGo: () => void }) {
   return (
     <div id="first" className="pointer-events-none absolute inset-0 hidden group-data-[screen=above]/app:block">
       <Leave />
-      <header className="absolute inset-x-0 top-[calc(var(--top)+38px)] text-center md:right-auto md:left-(--side) md:text-left">
-        <h1 className={NAME}>{RUSUTSU.name}</h1>
-        <p className="mt-1.5 text-[16px] font-black text-white ink-[4.5px]">
-          {RUSUTSU.facts
-            .slice(0, 3)
-            .map(([what, number]) => `${number} ${what.toLowerCase()}`)
-            .join(', ')}
-        </p>
+      <header className="absolute inset-x-0 top-[calc(var(--top)+38px)] text-center md:right-auto md:left-(--side) md:text-left short:right-auto short:left-(--side) short:text-left">
+        <h1 className={NAME}>{place.name}</h1>
+        <p className="mt-1.5 text-[16px] font-black text-white ink-[4.5px]">{place.sum}</p>
       </header>
       <div className="absolute inset-x-0 bottom-(--bottom) flex flex-col items-center gap-3.5 short:right-auto short:left-(--side)">
         <BigButton id="drop" onClick={onGo}>
@@ -80,6 +75,7 @@ function First({ onGo }: { onGo: () => void }) {
 }
 
 interface Props {
+  place: Place
   first: boolean // nobody has ridden yet
   minimap: Size
   onMinimap: () => void
@@ -87,7 +83,7 @@ interface Props {
 }
 
 /** What only a real mountain has: the small map, and the view from above. */
-export function Mountain({ first, minimap, onMinimap, onAbove }: Props) {
+export function Mountain({ place, first, minimap, onMinimap, onAbove }: Props) {
   return (
     <>
       <Names />
@@ -127,7 +123,7 @@ export function Mountain({ first, minimap, onMinimap, onAbove }: Props) {
         </button>
       </div>
       {first ? (
-        <First onGo={() => onAbove(false)} />
+        <First place={place} onGo={() => onAbove(false)} />
       ) : (
         <>
           <div className="pointer-events-none absolute inset-x-0 top-[calc(var(--top)+4px)] hidden px-16 text-center group-data-[screen=above]/app:block">

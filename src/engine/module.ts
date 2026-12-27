@@ -261,15 +261,16 @@ export class Game {
       this.e.jp_hill_walls(this.state, at, walls.length)
       this.e.blood_free(at, walls.length * 4)
     }
-    this.about = this.alloc(11 * 4)
+    this.about = this.alloc(14 * 4)
     this.setHill(r, r.start.x, r.start.z, r.start.dir)
     this.refresh()
   }
 
   private setHill(r: Resort, x: number, z: number, dir: number) {
-    const { x0, z0, step, cols, rows, light } = (this.map = r)
-    new Float32Array(this.e.memory.buffer, this.about, 11).set([x0, z0, step, cols, rows, ...light, x, dir, z])
-    this.e.jp_hill_set(this.state, this.about, 11)
+    const { x0, z0, step, cols, rows, light, lean = [0, 0, 0] } = (this.map = r),
+      about = [x0, z0, step, cols, rows, ...light, x, dir, z, ...lean]
+    new Float32Array(this.e.memory.buffer, this.about, about.length).set(about)
+    this.e.jp_hill_set(this.state, this.about, about.length)
   }
 
   /** Start a ride on the map, from its own start or from anywhere on it. */

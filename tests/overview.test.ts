@@ -35,10 +35,11 @@ describe('the view from above', () => {
   })
 
   test('starts far enough away to see the whole mountain, on a phone and on a wide screen', () => {
-    // A wide mountain, and one that is deeper than it is wide, as Rusutsu is.
+    // A wide mountain, one that is deeper than it is wide, as Rusutsu is, and one seen from the east, as Hirafu is.
     for (const map of [
       { x0: -700, z0: -500, cols: 1001, rows: 751, step: 2 },
       { x0: -3640, z0: -5260, cols: 2471, rows: 3131, step: 2 },
+      { x0: -2240, z0: -1550, cols: 2151, rows: 1411, step: 2, facing: -Math.PI / 2 },
     ]) {
       const x1 = map.x0 + (map.cols - 1) * map.step,
         z1 = map.z0 + (map.rows - 1) * map.step

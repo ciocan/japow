@@ -1,6 +1,7 @@
-// Turns the survey data of Rusutsu's three mountains into the map the game rides: public/resorts/rusutsu.bin.
+// Turns the survey data of a resort into the map the game rides, such as public/resorts/rusutsu.bin.
 //   bun tools/resort/map.ts && bun tools/resort/heights.ts && bun tools/resort/canopy.ts && bun tools/resort/horizon.ts
 //   bun tools/resort/bake.ts
+// That is Rusutsu. Put RESORT=hirafu before each `bun` for Grand Hirafu.
 
 import { mkdir } from 'node:fs/promises'
 import { gzipSync } from 'node:zlib'
@@ -9,28 +10,21 @@ import {
   CABIN,
   FIR,
   heightAt,
-  PAIR,
-  QUAD,
   RIMED,
   writeResort,
-  type Building,
   type House,
   type LiftMap,
-  type Look,
   type Resort,
   type Shed,
   type Start,
   shadows,
 } from '../../src/engine/resort'
 import { dice } from '../../tests/ride'
-import { DATA, Grid, things, toMap, writePng } from './geo'
+import { Grid, OWN, site, things, toMap, writePng } from './geo'
+import type { Point } from './site'
 
-const X0 = -3640,
-  Z0 = -5260,
+const { x0: X0, z0: Z0, cols: COLS, rows: ROWS, base: BASE, lean: LEAN } = site.map,
   STEP = 2,
-  COLS = 2471,
-  ROWS = 3131,
-  BASE = 342, // The file holds 655 m above this. A valley in the far north-east lies up to 5 m lower, and is flat here.
   PAD = 40 // metres of survey kept around the map, so that nothing is made up at its edge
 
 interface Tree {
@@ -39,10 +33,6 @@ interface Tree {
   tall: number
   kind: number
 }
-interface Point {
-  x: number
-  z: number
-}
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 const ramp = (a: number, b: number, x: number) => {
@@ -50,7 +40,7 @@ const ramp = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t)
 }
 
-const survey = await Grid.load('rusutsu-1m'),
+const survey = await Grid.load(`${site.name}-1m`),
   crowns = await Grid.load('canopy-1m'),
   all = await things()
 
@@ -64,7 +54,16 @@ const layer = (f: (x: number, z: number) => number) => {
   return v
 }
 const spot = (v: Float32Array, x: number, z: number) => v[(Math.round(z) - Z0 + PAD) * W + Math.round(x) - X0 + PAD]
-const bare = layer((x, z) => survey.at(x, z)),
+const inside = (p: Point[], x: number, z: number) => {
+  let is = false
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++)
+    if (p[i].z > z !== p[j].z > z && x < ((p[j].x - p[i].x) * (z - p[i].z)) / (p[j].z - p[i].z) + p[i].x) is = !is
+  return is
+}
+/** The ground as it is now. */
+const groundAt = (x: number, z: number) =>
+  site.filled.reduce((y, f) => (inside(f.p, x, z) ? Math.max(y, f.y) : y), survey.at(x, z))
+const bare = layer(groundAt),
   wood = layer((x, z) => crowns.at(x, z))
 
 function blur(v: Float32Array, sigma: number) {
@@ -118,48 +117,10 @@ function away(is: (i: number) => boolean) {
 
 // ── Houses and roads ─────────────────────────────────────────────────────────
 
-const inside = (p: Point[], x: number, z: number) => {
-  let is = false
-  for (let i = 0, j = p.length - 1; i < p.length; j = i++)
-    if (p[i].z > z !== p[j].z > z && x < ((p[j].x - p[i].x) * (z - p[i].z)) / (p[j].z - p[i].z) + p[i].x) is = !is
-  return is
-}
 const sizeOf = (p: Point[]) =>
   Math.abs(p.reduce((sum, a, i) => sum + a.x * p[(i + 1) % p.length].z - p[(i + 1) % p.length].x * a.z, 0) / 2)
 const onMap = (p: Point) =>
   p.x > X0 + 10 && p.z > Z0 + 10 && p.x < X0 + (COLS - 1) * STEP - 10 && p.z < Z0 + (ROWS - 1) * STEP - 10
-
-/** The Westin tower is not on OpenStreetMap. On the survey agency's aerial photo it has three wings, 32 m long and 16 m
- *  wide, around a middle at the point given here. */
-const wings = [46, 158, 267].map((deg) => {
-  const a = (deg * Math.PI) / 180
-  return { on: { x: Math.sin(a), z: -Math.cos(a) }, right: { x: Math.cos(a), z: Math.sin(a) } }
-})
-const MIDDLE = { x: -2017, z: -3966 }
-const tower = wings.flatMap(({ on, right }, i) => {
-  const next = wings[(i + 1) % 3],
-    out = (far: number, aside: number) => ({
-      x: MIDDLE.x + on.x * far + right.x * aside,
-      z: MIDDLE.z + on.z * far + right.z * aside,
-    })
-  // Where the right side of this wing meets the left side of the next one.
-  const cross = on.x * next.on.z - on.z * next.on.x,
-    ox = -8 * (next.right.x + right.x),
-    oz = -8 * (next.right.z + right.z),
-    t = (ox * next.on.z - oz * next.on.x) / cross
-  return [out(32, -8), out(32, 8), out(t, 8)]
-})
-/** The low building beside it, from the same photo. */
-const lobby = [
-  [685, 232],
-  [735, 265],
-  [728, 292],
-  [865, 320],
-  [855, 405],
-  [770, 395],
-  [665, 360],
-  [622, 320],
-].map(([i, j]) => ({ x: -2360 + i * 0.35, z: -4100 + j * 0.35 }))
 
 const outlines = all
   .filter((t) => t.tags?.building && t.geometry)
@@ -168,26 +129,23 @@ const ends = all
   .filter((t) => /^(chair_lift|gondola)$/.test(t.tags?.aerialway ?? '') && t.geometry)
   .flatMap((t) => [t.geometry![0], t.geometry![t.geometry!.length - 1]].map(toMap))
 const houses: House[] = [
-  { look: 'tower' as const, high: 79, p: tower },
-  { look: 'plain' as const, high: 10, p: lobby },
+  ...site.houses,
   ...outlines
     // Stations and the huts beside them are drawn with their lifts, and people ride through them.
     .filter(({ p }) => !ends.some((e) => inside(p, e.x, e.z) || p.some((q) => Math.hypot(q.x - e.x, q.z - e.z) < 26)))
     .filter(({ p }) => p.every(onMap) && sizeOf(p) > 40)
-    .map(({ t, p }) => {
-      const size = sizeOf(p)
-      if (t.tags?.tourism === 'hotel' && size > 2000) return { look: 'hotel' as const, high: 17, p }
-      return size > 500
-        ? { look: 'plain' as const, high: size > 1000 ? 12 : 8, p }
-        : { look: 'lodge' as const, high: Number(t.tags?.['building:levels'] ?? 1.6) * 3, p }
-    }),
-].map(({ look, high, p }) => ({
-  look,
-  high,
-  // The snow lies about 2 m deep around it, and the floor is at the lowest corner.
-  floor: Math.min(...p.map((q) => survey.at(q.x, q.z))) + 1 - BASE,
-  p: p.flatMap((q) => [q.x, q.z].map((v) => Math.round(v * 10) / 10)),
-}))
+    .map(({ t, p }) => Object.assign(site.dress(t.tags!, sizeOf(p), p[0]), { p })),
+].map(({ look, high, wall, p }) => {
+  const house: House = {
+    look,
+    high,
+    // The snow lies about 2 m deep around it, and the floor is at the lowest corner.
+    floor: Math.min(...p.map((q) => survey.at(q.x, q.z))) + 1 - BASE,
+    p: p.flatMap((q) => [q.x, q.z].map((v) => Math.round(v * 10) / 10)),
+  }
+  if (wall) house.wall = wall
+  return house
+})
 /** 1 in a house and 3 m around it, where no tree stands. */
 const built = new Uint8Array(W * H)
 for (const { p } of houses) {
@@ -203,6 +161,7 @@ for (const { p } of houses) {
 
 /** Metres wide, and how much asphalt the ploughs leave in sight. */
 const ROADS: Record<string, [number, number]> = {
+  ...site.roads,
   trunk: [11, 0.85],
   tertiary: [6.5, 0.45],
   residential: [5.5, 0.3],
@@ -257,10 +216,10 @@ const pressed = across.map((d, i) => ramp(3, 7, treeless[i]) * ramp(52, 44, Math
 
 // ── Snow ─────────────────────────────────────────────────────────────────────
 
-const soft = blur(bare, 2.5),
-  flat = blur(bare, 4)
-/** Two metres and more of it by February, deeper towards the top. A groomer packs its share down. */
-const depth = (y: number, p: number) => mix(1.9, 2.5, ramp(570, 990, y)) * (1 - 0.12 * p)
+const soft = blur(bare, site.snow.smooth[0]),
+  flat = blur(bare, site.snow.smooth[1])
+/** How much of it there is by February. A groomer packs its share down. */
+const depth = (y: number, p: number) => mix(...site.snow.deep, ramp(...site.snow.from, y)) * (1 - 0.12 * p)
 const snow = bare.map((_, i) => {
   const y = mix(soft[i], flat[i], pressed[i])
   return y + depth(y, pressed[i])
@@ -273,202 +232,8 @@ const GAP = 6,
   LOAD = 215, // newtons a metre: the cable with its chairs
   PULL = 150_000 // newtons along it
 
-/** How each lift runs and looks. Lengths, speeds and people an hour are from Japanese Wikipedia, and the looks are from
- *  videos of each lift, see docs/resorts/rusutsu.md. */
-interface Plan extends Pick<LiftMap, 'name' | 'seat' | 'full' | 'creep' | 'stay' | 'every' | 'look'> {
-  osm: string
-  real: number // metres of cable
-  ends: [Building, Building]
-  signs: [string, string]
-  /** What the way back is called, on a lift that people ride in both directions. */
-  back?: string
-  /** Where people go from the bottom and the top of such a lift, when that is not the nearest piste. */
-  toward?: [Point, Point]
-}
-const quad = { seat: QUAD, full: 4, creep: 1, stay: 22, every: 6 },
-  navy: Look = { post: 'navy', hood: 'cream', gear: 'yellow' }
-const pair = {
-  seat: PAIR,
-  stay: 5,
-  every: 6,
-  look: { post: 'brown', hood: 'none', gear: 'brown' },
-  ends: ['bare', 'bare'],
-  signs: ['', ''],
-} satisfies Partial<Plan>
-const LIFTS: Plan[] = [
-  {
-    ...quad,
-    osm: 'Isola No1 Quad',
-    name: 'No.1 Quad',
-    real: 1732,
-    look: navy,
-    ends: ['hall', 'hall'],
-    signs: ['', ''],
-  },
-  {
-    ...quad,
-    osm: 'Isola No2 Quad',
-    name: 'No.2 Quad',
-    real: 1421,
-    look: navy,
-    ends: ['hall', 'hall'],
-    signs: ['', ''],
-  },
-  {
-    ...quad,
-    osm: 'Isola No3 Quad',
-    name: 'No.3 Quad',
-    real: 1660,
-    look: { post: 'brown', hood: 'white', gear: 'blue' },
-    ends: ['hall', 'hall'],
-    signs: ['ISOLA No.3 QUAD BASE STATION', ''],
-  },
-  {
-    ...quad,
-    full: 5,
-    osm: 'Isola No4 Quad',
-    name: 'No.4 Quad',
-    real: 1140,
-    look: { post: 'brown', hood: 'cream', gear: 'blue' },
-    ends: ['dome', 'stilts'],
-    signs: ['No.4 QUAD BASE STATION', ''],
-  },
-  {
-    // Its chairs are bolted to the rope, so they never slow down.
-    seat: PAIR,
-    full: 2.3,
-    creep: 2.3,
-    stay: 5,
-    every: 7,
-    osm: 'Isola No5 Pair Lift',
-    name: 'No.5 Pair',
-    real: 498,
-    look: { post: 'brown', hood: 'none', gear: 'blue' },
-    ends: ['roof', 'roof'],
-    signs: ['', ''],
-  },
-  {
-    // It may go at 5 m/s, but a rider timed 12 min 30 s, which is this.
-    seat: CABIN,
-    full: 4.15,
-    creep: 0.6,
-    stay: 35,
-    every: 12,
-    osm: 'Isola Gondola',
-    name: 'Isola Gondola',
-    real: 2858,
-    look: { post: 'green', hood: 'white', gear: 'yellow' },
-    ends: ['gable', 'hall'],
-    signs: ['Mt. ISOLA BASE STATION', ''],
-  },
-  {
-    // Timed at 8 min 40 s.
-    seat: CABIN,
-    full: 4.54,
-    creep: 0.6,
-    stay: 35,
-    every: 12,
-    osm: 'East Gondola No.2',
-    name: 'East Gondola 2',
-    real: 2071,
-    look: { post: 'green', hood: 'white', gear: 'yellow' },
-    ends: ['gable', 'hall'],
-    signs: ['', ''],
-  },
-  {
-    ...quad,
-    osm: 'East Quad',
-    name: 'East Quad',
-    real: 1381,
-    look: { post: 'brown', hood: 'none', gear: 'yellow' },
-    ends: ['bare', 'bare'],
-    signs: ['', ''],
-  },
-  { ...pair, full: 1.6, creep: 1.6, osm: 'East No1 Pair Lift', name: 'East No.1 Pair', real: 721 },
-  { ...pair, full: 2.3, creep: 2.3, osm: 'East No2 Pair Lift', name: 'East No.2 Pair', real: 810 },
-  { ...pair, full: 1.8, creep: 1.8, osm: 'Across No1 Pair Lift', name: 'Across No.1 Pair', real: 149 },
-  { ...pair, full: 1.8, creep: 1.8, osm: 'Across No2 Pair Lift', name: 'Across No.2 Pair', real: 513 },
-  {
-    // Timed at 6 min 30 s. It crosses Route 230, and people ride it both ways.
-    seat: CABIN,
-    full: 5,
-    creep: 0.6,
-    stay: 35,
-    every: 12,
-    osm: 'East Gondola No.1',
-    name: 'Gondola 1 to East',
-    back: 'Gondola 1 to West',
-    toward: [
-      { x: -2493, z: -4136 },
-      { x: -1525, z: -2775 },
-    ],
-    real: 1654,
-    look: { post: 'green', hood: 'none', gear: 'yellow' },
-    ends: ['hall', 'none'],
-    signs: ['', ''],
-  },
-  {
-    seat: PAIR,
-    full: 4,
-    creep: 1,
-    stay: 20,
-    every: 7,
-    osm: 'Tower Pair Lift',
-    name: 'Tower Pair to East',
-    back: 'Tower Pair to the Westin',
-    toward: [
-      { x: -2100, z: -3950 },
-      { x: -1537, z: -2759 },
-    ],
-    real: 1183,
-    look: { post: 'green', hood: 'cream', gear: 'brown' },
-    ends: ['roof', 'roof'],
-    signs: ['', ''],
-  },
-  {
-    seat: CABIN,
-    full: 4,
-    creep: 0.6,
-    stay: 30,
-    every: 12,
-    osm: 'West Gondola',
-    name: 'West Gondola',
-    real: 1104,
-    look: { post: 'green', hood: 'none', gear: 'brown' },
-    ends: ['hall', 'hall'],
-    signs: ['', ''],
-  },
-  {
-    ...quad,
-    osm: 'West No.1 Quad',
-    name: 'West No.1 Quad',
-    real: 619,
-    look: { post: 'grey', hood: 'none', gear: 'brown' },
-    ends: ['bare', 'deck'],
-    signs: ['', ''],
-  },
-  {
-    ...quad,
-    osm: 'West No.2 Quad',
-    name: 'West No.2 Quad',
-    real: 924,
-    look: { post: 'grey', hood: 'cream', gear: 'brown' },
-    ends: ['bare', 'hall'],
-    signs: ['', ''],
-  },
-  {
-    ...pair,
-    full: 2.3,
-    creep: 2.3,
-    every: 7,
-    osm: 'West Tiger Pair Lift',
-    name: 'West Tiger Pair',
-    real: 512,
-    look: { post: 'grey', hood: 'none', gear: 'brown' },
-  },
-]
 // The module's clock starts again every 84 seconds, and that has to fall between two chairs.
-for (const l of LIFTS) if (84 % l.every) throw new Error(`${l.name}: 84 s is not a whole number of chairs`)
+for (const l of site.lifts) if (84 % l.every) throw new Error(`${l.name}: 84 s is not a whole number of chairs`)
 const pylons = all.filter((t) => t.tags?.aerialway === 'pylon').map((t) => toMap({ lat: t.lat!, lon: t.lon! })),
   buildings = outlines.map(({ p }) => p)
 
@@ -488,167 +253,184 @@ function downFrom(at: Point) {
   return best.dir
 }
 
-const rigs = LIFTS.map(({ osm, real, ends: kinds, signs, back, toward, ...how }) => {
-  const mapped = named(osm),
-    ends = [mapped[0], mapped[mapped.length - 1]].toSorted((a, b) => survey.at(a.x, a.z) - survey.at(b.x, b.z)),
-    [first, last] = ends,
-    long = Math.hypot(last.x - first.x, last.z - first.z),
-    ux = (last.x - first.x) / long,
-    uz = (last.z - first.z) / long,
-    rise = survey.at(last.x, last.z) - survey.at(first.x, first.z)
-  // OpenStreetMap's lines stop short of the wheels inside the stations, so the cable goes on to its real length.
-  // The published length has the sag of the cable in it, which is under a hundredth.
-  const more = Math.max(real * 0.993 - Math.hypot(long, rise), 0),
-    FROM = -more * 0.55,
-    TO = long + more * 0.45
-  const along = (s: number): Point => ({ x: first.x + ux * s, z: first.z + uz * s })
-  /** Metres along the lift, and to the right of it. */
-  const beside = (p: Point) => ({
-    s: (p.x - first.x) * ux + (p.z - first.z) * uz,
-    off: -(p.x - first.x) * uz + (p.z - first.z) * ux,
-  })
-  const posts = pylons
-    .map(beside)
-    .filter((p) => Math.abs(p.off) < 4 && p.s > 5 && p.s < long)
-    .toSorted((a, b) => a.s - b.s)
-    .map((p) => {
-      const q = along(p.s),
-        ground = spot(snow, q.x, q.z)
-      return { x: q.x, z: q.z, s: p.s, ground, top: ground + 9 }
+const rigs = site.lifts.map(
+  ({
+    osm,
+    real,
+    ends: kinds,
+    signs,
+    back,
+    toward,
+    towers: own,
+    load = LOAD,
+    pull = PULL,
+    gauge = 5.2,
+    high,
+    skins,
+    ...how
+  }) => {
+    const mapped = named(osm),
+      ends = [mapped[0], mapped[mapped.length - 1]].toSorted((a, b) => survey.at(a.x, a.z) - survey.at(b.x, b.z)),
+      [first, last] = ends,
+      long = Math.hypot(last.x - first.x, last.z - first.z),
+      ux = (last.x - first.x) / long,
+      uz = (last.z - first.z) / long,
+      rise = survey.at(last.x, last.z) - survey.at(first.x, first.z)
+    // OpenStreetMap's lines stop short of the wheels inside the stations, so the cable goes on to its real length.
+    // The published length has the sag of the cable in it, which is under a hundredth.
+    const more = Math.max(real * 0.993 - Math.hypot(long, rise), 0),
+      FROM = -more * 0.55,
+      TO = long + more * 0.45
+    const along = (s: number): Point => ({ x: first.x + ux * s, z: first.z + uz * s })
+    /** Metres along the lift, and to the right of it. */
+    const beside = (p: Point) => ({
+      s: (p.x - first.x) * ux + (p.z - first.z) * uz,
+      off: -(p.x - first.x) * uz + (p.z - first.z) * ux,
     })
-  const hang = how.seat === CABIN ? 3.3 : 4.2, // the cable over the floor of a station
-    floors = [FROM, TO].map((s) => spot(snow, along(s).x, along(s).z))
-  const held = [
-    { s: FROM - 0.01, top: floors[0] + hang },
-    { s: 0, top: floors[0] + hang },
-    ...posts,
-    { s: long - 2, top: floors[1] + hang },
-    { s: TO + 0.01, top: floors[1] + hang },
-  ].toSorted((a, b) => a.s - b.s)
-  /** Height of the cable: straight between its supports, less the sag of its own weight. */
-  const cable = (s: number) => {
-    let n = 1
-    while (n < held.length - 1 && held[n].s < s) n++
-    const a = held[n - 1],
-      b = held[n],
-      t = (s - a.s) / (b.s - a.s)
-    return mix(a.top, b.top, t) - (LOAD * (s - a.s) * (b.s - s)) / (2 * PULL)
-  }
-  // Where the ground climbs inside a station, the cable there goes up with it.
-  for (const [k, from] of [FROM, TO - 20].entries()) {
-    const low = Math.max(
-        ...Array.from({ length: 21 }, (_, i) => spot(snow, along(from + i).x, along(from + i).z) - cable(from + i)),
-      ),
-      up = Math.max(low + hang - 0.3, 0)
-    for (const h of k ? held.slice(-2) : held.slice(0, 2)) h.top += up
-  }
-  // Raise whichever towers stand beside a stretch that hangs too low.
-  for (let round = 0; round < 400; round++) {
-    let low = 0,
-      at = 0
-    for (let s = 60; s < long - 45; s += 2) {
-      const q = along(s),
-        miss = CLEAR - (cable(s) - spot(snow, q.x, q.z))
-      if (miss > low) [low, at] = [miss, s]
+    const posts = (own ?? pylons)
+      .map(beside)
+      .filter((p) => (own || Math.abs(p.off) < 4) && p.s > 5 && p.s < long)
+      .toSorted((a, b) => a.s - b.s)
+      .map((p) => {
+        const q = along(p.s),
+          ground = spot(snow, q.x, q.z)
+        return { x: q.x, z: q.z, s: p.s, ground, top: ground + 9 }
+      })
+    const hang = how.seat === CABIN ? 3.3 : 4.2, // the cable over the floor of a station
+      floors = [FROM, TO].map((s) => spot(snow, along(s).x, along(s).z))
+    const held = [
+      { s: FROM - 0.01, top: floors[0] + hang },
+      { s: 0, top: floors[0] + hang },
+      ...posts,
+      { s: long - 2, top: floors[1] + hang },
+      { s: TO + 0.01, top: floors[1] + hang },
+    ].toSorted((a, b) => a.s - b.s)
+    /** Height of the cable: straight between its supports, less the sag of its own weight. */
+    const cable = (s: number) => {
+      let n = 1
+      while (n < held.length - 1 && held[n].s < s) n++
+      const a = held[n - 1],
+        b = held[n],
+        t = (s - a.s) / (b.s - a.s)
+      return mix(a.top, b.top, t) - (load * (s - a.s) * (b.s - s)) / (2 * pull)
     }
-    if (low < 0.05) break
-    const near = posts.toSorted((a, b) => Math.abs(a.s - at) - Math.abs(b.s - at))
-    near[0].top += low * 0.6
-    near[1].top += low * 0.3
-  }
-  const count = Math.floor((TO - FROM) / GAP) + 1,
-    line = new Float32Array(count * 3)
-  for (let i = 0; i < count; i++) {
-    const s = FROM + ((TO - FROM) * i) / (count - 1),
-      q = along(s)
-    line.set([q.x, cable(s) - BASE, q.z], i * 3)
-  }
-  /** A station, squared up with the lift. OpenStreetMap has the outlines of most of them. */
-  const station = (top: 0 | 1): Shed => {
-    const end = ends[top],
-      kind = kinds[top],
-      around = buildings
-        .map((p) => ({ p: p.map(beside), away: Math.min(...p.map((q) => Math.hypot(q.x - end.x, q.z - end.z))) }))
-        .toSorted((q, r) => q.away - r.away)[0],
-      known = around.away < 26 && (kind === 'hall' || kind === 'gable')
-    // Without an outline the wheels are at one end, and the rest covers the chairs that come in.
-    const least = kind === 'dome' ? 20 : kind === 'stilts' ? 18 : kind === 'hall' ? 24 : 12,
-      s = known ? around.p.map((q) => q.s) : top ? [TO + 2 - least, TO + 2] : [FROM - 2, FROM - 2 + least],
-      wide = known ? 2 * Math.min(...[Math.min, Math.max].map((f) => Math.abs(f(...around.p.map((q) => q.off))))) : 0
-    const from = Math.min(...s),
-      to = Math.max(...s),
-      middle = along((from + to) / 2)
-    return {
-      kind,
-      sign: signs[top],
-      x: middle.x,
-      z: middle.z,
-      floor: floors[top] - BASE,
-      wide: Math.min(Math.max(16, wide), 26),
-      long: known ? Math.min(Math.max(to - from, 20), 45) : to - from,
-      high: kind === 'gable' ? 17 : top ? 8.5 : 9.5,
+    // Where the ground climbs inside a station, the cable there goes up with it.
+    for (const [k, from] of [FROM, TO - 20].entries()) {
+      const low = Math.max(
+          ...Array.from({ length: 21 }, (_, i) => spot(snow, along(from + i).x, along(from + i).z) - cable(from + i)),
+        ),
+        up = Math.max(low + hang - 0.3, 0)
+      for (const h of k ? held.slice(-2) : held.slice(0, 2)) h.top += up
     }
-  }
-  const sheds: [Shed, Shed] = [station(0), station(1)]
-  /** How people leave the top, or the bottom on the way back. */
-  const exit = (top: 0 | 1) => {
-    const out = (m: number) => along(top ? TO + m : FROM - m),
-      end = out(0),
-      ahead = top ? Math.atan2(ux, -uz) : Math.atan2(-ux, uz),
-      to = toward?.[top],
-      leave = to ? Math.atan2(to.x - end.x, end.z - to.z) : downFrom(end)
-    const shed = sheds[top],
-      far = (shed.x - end.x) * Math.sin(ahead) - (shed.z - end.z) * Math.cos(ahead) + shed.long / 2,
-      steps = Math.ceil((Math.max(far, 9) + 12) / 3)
-    // The steepest four metres on the way out, to just past the building. Nobody can skate up more than about 11 degrees.
-    const climb = Math.max(
-      ...Array.from({ length: steps }, (_, i) => {
-        const m = i * 3 - 6,
-          [a, b] = [out(m), out(m + 4)]
-        return (spot(snow, b.x, b.z) - spot(snow, a.x, a.z)) / 4
-      }),
-    )
-    return { leave, door: climb > 0.19 ? Math.sign(Math.sin(leave - ahead)) : 0 }
-  }
-  const map: LiftMap = {
-    ...how,
-    line,
-    gap: (TO - FROM) / (count - 1),
-    gauge: 5.2,
-    towers: posts.map((p) => ({ x: p.x, z: p.z, ground: p.ground - BASE, top: p.top - BASE })),
-    sheds,
-    ...exit(1),
-    way: back ? 'both' : 'up',
-  }
-  const clear = Math.min(
-    ...Array.from(
-      { length: Math.floor(long - 120) },
-      (_, i) => cable(i + 65) - 3.5 - spot(snow, along(i + 65).x, along(i + 65).z),
-    ),
-  )
-  console.log(
-    `${how.name}: cable ${Math.hypot(TO - FROM, rise).toFixed(0)} m of ${real}, ${posts.length} towers up to ${Math.max(...posts.map((p) => p.top - p.ground)).toFixed(0)} m, seats clear the snow by ${clear.toFixed(1)}, stations ${map.sheds.map((q) => `${q.kind} ${q.long.toFixed(0)} by ${q.wide.toFixed(0)}`).join(' and ')}, off ${['on the left', 'straight on', 'on the right'][map.door + 1]}`,
-  )
-  // The way back runs on the other side of the same cable.
-  const returns: LiftMap | null = back
-    ? {
-        ...map,
-        name: back,
-        line: Float32Array.from(line, (_, i) => line[(count - 1 - Math.floor(i / 3)) * 3 + (i % 3)]),
-        sheds: [map.sheds[1], map.sheds[0]],
-        ...exit(0),
-        way: 'back',
+    // Raise whichever towers stand beside a stretch that hangs too low.
+    for (let round = 0; round < 400; round++) {
+      let low = 0,
+        at = 0
+      for (let s = 60; s < long - 45; s += 2) {
+        const q = along(s),
+          miss = CLEAR - (cable(s) - spot(snow, q.x, q.z))
+        if (miss > low) [low, at] = [miss, s]
       }
-    : null
-  return { map, returns, posts, along, beside, FROM, TO, long }
-})
+      if (low < 0.05) break
+      const near = posts.toSorted((a, b) => Math.abs(a.s - at) - Math.abs(b.s - at))
+      near[0].top += low * 0.6
+      near[1].top += low * 0.3
+    }
+    const count = Math.floor((TO - FROM) / GAP) + 1,
+      line = new Float32Array(count * 3)
+    for (let i = 0; i < count; i++) {
+      const s = FROM + ((TO - FROM) * i) / (count - 1),
+        q = along(s)
+      line.set([q.x, cable(s) - BASE, q.z], i * 3)
+    }
+    /** A station, squared up with the lift. OpenStreetMap has the outlines of most of them. */
+    const station = (top: 0 | 1): Shed => {
+      const end = ends[top],
+        kind = kinds[top],
+        around = buildings
+          .map((p) => ({ p: p.map(beside), away: Math.min(...p.map((q) => Math.hypot(q.x - end.x, q.z - end.z))) }))
+          .toSorted((q, r) => q.away - r.away)[0],
+        known = around.away < 26 && (kind === 'hall' || kind === 'gable')
+      // Without an outline the wheels are at one end, and the rest covers the chairs that come in.
+      const least = kind === 'dome' ? 20 : kind === 'stilts' ? 18 : kind === 'hall' ? 24 : kind === 'pod' ? 17 : 12,
+        s = known ? around.p.map((q) => q.s) : top ? [TO + 2 - least, TO + 2] : [FROM - 2, FROM - 2 + least],
+        wide = known ? 2 * Math.min(...[Math.min, Math.max].map((f) => Math.abs(f(...around.p.map((q) => q.off))))) : 0
+      const from = Math.min(...s),
+        to = Math.max(...s),
+        middle = along((from + to) / 2)
+      return {
+        kind,
+        sign: signs[top],
+        x: middle.x,
+        z: middle.z,
+        floor: floors[top] - BASE,
+        wide: Math.min(Math.max(16, wide), 26),
+        long: known ? Math.min(Math.max(to - from, 20), 45) : to - from,
+        high: high?.[top] ?? (kind === 'gable' ? 17 : top ? 8.5 : 9.5),
+        ...(skins ? { skin: skins[top] } : {}),
+      }
+    }
+    const sheds: [Shed, Shed] = [station(0), station(1)]
+    /** How people leave the top, or the bottom on the way back. */
+    const exit = (top: 0 | 1) => {
+      const out = (m: number) => along(top ? TO + m : FROM - m),
+        end = out(0),
+        ahead = top ? Math.atan2(ux, -uz) : Math.atan2(-ux, uz),
+        to = toward?.[top],
+        leave = to ? Math.atan2(to.x - end.x, end.z - to.z) : downFrom(end)
+      const shed = sheds[top],
+        far = (shed.x - end.x) * Math.sin(ahead) - (shed.z - end.z) * Math.cos(ahead) + shed.long / 2,
+        steps = Math.ceil((Math.max(far, 9) + 12) / 3)
+      // The steepest four metres on the way out, to just past the building. Nobody can skate up more than about 11 degrees.
+      const climb = Math.max(
+        ...Array.from({ length: steps }, (_, i) => {
+          const m = i * 3 - 6,
+            [a, b] = [out(m), out(m + 4)]
+          return (spot(snow, b.x, b.z) - spot(snow, a.x, a.z)) / 4
+        }),
+      )
+      return { leave, door: climb > 0.19 ? Math.sign(Math.sin(leave - ahead)) : 0 }
+    }
+    const map: LiftMap = {
+      ...how,
+      line,
+      gap: (TO - FROM) / (count - 1),
+      gauge,
+      towers: posts.map((p) => ({ x: p.x, z: p.z, ground: p.ground - BASE, top: p.top - BASE })),
+      sheds,
+      ...exit(1),
+      way: back ? 'both' : 'up',
+    }
+    const clear = Math.min(
+      ...Array.from(
+        { length: Math.floor(long - 120) },
+        (_, i) => cable(i + 65) - 3.5 - spot(snow, along(i + 65).x, along(i + 65).z),
+      ),
+    )
+    console.log(
+      `${how.name}: cable ${Math.hypot(TO - FROM, rise).toFixed(0)} m of ${real}, ${posts.length} towers up to ${Math.max(...posts.map((p) => p.top - p.ground)).toFixed(0)} m, seats clear the snow by ${clear.toFixed(1)}, stations ${map.sheds.map((q) => `${q.kind} ${q.long.toFixed(0)} by ${q.wide.toFixed(0)}`).join(' and ')}, off ${['on the left', 'straight on', 'on the right'][map.door + 1]}`,
+    )
+    // The way back runs on the other side of the same cable.
+    const returns: LiftMap | null = back
+      ? {
+          ...map,
+          name: back,
+          line: Float32Array.from(line, (_, i) => line[(count - 1 - Math.floor(i / 3)) * 3 + (i % 3)]),
+          sheds: [map.sheds[1], map.sheds[0]],
+          ...exit(0),
+          way: 'back',
+        }
+      : null
+    return { map, returns, posts, along, beside, FROM, TO, long }
+  },
+)
 /** Every lift, with each way back right after its own. */
 const lifts = rigs.flatMap(({ map, returns }) => (returns ? [map, returns] : [map]))
 
 // ── Trees ────────────────────────────────────────────────────────────────────
 
 const forest = (
-  (await Bun.file(`${DATA}forest.geojson`).json()) as {
+  (await Bun.file(`${OWN}forest.geojson`).json()) as {
     features: {
       properties: Record<string, string>
       geometry: { type: string; coordinates: number[][][] | number[][][][] }
@@ -707,18 +489,8 @@ const roll = dice(20261227),
     }
     const y = spot(bare, x, z),
       name = kindAt(x, z)
-    const firs = /トドマツ植林/.test(name)
-      ? 0.95
-      : /トドマツ/.test(name)
-        ? 0.5
-        : y < 650
-          ? x < -2400 // hardly any in the videos of West Mountain
-            ? 0.06
-            : 0.22
-          : y < 800
-            ? 0.085
-            : 0.01
-    const kind = roll() < firs ? FIR : roll() < ramp(800, 900, y) ? RIMED : BIRCH
+    const firs = /トドマツ植林/.test(name) ? 0.95 : /トドマツ/.test(name) ? 0.5 : site.firs(x, y)
+    const kind = roll() < firs ? FIR : roll() < ramp(...site.rime, y) ? RIMED : BIRCH
     const t = { x, z, tall, kind }
     trees.push(t)
     const b = bin(x, z)
@@ -787,7 +559,22 @@ const grid = (f: (o: number) => number) => {
     for (let i = 0; i < COLS; i++) v[j * COLS + i] = f((j * STEP + PAD) * W + i * STEP + PAD)
   return v
 }
-for (const y of snow) if (y < BASE - 6 || y > BASE + 655) throw new Error(`${y} m does not fit in the map`)
+/** Metres above `base` and above the plane the map leans on, for a point of the one-metre layers. */
+const above = (y: number, o: number) =>
+  y - BASE - LEAN[0] - LEAN[1] * ((o % W) - PAD) - LEAN[2] * (Math.floor(o / W) - PAD)
+{
+  let low = Infinity,
+    high = -Infinity
+  for (let o = 0; o < snow.length; o++) {
+    const y = above(snow[o], o)
+    if (y < low) low = y
+    if (y > high) high = y
+  }
+  console.log(
+    `the snow lies ${low.toFixed(0)} to ${high.toFixed(0)} m above the plane of the map, which holds 0 to 655`,
+  )
+  if (low < -6 || high > 655) throw new Error('The mountain does not fit in the map')
+}
 /** Metres to the nearest piste or lift. */
 const ridden = new Uint8Array(W * H)
 const mark = (a: Point, b: Point) => {
@@ -804,10 +591,10 @@ const remote = away((i) => ridden[i] === 1)
 /** The snow in centimetres. Far from every piste and lift only every other point is measured, and the ones between them
  *  lie halfway. Those pack to almost nothing, because `squeeze` guesses them. */
 const FINE = 260
-const cm = (y: number) => Math.max((y - BASE) * 100, 0)
+const cm = (y: number, o: number) => Math.max(above(y, o) * 100, 0)
 const ground = (() => {
   const calm = blur(snow, 2),
-    fine = grid((o) => cm(mix(snow[o], calm[o], ramp(FINE - 60, FINE, remote[o])))),
+    fine = grid((o) => cm(mix(snow[o], calm[o], ramp(FINE - 60, FINE, remote[o])), o)),
     lone = grid((o) => remote[o]),
     out = Uint16Array.from(fine, (y, o) => (lone[o] > FINE ? Math.round(y / 4) * 4 : Math.round(y)))
   for (let j = 0; j < ROWS - 1; j++) {
@@ -822,8 +609,18 @@ const ground = (() => {
   return out
 })()
 const byte = (v: Float32Array) => Uint8Array.from(v, (x) => Math.round(Math.min(Math.max(x, 0), 1) * 255))
+const share = (g: Grid) => Uint8Array.from(g.v, (v) => Math.round(v * 15) * 17) // 16 steps pack well
 const land = await Grid.load('horizon-60m'),
   farCols = Math.floor((land.cols - 1) / 2) + 1
+/** The mountain across the valley, for a resort that has one. tools/resort/country.ts fetches it. */
+async function sight(): Promise<Pick<Resort, 'peak'>> {
+  if (!site.peak) return {}
+  const { cols, step, x0, z0, v } = await Grid.load('peak'),
+    wood = await Grid.load('peak-wood')
+  // The canopy map takes dark rock for trees up there, and photos show none.
+  for (let o = 0; o < v.length; o++) wood.v[o] *= 1 - ramp(1050, 1300, v[o])
+  return { peak: { cols, step, x0, z0, heights: Int16Array.from(v, Math.round), wood: share(wood) } }
+}
 /** The top of a piste, far enough down it to be clear of the stations and towers there. */
 const topOf = (line: Point[]): Start => {
   const down = survey.at(line[0].x, line[0].z) >= survey.at(line[line.length - 1].x, line[line.length - 1].z),
@@ -858,7 +655,8 @@ const queue = ({ line, gauge }: LiftMap): Start => {
 /** The pistes that lie on the map, and the lifts. Each name stands halfway along the longest line that has it. */
 const measured = all
   .filter((t) => t.tags?.['piste:type'] && t.tags['name:en'] && t.geometry)
-  .map((t) => ({ text: t.tags!['name:en'].replace('-', ' '), p: t.geometry!.map(toMap) }))
+  .map((t) => ({ text: site.runName(t.tags!['name:en'], toMap(t.geometry![0])), p: t.geometry!.map(toMap) }))
+  .filter((m): m is { text: string; p: Point[] } => m.text !== null)
   .filter(({ p }) =>
     p.every((q) => q.x > X0 && q.z > Z0 && q.x < X0 + (COLS - 1) * STEP && q.z < Z0 + (ROWS - 1) * STEP),
   )
@@ -888,6 +686,7 @@ const made: Omit<Resort, 'sun'> = {
   x0: X0,
   z0: Z0,
   base: BASE,
+  ...(LEAN.some(Boolean) ? { lean: LEAN } : {}),
   light,
   heights: ground,
   across: Int16Array.from(
@@ -917,8 +716,11 @@ const made: Omit<Resort, 'sun'> = {
       Math.round(land.v[Math.floor(i / farCols) * 2 * land.cols + (i % farCols) * 2]),
     ),
   },
-  start: names.find((n) => n.text === 'Heavenly View')!.from,
+  ...(await sight()),
+  start: names.find((n) => n.text === site.start)!.from,
+  ...(site.facing === undefined ? {} : { facing: site.facing }),
 }
+if (site.peak) made.far.wood = share(await Grid.load('country-wood'))
 const resort: Resort = { ...made, sun: shadows(made) }
 
 // ── Does it still have the real slopes? ──────────────────────────────────────
@@ -946,17 +748,7 @@ for (const [where, limit] of [
   )
   if (share(0.95) > limit) throw new Error('The snow has changed the slopes too much')
 }
-for (const name of [
-  'Heavenly View',
-  'Heavenly Ridge A',
-  'Heavenly Ridge B',
-  'Isola Grand',
-  'Steamboat-A',
-  'Steamboat-B',
-  'Furikozawa',
-  'Tiger',
-  'Giant',
-]) {
+for (const name of site.check) {
   const p = named(name)
   let run = 0,
     steep = 0
@@ -974,8 +766,8 @@ for (const name of [
 const out = new URL('../../public/resorts/', import.meta.url).pathname
 await mkdir(out, { recursive: true })
 const packed = gzipSync(writeResort(resort), { level: 9 })
-await Bun.write(`${out}rusutsu.bin`, packed)
-console.log(`${out}rusutsu.bin, ${(packed.length / 1e6).toFixed(2)} MB`)
+await Bun.write(`${out}${site.name}.bin`, packed)
+console.log(`${out}${site.name}.bin, ${(packed.length / 1e6).toFixed(2)} MB`)
 
 // A picture of it, to look at: sunlit snow, blue where it is pressed, and the trees.
 const data = new Uint8Array(COLS * ROWS * 3)
@@ -1003,4 +795,4 @@ for (const t of trees)
   data.set(inks[t.kind], (Math.round((t.z - Z0) / STEP) * COLS + Math.round((t.x - X0) / STEP)) * 3)
 for (const p of rigs.flatMap((r) => r.posts))
   data.set([230, 30, 20], (Math.round((p.z - Z0) / STEP) * COLS + Math.round((p.x - X0) / STEP)) * 3)
-await Bun.write(`${DATA}baked.png`, writePng({ w: COLS, h: ROWS, channels: 3, data }))
+await Bun.write(`${OWN}baked.png`, writePng({ w: COLS, h: ROWS, channels: 3, data }))

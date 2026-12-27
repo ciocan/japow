@@ -1,9 +1,9 @@
 /* oxlint-disable no-await-in-loop -- one request at a time, to go easy on the servers */
-// Fetches the country around the mountain, a height every 60 m or so, and draws what stands on the skyline from the
-// top of the Isola No.3 Quad.
+// Fetches the country around a resort, a height every 60 m or so, and draws what stands on the skyline from the place
+// that the resort gives as its `view`.
 //   bun tools/resort/horizon.ts
 
-import { AGENT, DATA, Grid, readPng, toMap, toPixel, toPlace, writePng } from './geo'
+import { AGENT, DATA, Grid, readPng, site, toMap, toPixel, toPlace, writePng } from './geo'
 
 const ZOOM = 11,
   REACH = 34_000, // metres each way
@@ -45,8 +45,8 @@ for (let j = 0; j < n; j++) {
 }
 await land.save('horizon-60m')
 
-const eye = toMap({ lat: 42.71015, lon: 140.92336 }),
-  tall = 989 + 6
+const eye = toMap(site.view),
+  tall = site.view.up
 const names = [
   ['Yotei', 42.8267, 140.8114],
   ['Shiribetsu', 42.7708, 140.9097],
@@ -95,4 +95,4 @@ for (let i = 0; i < W; i++) {
     }
   }
 }
-await Bun.write(`${DATA}skyline.png`, writePng({ w: W, h: H, channels: 3, data }))
+await Bun.write(`${DATA}${site.files}skyline.png`, writePng({ w: W, h: H, channels: 3, data }))

@@ -1,9 +1,9 @@
 // Works out how wide and how steep each piste really is, and where the trees stand.
 //   bun tools/resort/shape.ts
 
-import { DATA, Grid, things, toMap, writePng } from './geo'
+import { DATA, Grid, site, things, toMap, writePng } from './geo'
 
-const ground = await Grid.load('rusutsu-1m'),
+const ground = await Grid.load(`${site.name}-1m`),
   canopy = await Grid.load('canopy-1m')
 const deg = (v: number) => (Math.atan(v) * 180) / Math.PI
 const HEAVENLY = /Heavenly|Isola Grand$|Steamboat/

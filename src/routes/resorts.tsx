@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { Resorts } from '../components/resorts'
 
 const TITLE = 'Real resorts in Japow',
-  SUMMARY = 'Ride the real slopes, forests and lifts of Rusutsu in your browser. Grand Hirafu in Niseko is coming soon.'
+  SUMMARY = 'Ride the real slopes, forests and lifts of Rusutsu and of Grand Hirafu in Niseko, in your browser.'
 
 export const Route = createFileRoute('/resorts')({
   head: () => ({

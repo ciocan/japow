@@ -2,7 +2,7 @@
 // have to agree on where the chairs are. The shapes and colours come from photos and videos of each lift, see
 // docs/resorts/rusutsu.md.
 
-import { type LiftMap, type Look, PAIR, QUAD, type Shed } from './resort'
+import { CABIN, type LiftMap, type Look, PAIR, QUAD, type Shed, SINGLE, SIX } from './resort'
 import { type Paint, Shape, SNOW, type Triple, up, v } from './shape'
 
 const GATHER_S = 4 // seconds to change between creeping and full speed
@@ -12,12 +12,26 @@ const POSTS: Record<Look['post'], Paint> = {
     navy: [0.022, 0.031, 0.055, 0],
     green: [0.016, 0.045, 0.036, 0],
     grey: [0.13, 0.145, 0.16, 0],
+    red: [0.42, 0.06, 0.02, 0],
   },
-  HOODS: Record<Exclude<Look['hood'], 'none'>, Paint> = { white: [0.72, 0.74, 0.75, 5], cream: [0.68, 0.64, 0.46, 5] },
+  HOODS: Record<Exclude<Look['hood'], 'none'>, Paint> = {
+    white: [0.72, 0.74, 0.75, 5],
+    cream: [0.68, 0.64, 0.46, 5],
+    smoke: [0.07, 0.08, 0.095, 0],
+  },
   GEARS: Record<Look['gear'], Paint> = {
     blue: [0.15, 0.27, 0.37, 0],
     yellow: [0.46, 0.36, 0.07, 0],
     brown: [0.05, 0.036, 0.032, 0],
+    grey: [0.2, 0.22, 0.24, 0],
+    red: [0.42, 0.06, 0.02, 0],
+    black: [0.025, 0.026, 0.03, 0],
+  },
+  SKINS: Record<NonNullable<Shed['skin']>, Paint> = {
+    blue: [0.05, 0.16, 0.36, 5],
+    maroon: [0.12, 0.03, 0.026, 5],
+    black: [0.02, 0.021, 0.024, 0],
+    slate: [0.17, 0.21, 0.26, 0],
   },
   STEEL: Paint = [0.3, 0.32, 0.34, 0],
   FRAME: Paint = [0.52, 0.54, 0.56, 5],
@@ -34,14 +48,16 @@ const POSTS: Record<Look['post'], Paint> = {
   INK: Paint = [0.03, 0.035, 0.05, 0],
   WHITE: Paint = [0.86, 0.87, 0.88, 0],
   RED: Paint = [0.38, 0.012, 0.026, 5],
-  TINT: Paint = [0.045, 0.03, 0.026, 5]
+  TINT: Paint = [0.045, 0.03, 0.026, 5],
+  SHADE: Paint = [0.05, 0.062, 0.078, 0] // glass that does not catch the sun
 
 /** Everything that stands still, in metres on the map. */
 function standing(map: LiftMap) {
   const m = new Shape()
   // The way back hangs on a cable that is drawn already.
   if (map.way === 'back') return m
-  const { line, gauge, towers, look, door } = map,
+  const { line, towers, look, door } = map,
+    gauge = Math.abs(map.gauge),
     n = line.length / 3
   const flat = Math.hypot(line[n * 3 - 3] - line[0], line[n * 3 - 1] - line[2]),
     on = [(line[n * 3 - 3] - line[0]) / flat, (line[n * 3 - 1] - line[2]) / flat],
@@ -57,7 +73,17 @@ function standing(map: LiftMap) {
   for (const t of towers) {
     const high = t.top - t.ground + 2
     // One square post that narrows on its way up, and stands two metres deep in the snow.
-    m.box([t.x, t.ground - 2 + high / 2, t.z], v(0.5, right), up(high / 2), v(0.5, on), POSTS[look.post], 0.68)
+    if (look.round)
+      m.bar(
+        [
+          [t.x, t.ground - 2, t.z],
+          [t.x, t.top - 0.3, t.z],
+        ],
+        0.42,
+        POSTS[look.post],
+        10,
+      )
+    else m.box([t.x, t.ground - 2 + high / 2, t.z], v(0.5, right), up(high / 2), v(0.5, on), POSTS[look.post], 0.68)
     m.box([t.x, t.top - 0.42, t.z], v(gauge / 2 + 0.35, right), up(0.2), v(0.24, on), STEEL)
     for (const side of [-1, 1]) {
       const x = t.x + right[0] * side * gauge * 0.5,
@@ -81,7 +107,7 @@ function standing(map: LiftMap) {
       m.bar([over(side * beam * 0.5, 0), over(side * 0.06, 1.95)], 0.055, STEEL, 4)
     }
   }
-  const draws = { hall: shed, gable: shed, dome: round, stilts: box, roof: cover, bare: open, deck, none: gears }
+  const draws = { hall: shed, gable: shed, pod, dome: round, stilts: box, roof: cover, bare: open, deck, none: gears }
   for (const [k, s] of map.sheds.entries()) {
     // Every station faces its lift.
     const face = k ? on.map((a) => -a) : on
@@ -125,7 +151,8 @@ function shed(m: Shape, s: Shed, on: number[], right: number[], look: Look, gaug
   const { x, z, floor, wide, long, high, kind, sign } = s,
     steep = kind === 'gable',
     GATE = 5.2, // metres from the middle to the side of the opening
-    DOOR = 5.4 // and up to its top
+    DOOR = 5.4, // and up to its top
+    clad = s.skin ? SKINS[s.skin] : CLAD
   const at = (a: number, y: number, b: number): Triple => [
     x + right[0] * a + on[0] * b,
     floor + y,
@@ -147,8 +174,8 @@ function shed(m: Shape, s: Shed, on: number[], right: number[], look: Look, gaug
         [p, q, lintel],
         [q, l, -2],
       ])
-        m.face([at(side * w, y, a), at(side * w, y, b), at(side * w, eave, b), at(side * w, eave, a)], CLAD)
-    } else m.face([at(side * w, -2, -l), at(side * w, -2, l), at(side * w, eave, l), at(side * w, eave, -l)], CLAD)
+        m.face([at(side * w, y, a), at(side * w, y, b), at(side * w, eave, b), at(side * w, eave, a)], clad)
+    } else m.face([at(side * w, -2, -l), at(side * w, -2, l), at(side * w, eave, l), at(side * w, eave, -l)], clad)
     // The roof, with a winter of snow on it. Snow slides off a steep one.
     m.face(
       [
@@ -157,7 +184,7 @@ function shed(m: Shape, s: Shed, on: number[], right: number[], look: Look, gaug
         at(0, high, l + 0.6),
         at(0, high, -l - 0.6),
       ],
-      steep ? CLAD : DARK,
+      steep ? clad : DARK,
     )
     if (!steep)
       m.box(
@@ -168,11 +195,11 @@ function shed(m: Shape, s: Shed, on: number[], right: number[], look: Look, gaug
         SNOW,
       )
     for (const b of [-l, l]) {
-      m.face([at(side * GATE, -2, b), at(side * w, -2, b), at(side * w, eave, b), at(side * GATE, eave, b)], CLAD)
-      m.face([at(0, DOOR, b), at(side * GATE, DOOR, b), at(side * GATE, rise(GATE), b), at(0, high, b)], CLAD)
+      m.face([at(side * GATE, -2, b), at(side * w, -2, b), at(side * w, eave, b), at(side * GATE, eave, b)], clad)
+      m.face([at(0, DOOR, b), at(side * GATE, DOOR, b), at(side * GATE, rise(GATE), b), at(0, high, b)], clad)
       m.face(
         [at(side * GATE, eave, b), at(side * w, eave, b), at(side * w, eave, b), at(side * GATE, rise(GATE), b)],
-        CLAD,
+        clad,
       )
     }
     if (steep) {
@@ -192,7 +219,7 @@ function shed(m: Shape, s: Shed, on: number[], right: number[], look: Look, gaug
         ? [-(GATE + w) / 2, 3.6, (w - GATE) / 2 - 0.2, 2.2]
         : [0, (DOOR + rise(GATE)) / 2, GATE, (rise(GATE) - DOOR) / 2],
       out = l + 0.06
-    m.box(at(a, y, out), v(half, right), up(tall), v(0.03, on), steep ? YELLOW : PANEL)
+    m.box(at(a, y, out), v(half, right), up(tall), v(0.03, on), steep ? YELLOW : s.skin ? INK : PANEL)
     const lines = steep ? [sign.slice(0, sign.indexOf('BASE')).trim(), sign.slice(sign.indexOf('BASE'))] : [sign],
       size = Math.min(tall * 0.55, (half * 2.05) / Math.max(...lines.map((t) => t.length)))
     if (sign)
@@ -207,7 +234,45 @@ function shed(m: Shape, s: Shed, on: number[], right: number[], look: Look, gaug
         ),
       )
   }
+  // A tall hall has another floor on top, with windows all the way round.
+  if (!steep && high > 11)
+    for (const side of [-1, 1]) {
+      m.box(at(side * w, eave - 1.7, 0), v(0.06, right), up(1.1), v(l - 1, on), GLASS)
+      m.box(at(0, eave - 1.7, side * l), v(w - 1, right), up(1.1), v(0.06, on), GLASS)
+    }
   gears(m, s, on, right, look, gauge, end)
+}
+
+/** Machinery under a long cover on two legs, with a band of dark glass along it and a hut beside it. */
+function pod(m: Shape, s: Shed, on: number[], right: number[], look: Look, gauge: number, end: number, door: number) {
+  const at = (a: number, y: number, b: number): Triple => [
+      s.x + right[0] * a + on[0] * b,
+      s.floor + y,
+      s.z + right[1] * a + on[1] * b,
+    ],
+    skin = s.skin ? SKINS[s.skin] : CLAD,
+    w = gauge / 2 + 1.3,
+    from = end - gauge / 2 - 0.9, // it covers the wheel behind the end of the cable
+    to = s.long / 2,
+    mid = (from + to) / 2,
+    half = (to - from) / 2
+  m.box(at(0, 4.62, mid), v(w - 0.15, right), up(0.12), v(half - 0.2, on), WHITE)
+  m.box(at(0, 5.05, mid), v(w, right), up(0.33), v(half, on), GLASS)
+  m.box(at(0, 5.95, mid), v(w + 0.06, right), up(0.6), v(half + 0.06, on), skin, 0.86)
+  m.box(at(0, 6.68, mid), v(w * 0.84, right), up(0.14), v(half * 0.86, on), SNOW, 0.9)
+  for (const b of [end + 1, to - 2.4]) m.box(at(0, 1.3, b), v(0.42, right), up(3.4), v(0.55, on), GEARS[look.gear])
+  for (const side of [-1, 1])
+    m.box(at((side * gauge) / 2, 4.4, mid), v(0.13, right), up(0.12), v(half - 0.4, on), GEARS[look.gear])
+  if (s.sign)
+    m.words(
+      s.sign,
+      at(0, 5.85, to + 0.14),
+      [-right[0], 0, -right[1]],
+      [0, 1, 0],
+      Math.min(0.62, (w * 2.6) / s.sign.length),
+      WHITE,
+    )
+  hut(m, s, on, door > 0 ? right.map((a) => -a) : right, end + 5)
 }
 
 /** Machinery in the open, and a log hut for whoever runs it. */
@@ -405,9 +470,11 @@ function chair(W: number) {
   return m
 }
 
-/** Its bubble, closed: dark above and white below. */
-function bubble(shell: Paint, W = 1.2) {
-  const m = new Shape()
+/** Its bubble, closed: dark above and white below. A smoked one is all dark, and you can see in from the sides. */
+function bubble(shell: Paint, W: number) {
+  const m = new Shape(),
+    smoked = shell === HOODS.smoke,
+    upper = smoked ? shell : SMOKE
   const side: [number, number][] = [
     [-1.86, 0.72],
     [-1.84, 0.2],
@@ -419,7 +486,7 @@ function bubble(shell: Paint, W = 1.2) {
   for (let i = 1; i < side.length; i++) {
     const [y0, z0] = side[i - 1],
       [y1, z1] = side[i],
-      paint = i === side.length - 1 ? shell : SMOKE
+      paint = i === side.length - 1 ? shell : upper
     m.face(
       [
         [-W, y0, z0],
@@ -429,7 +496,8 @@ function bubble(shell: Paint, W = 1.2) {
       ],
       paint,
     )
-    for (const s of [-1, 1])
+    for (const s of [-1, 1]) {
+      if (smoked && i > 2) continue
       m.face(
         [
           [s * W, y0, z0],
@@ -437,17 +505,23 @@ function bubble(shell: Paint, W = 1.2) {
           [s * W, y1, 0.3],
           [s * W, y0, 0.6],
         ],
-        i > 3 ? shell : SMOKE,
+        i > 3 ? shell : upper,
       )
+    }
   }
   return m
 }
 
-/** A cabin for six without its walls: the hanger, the roof, the red corners, the floor and the two benches. */
-function frame() {
-  const m = new Shape(),
-    W = 0.92,
-    L = 0.98
+/** Half the width and half the length of a cabin, and its colours: the corners, the panels, and the two ends. */
+const CABINS = {
+  red: { W: 0.92, L: 0.98, corner: RED, panel: RED, front: RED, glass: TINT, words: 'ルスツ高原' }, // six people
+  white: { W: 1, L: 1.16, corner: WHITE, panel: WHITE, front: INK, glass: SHADE, words: 'HIRAFU' }, // eight
+  black: { W: 1.1, L: 1.32, corner: INK, panel: INK, front: INK, glass: SHADE, words: '' }, // ten
+}
+
+/** A cabin without its walls: the hanger, the roof, the corners, the floor and the two benches. */
+function frame({ W, L, corner }: (typeof CABINS)['red']) {
+  const m = new Shape()
   // The hanger swings out to one side and comes back over the middle.
   m.bar(
     [
@@ -485,28 +559,29 @@ function frame() {
           [a * W * 0.96, -3.05, b * L * 0.96],
         ],
         0.055,
-        RED,
+        corner,
         5,
       )
   }
   return m
 }
 
-/** Its walls: brown glass above, red panels below, and the name of the place in plain letters. */
-function walls() {
+/** Its walls: brown glass above, panels below, and the name of the place in plain letters. */
+function walls({ W, L, panel, front, glass, words }: (typeof CABINS)['red']) {
   const m = new Shape(),
     rings: [number, number, number, Paint][] = [
-      [-1.03, 0.74, 0.78, RED],
-      [-1.13, 0.78, 0.82, RED],
-      [-1.8, 0.93, 0.99, TINT],
-      [-2.24, 0.95, 1.01, TINT],
+      [-1.03, 0.74, 0.78, panel],
+      [-1.13, 0.78, 0.82, panel],
+      [-1.8, 0.93, 0.99, glass],
+      [-2.24, 0.95, 1.01, glass],
       [-2.34, 0.95, 1.01, INK],
-      [-2.86, 0.92, 0.98, RED],
-      [-3.12, 0.82, 0.88, RED],
+      [-2.86, 0.92, 0.98, panel],
+      [-3.12, 0.82, 0.88, panel],
     ]
   for (let i = 1; i < rings.length; i++) {
-    const [y0, w0, l0] = rings[i - 1],
-      [y1, w1, l1, paint] = rings[i]
+    const [y0, w0, l0] = rings[i - 1].map((q, k) => (k ? Number(q) * [0, W / 0.92, L / 0.98][k] : Number(q))),
+      [y1, w, l, paint] = rings[i],
+      [w1, l1] = [(w * W) / 0.92, (l * L) / 0.98]
     for (const s of [-1, 1]) {
       m.face(
         [
@@ -515,7 +590,7 @@ function walls() {
           [w1, y1, s * l1],
           [-w1, y1, s * l1],
         ],
-        paint,
+        paint === panel ? front : paint,
       )
       m.face(
         [
@@ -530,26 +605,36 @@ function walls() {
   }
   for (const s of [-1, 1]) {
     // The doors meet in the middle of each side.
-    m.box([s * 0.95, -2.1, 0], [0.012, 0, 0], [0, 0.95, 0], [0, 0, 0.03], INK)
-    m.words('ルスツ高原', [0, -2.62, s * 1.01], [s, 0, 0], [0, 1, 0], 0.17, WHITE, 'italic 900 30px sans-serif')
+    m.box([(s * 0.95 * W) / 0.92, -2.1, 0], [0.012, 0, 0], [0, 0.95, 0], [0, 0, 0.03], INK)
+    if (words)
+      m.words(words, [0, -2.62, (s * 1.01 * L) / 0.98], [s, 0, 0], [0, 1, 0], 0.17, WHITE, 'italic 900 30px sans-serif')
   }
   return m
 }
 
 export const still = standing
 
-/** Everything that hangs from a cable. For each lift, `seatOf` says which one: first what the rider sits in, then what
- *  closes it. */
-export const seats = () => [
-  [chair(1.12), bubble(HOODS.white)],
-  [chair(0.62), null],
-  [frame(), walls()],
-  [chair(1.12), bubble(HOODS.cream)],
-  [chair(1.12), null],
-  [chair(0.62), bubble(HOODS.cream, 0.7)],
-]
-export const seatOf = ({ seat, look }: LiftMap) =>
-  seat === QUAD ? { white: 0, cream: 3, none: 4 }[look.hood] : seat === PAIR && look.hood !== 'none' ? 5 : seat
+/** Half the width of a chair. */
+const WIDTHS: Record<number, number> = { [QUAD]: 1.12, [PAIR]: 0.62, [SIX]: 1.68, [SINGLE]: 0.3 }
+
+/** Lifts with the same name here have the same chairs. */
+const name = ({ seat, look }: LiftMap) => `${seat} ${seat === CABIN ? (look.cabin ?? 'red') : look.hood}`
+
+/** Everything that hangs from the cables: a model for each kind, first what the rider sits in and then what closes it, and
+ *  which kind each lift has. */
+export function seats(lifts: LiftMap[]) {
+  const names = [...new Set(lifts.map(name))]
+  const kinds = names.map((n): [Shape, Shape | null] => {
+    const { seat, look } = lifts.find((l) => name(l) === n)!
+    if (seat === CABIN) {
+      const cabin = CABINS[look.cabin ?? 'red']
+      return [frame(cabin), walls(cabin)]
+    }
+    const W = WIDTHS[seat]
+    return [chair(W), look.hood === 'none' ? null : bubble(HOODS[look.hood], W + 0.08)]
+  })
+  return { kinds, of: lifts.map((l) => names.indexOf(name(l))) }
+}
 
 /** Where a lift's chairs are. */
 export class Chairs {

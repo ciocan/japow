@@ -6,6 +6,7 @@ import type { Result } from '../engine/hud'
 import type { Size } from '../engine/minimap'
 import { readMode, RULES, type Mode } from '../engine/mode'
 import { NOTHING, today, type Ending, type Records } from '../engine/records'
+import { RUSUTSU, type Place } from '../resorts'
 import { BoardButton, BoardView } from './board'
 import { EndingView } from './ending'
 import { Fell } from './fell'
@@ -43,8 +44,9 @@ function End({ result, rank, onAgain, onChoose, onSign }: EndProps) {
   return <EndingView ending={result} rank={rank} onAgain={onAgain} onOther={other} onSign={onSign} />
 }
 
-/** The whole game. React owns the screens and engine/game.ts owns everything that moves. `real` rides Rusutsu. */
-export function Japow({ real = false }: { real?: boolean }) {
+/** The whole game. React owns the screens and engine/game.ts owns everything that moves. `real` is the resort to
+ *  ride, on the pages that have one. */
+export function Japow({ real }: { real?: Place }) {
   const app = useRef<HTMLDivElement>(null),
     view = useRef<HTMLCanvasElement>(null)
   const logo = useRef<HTMLCanvasElement>(null),
@@ -58,6 +60,7 @@ export function Japow({ real = false }: { real?: boolean }) {
   const [reading, setReading] = useState(false) // the leaderboard is open
   const [lost, setLost] = useState(false)
   const [mine, setMine] = useState('') // the player's own line on it
+  const place = real ?? RUSUTSU // ?resort has no page of its own
   const [mode, setMode] = useState<Mode>(real ? 'resort' : 'play')
   const [sound, setSound] = useState(true)
   const [minimap, setMinimap] = useState<Size>(null)
@@ -91,7 +94,7 @@ export function Japow({ real = false }: { real?: boolean }) {
       const asked = real ? 'resort' : readMode(location.search)
       setMode(asked)
       try {
-        controls.current = await play(host, asked, stop.signal)
+        controls.current = await play(host, asked, place.map, stop.signal)
       } catch (e) {
         if (stop.signal.aborted) return
         console.error(e)
@@ -103,7 +106,7 @@ export function Japow({ real = false }: { real?: boolean }) {
       stop.abort()
       controls.current = null
     }
-  }, [real])
+  }, [real, place])
 
   useEffect(() => {
     if (!reading) return undefined
@@ -168,6 +171,7 @@ export function Japow({ real = false }: { real?: boolean }) {
       />
       {mode === 'resort' && (
         <Mountain
+          place={place}
           first={!ridden}
           minimap={minimap}
           onMinimap={() => controls.current?.resizeMinimap()}
@@ -198,7 +202,7 @@ export function Japow({ real = false }: { real?: boolean }) {
       )}
       {mode === 'play' && <BoardButton onOpen={() => void openBoard()} />}
       {reading && <BoardView boards={boards} mine={mine} lost={lost} onClose={() => setReading(false)} />}
-      {mode === 'resort' && screen === 'loading' && !trouble && <Arriving share={share} />}
+      {mode === 'resort' && screen === 'loading' && !trouble && <Arriving place={place} share={share} />}
       {screen === 'paused' && (
         <Paused real={mode === 'resort'} onResume={() => controls.current?.pause(false)} onHome={home} />
       )}

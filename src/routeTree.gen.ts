@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
+import { Route as HirafuRouteImport } from './routes/hirafu'
 import { Route as ResortsRouteImport } from './routes/resorts'
 import { Route as RusutsuRouteImport } from './routes/rusutsu'
 
@@ -22,6 +23,11 @@ const IndexRoute = IndexRouteImport.update({
 const AboutRoute = AboutRouteImport.update({
   id: '/about',
   path: '/about',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HirafuRoute = HirafuRouteImport.update({
+  id: '/hirafu',
+  path: '/hirafu',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResortsRoute = ResortsRouteImport.update({
@@ -38,12 +44,14 @@ const RusutsuRoute = RusutsuRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/hirafu': typeof HirafuRoute
   '/resorts': typeof ResortsRoute
   '/rusutsu': typeof RusutsuRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/hirafu': typeof HirafuRoute
   '/resorts': typeof ResortsRoute
   '/rusutsu': typeof RusutsuRoute
 }
@@ -51,20 +59,22 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/hirafu': typeof HirafuRoute
   '/resorts': typeof ResortsRoute
   '/rusutsu': typeof RusutsuRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/about' | '/resorts' | '/rusutsu'
+  fullPaths: '/' | '/about' | '/hirafu' | '/resorts' | '/rusutsu'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/about' | '/resorts' | '/rusutsu'
-  id: '__root__' | '/' | '/about' | '/resorts' | '/rusutsu'
+  to: '/' | '/about' | '/hirafu' | '/resorts' | '/rusutsu'
+  id: '__root__' | '/' | '/about' | '/hirafu' | '/resorts' | '/rusutsu'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
+  HirafuRoute: typeof HirafuRoute
   ResortsRoute: typeof ResortsRoute
   RusutsuRoute: typeof RusutsuRoute
 }
@@ -83,6 +93,13 @@ declare module '@tanstack/react-router' {
       path: '/about'
       fullPath: '/about'
       preLoaderRoute: typeof AboutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/hirafu': {
+      id: '/hirafu'
+      path: '/hirafu'
+      fullPath: '/hirafu'
+      preLoaderRoute: typeof HirafuRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/resorts': {
@@ -105,6 +122,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
+  HirafuRoute: HirafuRoute,
   ResortsRoute: ResortsRoute,
   RusutsuRoute: RusutsuRoute,
 }

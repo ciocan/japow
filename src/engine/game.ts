@@ -132,7 +132,8 @@ async function fetchGame() {
 }
 
 /** Start the title ride. It runs until `signal` aborts. Returns null if that happened while it was loading. */
-export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise<Controls | null> {
+/** `resort` names the map to ride in the mode of the same name. */
+export async function play(host: Host, mode: Mode, resort: string, signal: AbortSignal): Promise<Controls | null> {
   const [game] = await Promise.all([fetchGame(), document.fonts.load('40px "Mochiy Pop One"').catch(() => [])])
   if (signal.aborted) return null
   const { view } = host,
@@ -148,7 +149,7 @@ export async function play(host: Host, mode: Mode, signal: AbortSignal): Promise
       import('./overview'),
       import('./minimap'),
     ])
-    const map = await fetchResort('rusutsu', signal, host.onPart)
+    const map = await fetchResort(resort, signal, host.onPart)
     if (signal.aborted) return null
     game.loadHill(map)
     renderer.hill = new Hill(renderer, map, game)

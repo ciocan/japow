@@ -4,7 +4,7 @@
 //   bun tools/resort/canopy.ts
 
 import { inflateSync } from 'node:zlib'
-import { AGENT, DATA, Grid, ORIGIN, toPixel, toPlace, writePng } from './geo'
+import { AGENT, DATA, Grid, ORIGIN, OWN, site, toPixel, toPlace, writePng } from './geo'
 
 const ZOOM = 10, // one file of the map is one tile at this zoom
   SIZE = 32768, // pixels along its side
@@ -46,7 +46,7 @@ async function block(bx: number, by: number) {
   return new Uint8Array(await file.arrayBuffer())
 }
 
-const ground = await Grid.load('rusutsu-1m')
+const ground = await Grid.load(`${site.name}-1m`)
 const canopy = new Grid(ground.x0, ground.z0, 1, ground.cols, ground.rows)
 const place = (x: number, z: number) => {
   const p = toPixel(toPlace(x, z), ZOOM)
@@ -94,7 +94,9 @@ const picture = async (file: string, x: number, z: number, w: number, h: number,
     data = new Uint8Array(W * H)
   for (let j = 0; j < H; j++)
     for (let i = 0; i < W; i++) data[j * W + i] = Math.min(255, canopy.at(x + i * m, z + j * m) * 10)
-  await Bun.write(`${DATA}${file}`, writePng({ w: W, h: H, channels: 1, data }))
+  await Bun.write(`${OWN}${file}`, writePng({ w: W, h: H, channels: 1, data }))
 }
-await picture('canopy-heavenly.png', -700, -500, 1900, 1500, 1.757)
-await picture('canopy-bottom.png', 800, -260, 420, 340, 0.439)
+if (site.name === 'rusutsu') {
+  await picture('canopy-heavenly.png', -700, -500, 1900, 1500, 1.757)
+  await picture('canopy-bottom.png', 800, -260, 420, 340, 0.439)
+} else await picture('canopy.png', ground.x0, ground.z0, ground.cols, ground.rows, 2)

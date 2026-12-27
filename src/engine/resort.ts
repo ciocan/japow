@@ -22,7 +22,9 @@ export interface Tower {
 
 export const QUAD = 0, // four seats under a hood
   PAIR = 1, // two seats in the open, on a rope that never slows down
-  CABIN = 2
+  CABIN = 2,
+  SIX = 3,
+  SINGLE = 4
 
 export interface LiftMap {
   name: string
@@ -38,7 +40,7 @@ export interface LiftMap {
   /** x, y, z of the middle between the two cables, every `gap` metres from the bottom to the top. */
   line: Float32Array
   gap: number
-  gauge: number // metres between the cables
+  gauge: number // metres between the cables, less than 0 where people go up on the left
   towers: Tower[]
   /** The stations, bottom and top. */
   sheds: [Shed, Shed]
@@ -48,15 +50,18 @@ export interface LiftMap {
 
 /** Colours that differ from lift to lift. */
 export interface Look {
-  post: 'brown' | 'navy' | 'green' | 'grey'
-  hood: 'white' | 'cream' | 'none'
-  gear: 'blue' | 'yellow' | 'brown' // the machinery inside the stations
+  post: 'brown' | 'navy' | 'green' | 'grey' | 'red'
+  round?: true // its towers are tubes, and not square
+  hood: 'white' | 'cream' | 'smoke' | 'none'
+  cabin?: 'white' | 'black' // red without it
+  gear: 'blue' | 'yellow' | 'brown' | 'grey' | 'red' | 'black' // the machinery inside the stations
 }
 
 /** `hall` is a long grey shed, `gable` has a steep pointed front, `dome` is round with a glass top and no walls, `stilts`
  *  is a grey box on short legs, `roof` is only a low roof on posts, `bare` is machinery in the open by a log hut, `deck`
- *  is the same on a steel platform, and `none` is machinery inside the station of another lift. */
-export type Building = 'hall' | 'gable' | 'dome' | 'stilts' | 'roof' | 'bare' | 'deck' | 'none'
+ *  is the same on a steel platform, `pod` is machinery under a long cover on two legs, and `none` is machinery inside the
+ *  station of another lift. */
+export type Building = 'hall' | 'pod' | 'gable' | 'dome' | 'stilts' | 'roof' | 'bare' | 'deck' | 'none'
 
 /** A station, in line with its lift. */
 export interface Shed {
@@ -68,6 +73,7 @@ export interface Shed {
   wide: number
   long: number
   high: number
+  skin?: 'blue' | 'maroon' | 'black' | 'slate' // the colour of its walls or its cover, light grey without it
 }
 
 /** A place to start a ride, and the way to face there. */
@@ -90,6 +96,7 @@ export interface House {
   look: 'tower' | 'hotel' | 'lodge' | 'plain'
   floor: number
   high: number
+  wall?: [number, number, number] // its colour, where the look does not say enough
   p: number[] // x and z of each corner
 }
 
@@ -108,6 +115,16 @@ interface Layers {
   sky: Uint8Array // how much of the sky the trees let through
 }
 
+/** A square of land outside the map, `cols` points along each side. */
+export interface Country {
+  cols: number
+  step: number
+  x0: number
+  z0: number
+  heights: Int16Array // whole metres above the sea
+  wood?: Uint8Array // the share of the ground under trees
+}
+
 export interface Resort extends Layers {
   cols: number
   rows: number
@@ -115,6 +132,9 @@ export interface Resort extends Layers {
   x0: number
   z0: number
   base: number // metres above the sea that y = 0 stands for
+  /** `heights` only reach 655 m, and some mountains are taller. Theirs lie above a plane that is `up` metres over `base`
+   *  at the first point, and rises by so many metres for each metre east and south of it. */
+  lean?: [up: number, east: number, south: number]
   light: [number, number, number] // the way to the sun
   sun: Uint8Array // how much of the sun reaches the snow, made by `shadows`
   trees: Forest
@@ -122,9 +142,12 @@ export interface Resort extends Layers {
   names: Name[]
   houses: House[]
   roads: Road[]
-  /** The country around, in whole metres above the sea. */
-  far: { cols: number; step: number; x0: number; z0: number; heights: Int16Array }
+  /** The country around. Without `wood` its forest is guessed from how steep it is. */
+  far: Country
+  /** One mountain of that country with more detail, where there is one that everybody looks at. */
+  peak?: Country
   start: Start
+  facing?: number // the way the view from above looks at first, which is south without it
 }
 
 const MARK = 0x4a525337, // the file's first four bytes, and the version of its layout
@@ -132,17 +155,21 @@ const MARK = 0x4a525337, // the file's first four bytes, and the version of its 
   PARTS = 4, // a tree's place and height are kept in quarters of a metre
   EVERY = 4 // the sky changes slowly, so only every fourth point of it is kept each way
 
-type Head = Omit<Resort, keyof Layers | 'trees' | 'lifts' | 'far' | 'sun'> & {
+type Land = Omit<Country, 'heights' | 'wood'> & { wooded?: true }
+type Head = Omit<Resort, keyof Layers | 'trees' | 'lifts' | 'far' | 'peak' | 'sun'> & {
   trees: number
   lifts: (Omit<LiftMap, 'line'> & { points: number })[]
-  far: Omit<Resort['far'], 'heights'>
+  far: Land
+  peak?: Land
 }
+const landOf = ({ heights: _heights, wood, ...land }: Country): Land => (wood ? { ...land, wooded: true } : land)
 
 const nodes = (n: number) => Math.ceil((n - 1) / EVERY) + 1,
   squares = (n: number, step: number) => Math.floor(((n - 1) * step) / SQUARE) + 1
 
 const layout = (h: Head) => {
-  const n = h.cols * h.rows
+  const n = h.cols * h.rows,
+    peak = (h.peak?.cols ?? 0) ** 2
   return [
     [Float32Array, h.lifts.reduce((all, l) => all + l.points, 0) * 3],
     [Uint16Array, n],
@@ -156,6 +183,9 @@ const layout = (h: Head) => {
     [Uint8Array, h.trees],
     [Uint8Array, h.trees],
     [Uint8Array, h.trees],
+    [Uint8Array, h.far.wooded ? h.far.cols ** 2 : 0],
+    [Int16Array, peak],
+    [Uint8Array, h.peak?.wooded ? peak : 0],
   ] as const
 }
 
@@ -205,15 +235,15 @@ function pack({ trees, x0, z0, cols, rows, step }: Pick<Resort, 'trees' | 'x0' |
 }
 
 export function writeResort(r: Resort): Uint8Array<ArrayBuffer> {
-  const { heights, across, groom, shade, sky, sun: _made, trees, lifts, far, ...rest } = r
-  const { heights: farHeights, ...farGrid } = far,
-    line = Float32Array.from(lifts.flatMap((l) => [...l.line]))
+  const { heights, across, groom, shade, sky, sun: _made, trees, lifts, far, peak, ...rest } = r
+  const line = Float32Array.from(lifts.flatMap((l) => [...l.line]))
   const head: Head = {
     ...rest,
     trees: trees.x.length,
     lifts: lifts.map(({ line: own, ...l }) => Object.assign(l, { points: own.length / 3 })),
-    far: farGrid,
+    far: landOf(far),
   }
+  if (peak) head.peak = landOf(peak)
   const nc = nodes(r.cols),
     thin = Uint8Array.from(
       { length: nc * nodes(r.rows) },
@@ -225,11 +255,14 @@ export function writeResort(r: Resort): Uint8Array<ArrayBuffer> {
     line,
     squeeze(heights, r.cols),
     squeeze(across, r.cols),
-    farHeights,
+    far.heights,
     groom,
     shade,
     squeeze(thin, nc),
     ...pack(r),
+    far.wood ?? new Uint8Array(),
+    peak ? squeeze(peak.heights, peak.cols) : new Int16Array(),
+    peak?.wood ?? new Uint8Array(),
   ]
   const out = new Uint8Array(8 + text.length + parts.reduce((n, p) => n + p.byteLength + 3, 0))
   const view = new DataView(out.buffer)
@@ -244,11 +277,19 @@ export function writeResort(r: Resort): Uint8Array<ArrayBuffer> {
   return out.slice(0, at)
 }
 
+/** Height of one point of the grid, in metres above `base`. */
+export const pointAt = (r: Pick<Resort, 'heights' | 'lean' | 'cols' | 'step'>, o: number) => {
+  const h = r.heights[o] / 100
+  if (!r.lean) return h
+  const [up, east, south] = r.lean
+  return h + up + (o % r.cols) * r.step * east + Math.floor(o / r.cols) * r.step * south
+}
+
 /** The shadows of the trees on top of the mountain's own. Making them here saves a third of the download. */
 export function shadows(
-  r: Pick<Resort, 'cols' | 'rows' | 'step' | 'x0' | 'z0' | 'light' | 'heights' | 'trees' | 'shade'>,
+  r: Pick<Resort, 'cols' | 'rows' | 'step' | 'x0' | 'z0' | 'light' | 'heights' | 'lean' | 'trees' | 'shade'>,
 ): Uint8Array {
-  const { cols, rows, step, x0, z0, light, heights, trees, shade } = r,
+  const { cols, rows, step, x0, z0, light, trees, shade } = r,
     flat = Math.hypot(light[0], light[2]) || 1,
     // The way the shadows fall, and how much lower the light is after each metre.
     lx = -light[0] / flat,
@@ -263,7 +304,7 @@ export function shadows(
     const fir = trees.kind[n] === FIR,
       wide = tall * (fir ? 0.2 : 0.24),
       dense = fir ? 0.85 : 0.42
-    const root = heights[Math.min(Math.round(z), rows - 1) * cols + Math.min(Math.round(x), cols - 1)] / 100
+    const root = pointAt(r, Math.min(Math.round(z), rows - 1) * cols + Math.min(Math.round(x), cols - 1))
     let past = false
     for (let s = 0; s < tall / fall && !past; s += step * 0.8) {
       for (let q = -wide - 0.7; q <= wide + 0.7; q += step * 0.8) {
@@ -275,7 +316,7 @@ export function shadows(
           dz = (j - z) * step,
           off = Math.abs(dz * lx - dx * lz),
           // Where the ground falls away the shadow has further to go.
-          over = (root + tall * 0.55 - (dx * lx + dz * lz) * fall - heights[o] / 100) / tall
+          over = (root + tall * 0.55 - (dx * lx + dz * lz) * fall - pointAt(r, o)) / tall
         if (over < -0.62) {
           past ||= Math.abs(q) < step
           continue
@@ -307,6 +348,7 @@ export function readResort(file: ArrayBuffer): Resort {
     at = (at + part.byteLength + 3) & ~3
     return part
   })
+  const wooded = parts.splice(-3) as [Uint8Array, Int16Array, Uint8Array]
   const [line, heights, across, farHeights, groom, shade, thin, count, ...wood] = parts as [
     Float32Array,
     Uint16Array,
@@ -360,7 +402,8 @@ export function readResort(file: ArrayBuffer): Resort {
     sky,
     trees,
     lifts,
-    far: { ...head.far, heights: farHeights },
+    far: head.far.wooded ? { ...head.far, heights: farHeights, wood: wooded[0] } : { ...head.far, heights: farHeights },
+    peak: head.peak && { ...head.peak, heights: stretch(wooded[1], head.peak.cols), wood: wooded[2] },
   }
   return { ...r, sun: shadows(r) }
 }
@@ -400,7 +443,8 @@ export function heightAt(r: Resort, x: number, z: number): number {
       h = r.heights
     return curve(h[o - 1], h[o], h[o + 1], h[o + 2], fx - i)
   }
-  return curve(row(-1), row(0), row(1), row(2), fz - j) / 100
+  const y = curve(row(-1), row(0), row(1), row(2), fz - j) / 100
+  return r.lean ? y + r.lean[0] + (fx * r.lean[1] + fz * r.lean[2]) * r.step : y
 }
 
 /** Whether a point is inside a house. */

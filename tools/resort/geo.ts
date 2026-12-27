@@ -1,8 +1,19 @@
 // Shared by the scripts that turn survey data into a mountain: places, tiles, pictures and grids.
 
 import { deflateSync, inflateSync } from 'node:zlib'
+import { hirafu } from './sites/hirafu'
+import { rusutsu } from './sites/rusutsu'
+
+const SITES = [rusutsu, hirafu],
+  asked = process.env.RESORT ?? rusutsu.name,
+  found = SITES.find((s) => s.name === asked)
+if (!found) throw new Error(`RESORT is one of ${SITES.map((s) => s.name).join(', ')}`)
+/** The resort to work on. RESORT in the environment names it. */
+export const site = found
 
 export const DATA = new URL('./data/', import.meta.url).pathname
+/** Where the files of this resort are. */
+export const OWN = DATA + site.files
 export const AGENT = { 'User-Agent': 'resort-terrain-script/1.0' }
 
 export interface Place {
@@ -10,8 +21,8 @@ export interface Place {
   lon: number
 }
 
-/** The origin of the map, by the bottom of the Isola No.3 Quad. x is metres east of it and z metres south. */
-export const ORIGIN: Place = { lat: 42.712, lon: 140.93 }
+/** The origin of the map. x is metres east of it and z metres south. */
+export const ORIGIN: Place = site.origin
 
 const RAD = Math.PI / 180
 const A = 6378137,
@@ -152,13 +163,13 @@ export class Grid {
 
   async save(name: string) {
     const { x0, z0, step, cols, rows, v } = this
-    await Bun.write(`${DATA}${name}.json`, JSON.stringify({ x0, z0, step, cols, rows }))
-    await Bun.write(`${DATA}${name}.f32`, new Uint8Array(v.buffer, v.byteOffset, v.byteLength))
+    await Bun.write(`${OWN}${name}.json`, JSON.stringify({ x0, z0, step, cols, rows }))
+    await Bun.write(`${OWN}${name}.f32`, new Uint8Array(v.buffer, v.byteOffset, v.byteLength))
   }
 
   static async load(name: string) {
-    const { x0, z0, step, cols, rows } = (await Bun.file(`${DATA}${name}.json`).json()) as Omit<Grid, 'v'>
-    return new Grid(x0, z0, step, cols, rows, new Float32Array(await Bun.file(`${DATA}${name}.f32`).arrayBuffer()))
+    const { x0, z0, step, cols, rows } = (await Bun.file(`${OWN}${name}.json`).json()) as Omit<Grid, 'v'>
+    return new Grid(x0, z0, step, cols, rows, new Float32Array(await Bun.file(`${OWN}${name}.f32`).arrayBuffer()))
   }
 }
 
@@ -174,4 +185,4 @@ export interface Thing {
   members?: { type: string; role: string; geometry?: Place[] }[]
 }
 
-export const things = async () => ((await Bun.file(`${DATA}osm.json`).json()) as { elements: Thing[] }).elements
+export const things = async () => ((await Bun.file(`${OWN}osm.json`).json()) as { elements: Thing[] }).elements

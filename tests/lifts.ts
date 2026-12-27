@@ -1,15 +1,16 @@
-// What every lift of the real mountain has to do.
+// What every lift of a real mountain has to do.
 
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Chairs } from '../src/engine/lift'
 import { U } from '../src/engine/module'
 import { heightAt } from '../src/engine/resort'
-import { go, made, put, resort, ride, toward, turn } from './hill'
+import { toward, turn, type Mountain } from './hill'
 
 setDefaultTimeout(60_000)
 
-/** The shortest and the longest that each ride may take, in seconds. */
-export const RIDES: [string, number, number][] = [
+export type Rides = [name: string, least: number, most: number][]
+/** The shortest and the longest that each ride at Rusutsu may take, in seconds. */
+export const RIDES: Rides = [
   // Timed by a rider at 7 min 20 s.
   ['No.1 Quad', 396, 484],
   ['No.2 Quad', 350, 420],
@@ -39,9 +40,9 @@ export const RIDES: [string, number, number][] = [
 ]
 const FLAT = /^Gondola 1|^Tower Pair/ // both of their ends are on level ground
 
-/** Every test of the lifts whose names fit. They take a while, so two files share them and run side by side. */
-export const testLifts = (which: RegExp) =>
-  describe.skipIf(!made).each(RIDES.filter(([name]) => which.test(name)))('the lift %s', (name, least, most) => {
+/** Every test of the lifts whose names fit. They take a while, so files share them and run side by side. */
+export const testLifts = ({ made, resort, ride, put, go }: Mountain, rides: Rides, which = /./) =>
+  describe.skipIf(!made).each(rides.filter(([name]) => which.test(name)))('the lift %s', (name, least, most) => {
     const lift = made ? resort.lifts.find((l) => l.name === name)! : null
     const { line, gauge, full } = lift ?? { line: new Float32Array(6), gauge: 0, full: 0 },
       n = line.length / 3
@@ -52,7 +53,7 @@ export const testLifts = (which: RegExp) =>
       ax + Math.sin(way) * s + Math.cos(way) * right,
       az - Math.cos(way) * s + Math.sin(way) * right,
     ]
-    const UP = gauge / 2 // people go up on the right
+    const UP = gauge / 2 // people go up on the right, or on the left where the gauge is less than 0
 
     function board() {
       const [x, z] = beside(-2, UP),
@@ -147,7 +148,7 @@ export const testLifts = (which: RegExp) =>
         const s = (x[i] - ax) * Math.sin(way) - (z[i] - az) * Math.cos(way),
           off = Math.abs((x[i] - ax) * Math.cos(way) + (z[i] - az) * Math.sin(way))
         // A chair is 2.4 m wide, and a birch reaches out by 0.35 of its height.
-        if (s > 0 && s < long && off < 20) expect(off - tall[i] * 0.35).toBeGreaterThan(gauge / 2 + 1.2)
+        if (s > 0 && s < long && off < 20) expect(off - tall[i] * 0.35).toBeGreaterThan(Math.abs(gauge) / 2 + 1.2)
       }
     })
   })

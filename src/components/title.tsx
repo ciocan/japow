@@ -91,7 +91,7 @@ export function Title({ logo, mode, records, day, onGo, onDaily }: Props) {
               <Daily records={records} day={day} onDaily={onDaily} />
               <Link id="real" to="/resorts" className={CHOICE}>
                 Real resorts
-                <span className={UNDER}>Rusutsu, Hokkaido</span>
+                <span className={UNDER}>Rusutsu and Hirafu</span>
               </Link>
             </div>
           )}

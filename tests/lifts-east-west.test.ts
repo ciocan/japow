@@ -1,3 +1,4 @@
-import { testLifts } from './lifts'
+import { rusutsu } from './hill'
+import { RIDES, testLifts } from './lifts'
 
-testLifts(/^(?!No\.|Isola)/)
+testLifts(rusutsu, RIDES, /^(?!No\.|Isola)/)

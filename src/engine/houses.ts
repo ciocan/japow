@@ -174,14 +174,14 @@ const MOST = 60_000 // corners that one model can have
 /** Every house, in as few models as they fit in. */
 export function town(houses: House[]): Shape[] {
   const out = [new Shape()]
-  houses.forEach(({ look, floor, high, p }, n) => {
+  houses.forEach(({ look, floor, high, wall, p }, n) => {
     if (out[out.length - 1].v.length / 10 > MOST - 16_000) out.push(new Shape())
     const m = out[out.length - 1],
       ring = Array.from({ length: p.length / 2 }, (_, i): Flat => [p[i * 2], p[i * 2 + 1]])
     if (look === 'tower') tower(m, ring, floor, high)
     else if (look === 'hotel') hotel(m, ring, floor, high)
     else {
-      const paint = look === 'plain' ? CONCRETE : LODGES[n % LODGES.length]
+      const paint: Paint = wall ? [...wall, 0] : look === 'plain' ? CONCRETE : LODGES[n % LODGES.length]
       walls(m, ring, floor + 1.4, floor + 1.4 + high, 3, look === 'plain' ? 5 : 3.4, paint)
       if (ring.length === 4 && look === 'lodge') gable(m, ring, floor + 1.4 + high, paint)
       else lid(m, ring, floor + 1.4 + high, SNOW)

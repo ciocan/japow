@@ -44,18 +44,19 @@ The rules and the reasons for them are in [docs/game-design.md](docs/game-design
 
 [japow.run/?old](https://japow.run/?old) still plays the game this one replaced. Torii gates come every two or three seconds with a fence on each side, and the result is the number you passed. A lap is 4.5 km through nine zones, with a fun park, a carving piste, a gully and a half-pipe. Tricks landed within 4 seconds of each other build a combo, and riding near the fox earns three birds. Its rider can also butter and ride switch: pull the left thumb down to press the tail, and slide it to turn.
 
-### A real mountain
+### Real mountains
 
-`/rusutsu` is a real place: all three mountains of [Rusutsu](docs/resorts/rusutsu.md), with their fourteen chairlifts and four gondolas to take you back up. It opens on the resort from above. Click any place or name to ride from there, and press O to come back to it. The home page leads there through `/resorts`. Pull the left thumb down, or hold the down arrow, to brake. There is no score, and falls get back up. To take a lift, ride slowly into its station at the bottom, on the right-hand side.
+`/rusutsu` is a real place: all three mountains of [Rusutsu](docs/resorts/rusutsu.md), with their fourteen chairlifts and four gondolas to take you back up. `/hirafu` is [Grand Hirafu](docs/resorts/hirafu.md) in Niseko, with seven chairlifts and two gondolas. Each opens on the resort from above. Click any place or name to ride from there, and press O to come back to it. The home page leads to both through `/resorts`. Pull the left thumb down, or hold the down arrow, to brake. There is no score, and falls get back up. To take a lift, ride slowly into its station at the bottom, on the right-hand side.
 
 The small map in the corner shows where you are, with north up. The map button or Tab goes from 300 m across to 620 m, to the whole mountain, and then off. The mountain button or O stops the ride and shows the mountain from above, with the names of the pistes. The arrows turn it, + and - zoom, W, A, S and D move across it, and Esc goes back.
 
 Enter skips the rest of a lift ride, M turns the sound on and off, and P pauses and lists the keys.
 
-The map is `public/resorts/rusutsu.bin`. These scripts download the survey data and make it again:
+The maps are in `public/resorts`. These scripts download the survey data and make them again:
 
 ```sh
 for step in map heights canopy horizon bake; do bun tools/resort/$step.ts; done
+for step in map heights canopy horizon country bake; do RESORT=hirafu bun tools/resort/$step.ts; done
 ```
 
 ## How it rides

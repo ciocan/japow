@@ -1,9 +1,9 @@
 // Measures the lifts and pistes of Mount Isola on the laser heights, and draws them.
 //   bun tools/resort/survey.ts
 
-import { DATA, Grid, things, toMap, writePng, type Place, type Thing } from './geo'
+import { DATA, Grid, site, things, toMap, writePng, type Place, type Thing } from './geo'
 
-const ground = await Grid.load('rusutsu-1m')
+const ground = await Grid.load(`${site.name}-1m`)
 const inside = (p: { x: number; z: number }) =>
   p.x > ground.x0 + 5 && p.z > ground.z0 + 5 && p.x < ground.x0 + ground.cols - 5 && p.z < ground.z0 + ground.rows - 5
 

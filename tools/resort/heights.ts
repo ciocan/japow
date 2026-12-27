@@ -1,13 +1,12 @@
 /* oxlint-disable no-await-in-loop -- a few requests at a time, to go easy on the servers */
-// Downloads the 1 m laser heights of the three mountains and puts them on a grid in metres.
+// Downloads the 1 m laser heights of the resort and puts them on a grid in metres.
 //   bun tools/resort/heights.ts
 // Tiles are kept, so running it again asks for nothing twice.
 
 import { mkdir } from 'node:fs/promises'
-import { AGENT, DATA, Grid, readPng, toMap, toPixel, toPlace } from './geo'
+import { AGENT, DATA, Grid, readPng, site, toMap, toPixel, toPlace } from './geo'
 
-const NORTH_WEST = { lat: 42.7605, lon: 140.8835 },
-  SOUTH_EAST = { lat: 42.697, lon: 140.951 }
+const [NORTH_WEST, SOUTH_EAST] = site.corners
 
 const SETS = {
   fine: { layer: 'dem1a_png', zoom: 17 },
@@ -105,7 +104,7 @@ for (let j = 0; j < grid.rows; j++) {
     grid.v[j * grid.cols + i] = h
   }
 }
-await grid.save('rusutsu-1m')
+await grid.save(`${site.name}-1m`)
 let top = 0
 for (let i = 0; i < grid.v.length; i++) if (grid.v[i] > grid.v[top]) top = i
 const low = grid.v.reduce((m, v) => Math.min(m, v), Infinity)

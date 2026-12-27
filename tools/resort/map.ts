@@ -2,12 +2,11 @@
 //   bun tools/resort/map.ts
 
 import { mkdir } from 'node:fs/promises'
-import { AGENT, DATA } from './geo'
+import { AGENT, OWN, site } from './geo'
 
-await mkdir(DATA, { recursive: true })
+await mkdir(OWN, { recursive: true })
 
-/** South, west, north, east: the whole resort with room around it. */
-const BOX = '42.68,140.86,42.78,140.98'
+const BOX = site.osm
 const query = `[out:json][timeout:90];
 (
   nwr["aerialway"](${BOX});
@@ -22,7 +21,7 @@ const query = `[out:json][timeout:90];
 out geom;`
 
 async function keep(name: string, ask: () => Promise<Response>) {
-  const file = Bun.file(`${DATA}${name}`)
+  const file = Bun.file(`${OWN}${name}`)
   if (await file.exists()) return
   const r = await ask()
   if (!r.ok) throw new Error(`${name}: ${r.status}`)
@@ -39,7 +38,7 @@ await keep('osm.json', () =>
 const forest = new URLSearchParams({
   f: 'geojson',
   where: '1=1',
-  geometry: '140.8835,42.697,140.951,42.7605',
+  geometry: site.forest,
   geometryType: 'esriGeometryEnvelope',
   inSR: '4326',
   outSR: '4326',
@@ -52,4 +51,4 @@ await keep('forest.geojson', () =>
     headers: AGENT,
   }),
 )
-console.log('The map is in', DATA)
+console.log('The map is in', OWN)

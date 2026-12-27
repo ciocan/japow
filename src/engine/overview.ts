@@ -4,7 +4,7 @@
 // keyboard that is Enter, for the name that Tab has chosen or for the ring in the middle.
 
 import { type Game, U } from './module'
-import { heightAt, landing, type Resort, type Start } from './resort'
+import { heightAt, landing, pointAt, type Resort, type Start } from './resort'
 
 /** A camera that looks at a point. Metres on the map, and `yaw` is the way it looks: 0 north, and more to the right. */
 export interface Orbit {
@@ -101,12 +101,19 @@ export function hit(
   return null
 }
 
-/** The whole mountain, seen from the north. The hotels stand there, so the way down runs towards the bottom, where the
- *  button needs some room. */
-export function fit(map: Pick<Resort, 'x0' | 'z0' | 'cols' | 'rows' | 'step'>, aspect: number, y: number): Orbit {
+/** The whole mountain, seen from where its hotels stand. So the way down runs towards the bottom, where the button needs
+ *  some room. */
+export function fit(
+  map: Pick<Resort, 'x0' | 'z0' | 'cols' | 'rows' | 'step' | 'facing'>,
+  aspect: number,
+  y: number,
+): Orbit {
   const wide = (map.cols - 1) * map.step,
     deep = (map.rows - 1) * map.step,
-    o = { x: map.x0 + wide / 2, y, z: map.z0 + deep / 2, far: deep * 0.8, yaw: Math.PI, pitch: 0.95 }
+    yaw = map.facing ?? Math.PI,
+    ahead = [Math.sin(yaw), -Math.cos(yaw)],
+    far = (Math.abs(ahead[0]) * wide + Math.abs(ahead[1]) * deep) * 0.8,
+    o = { x: map.x0 + wide / 2, y, z: map.z0 + deep / 2, far, yaw, pitch: 0.95 }
   const corners = () => {
     const { view } = aim(o, aspect)
     return [0, 1].flatMap((a) => [0, 1].map((b) => project(view, map.x0 + a * wide, y, map.z0 + b * deep)))
@@ -115,9 +122,10 @@ export function fit(map: Pick<Resort, 'x0' | 'z0' | 'cols' | 'rows' | 'step'>, a
     // Slide the mountain up or down until it lies between the edges, and step back if it is still too large.
     for (let i = 0; i < 12; i++) {
       const at = corners().map((p) => p.y),
-        off = (Math.max(...at) + Math.min(...at)) / 2 - (TOP + BOTTOM) / 2
+        off = ((Math.max(...at) + Math.min(...at)) / 2 - (TOP + BOTTOM) / 2) * o.far * lens(aspect) * 0.8
       // From too close some corners lie behind the camera and mean nothing, so never leave the map.
-      o.z = clamp(o.z + off * o.far * lens(aspect) * 0.8, map.z0, map.z0 + deep)
+      o.x = clamp(o.x + off * ahead[0], map.x0, map.x0 + wide)
+      o.z = clamp(o.z + off * ahead[1], map.z0, map.z0 + deep)
     }
     if (corners().every((p) => p.w > 0 && Math.abs(p.x) < 0.98 && p.y < TOP && p.y > BOTTOM)) break
   }
@@ -196,8 +204,7 @@ export class Overview {
     this.tap = null
     this.now = this.rider()
     Object.assign(this.you, { x: this.now.x, y: this.now.y + 1, z: this.now.z })
-    const { heights } = this.map
-    this.goal = fit(this.map, aspect, heights[heights.length >> 1] / 100)
+    this.goal = fit(this.map, aspect, pointAt(this.map, this.map.heights.length >> 1))
     this.you.at.textContent = first ? 'Drop in here' : 'You'
     this.you.wide = 0
     if (first) this.now = { ...this.goal }

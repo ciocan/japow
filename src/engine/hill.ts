@@ -2,9 +2,9 @@
 // trees beyond the few that the module looks after.
 
 import { town } from './houses'
-import { Chairs, seatOf, seats, still } from './lift'
+import { Chairs, seats, still } from './lift'
 import type { Game } from './module'
-import { BIRCH, FIR, heightAt, RIMED, type Resort } from './resort'
+import { BIRCH, type Country, FIR, heightAt, pointAt, RIMED, type Resort } from './resort'
 import type { Renderer } from './render'
 import * as S from './shaders'
 
@@ -27,10 +27,11 @@ uniform sampler2D uSlope;    // the normal's x and z
 uniform sampler2D uCover;    // how pressed, sun, sky, road
 uniform vec4 uMap;           // the corner of the map, its step, how far trees are drawn
 uniform vec2 uCount;
+uniform vec3 uLean;          // the plane under the heights: at the first point, and its rise for each point east and south
 float curve(float a, float b, float c, float d, float t) {
   return b + 0.5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a)));
 }
-float high(ivec2 c) { return float(texelFetch(uHeight, c, 0).r) * 0.01; }
+float high(ivec2 c) { return float(texelFetch(uHeight, c, 0).r) * 0.01 + uLean.x + dot(uLean.yz, vec2(c)); }
 float aside(ivec2 c) { return float(texelFetch(uAcross, c, 0).r) * 0.01; }
 float row(ivec2 c, float t) {
   return curve(high(c + ivec2(-1, 0)), high(c), high(c + ivec2(1, 0)), high(c + ivec2(2, 0)), t);
@@ -54,6 +55,18 @@ vec3 paved(vec3 col, vec3 p, vec3 n, float sun, float road) {
   return mix(col, withFog(vec3(0.085, 0.088, 0.096) * (0.75 + 0.5 * grain) * (sunCol.rgb * lit * sun + skyLight(n)), p), bare);
 }
 `
+
+/** A value of a square of country between its points. */
+function between({ cols, step, x0, z0 }: Country, v: ArrayLike<number>, x: number, z: number) {
+  const fx = Math.min(Math.max((x - x0) / step, 0), cols - 1.001),
+    fz = Math.min(Math.max((z - z0) / step, 0), cols - 1.001),
+    i = Math.floor(fx),
+    j = Math.floor(fz),
+    o = j * cols + i
+  const top = v[o] + (v[o + 1] - v[o]) * (fx - i),
+    low = v[o + cols] + (v[o + cols + 1] - v[o + cols]) * (fx - i)
+  return top + (low - top) * (fz - j)
+}
 
 const GROUND_VS =
   S.HEAD +
@@ -124,7 +137,7 @@ const FAR_VS =
   S.HEAD +
   `
 layout(location = 0) in vec3 aAt;
-layout(location = 1) in vec4 aHow;   // the normal's x and z, forest, water
+layout(location = 1) in vec4 aHow;   // the normal's x and z, forest, and 2 more where it was measured, water
 uniform vec2 uRange;
 out vec3 vP; out vec4 vHow;
 void main() {
@@ -156,9 +169,11 @@ void main() {
   vec2 a = mat2(0.80, 0.60, -0.60, 0.80) * w, b = mat2(0.28, -0.96, 0.96, 0.28) * w;
   float gaps = texture(uVapour, a * 0.00137 + 0.37).r * 0.45 + texture(uVapour, b * 0.0061).g * 0.35 + texture(uVapour, a * 0.0173).r * 0.20;
   float twigs = texture(uVapour, w * 0.021).r;
-  float wood = smoothstep(0.30, 0.62, vHow.z + (grain - 0.5) * 0.9);
-  wood *= mix(1.0, smoothstep(0.36, 0.50, gaps), fine);
-  vec3 col = mix(vec3(0.88, 0.91, 0.95), vec3(0.17, 0.158, 0.16) * mix(1.0, 0.7 + 0.6 * twigs, fine), wood * 0.82);
+  // A guess at where the forest ends needs a ragged edge. Where it was measured, the edge is ragged enough.
+  bool known = vHow.z > 1.5;
+  float wood = known ? smoothstep(0.15, 0.80, vHow.z - 2.0 + (grain - 0.5) * 0.25) : smoothstep(0.30, 0.62, vHow.z + (grain - 0.5) * 0.9);
+  if (!known) wood *= mix(1.0, smoothstep(0.36, 0.50, gaps), fine);
+  vec3 col = mix(vec3(0.88, 0.91, 0.95), (known ? vec3(0.135, 0.12, 0.12) : vec3(0.17, 0.158, 0.16)) * mix(1.0, 0.7 + 0.6 * twigs, fine), wood * (known ? 0.88 : 0.82));
   vec3 c = col * (sunCol.rgb * lit + skyLight(n));
   vec3 v = normalize(eye.xyz - vP);
   c = mix(c, vec3(0.02, 0.05, 0.09) + airCol(reflect(-v, vec3(0.0, 1.0, 0.0))) * (0.10 + 0.75 * pow(1.0 - max(v.y, 0.0), 6.0)), vHow.w);
@@ -202,6 +217,7 @@ export class Hill {
   private readonly count: number
   private readonly tiles = new Float32Array(600 * 3)
   private readonly far: WebGLVertexArrayObject
+  private readonly peak: { vao: WebGLVertexArrayObject; count: number; x: number; z: number } | null
   private readonly sector: number
   private wood = new Float32Array(0)
   private readonly groves: Grove[] = []
@@ -261,6 +277,7 @@ export class Hill {
     gl.vertexAttribDivisor(1, 1)
     gl.bindVertexArray(null)
     ;({ vao: this.far, sector: this.sector } = this.country())
+    this.peak = this.summit()
     this.buffer = gl.createBuffer()
     this.hooks = gl.createBuffer()
     const part = ({ v, ix }: { v: number[]; ix: number[] }) => {
@@ -275,14 +292,15 @@ export class Hill {
       }
       return { vao, count: ix.length }
     }
-    this.seats = seats().map((kind) => kind.map((shape) => shape && part(shape)))
-    this.lifts = map.lifts.map((l) => {
+    const { kinds, of } = seats(map.lifts)
+    this.seats = kinds.map((kind) => kind.map((shape) => shape && part(shape)))
+    this.lifts = map.lifts.map((l, i) => {
       const n = l.line.length,
         middle = [0, 1, 2].map((a) => (l.line[a] + l.line[n - 3 + a]) / 2),
         far = Math.hypot(l.line[0] - middle[0], l.line[1] - middle[1], l.line[2] - middle[2]) + 40
       return {
         chairs: new Chairs(l),
-        seat: seatOf(l),
+        seat: of[i],
         stands: part(still(l)),
         ball: [middle[0], middle[1], middle[2], far],
       }
@@ -334,6 +352,7 @@ export class Hill {
     make(8, gl.RG16F, true)
     make(9, gl.RGBA8, true)
     // A few rows at a time, so that a phone never holds all of it twice.
+    const [, east, south] = this.map.lean ?? [0, 0, 0]
     const FEW = 128,
       road = this.roads(),
       slope = new Float32Array(cols * FEW * 2),
@@ -345,8 +364,9 @@ export class Hill {
           above = Math.max(top + j - 1, 0) * cols,
           below = Math.min(top + j + 1, rows - 1) * cols
         for (let i = 0; i < cols; i++) {
-          const dx = (heights[row + Math.min(i + 1, cols - 1)] - heights[row + Math.max(i - 1, 0)]) / (200 * step),
-            dz = (heights[below + i] - heights[above + i]) / (200 * step),
+          const dx =
+              (heights[row + Math.min(i + 1, cols - 1)] - heights[row + Math.max(i - 1, 0)]) / (200 * step) + east,
+            dz = (heights[below + i] - heights[above + i]) / (200 * step) + south,
             l = Math.sqrt(dx * dx + 1 + dz * dz),
             o = j * cols + i
           slope[o * 2] = -dx / l
@@ -395,20 +415,10 @@ export class Hill {
 
   /** The country out to 33 km, as rings around the middle of the map that are closer together near it. */
   private country() {
-    const { far, x0, z0, cols, rows, step, base } = this.map,
+    const { far, peak, x0, z0, cols, rows, step, base } = this.map,
       mx = x0 + ((cols - 1) * step) / 2,
       mz = z0 + ((rows - 1) * step) / 2
-    const read = (x: number, z: number) => {
-      const fx = Math.min(Math.max((x - far.x0) / far.step, 0), far.cols - 1.001),
-        fz = Math.min(Math.max((z - far.z0) / far.step, 0), far.cols - 1.001),
-        i = Math.floor(fx),
-        j = Math.floor(fz),
-        o = j * far.cols + i,
-        h = far.heights
-      const top = h[o] + (h[o + 1] - h[o]) * (fx - i),
-        low = h[o + far.cols] + (h[o + far.cols + 1] - h[o + far.cols]) * (fx - i)
-      return top + (low - top) * (fz - j)
-    }
+    const read = (x: number, z: number) => between(far, far.heights, x, z)
     // The country is measured more coarsely than the map, so close to the map it is bent to meet it.
     const meet = (x: number, z: number) => {
       const qx = Math.min(Math.max(x, x0), x0 + (cols - 1) * step),
@@ -439,11 +449,26 @@ export class Hill {
           const water = (y < 0.5 || Math.abs(y - 84) < 0.6) && gx === 0 && gz === 0
           // Farmland is level and bare. Forest covers the slopes up to about 1,200 m, where Yotei and its like go white.
           const steep = (Math.atan(Math.hypot(gx, gz)) * 180) / Math.PI,
-            wood = Math.min(Math.max((steep - 1.5) / 7, 0), 1) * (1 - Math.min(Math.max((y - 1000) / 450, 0), 1))
+            wood = far.wood
+              ? 2 + between(far, far.wood, x, z) / 255
+              : Math.min(Math.max((steep - 1.5) / 7, 0), 1) * (1 - Math.min(Math.max((y - 1000) / 450, 0), 1))
+          // The peak has a model of its own, a little way in from its edge.
+          const under = peak
+            ? Math.min(
+                x - peak.x0,
+                peak.x0 + (peak.cols - 1) * peak.step - x,
+                z - peak.z0,
+                peak.z0 + (peak.cols - 1) * peak.step - z,
+              ) - 300
+            : 0
           v.set(
             [
               x,
-              y + meet(x, z) - base - (over > 0 ? Math.min(over * 0.15, 60) : 0),
+              y +
+                meet(x, z) -
+                base -
+                (over > 0 ? Math.min(over * 0.15, 60) : 0) -
+                (under > 0 ? Math.min(under * 0.3, 150) : 0),
               z,
               -gx / l,
               -gz / l,
@@ -468,9 +493,36 @@ export class Hill {
     return { vao, sector: ix.length / SECTORS }
   }
 
+  /** The mountain across the valley, as a grid. */
+  private summit() {
+    const { peak, base } = this.map
+    if (!peak) return null
+    const { cols, step, x0, z0, heights, wood } = peak,
+      v = new Float32Array(cols * cols * 7),
+      ix: number[] = []
+    for (let j = 0; j < cols; j++) {
+      for (let i = 0; i < cols; i++) {
+        const o = j * cols + i,
+          at = (a: number, b: number) =>
+            heights[Math.min(Math.max(j + b, 0), cols - 1) * cols + Math.min(Math.max(i + a, 0), cols - 1)],
+          gx = (at(1, 0) - at(-1, 0)) / (2 * step),
+          gz = (at(0, 1) - at(0, -1)) / (2 * step),
+          l = Math.hypot(gx, 1, gz)
+        v.set([x0 + i * step, heights[o] - base, z0 + j * step, -gx / l, -gz / l, 2 + (wood?.[o] ?? 0) / 255, 0], o * 7)
+        if (i < cols - 1 && j < cols - 1) ix.push(o, o + cols, o + 1, o + 1, o + cols, o + cols + 1)
+      }
+    }
+    const vao = this.object(v, new Uint32Array(ix), [
+      [0, 3, 7, 0],
+      [1, 4, 7, 3],
+    ])
+    this.gl.bindVertexArray(null)
+    return { vao, count: ix.length, x: x0 + ((cols - 1) * step) / 2, z: z0 + ((cols - 1) * step) / 2 }
+  }
+
   /** The lowest and highest ground in every square of every size, to leave out the ones that are out of sight. */
   private heights() {
-    const { heights, cols, rows, step } = this.map
+    const { cols, rows, step } = this.map
     for (let size = LARGE; size >= SMALL; size /= 2) {
       const nx = Math.ceil(((cols - 1) * step) / size),
         nz = Math.ceil(((rows - 1) * step) / size),
@@ -481,9 +533,10 @@ export class Hill {
             high = 0
           for (let j = 0; j <= w; j += 2) {
             for (let i = 0; i <= w; i += 2) {
-              const h =
-                heights[Math.min(Math.floor(q / nx) * w + j, rows - 1) * cols + Math.min((q % nx) * w + i, cols - 1)] /
-                100
+              const h = pointAt(
+                this.map,
+                Math.min(Math.floor(q / nx) * w + j, rows - 1) * cols + Math.min((q % nx) * w + i, cols - 1),
+              )
               low = Math.min(low, h)
               high = Math.max(high, h)
             }
@@ -567,6 +620,8 @@ export class Hill {
     const gl = this.gl
     gl.uniform4f(u.uMap, ...this.corner, this.map.step, reach)
     gl.uniform2f(u.uCount, this.map.cols, this.map.rows)
+    const [up, east, south] = this.map.lean ?? [0, 0, 0]
+    gl.uniform3f(u.uLean, up, east * this.map.step, south * this.map.step)
   }
 
   /** The sky and the country, which lie behind everything else. */
@@ -591,6 +646,17 @@ export class Hill {
       gl.drawElements(gl.TRIANGLES, this.sector, gl.UNSIGNED_INT, s * this.sector * 4)
       this.r.calls++
       this.r.tris += this.sector / 3
+    }
+    const { peak } = this
+    if (peak) {
+      const off = Math.atan2(peak.x - f[64] - f[32], f[66] + f[34] - peak.z) - look
+      // It fills up to a quarter of the circle on each side of its middle.
+      if (Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < half + 0.8) {
+        gl.bindVertexArray(peak.vao)
+        gl.drawElements(gl.TRIANGLES, peak.count, gl.UNSIGNED_INT, 0)
+        this.r.calls++
+        this.r.tris += peak.count / 3
+      }
     }
     gl.clear(gl.DEPTH_BUFFER_BIT)
   }

@@ -1,6 +1,6 @@
 // The small map in the corner while riding a real mountain. North is up, and the arrow is the rider.
 
-import { FIR, type Resort } from './resort'
+import { FIR, pointAt, type Resort } from './resort'
 
 const SIZES = [300, 620, 0], // metres of mountain from one side to the other, and 0 for all of it
   STEP = 25 // metres between the lines of equal height
@@ -41,7 +41,7 @@ const EVERY = 2 // points of the map for each pixel of the picture
 
 /** The whole mountain as a picture. */
 function paint(map: Resort) {
-  const { rows, heights, groom, sky, trees } = map,
+  const { rows, groom, sky, trees } = map,
     step = map.step * EVERY,
     wide = Math.floor((map.cols - 1) / EVERY),
     deep = Math.floor((rows - 1) / EVERY),
@@ -55,9 +55,9 @@ function paint(map: Resort) {
   for (let j = 0; j < deep; j++) {
     for (let i = 0; i < wide; i++) {
       const o = (j * map.cols + i) * EVERY,
-        h = heights[o] + base,
-        east = heights[o + EVERY] + base,
-        south = heights[o + map.cols * EVERY] + base,
+        h = pointAt(map, o) * 100 + base,
+        east = pointAt(map, o + EVERY) * 100 + base,
+        south = pointAt(map, o + map.cols * EVERY) * 100 + base,
         at = Math.floor(h / line)
       // Light from the north-west, as on printed maps.
       let lit = Math.min(Math.max(1 + ((east - h + south - h) / (100 * step)) * -0.55, 0.62), 1.12)

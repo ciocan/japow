@@ -24,6 +24,7 @@ pub struct Hill {
     rows: i32
     light: V3       // toward the sun
     at: V3          // where a ride starts; y is the heading
+    lean: V3        // the plane under the heights: how high at the first point, and its rise a metre to the east and south
     ci: i32         // the cell in the middle of the window
     cj: i32
     ready: u32
@@ -67,8 +68,8 @@ priv fn Hill.read(h: Hill, map: Map, i: i32, j: i32) -> Node {
         run[k] = curve_slope(y0, y1, y2, y3, u)
     }
     let per = 0.01 / h.step
-    let dx = curve(run[0], run[1], run[2], run[3], v) * per
-    let dz = curve_slope(row[0], row[1], row[2], row[3], v) * per
+    let dx = curve(run[0], run[1], run[2], run[3], v) * per + h.lean.y
+    let dz = curve_slope(row[0], row[1], row[2], row[3], v) * per + h.lean.z
     let n = v3(-dx, 1.0, -dz).norm()
     let q = o + wide + 1
     let byte = 1.0 / 255.0
@@ -76,7 +77,7 @@ priv fn Hill.read(h: Hill, map: Map, i: i32, j: i32) -> Node {
     let left = map.across[q].to_f32()
     let side = mix(mix(left, map.across[q + 1].to_f32(), u), mix(map.across[q + wide].to_f32(), map.across[q + wide + 1].to_f32(), u), v)
     Node {
-        h: curve(row[0], row[1], row[2], row[3], v) * 0.01, nx: n.x, nz: n.z,
+        h: curve(row[0], row[1], row[2], row[3], v) * 0.01 + h.lean.x + (fx * h.lean.y + fz * h.lean.z) * h.step, nx: n.x, nz: n.z,
         ao: blend(map.sky, q, wide, u, v) * byte, glow: (if abs(side - left) > 600.0 { left } else { side }) * 0.01,
         sun: blend(map.sun, q, wide, u, v) * byte, groom: blend(map.groom, q, wide, u, v) * byte,
     }
@@ -212,10 +213,10 @@ pub fn Game.keep_on_map(g: Game, mut r: Rider, dt: f32) {
 /// Say what map is coming: its corner, its step, its points each way, the way to the sun, and where to start.
 @export("jp_hill_set")
 pub fn hill_set(mut g: Game, about: [f32]) {
-    if about.len() < 11 { return }
+    if about.len() < 14 { return }
     g.ground.hill = Hill {
         x0: about[0], z0: about[1], step: about[2], cols: about[3].to_i32(), rows: about[4].to_i32(),
-        light: v3(about[5], about[6], about[7]), at: v3(about[8], about[9], about[10]), ci: 0, cj: 0, ready: 0,
+        light: v3(about[5], about[6], about[7]), at: v3(about[8], about[9], about[10]), lean: v3(about[11], about[12], about[13]), ci: 0, cj: 0, ready: 0,
     }
 }
 
