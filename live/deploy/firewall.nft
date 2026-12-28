@@ -1,0 +1,32 @@
+#!/usr/sbin/nft -f
+# What the internet may reach on this machine: SSH, the web, and the two private networks.
+#
+# It only looks at the public card. Containers, Tailscale, Uncloud and the private network keep working as they do,
+# and so do the rules that Docker and Tailscale have made. A plain "deny everything" with ufw would cut them off.
+
+define public = enp67s0f0
+
+# Loading this file again replaces the table.
+table inet public_only
+delete table inet public_only
+
+table inet public_only {
+	chain input {
+		type filter hook input priority filter + 10; policy accept;
+		iifname != $public accept
+		ct state established,related accept
+		ct state invalid drop
+
+		# Ping, and what IPv6 needs to find its neighbours and its router.
+		meta l4proto { icmp, ipv6-icmp } accept
+		# The answers that give the machine its address.
+		udp sport 67 udp dport 68 accept
+		udp dport 546 accept
+
+		tcp dport 22 accept comment "SSH"
+		tcp dport { 80, 443 } accept comment "Pages, and port 80 for the certificate"
+		udp dport 41641 accept comment "Tailscale"
+		udp dport 51820 accept comment "WireGuard of Uncloud"
+		drop
+	}
+}

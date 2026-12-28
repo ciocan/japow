@@ -1,0 +1,54 @@
+[Unit]
+Description=Live server of Japow
+Documentation=https://github.com/ciocan/japow/tree/main/live
+After=network-online.target
+Wants=network-online.target
+# Keep trying, however often it fails.
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+User=japow-live
+Group=japow-live
+# Settings, one NAME=value on each line. The file does not have to exist.
+EnvironmentFile=-/etc/japow-live.env
+ExecStart=/opt/japow-live/japow-live
+# Read the certificate again. Everybody stays connected.
+ExecReload=kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=1
+TimeoutStopSec=6
+LimitNOFILE=65536
+# Ticks come every 100 ms, so go first when the other programs on the machine want every processor. The default is 100.
+CPUWeight=1000
+# The memory holds names and addresses, and those may never reach the disk: not in a dump after a crash, and not in the
+# swap. Poses from there would come too late anyway.
+LimitCORE=0
+MemorySwapMax=0
+
+# It may take port 443. It reads its settings and its certificate, answers pages, and needs nothing else.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+RestrictAddressFamilies=AF_INET AF_INET6
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+NoNewPrivileges=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
