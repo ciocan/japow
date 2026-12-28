@@ -38,7 +38,7 @@ The lifts on every page run from the full clock. Seconds into their day are `(un
 | `0x01` | Hello | version `u8`, colour `u8` 0 to 15, name length `u8` up to 64, name in UTF-8               | First, within 5 s                             |
 | `0x02` | Move  | count `u8` 1 to 4, then for each: time `u32`, flags `u8`, position 9 bytes, pose 80 bytes | 5 a second with 2 poses, or 1 a second paused |
 | `0x03` | Chair | lift `u8`, departed `u32`, position 9 bytes                                               | On boarding a lift, then once a second        |
-| `0x04` | Ping  | number `u32`                                                                              | 5 at the start, then every 20 s               |
+| `0x04` | Ping  | number `u32`                                                                              | 5 at the start, then every 10 s               |
 | `0x05` | Dots  | on `u8`, 0 or 1                                                                           | When the view of the whole mountain changes   |
 
 **Hello.** The name goes through the same rules as `nickname()` in `src/engine/nickname.ts`, and the others see it as that function returns it. Its length is counted in bytes. An empty name is fine.
