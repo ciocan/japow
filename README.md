@@ -98,7 +98,7 @@ Cloudflare Builds deploys every push to `main`, in about a minute. It only runs 
 
 [release-please](https://github.com/googleapis/release-please) keeps a pull request open with the next version and its changelog, made from commit subjects like `feat: add East Mountain`. Merging it makes the tag and the GitHub release. The site does not wait for a release. Every push to `main` is online at once.
 
-The compiled module is in the repository, so you only need Blood to change the game itself. That takes Blood 0.0.23, and LLVM and LLD with the wasm32 target (`brew install llvm lld`).
+The compiled module is in the repository, so you only need Blood to change the game itself. That takes Blood 0.0.25, and LLVM and LLD with the wasm32 target (`brew install llvm lld`).
 
 ```sh
 bun run wasm          # check, test, build src/engine/japow.wasm
