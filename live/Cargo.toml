@@ -1,0 +1,36 @@
+[package]
+name = "japow-live"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+description = "Lets everyone riding the same resort in Japow see each other"
+license = "AGPL-3.0-only"
+repository = "https://github.com/ciocan/japow"
+publish = false
+default-run = "japow-live"
+
+[dependencies]
+# "unstable-split" is the only way to read and write at the same time. Cargo.lock pins the version.
+fastwebsockets = { version = "0.10.0", features = ["upgrade", "unstable-split"] }
+http-body-util = "0.1.5"
+hyper = { version = "1.13.1", features = ["client", "http1", "server"] }
+hyper-util = { version = "0.1.22", features = ["tokio"] }
+rand = "0.10.5"
+rayon = "1.12.0"
+regex = "1.13.2"
+tokio = { version = "1.55.1", features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+unicode-normalization = "0.1.26"
+
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12"] }
+# The roots that browsers know, for the load test.
+webpki-roots = "1.0.12"
+
+[dev-dependencies]
+rcgen = { version = "0.14.10", default-features = false, features = ["aws_lc_rs", "pem"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
