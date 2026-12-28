@@ -34,4 +34,7 @@ ignorePatterns = [
   "tools/shots/",
   "tools/browser/",
   "bun.lock",
+  # release-please writes these.
+  "CHANGELOG.md",
+  ".release-please-manifest.json",
 ]

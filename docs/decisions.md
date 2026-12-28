@@ -176,3 +176,10 @@ The design is in [the Rusutsu test design](superpowers/specs/2026-12-27-rusutsu-
 - **Leaving it by a swipe or by Esc pauses the ride.** Claude. It happens by accident, and everything moves under the thumbs.
 - **iPhones and iPads get an icon on the home screen instead.** Claude. [WebKit has no full screen for pages on an iPhone](https://bugs.webkit.org/show_bug.cgi?id=206854), and that goes for Chrome there too. On an iPad [a swipe down closes it](https://developer.mozilla.org/en-US/docs/Web/API/Element/requestFullscreen#browser_compatibility), which is the brake here.
 - **Some iPhones may still leave a strip free.** Since iOS 26.1 [the status bar can stay on top of such an app](https://bugs.webkit.org/show_bug.cgi?id=301994) or [a band stays empty at the bottom](https://bugs.webkit.org/show_bug.cgi?id=313800). A page cannot change that.
+
+## Releases, 28 December 2026
+
+- **release-please makes the versions, the changelog and the GitHub releases.** Radu asked for it. The settings are the ones Radu's other repositories have.
+- **Commit subjects start with a type, like `feat:` or `fix:`.** It follows from the first choice, because release-please reads nothing else. The 50 commits before it have no type, so the changelog starts after them.
+- **The first release is 0.1.0, and it has one version for everything.** Claude. The live server is in the same repository and gets no number of its own.
+- **A release does not put anything online by itself.** Claude. Every push to `main` still does that, and `live/deploy.sh` does it for the live server.

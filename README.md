@@ -96,6 +96,8 @@ The site is one Cloudflare Worker, set up in `cloudflare.config.ts`. The page is
 
 Cloudflare Builds deploys every push to `main`, in about a minute. It only runs `npx cf build` and `npx cf deploy --prebuilt`, without the types, the lint or the tests, so run `bun run verify` before you push. Those two commands are kept in the Cloudflare dashboard, under the Worker's Settings, Builds. The two variables of `.env.example` are there too.
 
+[release-please](https://github.com/googleapis/release-please) keeps a pull request open with the next version and its changelog, made from commit subjects like `feat: add East Mountain`. Merging it makes the tag and the GitHub release. The site does not wait for a release. Every push to `main` is online at once.
+
 The compiled module is in the repository, so you only need Blood to change the game itself. That takes Blood 0.0.23, and LLVM and LLD with the wasm32 target (`brew install llvm lld`).
 
 ```sh

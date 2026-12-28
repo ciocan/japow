@@ -28,7 +28,8 @@ The rides use every core for up to a minute, and on a busy machine for longer. R
 - Apply a new file in `migrations/` with `bun run db:live` before the code that needs it is pushed.
 - `live/` does not go online by a push. `live/deploy.sh` does that, on the server itself, and interrupts everybody who is riding. Ask first.
 - The repository is public. Keep keys, account IDs, server addresses and private email addresses out of files and commits. Check `git config user.email` before the first commit.
-- Commit messages start with what changed for the player or the developer, as in "Add East Mountain and its six lifts".
+- Commit subjects are a type and then what changed for the player or the developer, as in "feat: add East Mountain and its six lifts". `release-please-config.json` lists the types. release-please makes the version and the changelog from them, and leaves out a subject without a type.
+- Merging the release pull request makes a tag and a GitHub release, and it is a push to `main` like any other. Merge it only when you are asked to.
 - Changes in the tree that you did not make belong to somebody else. Leave them, keep them out of your commit, and mention them.
 - For work beside another agent, use `git worktree add`. The dev server only runs on port 4173, so one worktree can run it at a time.
 
@@ -43,7 +44,7 @@ The rides use every core for up to a minute, and on a busy machine for longer. R
 - **Phones come first.** The game has to hold 60 frames a second on one. Numbers that change in every frame go straight to the page from `src/engine/`, and React only draws screens. What only a resort needs is loaded there, with `import()`, so that the main game does not download it.
 - **A frame time from a machine without a graphics card means nothing.** Say so instead of reporting it.
 - **Players are promised that no IP address is kept.** Names, addresses and places on the mountain stay out of logs, analytics and error messages. The About page says what is kept, so it changes when that does.
-- **Generated files** are `src/routeTree.gen.ts`, `src/server/judge.wasm`, `src/engine/japow.wasm` and `public/resorts/*.bin`. Change what makes them. The maps come from `tools/resort/bake.ts`, and `docs/resorts/` says what we may do with each source.
+- **Generated files** are `src/routeTree.gen.ts`, `src/server/judge.wasm`, `src/engine/japow.wasm`, `public/resorts/*.bin`, `CHANGELOG.md` and `.release-please-manifest.json`. Change what makes them. release-please writes the last two, and the version in `package.json`. The maps come from `tools/resort/bake.ts`, and `docs/resorts/` says what we may do with each source.
 
 ## Words
 
