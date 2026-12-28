@@ -17,8 +17,10 @@ import type { Start } from './resort'
 import { Pads } from './pads'
 import { Recorder } from './recording'
 import { dailySeed, readRecords, settle, today, writeRecords, type Ending, type Records } from './records'
+import type { Note } from './live'
 import { LEVELS, Renderer } from './render'
 import { RunHud } from './run-hud'
+import type { Together } from './together'
 
 export type Screen = 'loading' | 'title' | 'riding' | 'paused' | 'above' | 'over'
 
@@ -43,6 +45,8 @@ export interface Host {
   onMinimap: (size: Size) => void
   /** How much of a real mountain has arrived, from 0 to 1. */
   onPart: (share: number) => void
+  /** Something about the others on a resort that the player should know. */
+  onNote: (note: Note) => void
   onTrouble: (text: string) => void
 }
 
@@ -60,6 +64,8 @@ export interface Controls {
   skipLift: () => void
   /** See a real mountain from above, or fly back to the ride. */
   above: (on: boolean) => void
+  /** The player has changed the name that the others see. */
+  rename: () => void
   /** Show the small map at the next size, or turn it off after the last one. */
   resizeMinimap: () => void
   /** Put a name to the run that has just ended. */
@@ -140,14 +146,16 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     test = mode === 'play' || mode === 'old' || mode === 'resort' ? null : new EdgeLog(mode)
   const renderer = new Renderer(view, game)
   let overview: Overview | null = null,
-    minimap: Minimap | null = null
+    minimap: Minimap | null = null,
+    together: Together | null = null
   if (mode === 'resort') {
     // Only this mode needs the map and what draws it, so nobody else downloads them.
-    const [{ Hill }, { fetchResort }, { Overview }, { Minimap }] = await Promise.all([
+    const [{ Hill }, { fetchResort }, { Overview }, { Minimap }, { Together }] = await Promise.all([
       import('./hill'),
       import('./resort'),
       import('./overview'),
       import('./minimap'),
+      import('./together'),
     ])
     const map = await fetchResort(resort, signal, host.onPart)
     if (signal.aborted) return null
@@ -155,6 +163,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     renderer.hill = new Hill(renderer, map, game)
     overview = new Overview(view, game, map, find('names'), (from) => (from ? drop(from) : above(false)))
     minimap = new Minimap(find('minimap') as HTMLCanvasElement, map)
+    together = new Together(resort, game, map, renderer, renderer.hill, overview, find('tags'), host.onNote)
   }
   const { hill } = renderer
   const input = new Input(view, signal),
@@ -321,6 +330,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     paused = on
     input.clear()
     show(on ? 'paused' : 'riding')
+    together?.rest(on)
     if (on) sound.pause()
     else {
       sound.start()
@@ -340,6 +350,8 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     input.clear()
     sound.pause()
     show('above')
+    together?.rest(true)
+    together?.watch(true)
     overview.open(renderer.aspect)
     last = 0
     requestAnimationFrame(gaze)
@@ -351,6 +363,9 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     renderer.draw(game, 1 / 60)
     paused = true
     show('above')
+    together!.start()
+    together!.rest(true)
+    together!.watch(true)
     overview!.open(renderer.aspect, true)
     requestAnimationFrame(gaze)
   }
@@ -360,6 +375,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     if (!overview || !hill || screen !== 'above') return
     game.startHill(x, z, dir)
     hill.reset()
+    together?.put()
     renderer.freshTrail = true
     renderer.lastEye = null
     // One frame puts the rider on the snow and the camera behind them.
@@ -376,8 +392,10 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     if (signal.aborted || screen !== 'above') return
     const dt = last ? Math.min(now - last, 50) / 1000 : 1 / 60
     last = now
+    together!.idle(dt * 1000)
     if (!overview!.step(dt, renderer.aspect)) {
       governor.reset()
+      together!.watch(false)
       pause(false)
       return
     }
@@ -404,7 +422,9 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     if (paused) sound.pause()
   }
 
-  function step(dt: number) {
+  /** `real` is the time that passed, which is more than `dt` in slow motion. */
+  function step(dt: number, real = dt) {
+    together?.before()
     if (hill) {
       const { x, z } = game.hud
       game.fillHill()
@@ -444,7 +464,8 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
       buzz = 0.26 - 0.18 * h.wear
     }
     if (hill) host.app.toggleAttribute('data-chair', onChair())
-    minimap?.frame(h.x, h.z, h.dir)
+    together?.after(real * 1000, screen === 'riding')
+    if (together) minimap?.frame(h.x, h.z, h.dir, together.others.all)
     hud.frame(h, dt)
     pads.frame(input)
     if (h.mode === RIDING) test?.frame(h, dt)
@@ -468,7 +489,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     const real = Math.min(ms, 50) / 1000,
       dt = real * (1 - 0.7 * Math.min(slow / 0.25, 1))
     slow = Math.max(slow - real, 0)
-    step(dt)
+    step(dt, real)
     renderer.draw(game, dt)
     governor.frame(ms)
   }
@@ -484,6 +505,9 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     },
     { signal },
   )
+  // Somebody who does nothing for a while leaves the others alone.
+  for (const type of ['pointerdown', 'pointermove', 'keydown'] as const)
+    window.addEventListener(type, () => together?.here(), { signal, passive: true })
   // Lifting a finger counts as a tap to the browser, and touching down does not.
   window.addEventListener('pointerup', () => paused || sound.wake(), { signal })
   window.addEventListener(
@@ -555,6 +579,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     'abort',
     () => {
       sound.close()
+      together?.stop()
       // Give the graphics back at once when the page has gone. A hot reload keeps the canvas, and needs them still.
       if (!view.isConnected) renderer.gl.getExtension('WEBGL_lose_context')?.loseContext()
     },
@@ -569,7 +594,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   }
 
   // The checks in tools/browser drive the game through this.
-  window.japow = { game, renderer, hud, sound, input, governor, begin, step, ride, pause, show, U, D }
+  window.japow = { game, renderer, hud, sound, input, governor, begin, step, ride, pause, show, together, U, D }
   return {
     ride,
     choose,
@@ -578,6 +603,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     toggleSound,
     skipLift,
     above,
+    rename: () => together?.rename(),
     resizeMinimap,
     sign: (name) => online?.sign(name) ?? Promise.resolve({ wrong: 'Not on this mountain' }),
     refresh: () => online?.refresh() ?? Promise.resolve(false),

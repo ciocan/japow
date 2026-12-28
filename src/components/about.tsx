@@ -152,7 +152,11 @@ export function About() {
             whether you were on mobile or desktop. If you leave a nickname, it keeps that and shows it to everyone.
             There are no accounts, and the game never asks for your email.
           </p>
-          <p>Your own best scores stay in your browser.</p>
+          <p>
+            On a resort the others there see where you are, how you move and your nickname. The server passes that on
+            and saves none of it. It keeps no IP addresses.
+          </p>
+          <p>Your own best scores and your nickname stay in your browser.</p>
         </Part>
 
         <section
@@ -171,7 +175,7 @@ export function About() {
               >
                 Blood
               </Away>{' '}
-              and compiled to a 370 KB WebAssembly file. Code makes the mountain, the rider, the birds and every sound,
+              and compiled to a 400 KB WebAssembly file. Code makes the mountain, the rider, the birds and every sound,
               so there are no models or recordings to download. WebGL2 draws it, and the page around it is TypeScript
               and React on TanStack Start.
             </p>

@@ -11,6 +11,7 @@ const CABLE_N: u64 = 512
 const LIFTS: u64 = 24
 const ROOM_M: f32 = 4.0             // metres to keep from the walls of a station on the way out of it
 const AWAY_M: f32 = 45.0            // and how far from it the board finds its own way again
+const CATCH_UP: f32 = 0.08          // how much faster or slower the lifts run while their clock is put right
 const PAIR: u32 = 1
 const CABIN: u32 = 2
 
@@ -36,6 +37,7 @@ pub struct Lift {
     count: u64
     at: u64             // the lift that the rider is on, or was on last
     clock: f32          // seconds the lifts have run, less than `DAY_S`
+    owed: f32           // seconds that this clock still has to catch up, or to wait when less than 0
     ride: f32           // seconds since the rider's chair set off, less than 0 when they are not on one
     beats: f32          // how many chairs have set off since the rider's
     look: f32           // how far the rider has turned to look around
@@ -104,6 +106,27 @@ pub fn hill_lift(mut g: Game, which: u32, line: [f32], about: [f32]) {
     g.lift.off = 0.0
 }
 
+/// Set the lifts by a clock that every page shares, in seconds of their day. A small difference goes away while they run,
+/// because a jump could pass over the moment that a chair arrives. With `jump` it goes at once, and a rider on a chair
+/// moves to the nearest one.
+@export("jp_hill_clock")
+pub fn hill_clock(mut g: Game, to: f32, jump: u32) {
+    if g.lift.count == 0 || !std.f32.is_finite(to) { return }
+    let off = to - g.lift.clock
+    off -= floor(off / DAY_S + 0.5) * DAY_S
+    if jump == 0 {
+        g.lift.owed = off
+        return
+    }
+    g.lift.owed = 0.0
+    g.lift.clock = clamp(to - floor(to / DAY_S) * DAY_S, 0.0, DAY_S - 0.001)
+    if g.lift.ride < 0.0 { return }
+    let every = g.lift.all[g.lift.at].every
+    let beat = g.lift.all[g.lift.at].beat(g.lift.clock)
+    g.lift.beats = max(floor((g.lift.ride - beat) / every + 0.5), 0.0)
+    g.lift.ride = beat + g.lift.beats * every
+}
+
 /// Go straight to the top station.
 @export("jp_hill_skip")
 pub fn hill_skip(mut g: Game) {
@@ -135,7 +158,9 @@ priv fn Game.waits(g: Game, r: Rider) -> u64 {
 pub fn Game.take_lift(mut g: Game, mut r: Rider, dt: f32) -> bool {
     if g.lift.count == 0 { return false }
     let was = g.lift.clock
-    g.lift.clock += dt
+    let late = clamp(g.lift.owed, -CATCH_UP * dt, CATCH_UP * dt)
+    g.lift.owed -= late
+    g.lift.clock += dt + late
     if g.lift.clock >= DAY_S { g.lift.clock -= DAY_S }
     if g.lift.ride < 0.0 {
         g.lift.look = 0.0

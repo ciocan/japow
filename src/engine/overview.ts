@@ -26,7 +26,8 @@ const NEAR = 4,
   STILL = 8, // pixels that a finger may slip and still tap
   TOP = 0.84, // the share of the picture's height that the whole mountain may fill, above its middle
   BOTTOM = -0.64, // and below it
-  LOOK = 1300 // metres from a name that Tab has chosen
+  LOOK = 1300, // metres from a name that Tab has chosen
+  DOT = 4.5 // pixels from the middle of another rider's dot to its edge
 
 /** Tangent of half the height of the picture, wider on a tall screen so that the mountain fits across it. */
 const lens = (aspect: number) => (aspect < 1 ? 0.7 : 0.42)
@@ -165,6 +166,9 @@ export class Overview {
   private readonly labels: Label[]
   private readonly you: Label
   private readonly ring: HTMLElement
+  private readonly people: HTMLCanvasElement // everybody on the mountain
+  private readonly ink: CanvasRenderingContext2D | null
+  private others: number[][] = []
   private chosen: Label | null = null // by Tab
   private tap: { x: number; y: number } | null = null // where a finger came down, until it moves
   private sight: Omit<ReturnType<typeof aim>, 'view'> | null = null
@@ -187,7 +191,15 @@ export class Overview {
     this.ring = document.createElement('div')
     this.ring.className = RING
     this.ring.hidden = true
-    names.replaceChildren(this.ring, ...this.labels.map((l) => l.at))
+    this.people = document.createElement('canvas')
+    this.people.className = 'absolute inset-0 size-full'
+    this.ink = this.people.getContext('2d')
+    names.replaceChildren(this.people, this.ring, ...this.labels.map((l) => l.at))
+  }
+
+  /** Everybody else on the mountain now. */
+  dots(at: [x: number, z: number][]) {
+    this.others = at.map(([x, z]) => [x, heightAt(this.map, x, z) + 1, z])
   }
 
   /** The rider, seen from just behind, where the ride's own camera is. */
@@ -420,7 +432,33 @@ export class Overview {
     // The ground is whole here. While riding, the fine snow around the rider takes the place of some of it.
     f.set([1, 0, 1, 0], U.hole)
     this.write(a.view, org)
+    this.mark(a.view, org)
     return true
+  }
+
+  /** A dot for each of the others. */
+  private mark(view: ArrayLike<number>, org: number[]) {
+    const { people, ink, others } = this,
+      k = Math.min(devicePixelRatio || 1, 2),
+      wide = Math.round(people.clientWidth * k),
+      tall = Math.round(people.clientHeight * k)
+    if (!ink) return
+    if (people.width !== wide || people.height !== tall) {
+      people.width = wide
+      people.height = tall
+    } else ink.clearRect(0, 0, wide, tall)
+    ink.lineWidth = 2 * k
+    ink.strokeStyle = '#17326b'
+    ink.fillStyle = '#ff7a59'
+    for (const [x, y, z] of others) {
+      const p = project(view, x - org[0], y - org[1], z - org[2])
+      if (p.w <= 0 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) continue
+      // Each has an outline of its own, so that a group still looks like several people.
+      ink.beginPath()
+      ink.arc(((p.x + 1) / 2) * wide, ((1 - p.y) / 2) * tall, DOT * k, 0, Math.PI * 2)
+      ink.fill()
+      ink.stroke()
+    }
   }
 
   /** Put the names where their places are, and leave out any that would cover another. */

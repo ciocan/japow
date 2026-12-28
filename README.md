@@ -117,12 +117,14 @@ The page records the time step, steering and buttons of every frame, and the ser
 
 ## Where things are
 
-- `game/` is the game, in Blood. `ride.blood` has the physics, `chunks.blood` the course, `world.blood` the zones and time of day, `ground.blood` the terrain, `trail.blood` the tracks, `flora.blood` and `body.blood` the models, `sound.blood` the instruments, and `frame.blood` everything exported to the page.
-- `src/engine/` runs it in the browser. `module.ts` loads it and names its buffers, `render.ts` and `shaders.ts` draw, `game.ts` is the main loop, `mode.ts` reads the address, `run-hud.ts` and `coach.ts` are the readout and its lessons, `records.ts` keeps the best scores and picks the daily mountain, and the rest is input and sound. `hud.ts` is the readout of the gates game. Offsets in `module.ts` must match `frame.blood`.
+- `game/` is the game, in Blood. `ride.blood` has the physics, `chunks.blood` the course, `world.blood` the zones and time of day, `ground.blood` the terrain, `trail.blood` the tracks, `others.blood` the tracks and the spray of other riders, `flora.blood` and `body.blood` the models, `sound.blood` the instruments, and `frame.blood` everything exported to the page.
+- `src/engine/` runs it in the browser. `module.ts` loads it and names its buffers, `render.ts` and `shaders.ts` draw, `game.ts` is the main loop, `mode.ts` reads the address, `run-hud.ts` and `coach.ts` are the readout and its lessons, `records.ts` keeps the best scores and picks the daily mountain, and the rest is input and sound. On a resort `together.ts` runs riding together: `live.ts` is the connection, `wire.ts` and `pose.ts` turn bytes into messages and bodies, `others.ts` works out where everybody is, `crowd.ts` draws them, `tags.ts` puts names over them, and `snow.ts` their tracks and spray. `hud.ts` is the readout of the gates game. Offsets in `module.ts` must match `frame.blood`.
 - `src/server/` is the leaderboard's side of things. `functions.ts` is what the page can ask, `board.ts` has the rules, `tickets.ts` signs the tickets and `cloudflare.server.ts` connects them to Cloudflare. On the page, `online.ts` talks to it and `recording.ts` writes runs down.
 - `src/components/` has the screens. React draws those, and the readouts in `engine/` write the numbers that change every frame straight to the page.
 - `src/routes/` has the two pages and their heads: the game at `/` and [the About page](https://japow.run/about) at `/about`. `src/styles.css` has the Tailwind theme.
 - `src/site.ts` has the words and the picture that a link to Japow shows in chats and on social sites. `public/sitemap.xml` lists the pages for search engines, so a new page has to be added there.
+
+On `bun dev` a resort is ridden alone, so that nobody shows up on the real mountains by accident. Add `?live` to the address to join the real server, or `?live=ws://localhost:9410` for one of your own. [live/README.md](live/README.md) says how to run it.
 
 If a phone cannot hold 60 frames a second, the page lowers resolution first, then tree distance and detail. The steps are `LEVELS` in `render.ts`.
 
@@ -144,9 +146,16 @@ Tests that need long rides use `PRACTICE` mode, where fences do not stop the rid
 - `tests/records.test.ts` checks the best scores, the daily mountain, the words on the end screen and that the coach says one thing at a time.
 - `tests/replay.test.ts` plays 32 runs the way the page does, by thumb and by keys at four frame rates. It fails if riding a recording again gives another score.
 - `tests/resort.test.ts` checks the map of the real mountain against published figures, then rides it: braking on the steep, skating on the flat, the edge of the map and the lift. It skips itself without the map.
+- `tests/wire.test.ts` reads every example out of `live/PROTOCOL.md`. It fails if the page and the live server no longer speak the same language.
+- `tests/live.test.ts` runs the connection with a made-up socket and clock: every way it can end, the pings, the pauses and the server's time.
+- `tests/pose.test.ts` sends poses of real rides there and back, and then random bytes. It fails if a bone moves by more than a few millimetres, or if anything is no longer a number.
+- `tests/others.test.ts` checks how other riders glide, sit on chairs and stop. `tests/clock.test.ts` checks that two pages have the same chairs in the same places.
+- `tests/snow.test.ts` plays a ride back as somebody else's. It fails if their track is not where the player's own was, if 36 riders take a particle from the player, or if a line cannot be followed two minutes later.
+- `tests/jackets.test.ts` measures how far apart the 16 jackets are, also for people who are colour-blind.
 - `tests/pages.test.ts` checks that the sitemap lists every page, and that the picture for links has the size its tags give and is small enough for WhatsApp.
 - `tests/board.test.ts` runs the leaderboard on a real SQLite database. It fails if a made-up score, a used ticket, a changed recording or a rude name gets on, or if an honest run does not.
 - `bun tools/parity.ts old.wasm new.wasm` feeds two builds the same thumbs and stops at the first frame where the rides differ. Run it when a change should only touch how things look.
+- `bun tools/riders.ts` puts up to 36 riders on a resort, from poses of a real ride. `--lift 0` seats them on a lift and `--random` sends nonsense as poses. It only talks to a live server on your own machine.
 - `tools/browser/` holds functions that take a Playwright `page`, for a build served on port 4173. `run.mjs` plays the game from the title to the end screen, both ways up. `board.mjs` puts a run on the leaderboard, lies about another and rides with the server out of reach. `about.mjs` reads the About page at five sizes and goes back and forth between it and the game. The others cover the gates game and the playtest builds: two thumbs on the glass at once, the crash and the retry, menus, a picture of every zone and new move, 20,000 frames in a row, GPU cost, and contact sheets of the rider in carves, powder, skids, grabs, flips and on a rail. Those sheets come from `studio.js`, which needs the dev server. So does `card.mjs`, which takes the picture for links, `src/assets/card.jpg`. Run it again when the rider, the mountain or the logo changes.
 
 ## Licence

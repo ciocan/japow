@@ -1,0 +1,116 @@
+namespace japow
+
+// What the others on a resort do to the snow around the player: the tracks that they cut and the snow that they throw.
+// The page knows where they are and asks for it here. None of it may touch the player's own ride, so the others have
+// random numbers and particles of their own.
+
+pub const OTHER_PUFFS: u64 = 1100
+const PIECE: u64 = 11               // floats in a piece of a track
+const THROWN: u64 = 11              // and in a rider who throws snow
+const ROOM: u32 = 5                 // changed areas to leave free, because a piece on a corner of the texture needs four
+const WINDOW_M: f32 = 16.0          // from the player to the edge of the snow that keeps tracks
+const PIECE_M: f32 = 1.05           // how far a track reaches to each side of its line
+
+@repr(C)
+pub struct Others {
+    busy: u32           // 1 while they throw snow, which then goes to `puffs` here
+    rng: u32
+    n: u64
+    puffs: [Puff; 1100]
+}
+
+pub fn Others.clear(mut o: Others) {
+    o.busy = 0
+    o.rng = 2654435769
+    o.n = 0
+    for i in 0..OTHER_PUFFS { o.puffs[i] = Puff.default() }
+}
+
+priv fn whole(list: [f32]) -> bool {
+    for v in list { if !std.f32.is_finite(v) { return false } }
+    true
+}
+
+/// Cut up to 32 pieces of the others' tracks: from x and z to x and z, then the lean, how pressed the snow is, how deep
+/// the board sinks, how far it is turned across its way as a sine, for a dent its radius and its depth, and the lean at
+/// the start. Call it after `jp_frame`. Returns a bit for each piece that it has cut, with the first one lowest. The rest
+/// has to wait, because more changed areas than fit would send the whole texture to the graphics card.
+@export("jp_other_tracks")
+pub fn other_tracks(mut g: Game, mut px: [f32], pieces: [f32], mut draws: [i32]) -> u32 {
+    if px.len() < (TRAIL_N * TRAIL_N * 2).to_u64() || draws.len() < DRAWS || !whole(pieces) { return 0 }
+    let mid = v3(g.trail.cx.to_f32() * TEXEL, 0.0, g.trail.cz.to_f32() * TEXEL)
+    let done: u32 = 0
+    for i in 0..min_u64(pieces.len() / PIECE, 32) {
+        if g.trail.n + ROOM > RECTS.to_u32() { break }
+        let o = i * PIECE
+        let a = v3(pieces[o], 0.0, pieces[o + 1])
+        let b = v3(pieces[o + 2], 0.0, pieces[o + 3])
+        // The texture wraps around, so a piece past the edge of it would show up on the other side.
+        let near = WINDOW_M - PIECE_M
+        if abs(a.x - mid.x) > near || abs(a.z - mid.z) > near || abs(b.x - mid.x) > near || abs(b.z - mid.z) > near { continue }
+        done = done | (1u32 << i.to_u32())
+        let r = pieces[o + 8]
+        if r > 0.0 {
+            g.trail.dent(mut px, a.x, a.z, min(r, 0.8), clamp(pieces[o + 9], 0.0, 0.5))
+            continue
+        }
+        let across = clamp(pieces[o + 7], 0.0, 1.0)
+        // Only a rider who presses the tail turns the board that far.
+        let press = ramp(0.22, 0.6, across)
+        let lean = clamp(pieces[o + 4], -1.2, 1.2)
+        let was = clamp(pieces[o + 10], -1.2, 1.2)
+        let groom = sat(pieces[o + 5])
+        // To the right of the way from one to the other, where the lower edge is in a turn to the right.
+        let l = max(b.sub(a).len(), 0.0001)
+        let right = v3((a.z - b.z) / l, 0.0, (b.x - a.x) / l)
+        g.trail.board(mut px, a.madd(right, sign(was) * mark_out(was, groom)), b.madd(right, sign(lean) * mark_out(lean, groom)), lean, groom, pieces[o + 6], press, std.f32.asin(across), 0.0, 1.0)
+    }
+    g.trail.list(mut draws)
+    done
+}
+
+/// One of the others throws snow for `dt` seconds, as the player would: place, speed, heading, lean, how pressed the
+/// snow is, how deep the board sinks, and how far it is turned across its way. With `burst` above 0 it is one cloud
+/// instead: 1 for a jump, 2 for a landing and 3 for a fall, and the heading says how hard.
+@export("jp_other_snow")
+pub fn other_snow(mut g: Game, who: [f32], dt: f32, burst: u32) {
+    if who.len() < THROWN || !whole(who) || !std.f32.is_finite(dt) { return }
+    let (r, rng, fan, spray, crumbs) = (g.r, g.rng, g.fan, g.spray, g.crumbs)
+    let p = v3(who[0], who[1], who[2])
+    let v = v3(clamp(who[3], -45.0, 45.0), clamp(who[4], -45.0, 45.0), clamp(who[5], -45.0, 45.0))
+    let groom = sat(who[8])
+    g.others.busy = 1
+    g.rng = g.others.rng
+    if burst == 0 {
+        g.r = Rider { p, v, dir: who[6], lean: clamp(who[7], -1.2, 1.2), groom, sink: clamp(who[9], 0.0, 0.5), loose: ramp(0.22, 0.6, who[10]), ..Rider.default() }
+        // Nobody keeps what is left of a grain for each of them. A random start comes to the same on average.
+        g.fan = g.rand()
+        g.spray = g.rand()
+        g.crumbs = g.rand()
+        g.throw_snow(clamp(dt, 0.0, 0.05))
+    } else if burst == 1 {
+        g.burst(p, v3(v.x * 0.5, 0.5, v.z * 0.5), if groom > 0.5 { 4 } else { 9 }, 1.6, 0.24)
+    } else if burst == 2 {
+        let weight = sat(who[6])
+        g.burst(p, v3(v.x * 0.55, 0.4, v.z * 0.55), (6.0 + weight * 24.0).to_u32(), 1.2 + 3.4 * weight, 0.20 + 0.20 * weight)
+    } else {
+        let hard = sat(who[6])
+        g.burst(p.madd(UP, 0.25), v.mul(0.40), (14.0 + 30.0 * hard).to_u32(), 2.4 + 2.2 * hard, 0.24 + 0.20 * hard)
+    }
+    g.others.rng = g.rng
+    g.others.busy = 0
+    g.r = r
+    g.rng = rng
+    g.fan = fan
+    g.spray = spray
+    g.crumbs = crumbs
+}
+
+/// Let the others' snow drift on for `dt` seconds and write it as `jp_frame` writes the player's. Returns how much of it
+/// there is.
+@export("jp_other_puffs")
+pub fn other_puffs(mut g: Game, dt: f32, mut puffs: [f32]) -> u32 {
+    if puffs.len() < OTHER_PUFFS * 12 || !std.f32.is_finite(dt) { return 0 }
+    drift_all(mut g.others.puffs, clamp(dt, 0.0, 0.05))
+    g.cam.place(g.others.puffs, mut puffs, g.corner(), g.r.v).to_u32()
+}

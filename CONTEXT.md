@@ -16,6 +16,22 @@ _Avoid_: Level, map (that is the file it is made from)
 A named way down a resort, such as Heavenly Ridge A.
 _Avoid_: Run (that is one ride), trail, course
 
+**Other rider**:
+Somebody else who rides the same resort at the same time, and whom the page draws. In a sentence that is clear, "the others".
+_Avoid_: Ghost (that would be a recording), opponent, enemy, remote player
+
+**Jacket**:
+The two colours that a player wears for the others. Everybody has one of 16, and keeps it.
+_Avoid_: Skin, outfit, avatar
+
+**Dot**:
+A rider on the small map or in the view from above. On the small map it has the colour of their jacket.
+_Avoid_: Marker, pin, blip
+
+**Live server**:
+The program in `live/` that passes on where the others are. Without it a resort is ridden alone.
+_Avoid_: Backend, game server, multiplayer server
+
 **Great gate**:
 The large torii 1,200 m down the course, where the mountain reaches its hardest. Reaching it is the goal of a run, not the end of one.
 _Avoid_: Finish line, final gate

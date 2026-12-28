@@ -1,9 +1,23 @@
 // WebGL2 renderer. It owns GPU resources only; Blood decides what is drawn and where.
 
+import type { Crowd } from './crowd'
 import type { Hill } from './hill'
 import { drawMarks, riderFs, riderVs } from './rider'
+import { JACKETS } from './jackets'
 import * as S from './shaders'
-import { STRIP_FLOATS, TRAIL_N, U, D, KINDS, BINS, PUFFS, RIDER_BONES, RIDER_FLOATS, type Game } from './module'
+import {
+  STRIP_FLOATS,
+  TRAIL_N,
+  U,
+  D,
+  KINDS,
+  BINS,
+  PUFFS,
+  RIDER_BONES,
+  RIDER_FLOATS,
+  type Game,
+  type Model,
+} from './module'
 
 const COLS = 189,
   STRIPS = 32,
@@ -18,13 +32,14 @@ const BODY = 1024, // the rider's own shadow map, and half the metres it covers
 const PX = 121,
   PZ = 131
 
-/** Steps the governor moves through when a phone cannot hold 60 frames a second. */
+/** Steps the governor moves through when a phone cannot hold 60 frames a second. `riders` is how many others to draw on a
+ *  resort, with each of the models in crowd.ts, and `spray` how many of them throw snow. */
 export const LEVELS = [
-  { dpr: 2, pixels: 2.1e6, far: 330, detail: 1, flakes: 1 },
-  { dpr: 1.7, pixels: 1.5e6, far: 330, detail: 0.9, flakes: 1 },
-  { dpr: 1.45, pixels: 1.1e6, far: 280, detail: 0.75, flakes: 0.8 },
-  { dpr: 1.2, pixels: 0.8e6, far: 240, detail: 0.6, flakes: 0.6 },
-  { dpr: 1, pixels: 0.55e6, far: 190, detail: 0.5, flakes: 0.4 },
+  { dpr: 2, pixels: 2.1e6, far: 330, detail: 1, flakes: 1, riders: [3, 7, 26], spray: 10 },
+  { dpr: 1.7, pixels: 1.5e6, far: 330, detail: 0.9, flakes: 1, riders: [2, 6, 28], spray: 7 },
+  { dpr: 1.45, pixels: 1.1e6, far: 280, detail: 0.75, flakes: 0.8, riders: [1, 5, 24], spray: 3 },
+  { dpr: 1.2, pixels: 0.8e6, far: 240, detail: 0.6, flakes: 0.6, riders: [0, 5, 17], spray: 0 },
+  { dpr: 1, pixels: 0.55e6, far: 190, detail: 0.5, flakes: 0.4, riders: [0, 3, 13], spray: 0 },
 ]
 
 type Uniforms = Record<string, WebGLUniformLocation | null>
@@ -71,10 +86,16 @@ export class Renderer {
   private puffV!: WebGLBuffer
   private props!: Mesh[]
   private bodies!: Mesh[]
+  /** The player's model, for the ones that the others get. */
+  body!: Model
   private puffVao!: WebGLVertexArrayObject
   bare!: WebGLVertexArrayObject
   /** A real mountain to draw instead of the strips. */
   hill: Hill | null = null
+  /** The others on it. */
+  crowd: Crowd | null = null
+  /** What the player wears: two colours, one after the other. */
+  jacket: number[] = JACKETS[0].flat()
 
   constructor(
     readonly canvas: HTMLCanvasElement,
@@ -324,6 +345,7 @@ export class Renderer {
       this.attrib(3, 3, floats, 10)
       if (who === 0) this.attrib(4, 2, floats, 13)
       this.buffer(gl.ELEMENT_ARRAY_BUFFER, m.ix)
+      if (who === 0) this.body = m
       return { vao, count: m.indices }
     })
     this.puffVao = gl.createVertexArray()
@@ -388,6 +410,7 @@ export class Renderer {
     if (u.uFar) gl.uniform1f(u.uFar, this.far)
     if (u.uSelf) gl.uniform4fv(u.uSelf, this.self)
     if (u.uBlur) gl.uniform1f(u.uBlur, this.blur)
+    if (u.uJacket) gl.uniform3fv(u.uJacket, this.jacket)
     if (u.uGlow) gl.uniform1f(u.uGlow, this.glow)
     return u
   }
@@ -478,6 +501,7 @@ export class Renderer {
     this.glow = f[U.sky + 3] * 0.1
     this.motion(f, dt)
     this.aimSelf(f)
+    this.crowd?.gather(game)
     // The sun is not a point, so the shadow of a rider in the air is soft.
     this.blur = 0.007 + 0.014 * Math.min(air, 2)
 
@@ -520,6 +544,7 @@ export class Renderer {
       first += n
     }
     this.drawFox('skinD', game)
+    this.crowd?.shadow(this.use)
     gl.activeTexture(gl.TEXTURE5)
     gl.bindTexture(gl.TEXTURE_2D, null)
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.bodyShadow)
@@ -538,6 +563,7 @@ export class Renderer {
     this.hill?.behind(this.use)
     this.drawRider('rider', game)
     this.drawFox('skin', game)
+    this.crowd?.draw(this.use)
     // Close props first, with the program that can dissolve them, then the rest.
     for (const close of [true, false]) {
       u = this.use(close ? 'close' : 'prop')
@@ -586,6 +612,7 @@ export class Renderer {
       gl.bindVertexArray(this.puffVao)
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, puffs)
     }
+    this.crowd?.mist(this.use)
     gl.bindVertexArray(this.bare)
     u = this.use('flake')
     gl.uniform3f(u.uCam, ...this.cam)
@@ -616,6 +643,8 @@ export class Renderer {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     hill.behind(this.use)
     this.drawRider('rider', game)
+    this.crowd?.gather(game)
+    this.crowd?.draw(this.use)
     hill.lift(this.use)
     hill.trees(this.use, level.far * 2, level.detail, true)
     hill.draw(this.use, level.far * 2)

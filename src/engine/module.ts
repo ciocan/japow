@@ -18,7 +18,11 @@ interface Exports {
   jp_hill_trees: (state: number, list: number, n: number) => void
   jp_hill_lift: (state: number, which: number, line: number, n: number, about: number, m: number) => void
   jp_hill_skip: (state: number) => void
+  jp_hill_clock: (state: number, to: number, jump: number) => void
   jp_hill_walls: (state: number, list: number, n: number) => void
+  jp_other_tracks: (...args: number[]) => number
+  jp_other_snow: (state: number, who: number, n: number, dt: number, burst: number) => void
+  jp_other_puffs: (state: number, dt: number, puffs: number, n: number) => number
   jp_build: (state: number, stage: number, size: number, rows: number) => number
   jp_frame: (...args: number[]) => void
   jp_replay: (...args: number[]) => number
@@ -41,7 +45,11 @@ export const LAB = 8,
 export const FALL = { wash: 1, edge: 2, landing: 3, hit: 4 } as const
 export const STRIP_FLOATS = 66150
 export const TRAIL_N = 1024
-export const PUFFS = 1100
+export const PUFFS = 1100,
+  OTHER_PUFFS = 1100 // those of all the others on a resort together
+/** Floats in a piece of somebody's track, and the most that go to the module at once. */
+export const PIECE = 11,
+  PIECES = 32
 /** Floats in one vertex of the rider, and bones that move them. */
 export const RIDER_FLOATS = 15,
   RIDER_BONES = 22
@@ -99,6 +107,9 @@ export const JUMP = 1,
   FRONT = 4,
   SPIN_LEFT = 8,
   SPIN_RIGHT = 16
+
+/** The clock of the lifts starts again after this many ms. `DAY_S` in game/lift.blood is the same. */
+export const LIFT_DAY = 84_000
 
 type Floats = Float32Array<ArrayBuffer>
 type Layer = Uint16Array | Int16Array | Uint8Array
@@ -158,6 +169,7 @@ export class Game {
   private layers: number[] = [] // the map of a resort in the module's memory: where each layer is and its length
   private about = 0
   private map?: Resort
+  private guest = 0 // room for what the page says about the others, and then for their snow
   uni!: Floats
   inst!: Floats
   puffs!: Floats
@@ -262,6 +274,7 @@ export class Game {
       this.e.blood_free(at, walls.length * 4)
     }
     this.about = this.alloc(14 * 4)
+    this.guest = this.alloc((PIECE * PIECES + OTHER_PUFFS * 12) * 4)
     this.setHill(r, r.start.x, r.start.z, r.start.dir)
     this.refresh()
   }
@@ -292,6 +305,33 @@ export class Game {
   /** Leave out the rest of a ride on the lift. */
   skipLift() {
     this.e.jp_hill_skip(this.state)
+  }
+
+  /** Set the lifts by the time in ms, so that they run alike on every page. A small difference goes away little by little,
+   *  or at once with `jump`. */
+  setLifts(unix: number, jump = false) {
+    this.e.jp_hill_clock(this.state, (unix % LIFT_DAY) / 1000, jump ? 1 : 0)
+  }
+
+  /** Cut pieces of the others' tracks, after a frame. Returns a bit for each that was cut. The others have to wait. */
+  otherTracks(pieces: ArrayLike<number>[]) {
+    const to = new Float32Array(this.e.memory.buffer, this.guest, PIECE * PIECES)
+    pieces.forEach((p, i) => to.set(p, i * PIECE))
+    const { trail, draws } = this.at
+    return this.e.jp_other_tracks(this.state, trail, SIZES.trail, this.guest, pieces.length * PIECE, draws, SIZES.draws)
+  }
+
+  /** Let one of the others throw snow. `who` and `burst` are as in game/others.blood. */
+  otherSnow(who: number[], dt: number, burst = 0) {
+    new Float32Array(this.e.memory.buffer, this.guest, who.length).set(who)
+    this.e.jp_other_snow(this.state, this.guest, who.length, dt, burst)
+  }
+
+  /** Move the others' snow on, and return it as `puffs` holds the player's. */
+  otherPuffs(dt: number) {
+    const at = this.guest + PIECE * PIECES * 4,
+      n = this.e.jp_other_puffs(this.state, dt, at, OTHER_PUFFS * 12)
+    return new Float32Array(this.e.memory.buffer, at, n * 12)
   }
 
   /** Bring the ground to the rider. Call it before every frame on a map. */

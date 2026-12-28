@@ -153,7 +153,7 @@ A white mark on the way to the great gate shows the furthest you have ever been,
 
 - Unlocks and levelling up. They reward time played, not skill.
 - Missions. They pull attention from the one score.
-- Multiplayer. Online leaderboards were on this list too, until Radu asked for one. See [the leaderboard design](superpowers/specs/2026-12-26-leaderboard-design.md).
+- Racing or scoring against others at the same time. Online leaderboards and riding together were on this list too, until Radu asked for them. See [the leaderboard design](superpowers/specs/2026-12-26-leaderboard-design.md), and [the decisions](decisions.md) on riding together. That is for the resorts only, where nothing is scored.
 - Boards with different stats. They make scores impossible to compare.
 - New buttons, including a tuck or a brake.
 - A meter for the edge.

@@ -1,6 +1,9 @@
 import { Link } from '@tanstack/react-router'
-import { memo } from 'react'
+import { memo, useState } from 'react'
+import type { Note } from '../engine/live'
 import type { Size } from '../engine/minimap'
+import { keepName, lastName } from '../engine/name'
+import { NAME_MAX, nickname } from '../engine/nickname'
 import type { Place } from '../resorts'
 import { BigButton } from './big-button'
 import { Arrow } from './links'
@@ -19,6 +22,17 @@ const Names = memo(function Names() {
       id="names"
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 hidden overflow-hidden group-data-[screen=above]/app:block"
+    />
+  )
+})
+
+/** The names over the other riders. engine/tags.ts fills them in. */
+const Tags = memo(function Tags() {
+  return (
+    <div
+      id="tags"
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 hidden overflow-hidden group-data-[screen=riding]/app:block"
     />
   )
 })
@@ -52,8 +66,64 @@ export function Arriving({ place, share }: { place: Place; share: number }) {
   )
 }
 
+const OLD = 'Japow has a new version. Reload to see the others'
+
+/** The name that the others see. Nobody has to have one. */
+function Nick({ note, onName }: { note: Note; onName: () => void }) {
+  const [typed, setTyped] = useState(lastName),
+    [said, setSaid] = useState('')
+  function keep() {
+    const { name, wrong } = typed.trim() ? nickname(typed) : { name: '' }
+    setSaid(wrong ?? '')
+    if (name === undefined || name === lastName()) return
+    keepName(name)
+    onName()
+  }
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        // A phone puts its keyboard away, and that keeps the name.
+        ;(document.activeElement as HTMLElement | null)?.blur()
+      }}
+      className="pointer-events-auto flex flex-col items-center"
+    >
+      <input
+        id="nick"
+        type="text"
+        name="nickname"
+        aria-label="Your name for the others on the mountain"
+        placeholder="Your name"
+        autoComplete="off"
+        autoCapitalize="words"
+        autoCorrect="off"
+        spellCheck={false}
+        enterKeyHint="done"
+        maxLength={NAME_MAX}
+        value={typed}
+        onChange={(e) => {
+          setTyped(e.target.value)
+          setSaid('')
+        }}
+        onBlur={keep}
+        className="focus-ring w-[176px] touch-manipulation rounded-2xl bg-white px-4 py-2 text-center text-[17px] leading-tight font-black text-ai shadow-[0_4px_0_rgb(15_34_80/.35)] select-text placeholder:text-ai/45"
+      />
+      <output className="mt-1.5 block text-[14px] leading-tight font-black text-white ink-[4px] empty:hidden">
+        {said || (note === 'name' ? 'Pick another name' : note === 'old' ? OLD : '')}
+      </output>
+    </form>
+  )
+}
+
+interface FirstProps {
+  place: Place
+  note: Note
+  onGo: () => void
+  onName: () => void
+}
+
 /** The first look at the mountain: what it is called, and a way onto the snow. */
-function First({ place, onGo }: { place: Place; onGo: () => void }) {
+function First({ place, note, onGo, onName }: FirstProps) {
   return (
     <div id="first" className="pointer-events-none absolute inset-0 hidden group-data-[screen=above]/app:block">
       <Leave />
@@ -62,6 +132,7 @@ function First({ place, onGo }: { place: Place; onGo: () => void }) {
         <p className="mt-1.5 text-[16px] font-black text-white ink-[4.5px]">{place.sum}</p>
       </header>
       <div className="absolute inset-x-0 bottom-(--bottom) flex flex-col items-center gap-3.5 short:right-auto short:left-(--side)">
+        <Nick note={note} onName={onName} />
         <BigButton id="drop" onClick={onGo}>
           Drop in
         </BigButton>
@@ -78,15 +149,18 @@ interface Props {
   place: Place
   first: boolean // nobody has ridden yet
   minimap: Size
+  note: Note
   onMinimap: () => void
+  onName: () => void
   onAbove: (on: boolean) => void
 }
 
 /** What only a real mountain has: the small map, and the view from above. */
-export function Mountain({ place, first, minimap, onMinimap, onAbove }: Props) {
+export function Mountain({ place, first, minimap, note, onMinimap, onName, onAbove }: Props) {
   return (
     <>
       <Names />
+      <Tags />
       <canvas
         id="minimap"
         aria-label="Map of the mountain around you"
@@ -123,7 +197,7 @@ export function Mountain({ place, first, minimap, onMinimap, onAbove }: Props) {
         </button>
       </div>
       {first ? (
-        <First place={place} onGo={() => onAbove(false)} />
+        <First place={place} note={note} onGo={() => onAbove(false)} onName={onName} />
       ) : (
         <>
           <div className="pointer-events-none absolute inset-x-0 top-[calc(var(--top)+4px)] hidden px-16 text-center group-data-[screen=above]/app:block">
@@ -138,6 +212,7 @@ export function Mountain({ place, first, minimap, onMinimap, onAbove }: Props) {
                 Tap a place or a name to ride from there
                 <span className="block text-[14px] opacity-85">Drag to turn, pinch to zoom, two fingers to move</span>
               </span>
+              {note === 'old' && <span className="block text-[14px]">{OLD}</span>}
             </p>
           </div>
           <div className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--bottom)+16px)] hidden flex-col items-center gap-3 px-6 text-center group-data-[screen=above]/app:flex">

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { placed, standing, type Place } from '../engine/board'
 import type { Rank } from '../engine/game'
+import { keepName, lastName } from '../engine/name'
 import { NAME_MAX, nickname } from '../engine/nickname'
 import { boast, dayName, FALLS, GREAT_M, reach, type Ending } from '../engine/records'
 import { BigButton } from './big-button'
@@ -38,22 +39,6 @@ function Share({ of: e }: { of: Ending }) {
       {said}
     </button>
   )
-}
-
-const NAME = 'japow-name'
-function lastName() {
-  try {
-    return localStorage.getItem(NAME) ?? ''
-  } catch {
-    return ''
-  }
-}
-function keepName(name: string) {
-  try {
-    localStorage.setItem(NAME, name)
-  } catch {
-    /* storage can be blocked */
-  }
 }
 
 /** Asks for a nickname when a run has made the leaderboard. */

@@ -600,7 +600,7 @@ export class Hill {
   }
 
   /** Whether a ball is in the picture. */
-  private seen(f: Float32Array, x: number, y: number, z: number, radius: number) {
+  seen(f: Float32Array, x: number, y: number, z: number, radius: number) {
     for (const [row, way] of [
       [0, 1],
       [0, -1],

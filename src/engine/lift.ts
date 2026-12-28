@@ -5,7 +5,8 @@
 import { CABIN, type LiftMap, type Look, PAIR, QUAD, type Shed, SINGLE, SIX } from './resort'
 import { type Paint, Shape, SNOW, type Triple, up, v } from './shape'
 
-const GATHER_S = 4 // seconds to change between creeping and full speed
+const GATHER_S = 4, // seconds to change between creeping and full speed
+  OFF_M = 6 // metres before the end of the cable at which people get off
 
 const POSTS: Record<Look['post'], Paint> = {
     brown: [0.034, 0.027, 0.024, 0],
@@ -617,6 +618,34 @@ export const still = standing
 /** Half the width of a chair. */
 const WIDTHS: Record<number, number> = { [QUAD]: 1.12, [PAIR]: 0.62, [SIX]: 1.68, [SINGLE]: 0.3 }
 
+const PLACE = 0.56 // metres from one place on a chair to the next
+
+/** Where somebody sits: metres to the right of the middle of the chair and ahead of it, and how far they are turned. */
+export type Sitting = [right: number, ahead: number, turned: number]
+
+/** The places on a chair. The first ones to come sit in the middle. The player always does, so on their own chair the
+ *  others take what is left outside. Nobody can see into another cabin, so there everybody is in the middle. */
+export function places(seat: number, own: boolean): Sitting[] {
+  if (seat === CABIN)
+    return own
+      ? [
+          [-0.52, 0.5, 0.5],
+          [0.52, -0.5, -0.4],
+          [0.52, 0.5, 0.2],
+          [-0.52, -0.5, -0.2],
+        ]
+      : Array.from({ length: 10 }, (): Sitting => [0, 0, 0])
+  const n = Math.max(Math.round((WIDTHS[seat] * 2) / PLACE), 1),
+    // Boards point to the side up there, so neighbours turn a little away from each other.
+    all = Array.from({ length: n }, (_, i): Sitting => [(i - (n - 1) / 2) * PLACE, 0, i % 2 ? 0.3 : -0.1])
+      .filter(([a]) => !own || n === 2 || Math.abs(a) > PLACE)
+      .sort(([a], [b]) => Math.abs(a) - Math.abs(b))
+  return own && n === 2 ? [[PLACE, 0, 0.3]] : own && n < 2 ? [] : all
+}
+
+/** Metres from the cable down to the board of somebody sitting, as `Cable.drop` in game/lift.blood has it. */
+export const drop = (seat: number) => (seat === CABIN ? 3.02 : 3.74)
+
 /** Lifts with the same name here have the same chairs. */
 const name = ({ seat, look }: LiftMap) => `${seat} ${seat === CABIN ? (look.cabin ?? 'red') : look.hood}`
 
@@ -659,14 +688,34 @@ export class Chairs {
     return this.inside + (g - GATHER_S) * full
   }
 
-  /** Every chair `clock` seconds into the day. `ride` is how far up this lift the rider is, or -1. */
-  at(clock: number, ride: number) {
-    const { line, gap, gauge, every, way } = this.lift,
-      n = line.length / 3
+  /** Where a chair is, `s` metres from the bottom end of the cable, on the side that goes up or down. */
+  private place(s: number, side: number) {
+    const { line, gap, gauge } = this.lift,
+      n = line.length / 3,
+      f = Math.min(s / gap, n - 1.001),
+      i = Math.floor(f),
+      k = f - i,
+      p = [0, 1, 2].map((a) => line[i * 3 + a] + (line[i * 3 + 3 + a] - line[i * 3 + a]) * k)
     const ox = line[n * 3 - 3] - line[0],
       oz = line[n * 3 - 1] - line[2],
-      l = Math.hypot(ox, oz),
-      up = Math.atan2(ox, -oz),
+      l = Math.hypot(ox, oz)
+    return {
+      x: p[0] - (oz / l) * side * gauge * 0.5,
+      y: p[1],
+      z: p[2] + (ox / l) * side * gauge * 0.5,
+      dir: Math.atan2(ox, -oz) + (side > 0 ? 0 : Math.PI),
+    }
+  }
+
+  /** The chair going up that left `t` seconds ago. Where people get off it waits for `more` seconds, and then it is null. */
+  riding(t: number, more = 0) {
+    const end = this.takes - OFF_M / this.lift.creep
+    return t < 0 || t > end + more ? null : this.place(this.gone(Math.min(t, end)), 1)
+  }
+
+  /** Every chair `clock` seconds into the day. `ride` is how far up this lift the rider is, or -1. */
+  at(clock: number, ride: number) {
+    const { every, way } = this.lift,
       out = [],
       // Where people ride both ways, the other side of the cable belongs to the other lift.
       sides = way === 'up' ? [1, -1] : [1]
@@ -677,20 +726,13 @@ export class Chairs {
         own = Math.min(own, Math.abs(this.gone(t) - ride * this.long))
     for (let t = clock % every; t < this.takes; t += every) {
       const s = this.gone(t)
-      for (const side of sides) {
+      for (const side of sides)
         // The ones on the left come down.
-        const f = Math.min((side > 0 ? s : this.long - s) / gap, n - 1.001),
-          i = Math.floor(f),
-          k = f - i
-        const p = [0, 1, 2].map((a) => line[i * 3 + a] + (line[i * 3 + 3 + a] - line[i * 3 + a]) * k)
         out.push({
-          x: p[0] - (oz / l) * side * gauge * 0.5,
-          y: p[1],
-          z: p[2] + (ox / l) * side * gauge * 0.5,
-          dir: side > 0 ? up : up + Math.PI,
+          ...this.place(side > 0 ? s : this.long - s, side),
+          t, // seconds since it left
           own: side > 0 && ride >= 0 && Math.abs(s - ride * this.long) <= own + 0.01 && own < 1.5,
         })
-      }
     }
     return out
   }

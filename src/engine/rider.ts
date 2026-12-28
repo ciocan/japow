@@ -3,7 +3,8 @@
 
 import { BODY_SHADOW, HEAD, LIGHT } from './shaders'
 
-export const riderVs = (depth: boolean) =>
+/** `other` is somebody else on a resort. They have no shadow map of their own, and their own wind. */
+export const riderVs = (depth: boolean, other = false) =>
   HEAD +
   `
 layout(location = 0) in vec3 aPos;
@@ -13,6 +14,7 @@ layout(location = 3) in vec3 aBone;
 layout(location = 4) in vec2 aWeight;
 uniform vec4 uBones[66];
 uniform vec4 uSelf[3];
+uniform float uWind;
 out vec3 vP; out vec3 vN; out vec3 vQ; out vec3 vM; out vec4 vH; out float vBend;
 
 vec3 carry(int b, vec4 p) { return vec3(dot(uBones[b], p), dot(uBones[b + 1], p), dot(uBones[b + 2], p)); }
@@ -22,7 +24,7 @@ void main() {
   vec3 w = vec3(aWeight, 1.0 - aWeight.x - aWeight.y);
   vec4 p = vec4(aPos, 1.0), n = vec4(aNorm, 0.0);
   // Loose cloth ripples in the wind of riding, in waves that run back along it.
-  float gust = aHow.z * smoothstep(3.0, 26.0, misc.y);
+  float gust = aHow.z * smoothstep(3.0, 26.0, ${other ? 'uWind' : 'misc.y'});
   if (gust > 0.0) {
     float t = eye.w;
     float wave = sin(aPos.y * 34.0 + aPos.x * 21.0 + t * 31.0) * 0.6 + sin(aPos.y * 19.0 - aPos.z * 27.0 + t * 47.0 + 1.3) * 0.4;
@@ -39,21 +41,22 @@ void main() {
   // Where a joint is bent, the cloth between its two bones bunches up.
   vBend = min(4.0 * w.x * w.y, 1.0) * clamp(length(uBones[b.x].xyz - uBones[b.y].xyz) + length(uBones[b.x + 1].xyz - uBones[b.y + 1].xyz) - 0.3, 0.0, 1.6);
   vQ = aPos; vM = aNorm; vH = aHow;
-  ${depth ? 'vec4 q = vec4(vP, 1.0); gl_Position = vec4(vec3(dot(uSelf[0], q), dot(uSelf[1], q), dot(uSelf[2], q)) * 2.0 - 1.0, 1.0);' : 'gl_Position = view * vec4(vP, 1.0);'}
+  ${other ? `gl_Position = ${depth ? 'light' : 'view'} * vec4(vP, 1.0);` : depth ? 'vec4 q = vec4(vP, 1.0); gl_Position = vec4(vec3(dot(uSelf[0], q), dot(uSelf[1], q), dot(uSelf[2], q)) * 2.0 - 1.0, 1.0);' : 'gl_Position = view * vec4(vP, 1.0);'}
 }`
 
-export const riderFs = (depth: boolean) =>
+export const riderFs = (depth: boolean, other = false) =>
   depth
     ? HEAD + `void main() {}`
     : HEAD +
       LIGHT +
-      BODY_SHADOW +
+      (other ? '' : BODY_SHADOW) +
       `
 in vec3 vP; in vec3 vN; in vec3 vQ; in vec3 vM; in vec4 vH; in float vBend;
 out vec4 o;
 uniform vec4 uRider;
 uniform float uGlow;
 uniform sampler2D uMarks;   // lettering and badges, white on black
+uniform vec3 uJacket[2];    // the body, and the shoulders and forearms
 
 // ── Drawing on cloth ──
 
@@ -95,7 +98,7 @@ vec3 around(vec3 d) {
 
 struct Skin { vec3 col; float rough; float gloss; float fuzz; float height; float mirror; };
 
-const vec3 OCHRE = vec3(0.560, 0.262, 0.034), NAVY = vec3(0.020, 0.032, 0.066), CREAM = vec3(0.70, 0.64, 0.52),
+const vec3 NAVY = vec3(0.020, 0.032, 0.066), CREAM = vec3(0.70, 0.64, 0.52),
   COAL = vec3(0.026, 0.027, 0.032), RUST = vec3(0.50, 0.105, 0.022), TAN = vec3(0.46, 0.235, 0.075), STEEL = vec3(0.42, 0.44, 0.47);
 const vec3 SHOULDER = vec3(0.185, 1.338, 0.0), ELBOW = vec3(0.401, 1.131, 0.015), WRIST = vec3(0.532, 0.974, 0.178),
   HIP = vec3(0.090, 0.843, 0.0), KNEE = vec3(0.2419, 0.4842, 0.1571), ANKLE = vec3(0.260, 0.133, -0.020);
@@ -104,14 +107,14 @@ Skin jacket(vec3 p, vec3 m) {
   vec3 q = vec3(abs(p.x), p.yz);
   float out1 = dot(q - SHOULDER, normalize(ELBOW - SHOULDER)), out2 = dot(q - ELBOW, normalize(WRIST - ELBOW));
   bool sleeve = q.x > 0.225 && p.y > 0.86;
-  Skin s = Skin(OCHRE, 0.66, 0.04, 0.40, 0.0, 0.0);
+  Skin s = Skin(uJacket[0], 0.66, 0.04, 0.40, 0.0, 0.0);
   bool front = p.z > 0.0;
   // Dark shoulders and hood, cut along a shallow V, and dark forearms.
   float yoke = p.y - (1.232 + 0.16 * q.x + (front ? 0.02 : 0.0));
   float dark = sleeve ? past(out2 - 0.045) : past(yoke);
   if (sleeve && out2 < 0.0) dark = 0.0;
   if (!sleeve && q.x > 0.185) dark = max(0.0, dark - past(out1 - 0.045));
-  s.col = mix(s.col, NAVY, dark);
+  s.col = mix(s.col, uJacket[1], dark);
   // Seams: shoulder, sides, armhole, elbow, hem.
   float seam = 0.0, thread = 0.0;
   if (sleeve) {
@@ -140,7 +143,7 @@ Skin jacket(vec3 p, vec3 m) {
       s.col = mix(s.col, CREAM, mark(vec2((p.x + 0.122) / 0.05, (p.y - 1.120) / 0.05), PEAK));
     } else {
       float word = mark(vec2((0.125 - p.x) / 0.25, (p.y - 1.085) / 0.125), WORD);
-      s.col = mix(s.col, NAVY, word * 0.94);
+      s.col = mix(s.col, uJacket[1], word * 0.94);
       s.height += 0.0004 * word;
     }
     // The lining under the hem and inside the collar.
@@ -334,7 +337,7 @@ void main() {
   float open = vH.y;
   vec3 sun = sunCol.rgb;
   float nl = dot(n, sunDir.xyz);
-  float shade = min(pastBody(vP + normalize(vN) * 0.012, 0.006), shadow1(toShadow(vP + n * 0.05)));
+  float shade = ${other ? '' : 'min(pastBody(vP + normalize(vN) * 0.012, 0.006), '}shadow1(toShadow(vP + n * 0.05))${other ? '' : ')'};
   float wrap = piece <= 1 ? 0.10 : 0.04;
   float lit = clamp((nl + wrap) / (1.0 + wrap), 0.0, 1.0) * shade;
   vec3 floorLight = (sun * max(sunDir.y, 0.05) * 0.80 + skyLight(vec3(0.0, 1.0, 0.0)) * 0.75) * 0.80;

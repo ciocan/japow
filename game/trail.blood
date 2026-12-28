@@ -102,8 +102,8 @@ pub fn Trail.follow(mut t: Trail, mut px: [f32], x: f32, z: f32) {
 }
 
 /// Cut a trench along a segment. `left` and `right` are the heights of the snow thrown up beside it, over
-/// `spread` metres.
-pub fn Trail.groove(mut t: Trail, mut px: [f32], a: V3, b: V3, half: f32, deep: f32, left: f32, right: f32, spread: f32) {
+/// `spread` metres. `firm` is how much of the way to its depth one pass goes.
+pub fn Trail.groove(mut t: Trail, mut px: [f32], a: V3, b: V3, half: f32, deep: f32, left: f32, right: f32, spread: f32, firm: f32 = 0.8) {
     let reach = half + spread + 0.02
     let x0 = floor((min(a.x, b.x) - reach) / TEXEL).to_i32()
     let x1 = floor((max(a.x, b.x) + reach) / TEXEL).to_i32() + 1
@@ -127,9 +127,10 @@ pub fn Trail.groove(mut t: Trail, mut px: [f32], a: V3, b: V3, half: f32, deep: 
             let o = texel(i, j)
             if d < half {
                 let cut = -deep * (1.0 - ramp(0.55, 1.05, d / half) * 0.9)
-                if cut < px[o] { px[o] = mix(px[o], cut, 0.8) }
+                if cut < px[o] { px[o] = mix(px[o], cut, firm) }
                 px[o + 1] = max(px[o + 1], 0.55 + 0.4 * grain * ramp(0.3, 1.0, d / half))
-            } else {
+            } else if firm < 1.0 || (k > 0.0 && k < 1.0) {
+                // A long piece throws nothing up at its ends, where that would fill the piece before it.
                 let side = if (dx * rz - dz * rx) / l > 0.0 { right } else { left }
                 let t1 = (d - half) / spread
                 let lump = side * sin(sat(t1) * PI) * grain
@@ -140,6 +141,29 @@ pub fn Trail.groove(mut t: Trail, mut px: [f32], a: V3, b: V3, half: f32, deep: 
     }
     t.mark_span(x0, z0, x1, z1)
 }
+
+/// What a board leaves on the way from `a` to `b`. `press` is the weight on its tail, which turns it across its way by
+/// `spin`, and `loose` how far a skid has swung it out.
+pub fn Trail.board(mut t: Trail, mut px: [f32], a: V3, b: V3, lean: f32, groom: f32, sink: f32, press: f32, spin: f32, loose: f32, firm: f32 = 0.8) {
+    let edge = min(abs(lean), 1.0)
+    if groom > 0.5 {
+        // On corduroy a clean edge leaves a pencil line, and a flat board barely marks it.
+        let cut = ramp(0.25, 0.7, edge) * (1.0 - press)
+        let lump = 0.006 + 0.018 * cut
+        let left = if lean > 0.0 { lump } else { 0.004 }
+        let right = if lean > 0.0 { 0.004 } else { lump }
+        t.groove(mut px, a, b, mix(0.11, 0.045, cut) + 0.45 * press * abs(sin(spin)) + 0.10 * loose, mix(0.012, 0.060, cut), left, right, 0.13, firm)
+    } else {
+        let deep = clamp(sink, 0.05, 0.5)
+        let lump = 0.045 + 0.17 * edge
+        let left = if lean > 0.0 { lump } else { 0.03 }
+        let right = if lean > 0.0 { 0.03 } else { lump }
+        t.groove(mut px, a, b, 0.19 + 0.17 * edge, deep, left, right, 0.6, firm)
+    }
+}
+
+/// How far the edge that marks the snow is from the middle of a board that leans this far.
+pub fn mark_out(lean: f32, groom: f32) -> f32 { EDGE * groom * ramp(0.05, 0.5, min(abs(lean), 1.0)) }
 
 /// A round dent: a landing, a fall, or a paw.
 pub fn Trail.dent(mut t: Trail, mut px: [f32], x: f32, z: f32, r: f32, deep: f32) {

@@ -83,6 +83,7 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
     g.nevents = 0
     for i in 0..BIRDS { g.birds[i] = Bird.default() }
     for i in 0..PUFFS { g.puffs[i] = Puff.default() }
+    g.others.clear()
     for i in 0..STRIPS {
         g.grove.n[i] = 0
         g.grove.key[i] = -99
@@ -317,8 +318,7 @@ priv fn Game.show(
     let r = g.r
     let c = g.cam
     let s = -r.p.z
-    // Positions leave here relative to a nearby multiple of 32 m, so they stay exact at any distance.
-    let org = v3(floor(r.p.x / 32.0) * 32.0, floor(r.p.y / 32.0) * 32.0, floor(r.p.z / 32.0) * 32.0)
+    let org = g.corner()
     let eye = c.p.sub(org)
     // The page draws the far country of a hill behind this, with a range of its own.
     let near: f32 = if g.hill() { 0.2 } else { 0.12 }
@@ -398,8 +398,7 @@ priv fn Game.show(
     g.place(mut inst, mut draws, org, far, detail, lr, lu, mid)
     g.place_puffs(mut puffs, mut draws, org)
 
-    draws[D_RECTS] = g.trail.n.to_i32()
-    for i in 0..g.trail.n.to_u64() * 4 { draws[D_RECTS + 1 + i] = g.trail.rects[i] }
+    g.trail.list(mut draws)
 
     // The page's readout.
     let h = U_HUD
@@ -566,9 +565,13 @@ priv fn Game.place(mut g: Game, mut inst: [f32], mut draws: [i32], org: V3, far:
 }
 
 priv fn Game.place_puffs(mut g: Game, mut puffs: [f32], mut draws: [i32], org: V3) {
+    draws[D_PUFFS] = g.cam.place(g.puffs, mut puffs, org, g.r.v).to_i32()
+}
+
+/// Write the snow in the air that is in front of the lens, and say how much. `v` is how fast the lens moves.
+pub fn Camera.place(c: Camera, from: [Puff], mut puffs: [f32], org: V3, v: V3) -> u64 {
     let n: u64 = 0
-    let c = g.cam
-    for p in g.puffs {
+    for p in from {
         if p.age >= p.life { continue }
         let d = p.p.sub(c.p)
         if d.dot(c.f) < 0.15 { continue }
@@ -584,15 +587,25 @@ priv fn Game.place_puffs(mut g: Game, mut puffs: [f32], mut draws: [i32], org: V
         puffs[o + 6] = p.kind
         puffs[o + 7] = 0.0
         // How it moves past the lens, for the blur of the shutter.
-        let past = p.v.sub(g.r.v)
+        let past = p.v.sub(v)
         puffs[o + 8] = past.x
         puffs[o + 9] = past.y
         puffs[o + 10] = past.z
         puffs[o + 11] = 0.0
         n += 1
     }
-    draws[D_PUFFS] = n.to_i32()
+    n
 }
+
+/// Tell the page which parts of the snow have changed.
+pub fn Trail.list(t: Trail, mut draws: [i32]) {
+    draws[D_RECTS] = t.n.to_i32()
+    for i in 0..t.n.to_u64() * 4 { draws[D_RECTS + 1 + i] = t.rects[i] }
+}
+
+/// The corner that everything in the picture is measured from. Positions leave here relative to a nearby multiple of
+/// 32 m, so they stay exact at any distance.
+pub fn Game.corner(g: Game) -> V3 { v3(floor(g.r.p.x / 32.0) * 32.0, floor(g.r.p.y / 32.0) * 32.0, floor(g.r.p.z / 32.0) * 32.0) }
 
 // ── Models ───────────────────────────────────────────────────────────────────
 

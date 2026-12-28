@@ -3,6 +3,7 @@ import { NOWHERE, placed, type Boards } from '../engine/board'
 import { play, type Controls, type Rank, type Screen } from '../engine/game'
 import type { Fall } from '../engine/edge'
 import type { Result } from '../engine/hud'
+import type { Note } from '../engine/live'
 import type { Size } from '../engine/minimap'
 import { readMode, RULES, type Mode } from '../engine/mode'
 import { NOTHING, today, type Ending, type Records } from '../engine/records'
@@ -65,6 +66,7 @@ export function Japow({ real }: { real?: Place }) {
   const [mode, setMode] = useState<Mode>(real ? 'resort' : 'play')
   const [sound, setSound] = useState(true)
   const [minimap, setMinimap] = useState<Size>(null)
+  const [note, setNote] = useState<Note>(null) // about the others on a real mountain
   const [trouble, setTrouble] = useState('')
   const [share, setShare] = useState(0) // of a real mountain's map
   const [ridden, setRidden] = useState(false) // there is a ride to go back to
@@ -95,6 +97,7 @@ export function Japow({ real }: { real?: Place }) {
         onSound: setSound,
         onMinimap: setMinimap,
         onPart: setShare,
+        onNote: setNote,
         onTrouble: setTrouble,
       }
       // The page is built once for everybody, so the address is only known here.
@@ -188,6 +191,11 @@ export function Japow({ real }: { real?: Place }) {
           place={place}
           first={!ridden}
           minimap={minimap}
+          note={note}
+          onName={() => {
+            setNote(null)
+            controls.current?.rename()
+          }}
           onMinimap={() => controls.current?.resizeMinimap()}
           onAbove={(on) => controls.current?.above(on)}
         />

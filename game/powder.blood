@@ -1,8 +1,14 @@
 namespace japow
 
 pub fn Game.puff(mut g: Game, p: V3, v: V3, life: f32, size: f32, grow: f32, kind: f32) {
-    let i = g.nputs % PUFFS
-    g.puffs[i] = Puff { p, v, age: 0.0, life, size, grow, seed: g.rand(), kind }
+    let one = Puff { p, v, age: 0.0, life, size, grow, seed: g.rand(), kind }
+    // The snow of the others must not push out the player's own.
+    if g.others.busy != 0 {
+        g.others.puffs[g.others.n % OTHER_PUFFS] = one
+        g.others.n += 1
+        return
+    }
+    g.puffs[g.nputs % PUFFS] = one
     g.nputs += 1
 }
 
@@ -96,11 +102,14 @@ pub fn Game.throw_snow(mut g: Game, dt: f32) {
     }
 }
 
-pub fn Game.drift(mut g: Game, dt: f32) {
+pub fn Game.drift(mut g: Game, dt: f32) { drift_all(mut g.puffs, dt) }
+
+/// Let snow in the air move on.
+pub fn drift_all(mut puffs: [Puff], dt: f32) {
     let breeze = v3(0.8, 0.1, 0.5)
     let slow = std.f32.exp(-2.3 * dt)
     let light = std.f32.exp(-0.7 * dt)
-    for p in mut g.puffs {
+    for p in mut puffs {
         if p.age >= p.life { continue }
         p.age += dt
         if p.kind == 1.0 {

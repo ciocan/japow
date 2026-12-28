@@ -447,6 +447,19 @@ export function heightAt(r: Resort, x: number, z: number): number {
   return r.lean ? y + r.lean[0] + (fx * r.lean[1] + fz * r.lean[2]) * r.step : y
 }
 
+/** How pressed the snow is at a point, from 0 in powder to 1 on a piste. */
+export function pressedAt(r: Resort, x: number, z: number): number {
+  const fx = Math.min(Math.max((x - r.x0) / r.step, 0), r.cols - 1.001),
+    fz = Math.min(Math.max((z - r.z0) / r.step, 0), r.rows - 1.001),
+    i = Math.floor(fx),
+    j = Math.floor(fz),
+    row = (k: number) => {
+      const o = (j + k) * r.cols + i
+      return r.groom[o] + (r.groom[o + 1] - r.groom[o]) * (fx - i)
+    }
+  return (row(0) + (row(1) - row(0)) * (fz - j)) / 255
+}
+
 /** Whether a point is inside a house. */
 export function indoors({ p }: House, x: number, z: number): boolean {
   let is = false

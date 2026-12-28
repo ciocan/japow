@@ -177,6 +177,28 @@ The design is in [the Rusutsu test design](superpowers/specs/2026-12-27-rusutsu-
 - **iPhones and iPads get an icon on the home screen instead.** Claude. [WebKit has no full screen for pages on an iPhone](https://bugs.webkit.org/show_bug.cgi?id=206854), and that goes for Chrome there too. On an iPad [a swipe down closes it](https://developer.mozilla.org/en-US/docs/Web/API/Element/requestFullscreen#browser_compatibility), which is the brake here.
 - **Some iPhones may still leave a strip free.** Since iOS 26.1 [the status bar can stay on top of such an app](https://bugs.webkit.org/show_bug.cgi?id=301994) or [a band stays empty at the bottom](https://bugs.webkit.org/show_bug.cgi?id=313800). A page cannot change that.
 
+## Riding together, 28 December 2026
+
+The messages are in [the protocol](../live/PROTOCOL.md).
+
+- **Riders on the same resort see each other.** Radu asked for it. The main game stays alone, and downloads 1.7 KB more than before. A resort loads another 10.5 KB.
+- **They pass through each other, and there are no accounts and no chat.** Agreed.
+- **The game never waits for the server.** Agreed. Without a connection a resort rides as before, and nothing on the screen says so.
+- **Others leave tracks and throw spray.** Radu asked for it. The page works both out from the poses. In a test their line lay within 1 cm of the player's own on a groomed run and 3 cm in powder. Their sounds are for later.
+- **A line stays for two minutes.** Agreed. Then somebody can follow a friend down. A place with more than ten lines through 8 m forgets the oldest, because a crowd going round in circles made frames of 30 ms.
+- **A track of another rider goes to its full depth in one pass.** Claude. The player's own is cut several times in each place, once a frame. Theirs is cut once, in pieces of half a metre.
+- **The view from above shows a dot for everybody on the mountain.** Radu asked for it. All have one colour there, because the server sends places only. On the small map they have the colour of the jacket.
+- **Each page picks one of 16 jackets and keeps it.** Agreed. The colours are Claude's. They were chosen by measured distance, for normal sight and three kinds of colour blindness. The first is the jacket of the main game.
+- **Names show within 60 m, over the head.** Agreed. When two names cover each other only the nearer one shows, and a slope in between hides them. Both are Claude's.
+- **Three simpler models, up to 16 m, 45 m and 900 m from the camera.** Claude. The page makes them from the rider when a resort loads. Only the nearest three throw a shadow.
+- **Spray goes first when a device is slow.** Agreed. The two lowest steps of `LEVELS` have none from others.
+- **The lifts run by the server's clock.** Agreed. Without it they run by the clock of the device.
+- **The player sits in the middle of a chair, and the others beside them.** Agreed. So two friends each see themselves in the middle.
+- **`bun dev` only connects when the address asks for it.** Claude. A test should not put riders on the real mountain.
+- **How much it costs.** Measured on a server without a graphics card, at 60 frames a second with 36 riders: 0.5 ms for a typical frame and 1.2 ms for one in a hundred, without drawing. The ride itself takes 0.2 and 0.7 ms there. Nobody has measured it on a phone yet. The aim is under 4 ms.
+- **Blood 0.0.25 instead of 0.0.23.** Radu. The last digits of a ride change with it. Old recordings stay valid, because each is kept with the module it was ridden on.
+- **`tools/env.sh` finds Clang and LLD on Linux too.** Claude.
+
 ## Releases, 28 December 2026
 
 - **release-please makes the versions, the changelog and the GitHub releases.** Radu asked for it. The settings are the ones Radu's other repositories have.
