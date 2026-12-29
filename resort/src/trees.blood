@@ -1,0 +1,123 @@
+namespace resort
+
+pub const BUCKET: u64 = 50        // metres along a square of trees
+const NEAR: f64 = 90.0             // the ride looks after trees this close to the rider
+
+@derive(Copy, Default)
+@repr(C)
+pub struct Tree {
+    x: f32
+    y: f32
+    z: f32
+    scale: f32
+    yaw: f32
+    glow: f32
+    kind: f32
+    seed: f32
+}
+
+priv fn inside(x: f64, z: f64, radius: f64) -> bool { x * x + z * z < radius * radius }
+
+priv fn squares(span: f64) -> u64 { (span / BUCKET.to_f64()).to_u64() + 1 }
+
+priv fn cell(x: f64, count: u64) -> u64 {
+    std.num.clamp(x / BUCKET.to_f64(), 0.0, count.to_f64()).to_u64()
+}
+
+@export("jp_reset")
+pub fn reset(mut s: Scene) { s.planted = false }
+
+/// Keep the same trees until the rider moves 12 m. A fresh list, even an empty one, clears the old one.
+@export("jp_near")
+pub fn near(mut s: Scene, x: f64, z: f64, first: [u32], wood: [Tree], mut out: [f32]) -> i32 {
+    if s.planted && inside(x - s.x, z - s.z, 12.0) { return -1 }
+    s.planted = true
+    s.x = x
+    s.z = z
+    let wide = squares(s.width)
+    let deep = squares(s.depth)
+    let end = cell(x - s.x0 + NEAR, wide) + 1
+    let last = cell(z - s.z0 + NEAR, deep) + 1
+    let n: u64 = 0
+    // The squares and the trees within them must stay in the same order for collisions.
+    for j in cell(z - s.z0 - NEAR, deep)..std.num.min(last, deep) {
+        for i in cell(x - s.x0 - NEAR, wide)..std.num.min(end, wide) {
+            let q = j * wide + i
+            for k in first[q].to_u64()..first[q + 1].to_u64() {
+                let t = wood[k]
+                if !inside(t.x.to_f64() - x, t.z.to_f64() - z, NEAR) { continue }
+                if n + 7 > out.len() { return n.to_i32() }
+                out[n] = t.x
+                out[n + 1] = t.y
+                out[n + 2] = t.z
+                out[n + 3] = t.scale
+                out[n + 4] = t.yaw
+                out[n + 5] = t.glow
+                out[n + 6] = t.kind
+                n += 7
+            }
+        }
+    }
+    n.to_i32()
+}
+
+priv fn distance(s: Scene, x: f64, y: f64, z: f64) -> f64 {
+    let a = x - s.ex
+    let b = y - s.ey
+    let c = z - s.ez
+    a * a + b * b + c * c
+}
+
+/// Four lists, one for each model of fir and birch. From above, include the trees around the rider too.
+@export("jp_trees")
+pub fn trees(s: Scene, reach: f64, detail: f64, all: u32, first: [u32], heights: [f64], wood: [Tree],
+    mut order: [u32], mut counts: [u32], mut out: [Tree]) -> u32 {
+    let wide = squares(s.width)
+    let deep = squares(s.depth)
+    let side = BUCKET.to_f64()
+    let far = reach + side
+    let middle = NEAR * detail
+    let end = cell(s.ex - s.x0 + far, wide) + 1
+    let last = cell(s.ez - s.z0 + far, deep) + 1
+    let limit = std.num.min(order.len(), out.len())
+    let n: u64 = 0
+    for i in 0..4u64 { counts[i] = 0 }
+    for j in cell(s.ez - s.z0 - far, deep)..std.num.min(last, deep) {
+        if n == limit { break }
+        let z = s.z0 + (j.to_f64() + 0.5) * side
+        for i in cell(s.ex - s.x0 - far, wide)..std.num.min(end, wide) {
+            if n == limit { break }
+            let q = j * wide + i
+            if first[q] == first[q + 1] { continue }
+            let x = s.x0 + (i.to_f64() + 0.5) * side
+            let y = heights[q]
+            if distance(s, x, y, z) > far * far { continue }
+            // Half the diagonal, with room for a tree on the steepest ground.
+            if seen(s, x - s.ox, y + 6.0 - s.oy, z - s.oz, side + 10.0) == 0 { continue }
+            for k in first[q].to_u64()..first[q + 1].to_u64() {
+                if n == limit { break }
+                let t = wood[k]
+                let d = distance(s, t.x.to_f64(), t.y.to_f64(), t.z.to_f64())
+                if d > reach * reach { continue }
+                if all == 0 && s.planted && inside(t.x.to_f64() - s.x, t.z.to_f64() - s.z, NEAR) { continue }
+                let kind = t.kind.to_u32() * 2 + if d < middle * middle { 0u32 } else { 1u32 }
+                counts[kind.to_u64()] += 1
+                order[n] = k.to_u32() * 4 + kind
+                n += 1
+            }
+        }
+    }
+    let next = [0u64; 4]
+    for i in 1u64..4 { next[i] = next[i - 1] + counts[i - 1].to_u64() }
+    for i in 0..n {
+        let kind = (order[i] % 4).to_u64()
+        let t = wood[(order[i] / 4).to_u64()]
+        t.x -= s.ox.to_f32()
+        t.y -= s.oy.to_f32()
+        t.z -= s.oz.to_f32()
+        t.kind = 0.0 // the model now says which kind, and this place holds how much the tree shakes
+        out[next[kind]] = t
+        next[kind] += 1
+    }
+    n.to_u32()
+}

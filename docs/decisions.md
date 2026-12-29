@@ -205,3 +205,9 @@ The messages are in [the protocol](../live/PROTOCOL.md).
 - **Commit subjects start with a type, like `feat:` or `fix:`.** It follows from the first choice, because release-please reads nothing else. The 50 commits before it have no type, so the changelog starts after them.
 - **The first release is 0.1.0, and it has one version for everything.** Claude. The live server is in the same repository and gets no number of its own.
 - **A release does not put anything online by itself.** Claude. Every push to `main` still does that, and `live/deploy.sh` does it for the live server.
+
+## Moving more of the engine into Blood, 29 December 2026
+
+- **Move the engine into Blood in steps.** Radu asked to start the move and smoke test it. Claude chose the camera, trees and ground on real mountains first. The page still prepares the map and sends the lists to WebGL.
+- **Load `resort.wasm` only on a real mountain.** Claude. The main run and the server that checks recordings have no use for those lists. The ride still gets nearby trees in the same order, because a different order can change a collision.
+- **Read the buffer sizes and offsets from Blood at build time.** Claude. A test checks the copy that the page uses, even on a machine without Blood.

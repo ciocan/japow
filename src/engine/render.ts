@@ -7,6 +7,10 @@ import { JACKETS } from './jackets'
 import * as S from './shaders'
 import {
   STRIP_FLOATS,
+  INST,
+  INST_MAX,
+  STRIPS,
+  COLS,
   TRAIL_N,
   U,
   D,
@@ -19,9 +23,9 @@ import {
   type Model,
 } from './module'
 
-const COLS = 189,
-  STRIPS = 32,
-  FAR_LOD = 2
+const FAR_LOD = 2
+const INSTANCE_BYTES = INST * 4,
+  FRAME_FLOATS = U.misc + 4 // the part of the uniform block the shaders read
 const BIRD = 7,
   LAID = new Set([9, 10, 11]) // rails, boxes and lips
 const TILTED = new Set([...LAID, 13, 15]) // these, the piste basher and fences lie along the slope
@@ -156,7 +160,7 @@ export class Renderer {
     })
     this.frameBuffer = gl.createBuffer()
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.frameBuffer)
-    gl.bufferData(gl.UNIFORM_BUFFER, 320, gl.DYNAMIC_DRAW)
+    gl.bufferData(gl.UNIFORM_BUFFER, FRAME_FLOATS * 4, gl.DYNAMIC_DRAW)
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.frameBuffer)
   }
 
@@ -309,7 +313,7 @@ export class Renderer {
 
   private models(game: Game) {
     const gl = this.gl
-    this.instV = this.buffer(gl.ARRAY_BUFFER, 3600 * 32)
+    this.instV = this.buffer(gl.ARRAY_BUFFER, INST_MAX * INSTANCE_BYTES)
     this.puffV = this.buffer(gl.ARRAY_BUFFER, PUFFS * 48)
     const lodded = new Set([0, 1, 3, 8, 15])
     this.props = []
@@ -328,8 +332,8 @@ export class Renderer {
         this.attrib(2, 4, 10, 6)
         this.buffer(gl.ELEMENT_ARRAY_BUFFER, m.ix)
         gl.bindBuffer(gl.ARRAY_BUFFER, this.instV)
-        this.attrib(3, 4, 8, 0, 1)
-        this.attrib(4, 4, 8, 4, 1)
+        this.attrib(3, 4, INST, 0, 1)
+        this.attrib(4, 4, INST, 4, 1)
         this.props.push({ vao, count: m.indices })
       }
     }
@@ -420,8 +424,8 @@ export class Renderer {
     const gl = this.gl
     gl.bindVertexArray(this.props[model].vao)
     gl.bindBuffer(gl.ARRAY_BUFFER, from)
-    gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 32, first * 32)
-    gl.vertexAttribPointer(4, 4, gl.FLOAT, false, 32, first * 32 + 16)
+    gl.vertexAttribPointer(3, 4, gl.FLOAT, false, INSTANCE_BYTES, first * INSTANCE_BYTES)
+    gl.vertexAttribPointer(4, 4, gl.FLOAT, false, INSTANCE_BYTES, first * INSTANCE_BYTES + 16)
     this.elements(this.props[model].count, 0, n)
   }
 
@@ -439,8 +443,8 @@ export class Renderer {
     gl.bindVertexArray(model.vao)
     // Attribute pointers read from whatever buffer is bound, so bind this one every time.
     gl.bindBuffer(gl.ARRAY_BUFFER, this.instV)
-    gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 32, first * 32)
-    gl.vertexAttribPointer(4, 4, gl.FLOAT, false, 32, first * 32 + 16)
+    gl.vertexAttribPointer(3, 4, gl.FLOAT, false, INSTANCE_BYTES, first * INSTANCE_BYTES)
+    gl.vertexAttribPointer(4, 4, gl.FLOAT, false, INSTANCE_BYTES, first * INSTANCE_BYTES + 16)
     gl.uniform1f(u.uFlap, kind === BIRD ? 1 : 0)
     gl.uniform1f(u.uTilt, TILTED.has(kind) ? 1 : 0)
     this.elements(model.count, 0, n)
@@ -501,17 +505,18 @@ export class Renderer {
     this.glow = f[U.sky + 3] * 0.1
     this.motion(f, dt)
     this.aimSelf(f)
+    this.hill?.scenery.look(f)
     this.crowd?.gather(game)
     // The sun is not a point, so the shadow of a rider in the air is soft.
     this.blur = 0.007 + 0.014 * Math.min(air, 2)
 
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.frameBuffer)
-    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, f, 0, 80)
+    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, f, 0, FRAME_FLOATS)
     let count = 0
     for (let i = 0; i < BINS + KINDS; i++) count += d[D.counts + i]
     gl.bindBuffer(gl.ARRAY_BUFFER, this.instV)
-    gl.bufferData(gl.ARRAY_BUFFER, 3600 * 32, gl.DYNAMIC_DRAW)
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, game.inst, 0, count * 8)
+    gl.bufferData(gl.ARRAY_BUFFER, INST_MAX * INSTANCE_BYTES, gl.DYNAMIC_DRAW)
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, game.inst, 0, count * INST)
     const puffs = d[D.puffs]
     if (puffs) {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.puffV)
@@ -635,12 +640,13 @@ export class Renderer {
     this.calls = this.tris = 0
     const level = LEVELS[this.level]
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.frameBuffer)
-    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, game.uni, 0, 80)
+    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, game.uni, 0, FRAME_FLOATS)
     gl.enable(gl.DEPTH_TEST)
     gl.depthMask(true)
     gl.disable(gl.BLEND)
     gl.viewport(0, 0, this.canvas.width, this.canvas.height)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+    hill.scenery.look(game.uni)
     hill.behind(this.use)
     this.drawRider('rider', game)
     this.crowd?.gather(game)

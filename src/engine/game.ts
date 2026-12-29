@@ -150,17 +150,17 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     together: Together | null = null
   if (mode === 'resort') {
     // Only this mode needs the map and what draws it, so nobody else downloads them.
-    const [{ Hill }, { fetchResort }, { Overview }, { Minimap }, { Together }] = await Promise.all([
+    const [{ Hill, fetchScenery }, { fetchResort }, { Overview }, { Minimap }, { Together }] = await Promise.all([
       import('./hill'),
       import('./resort'),
       import('./overview'),
       import('./minimap'),
       import('./together'),
     ])
-    const map = await fetchResort(resort, signal, host.onPart)
+    const [map, { instance }] = await Promise.all([fetchResort(resort, signal, host.onPart), fetchScenery(signal)])
     if (signal.aborted) return null
     game.loadHill(map)
-    renderer.hill = new Hill(renderer, map, game)
+    renderer.hill = new Hill(renderer, map, game, instance)
     overview = new Overview(view, game, map, find('names'), (from) => (from ? drop(from) : above(false)))
     minimap = new Minimap(find('minimap') as HTMLCanvasElement, map)
     together = new Together(resort, game, map, renderer, renderer.hill, overview, find('tags'), host.onNote)
@@ -205,7 +205,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     recorder.reset()
     if (hill) {
       game.startHill()
-      hill.reset()
+      hill.scenery.reset()
     } else {
       game.start(seed, how + RULES[mode].flag)
       for (let i = 0; i < 4000; i++) {
@@ -374,7 +374,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   function drop({ x, z, dir }: Start) {
     if (!overview || !hill || screen !== 'above') return
     game.startHill(x, z, dir)
-    hill.reset()
+    hill.scenery.reset()
     together?.put()
     renderer.freshTrail = true
     renderer.lastEye = null
@@ -428,7 +428,8 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     if (hill) {
       const { x, z } = game.hud
       game.fillHill()
-      hill.tend(x, z)
+      const trees = hill.scenery.nearby(x, z)
+      if (trees) game.plantHill(trees)
     } else game.build(0)
     for (let i = 0; i < 2; i++) {
       const k = game.build(2)
@@ -561,7 +562,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
       } else {
         last = 0
         governor.reset()
-        if (!paused) void sound.ctx?.resume()
+        if (!paused) sound.resume()
       }
     },
     { signal },
@@ -578,6 +579,8 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   signal.addEventListener(
     'abort',
     () => {
+      overview?.dispose()
+      if (window.japow?.game === game) delete window.japow
       sound.close()
       together?.stop()
       // Give the graphics back at once when the page has gone. A hot reload keeps the canvas, and needs them still.

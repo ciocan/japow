@@ -1,0 +1,98 @@
+namespace resort
+
+pub const LARGE: u64 = 512
+pub const SMALL: u64 = 16
+
+@derive(Copy, Default)
+@repr(C)
+pub struct Bounds {
+    low: f64
+    high: f64
+}
+
+@derive(Copy, Default)
+@repr(C)
+pub struct Tile {
+    x: f32
+    z: f32
+    size: f32
+}
+
+priv fn gap(a: f64, low: f64, high: f64) -> f64 {
+    std.num.max(0.0, std.num.max(low - a, a - high))
+}
+
+priv fn across(span: f64, size: u64) -> u64 { std.f64.ceil(span / size.to_f64()).to_u64() }
+
+/// The page samples the smallest squares. Each larger square covers up to four of those below it.
+/// The last row and column of a level can end partway across a square.
+@export("jp_bounds")
+pub fn combine(s: Scene, mut bounds: [Bounds]) {
+    let size = SMALL
+    let end = bounds.len()
+    while size < LARGE {
+        let nx = across(s.width, size)
+        let nz = across(s.depth, size)
+        let start = end - nx * nz
+        size *= 2
+        let wide = across(s.width, size)
+        let deep = across(s.depth, size)
+        let at = start - wide * deep
+        for j in 0..deep {
+            for i in 0..wide {
+                let b = bounds[start + 2 * (j * nx + i)]
+                for k in 1u64..4 {
+                    let x = i * 2 + k % 2
+                    let z = j * 2 + k / 2
+                    if x >= nx || z >= nz { continue }
+                    let child = bounds[start + z * nx + x]
+                    b.low = std.num.min(b.low, child.low)
+                    b.high = std.num.max(b.high, child.high)
+                }
+                bounds[at + j * wide + i] = b
+            }
+        }
+        end = start
+    }
+}
+
+// Bounds run across the map, then down it, largest squares first.
+priv fn visit(s: Scene, bounds: [Bounds], mut out: [Tile], n: u64, base: u64, size: u64, i: u64, j: u64) -> u64 {
+    if n == out.len() { return n }
+    let nx = across(s.width, size)
+    let nz = across(s.depth, size)
+    if i >= nx || j >= nz { return n }
+    let b = bounds[base + j * nx + i]
+    let side = size.to_f64()
+    let x = s.x0 + i.to_f64() * side
+    let z = s.z0 + j.to_f64() * side
+    let radius = side * 0.71
+    let rise = (b.high - b.low) * 0.5 + 2.0
+    if seen(s, x + side * 0.5 - s.ox, (b.high + b.low) * 0.5 - s.oy, z + side * 0.5 - s.oz,
+        std.f64.sqrt(radius * radius + rise * rise)) == 0 { return n }
+    let dx = gap(s.ex, x, x + side)
+    let dy = gap(s.ey, b.low, b.high)
+    let dz = gap(s.ez, z, z + side)
+    let split = side * 1.15
+    if size > SMALL && dx * dx + dy * dy + dz * dz < split * split {
+        let count = n
+        for k in 0..4u64 {
+            count = visit(s, bounds, mut out, count, base + nx * nz, size / 2, i * 2 + k % 2, j * 2 + k / 2)
+        }
+        return count
+    }
+    out[n] = Tile { x: x.to_f32(), z: z.to_f32(), size: side.to_f32() }
+    n + 1
+}
+
+/// Halve the squares close to the camera until each one is at most 16 m across.
+@export("jp_tiles")
+pub fn tiles(s: Scene, bounds: [Bounds], mut out: [Tile]) -> u32 {
+    let n: u64 = 0
+    for j in 0..across(s.depth, LARGE) {
+        for i in 0..across(s.width, LARGE) {
+            n = visit(s, bounds, mut out, n, 0, LARGE, i, j)
+        }
+    }
+    n.to_u32()
+}

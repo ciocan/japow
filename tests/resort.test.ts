@@ -2,6 +2,8 @@
 // The map is not in git, so these skip themselves on a machine that has not made it with tools/resort/bake.ts.
 
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { Scenery } from '../src/engine/scenery'
+import { INST, PER, STRIPS, U, UNI } from '../src/engine/module'
 import { cut } from '../src/engine/houses'
 import { heightAt, indoors, landing, readResort, type Resort, shadows, writeResort } from '../src/engine/resort'
 import { file, go, made, put, resort, ride, toward, turn } from './hill'
@@ -56,6 +58,58 @@ const bare: Omit<Resort, 'sun'> = {
   start: { x: 0, z: 12, dir: 1.5 },
 }
 const tiny: Resort = { ...bare, sun: shadows(bare) }
+
+const scenery = await WebAssembly.compile(
+  await Bun.file(new URL('../src/engine/resort.wasm', import.meta.url)).arrayBuffer(),
+)
+
+describe('the lists from the resort module', () => {
+  test('the ride and the view from above share the trees, in map order within each model', async () => {
+    expect(WebAssembly.Module.imports(scenery)).toEqual([])
+    const scene = new Scenery(await WebAssembly.instantiate(scenery), tiny)
+    const f = new Float32Array(UNI)
+    f[U.org] = 2
+    f[U.org + 2] = 12
+    f[U.view + 15] = 1
+    scene.look(f)
+    const near = scene.nearby(0, 12)!
+    expect(near.length).toBe(21)
+    expect([near[0], near[7], near[14]]).toEqual([-3.5, 2, 3])
+    expect(near[1]).toBeCloseTo(heightAt(tiny, -3.5, 12.25), 5)
+    expect(scene.nearby(0, 23.9)).toBeNull()
+    expect(scene.trees(300, 1, false)).toBe(0)
+    expect(scene.trees(300, 1, true)).toBe(3)
+    expect([...scene.counts]).toEqual([1, 0, 2, 0])
+    expect([scene.list[0], scene.list[INST], scene.list[2 * INST]]).toEqual([0, -5.5, 1])
+    expect([scene.list[5], scene.list[INST + 5], scene.list[2 * INST + 5]]).toEqual([0, -5, -9])
+    expect(scene.groundTiles()).toBe(1)
+    expect([...scene.tiles.subarray(0, 3)]).toEqual([-4, 10, 16])
+    scene.reset()
+    expect(scene.nearby(0, 12)).toHaveLength(21)
+    expect(scene.nearby(500, 500)).toHaveLength(0)
+    expect(scene.trees(300, 0.01, false)).toBe(3)
+    expect([...scene.counts]).toEqual([0, 1, 0, 2])
+  })
+
+  test('a crowded square stops at the end of each buffer and the next picture starts empty', async () => {
+    const n = 15_000
+    const trees = {
+      x: new Float32Array(n),
+      z: new Float32Array(n).fill(12),
+      tall: new Float32Array(n).fill(7),
+      kind: new Uint8Array(n),
+    }
+    const instance = await WebAssembly.instantiate(scenery)
+    const scene = new Scenery(instance, { ...tiny, trees })
+    const memory = scene.list.buffer
+    scene.look(new Float32Array(UNI))
+    expect(scene.nearby(0, 12)).toHaveLength(STRIPS * PER * 7)
+    expect(scene.trees(300, 1, true)).toBe(scene.list.length / INST)
+    expect(scene.trees(1, 1, true)).toBe(0)
+    expect([...scene.counts]).toEqual([0, 0, 0, 0])
+    expect(memory).toBe((instance.exports.memory as WebAssembly.Memory).buffer)
+  })
+})
 
 describe('the map file', () => {
   test('comes back as it went in', () => {

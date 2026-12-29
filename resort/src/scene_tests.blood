@@ -1,0 +1,66 @@
+namespace resort
+
+priv fn flat() -> Scene {
+    Scene {
+        x0: 0.0, z0: 0.0, width: 100.0, depth: 40.0,
+        ox: 0.0, oy: 0.0, oz: 0.0, ex: 0.0, ey: 0.0, ez: 0.0,
+        planes: [Plane.default(); 4], planted: false, x: 0.0, z: 0.0,
+    }
+}
+
+test "trees on the boundary belong to the distant list and the lists keep map order" {
+    let s = flat()
+    let wood = [Tree { x: 10.0, ..Tree.default() }, Tree { x: 5.0, ..Tree.default() },
+        Tree { x: 90.0, kind: 1.0, ..Tree.default() }]
+    let first = [0u32, 2, 3, 3]
+    let close = [0.0f32; 14]
+    assert near(mut s, 0.0, 0.0, first, wood, mut close) == 14
+    assert close[0] == 10.0 && close[7] == 5.0
+    assert near(mut s, 11.99, 0.0, first, wood, mut close) == -1
+    let order = [0u32; 3]
+    let counts = [0u32; 4]
+    let out = [Tree.default(); 3]
+    let heights = [0.0f64; 3]
+    assert trees(s, 90.0, 1.0, 0, first, heights, wood, mut order, mut counts, mut out) == 1
+    assert out[0].x == 90.0 && counts[3] == 1
+    assert trees(s, 90.0, 1.0, 1, first, heights, wood, mut order, mut counts, mut out) == 3
+    assert counts[0] == 2 && counts[3] == 1
+    assert near(mut s, 12.0, 0.0, first, wood, mut close) == 14
+    reset(mut s)
+    assert near(mut s, 12.0, 0.0, first, wood, mut close) == 14
+    assert near(mut s, -500.0, -500.0, first, wood, mut close) == 0
+}
+
+test "the ground splits beside the camera and stops at the last available tile" {
+    let s = flat()
+    let bounds = [Bounds.default(); 40]
+    let out = [Tile.default(); 2]
+    assert tiles(s, bounds, mut out) == 2
+    assert out[0].size == 16.0 && out[1].x == 16.0 && out[1].z == 0.0
+    s.ey = 1000.0
+    assert tiles(s, bounds, mut out) == 1
+    assert out[0].size == 512.0
+}
+
+test "the four sides of the picture leave room for the radius of a chair" {
+    let s = flat()
+    let m = [0.0f32; 16]
+    m[0] = 1.0
+    m[5] = 1.0
+    m[15] = 1.0
+    view(mut s, m, 100.0, 200.0, 300.0, 1.0, 2.0, 3.0)
+    assert s.ex == 101.0 && s.ey == 202.0 && s.ez == 303.0
+    assert visible(s, 2.0, 1.0, 0.0, 1.0) == 1
+    assert visible(s, -2.01, 1.0, 0.0, 1.0) == 0
+    assert visible(s, 0.0, -2.01, 0.0, 1.0) == 0
+}
+
+test "the highest and lowest corners reach the top even when the last row is short" {
+    let s = flat()
+    // 1 + 1 + 1 + 2 + 8 + 21 squares from 512 m down to 16 m.
+    let bounds = [Bounds.default(); 34]
+    bounds[13].low = -2.0
+    bounds[33].high = 30.0
+    combine(s, mut bounds)
+    assert bounds[0].low == -2.0 && bounds[0].high == 30.0
+}

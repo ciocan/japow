@@ -3,17 +3,14 @@
 
 import { town } from './houses'
 import { Chairs, seats, still } from './lift'
-import type { Game } from './module'
-import { BIRCH, type Country, FIR, heightAt, pointAt, RIMED, type Resort } from './resort'
+import { type Game, INST, U } from './module'
+import { Scenery } from './scenery'
+import resortUrl from './resort.wasm?url'
+import { type Country, heightAt, type Resort } from './resort'
 import type { Renderer } from './render'
 import * as S from './shaders'
 
 const QUADS = 32, // along each side of a square of ground
-  SMALL = 16, // metres along the smallest square
-  LARGE = 512,
-  NEAR = 90, // metres around the rider in which the module looks after the trees
-  BUCKET = 50, // metres along the squares that trees are kept in
-  MOST = 14_000, // trees in one picture
   RAYS = 1440, // directions the country around is measured in
   RINGS = 132,
   SECTORS = 24,
@@ -198,35 +195,22 @@ interface Part {
   count: number
 }
 
-/** A square of trees: its middle, and which of them stand in it. */
-interface Grove {
-  x: number
-  y: number
-  z: number
-  from: number
-  to: number
+export async function fetchScenery(signal: AbortSignal) {
+  const response = await fetch(resortUrl, { signal })
+  return WebAssembly.instantiate(await response.arrayBuffer(), {})
 }
-const PLANT = 8 // numbers a tree takes: x, y, z, scale, yaw, glow, kind and a number of its own
-
-const HIGH = [9.05, 9.55, 9.55] // metres the models are tall, for a fir and for birches
 
 export class Hill {
   private readonly gl: WebGL2RenderingContext
   private readonly ground: WebGLVertexArrayObject
   private readonly corners: WebGLBuffer
   private readonly count: number
-  private readonly tiles = new Float32Array(600 * 3)
+  readonly scenery: Scenery
   private readonly far: WebGLVertexArrayObject
   private readonly peak: { vao: WebGLVertexArrayObject; count: number; x: number; z: number } | null
   private readonly sector: number
-  private wood = new Float32Array(0)
-  private readonly groves: Grove[] = []
   private readonly houses: Part[]
-  private readonly bounds: { x: number; z: number; low: number; high: number }[][] = []
-  private readonly list = new Float32Array(MOST * 8)
-  private readonly kinds: number[][] = [[], [], [], []] // where each kind of tree in the picture starts in `wood`
   private readonly buffer: WebGLBuffer
-  private kept = { x: Infinity, z: Infinity }
   private readonly lifts: { chairs: Chairs; seat: number; stands: Part; ball: [number, number, number, number] }[]
   private readonly seats: (Part | null)[][]
   private readonly hooks: WebGLBuffer
@@ -236,7 +220,9 @@ export class Hill {
     private readonly r: Renderer,
     private readonly map: Resort,
     private readonly game: Game,
+    instance: WebAssembly.Instance,
   ) {
+    this.scenery = new Scenery(instance, map)
     const gl = (this.gl = r.gl)
     if (
       !S.PATCH_VS.includes('vec2(b.w, hole.x - 0.35 + aAt.x)') ||
@@ -271,7 +257,7 @@ export class Hill {
     this.ground = this.object(new Float32Array(grid), new Uint16Array(ix), [[0, 3, 3, 0]])
     this.corners = gl.createBuffer()
     gl.bindBuffer(gl.ARRAY_BUFFER, this.corners)
-    gl.bufferData(gl.ARRAY_BUFFER, this.tiles.byteLength, gl.DYNAMIC_DRAW)
+    gl.bufferData(gl.ARRAY_BUFFER, this.scenery.tiles.byteLength, gl.DYNAMIC_DRAW)
     gl.enableVertexAttribArray(1)
     gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 12, 0)
     gl.vertexAttribDivisor(1, 1)
@@ -307,8 +293,6 @@ export class Hill {
     })
     this.houses = town(map.houses).map(part)
     gl.bindVertexArray(null)
-    this.plant()
-    this.heights()
   }
 
   private object(
@@ -520,102 +504,6 @@ export class Hill {
     return { vao, count: ix.length, x: x0 + ((cols - 1) * step) / 2, z: z0 + ((cols - 1) * step) / 2 }
   }
 
-  /** The lowest and highest ground in every square of every size, to leave out the ones that are out of sight. */
-  private heights() {
-    const { cols, rows, step } = this.map
-    for (let size = LARGE; size >= SMALL; size /= 2) {
-      const nx = Math.ceil(((cols - 1) * step) / size),
-        nz = Math.ceil(((rows - 1) * step) / size),
-        w = size / step
-      this.bounds.push(
-        Array.from({ length: nx * nz }, (_, q) => {
-          let low = Infinity,
-            high = 0
-          for (let j = 0; j <= w; j += 2) {
-            for (let i = 0; i <= w; i += 2) {
-              const h = pointAt(
-                this.map,
-                Math.min(Math.floor(q / nx) * w + j, rows - 1) * cols + Math.min((q % nx) * w + i, cols - 1),
-              )
-              low = Math.min(low, h)
-              high = Math.max(high, h)
-            }
-          }
-          return { x: this.map.x0 + (q % nx) * size, z: this.map.z0 + Math.floor(q / nx) * size, low, high }
-        }),
-      )
-    }
-  }
-
-  private plant() {
-    const { trees, x0, z0, cols, rows, step } = this.map,
-      n = trees.x.length,
-      wide = Math.floor(((cols - 1) * step) / BUCKET) + 1,
-      deep = Math.floor(((rows - 1) * step) / BUCKET) + 1
-    const square = (i: number) => Math.floor((trees.z[i] - z0) / BUCKET) * wide + Math.floor((trees.x[i] - x0) / BUCKET)
-    // How many each square has, and from that where its trees begin.
-    const next = new Uint32Array(wide * deep + 1)
-    for (let i = 0; i < n; i++) next[square(i) + 1]++
-    for (let q = 1; q < next.length; q++) next[q] += next[q - 1]
-    for (let q = 0; q < wide * deep; q++) {
-      if (next[q] === next[q + 1]) continue
-      const x = x0 + ((q % wide) + 0.5) * BUCKET,
-        z = z0 + (Math.floor(q / wide) + 0.5) * BUCKET
-      this.groves.push({ x, y: heightAt(this.map, x, z), z, from: next[q], to: next[q + 1] })
-    }
-    this.wood = new Float32Array(n * PLANT)
-    for (let i = 0; i < n; i++) {
-      const mess = Math.sin(i * 12.9898) * 43758.5453,
-        seed = mess - Math.floor(mess),
-        kind = trees.kind[i],
-        o = next[square(i)]++ * PLANT
-      this.wood[o] = trees.x[i]
-      this.wood[o + 1] = heightAt(this.map, trees.x[i], trees.z[i])
-      this.wood[o + 2] = trees.z[i]
-      this.wood[o + 3] = trees.tall[i] / HIGH[kind]
-      this.wood[o + 4] = seed * 6.28
-      this.wood[o + 5] = kind === RIMED ? -9 : kind === BIRCH ? -5 : 0
-      this.wood[o + 6] = kind === FIR ? FIR : BIRCH
-      this.wood[o + 7] = seed
-    }
-  }
-
-  /** Hand the module the trees around the rider, which it draws, shakes and runs into. Call it before a frame. */
-  tend(x: number, z: number) {
-    if (Math.hypot(x - this.kept.x, z - this.kept.z) < 12) return
-    this.kept = { x, z }
-    const near: number[] = [],
-      { wood } = this
-    for (const g of this.groves) {
-      if (Math.hypot(g.x - x, g.z - z) > NEAR + BUCKET * 0.75) continue
-      for (let o = g.from * PLANT; o < g.to * PLANT; o += PLANT)
-        if (Math.hypot(wood[o] - x, wood[o + 2] - z) < NEAR) near.push(...wood.subarray(o, o + 7))
-    }
-    this.game.plantHill(near)
-  }
-
-  /** Forget where the trees were, because the module has. */
-  reset() {
-    this.kept = { x: Infinity, z: Infinity }
-  }
-
-  /** Whether a ball is in the picture. */
-  seen(f: Float32Array, x: number, y: number, z: number, radius: number) {
-    for (const [row, way] of [
-      [0, 1],
-      [0, -1],
-      [1, 1],
-      [1, -1],
-    ]) {
-      const a = f[3] + way * f[row],
-        b = f[7] + way * f[row + 4],
-        c = f[11] + way * f[row + 8],
-        d = f[15] + way * f[row + 12]
-      if (a * x + b * y + c * z + d < -radius * Math.hypot(a, b, c)) return false
-    }
-    return true
-  }
-
   private set(u: Record<string, WebGLUniformLocation | null>, reach: number) {
     const gl = this.gl
     gl.uniform4f(u.uMap, ...this.corner, this.map.step, reach)
@@ -637,9 +525,9 @@ export class Hill {
     gl.uniform2f(u.uRange, 20, 60_000)
     gl.bindVertexArray(this.far)
     // Which way the camera looks, and how much of the circle it sees.
-    const look = Math.atan2(f[60], -f[62]),
+    const look = Math.atan2(f[U.basis + 8], -f[U.basis + 10]),
       // Looking down, the picture takes in the ground on every side.
-      half = f[61] < -0.45 ? Math.PI : Math.atan(f[55] * f[59] * 1.1) + 0.25
+      half = f[U.basis + 9] < -0.45 ? Math.PI : Math.atan(f[U.basis + 3] * f[U.basis + 7] * 1.1) + 0.25
     for (let s = 0; s < SECTORS; s++) {
       const off = ((s + 0.5) / SECTORS) * Math.PI * 2 - look
       if (Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > half + Math.PI / SECTORS + 0.6) continue
@@ -649,7 +537,7 @@ export class Hill {
     }
     const { peak } = this
     if (peak) {
-      const off = Math.atan2(peak.x - f[64] - f[32], f[66] + f[34] - peak.z) - look
+      const off = Math.atan2(peak.x - f[U.org] - f[U.eye], f[U.org + 2] + f[U.eye + 2] - peak.z) - look
       // It fills up to a quarter of the circle on each side of its middle.
       if (Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < half + 0.8) {
         gl.bindVertexArray(peak.vao)
@@ -664,52 +552,12 @@ export class Hill {
   /** The ground, in squares that are half as wide each time they are close enough. */
   draw(use: Renderer['use'], reach: number) {
     const gl = this.gl,
-      f = this.game.uni,
-      org = [f[64], f[65], f[66]],
-      eye = [f[32] + org[0], f[33] + org[1], f[34] + org[2]]
-    let n = 0
-    const { x0, z0, cols, step } = this.map
-    const visit = (level: number, q: number) => {
-      const b = this.bounds[level][q]
-      if (!b) return
-      const size = LARGE / 2 ** level,
-        high = (b.high + b.low) / 2
-      if (
-        !this.seen(
-          f,
-          b.x + size / 2 - org[0],
-          high - org[1],
-          b.z + size / 2 - org[2],
-          Math.hypot(size * 0.71, (b.high - b.low) / 2 + 2),
-        )
-      )
-        return
-      const away = Math.hypot(
-        Math.max(b.x - eye[0], eye[0] - b.x - size, 0),
-        Math.max(b.low - eye[1], eye[1] - b.high, 0),
-        Math.max(b.z - eye[2], eye[2] - b.z - size, 0),
-      )
-      if (size > SMALL && away < size * 1.15) {
-        const half = size / 2,
-          nx = Math.ceil(((cols - 1) * step) / half),
-          i = Math.round((b.x - x0) / half),
-          j = Math.round((b.z - z0) / half)
-        for (const [a, c] of [
-          [0, 0],
-          [1, 0],
-          [0, 1],
-          [1, 1],
-        ])
-          if (i + a < nx) visit(level + 1, (j + c) * nx + i + a)
-        return
-      }
-      if (n < 600) this.tiles.set([b.x, b.z, size], n++ * 3)
-    }
-    for (let q = 0; q < this.bounds[0].length; q++) visit(0, q)
+      n = this.scenery.groundTiles()
+    if (!n) return
     this.set(use('ground'), reach)
     gl.bindVertexArray(this.ground)
     gl.bindBuffer(gl.ARRAY_BUFFER, this.corners)
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.tiles, 0, n * 3)
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.scenery.tiles, 0, n * 3)
     gl.drawElementsInstanced(gl.TRIANGLES, this.count, gl.UNSIGNED_SHORT, 0, n)
     this.r.calls++
     this.r.tris += (this.count / 3) * n
@@ -718,58 +566,29 @@ export class Hill {
   /** The trees that the module does not look after, in their simpler models, or `all` of them. */
   trees(use: Renderer['use'], reach: number, detail: number, all = false) {
     const gl = this.gl,
-      f = this.game.uni,
-      org = [f[64], f[65], f[66]],
-      ex = f[32] + org[0],
-      ey = f[33] + org[1],
-      ez = f[34] + org[2],
-      middle = 90 * detail
-    const { wood, list, kinds } = this
-    for (const k of kinds) k.length = 0
-    let sum = 0
-    for (const g of this.groves) {
-      if (sum >= MOST) break
-      if (Math.hypot(g.x - ex, g.y - ey, g.z - ez) > reach + BUCKET) continue
-      // Half the way across a square, and then the steepest ground in it with a tree on top.
-      if (!this.seen(f, g.x - org[0], g.y + 6 - org[1], g.z - org[2], BUCKET + 10)) continue
-      for (let o = g.from * PLANT; o < g.to * PLANT && sum < MOST; o += PLANT) {
-        const d = Math.hypot(wood[o] - ex, wood[o + 1] - ey, wood[o + 2] - ez)
-        if (d > reach) continue
-        if (!all && Math.hypot(wood[o] - this.kept.x, wood[o + 2] - this.kept.z) < NEAR) continue
-        kinds[wood[o + 6] * 2 + (d < middle ? 0 : 1)].push(o)
-        sum++
-      }
-    }
-    let o = 0
-    for (const kind of kinds) {
-      for (const p of kind) {
-        for (let a = 0; a < 3; a++) list[o + a] = wood[p + a] - org[a]
-        for (let a = 3; a < 6; a++) list[o + a] = wood[p + a]
-        list[o + 6] = 0
-        list[o + 7] = wood[p + 7]
-        o += 8
-      }
-    }
+      { list, counts } = this.scenery,
+      n = this.scenery.trees(reach, detail, all)
+    if (!n) return
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer)
-    gl.bufferData(gl.ARRAY_BUFFER, this.list.byteLength, gl.DYNAMIC_DRAW)
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.list, 0, o)
+    gl.bufferData(gl.ARRAY_BUFFER, list.byteLength, gl.DYNAMIC_DRAW)
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, list, 0, n * INST)
     const u = use('prop')
     gl.uniform1f(u.uFar, reach)
     gl.uniform1f(u.uFlap, 0)
     gl.uniform1f(u.uTilt, 0)
     let first = 0
-    kinds.forEach((list, k) => {
-      if (list.length) this.r.standing(this.buffer, Math.floor(k / 2) * 3 + 1 + (k % 2), first, list.length)
-      first += list.length
-    })
+    for (let k = 0; k < counts.length; k++) {
+      if (counts[k]) this.r.standing(this.buffer, Math.floor(k / 2) * 3 + 1 + (k % 2), first, counts[k])
+      first += counts[k]
+    }
   }
 
   /** The lifts, and their chairs where the module has them. */
   lift(use: Renderer['use']) {
     const gl = this.gl,
       f = this.game.uni,
-      org = [f[64], f[65], f[66]],
-      eye = [f[32] + org[0], f[33] + org[1], f[34] + org[2]],
+      org = [f[U.org], f[U.org + 1], f[U.org + 2]],
+      eye = [f[U.eye] + org[0], f[U.eye + 1] + org[1], f[U.eye + 2] + org[2]],
       { chair, lift } = this.game.hud
     // First one place for everything that stands still, and then a list for each model.
     const list: number[] = [-org[0], -org[1], -org[2], 1, 0, 0, 0, 0],
@@ -777,15 +596,15 @@ export class Hill {
       open: number[][] = this.seats.map(() => []),
       closed: number[][] = this.seats.map(() => [])
     this.lifts.forEach(({ chairs, seat, stands, ball }, i) => {
-      if (!this.seen(f, ball[0] - org[0], ball[1] - org[1], ball[2] - org[2], ball[3])) return
+      if (!this.scenery.seen(ball[0] - org[0], ball[1] - org[1], ball[2] - org[2], ball[3])) return
       if (stands.count) draws.push([stands, 0, 1])
-      for (const c of chairs.at(f[79], i === lift ? chair : -1)) {
+      for (const c of chairs.at(f[U.misc + 3], i === lift ? chair : -1)) {
         const x = c.x - org[0],
           y = c.y - org[1],
           z = c.z - org[2]
         // The next chair comes through where the camera is when somebody gets off, so one that is that close is left out.
         if (!c.own && Math.hypot(c.x - eye[0], c.y - 2.7 - eye[1], c.z - eye[2]) < 4) continue
-        if (!this.seen(f, x, y - 2, z, 4)) continue
+        if (!this.scenery.seen(x, y - 2, z, 4)) continue
         open[seat].push(x, y, z, 1, -c.dir, 0, 0, 0)
         // The rider's own stays open, or there would be nothing to see.
         if (!c.own) closed[seat].push(x, y, z, 1, -c.dir, 0, 0, 0)

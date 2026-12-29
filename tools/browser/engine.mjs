@@ -1,0 +1,79 @@
+// Playwright smoke test against the dev server. Exercise a fresh page and the links that keep the same page alive.
+async (page) => {
+  const port = globalThis.JAPOW_PORT ?? 4173
+  const problems = [], checked = []
+  let resorts = 0
+  page.on('pageerror', (e) => problems.push(e.message))
+  page.on('console', (m) => {
+    if (m.type() === 'error') problems.push(m.text())
+  })
+  page.on('request', (r) => {
+    if (/\/resort(?:-[\w-]+)?\.wasm$/.test(new URL(r.url()).pathname) && r.resourceType() === 'fetch') resorts++
+  })
+  const shows = (screen) => page.waitForSelector(`#app[data-screen="${screen}"]`, { timeout: 40000 })
+  const pause = async () => {
+    await page.keyboard.press('p')
+    await shows('paused')
+  }
+  const leave = async (link) => {
+    // Leaving from above used to keep the canvas controls and the old game alive.
+    const canvas = await page.evaluateHandle(() => window.japow.renderer.gl.canvas)
+    await page.click(link)
+    await page.waitForSelector('#resorts')
+    await page.waitForFunction((c) => !window.japow && !c.style.cursor, canvas, { timeout: 5000 })
+    await canvas.dispose()
+  }
+  for (const [width, height] of [[390, 844], [844, 390], [1440, 900]]) {
+    await page.setViewportSize({ width, height })
+    const check = async (name) => {
+      const bad = await page.evaluate(() => {
+        const { renderer: r, game } = window.japow
+        if (r.gl.isContextLost() || r.gl.getError() !== r.gl.NO_ERROR) return 'WebGL error'
+        if (!r.calls || !r.tris || !game.uni.every(Number.isFinite)) return 'bad frame'
+        if (r.hill && !r.hill.scenery.groundTiles()) return 'no ground'
+      })
+      if (bad) problems.push(`${name} at ${width}: ${bad}`)
+      await page.screenshot({path: `tools/shots/engine-${name}-${width}.png`})
+      checked.push(`${name} at ${width}`)
+    }
+    const before = resorts
+    await page.goto(`http://localhost:${port}/`)
+    await shows('title')
+    await page.click('#go')
+    await shows('riding')
+    await page.waitForFunction(() => window.japow.game.hud.metres > 4)
+    await check('run')
+    await pause()
+    await page.click('#resume')
+    await shows('riding')
+    await pause()
+    await page.click('#paused #leave')
+    await shows('title')
+    if (resorts !== before) problems.push('main run fetched resort.wasm')
+    await page.click('#real')
+    await page.waitForSelector('#resorts')
+    for (const name of ['rusutsu', 'hirafu']) {
+      const open = async () => {
+        await page.click(`#resorts p a[href="/${name}"]`)
+        await shows('above')
+      }
+      await open()
+      await check(name + '-above')
+      await leave('#first a[href="/resorts"]')
+      await open()
+      await page.click('#drop')
+      await shows('riding')
+      await page.waitForFunction(() => window.japow.game.hud.speed > 1)
+      await check(name)
+      await page.keyboard.press('o')
+      await shows('above')
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('Enter')
+      await shows('riding')
+      await pause()
+      await leave('#paused #leave')
+    }
+    if (resorts === before) problems.push('resorts did not fetch resort.wasm')
+  }
+  return { problems, checked }
+}

@@ -159,7 +159,15 @@ export class Sound {
       this.studio = new Studio(ctx, this.game, this.on)
     }
     // An iPhone can leave even a new context waiting for this.
-    void this.studio.ctx.resume()
+    this.resume()
+  }
+
+  resume() {
+    const ctx = this.ctx
+    // Leaving the mountain can close the context while the browser is still waking it up.
+    void ctx?.resume().catch((error) => {
+      if (ctx.state !== 'closed') throw error
+    })
   }
 
   /** Bring the sound back if the phone stopped it, or never let it start. Call it from a tap. */

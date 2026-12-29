@@ -228,11 +228,16 @@ export class Overview {
     this.listen(this.stop.signal)
   }
 
+  /** The page can go away while the view from above is still open. */
+  dispose() {
+    this.stop.abort()
+  }
+
   /** Fly back to the rider. `step` returns false once it is there. */
   close() {
     if (this.leaving || !this.kept) return
     this.leaving = true
-    this.stop.abort()
+    this.dispose()
     const to = this.rider()
     to.yaw = this.now.yaw + Math.atan2(Math.sin(to.yaw - this.now.yaw), Math.cos(to.yaw - this.now.yaw))
     this.goal = to

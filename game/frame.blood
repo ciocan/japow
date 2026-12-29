@@ -6,10 +6,11 @@ pub const UNI: u64 = 904            // floats in the uniform block
 pub const DRAWS: u64 = 448          // ints in the draw list
 pub const INST: u64 = 8             // floats per instance
 pub const INST_MAX: u64 = 3600
+pub const PATCH_FLOATS: u64 = 8192
 pub const PATCH_U: f32 = 12.0       // size of the finely tessellated square, metres
 pub const PATCH_S: f32 = 13.0
 
-// Offsets into the uniform block. `src/engine/module.ts` mirrors these.
+// Offsets into the uniform block. `tools/layout.ts` copies these to TypeScript.
 const U_VIEW: u64 = 0
 const U_LIGHT: u64 = 16
 const U_EYE: u64 = 32
@@ -187,7 +188,7 @@ pub fn frame(
     mut uni: [f32], mut inst: [f32], mut puffs: [f32], mut patch: [f32], mut draws: [i32],
 ) {
     if px.len() < (TRAIL_N * TRAIL_N * 2).to_u64() || uni.len() < UNI || inst.len() < INST_MAX * INST || puffs.len() < PUFFS * 12
-        || patch.len() < 8192 || draws.len() < DRAWS { return }
+        || patch.len() < PATCH_FLOATS || draws.len() < DRAWS { return }
     if !std.f32.is_finite(dt) || !std.f32.is_finite(steer) || !std.f32.is_finite(aspect) || !std.f32.is_finite(hold) { return }
     g.advance(mut px, dt, steer, hold, flags, aspect)
     g.show(mut uni, mut inst, mut puffs, mut patch, mut draws, clamp(far, 60.0, 440.0), clamp(detail, 0.3, 2.0))

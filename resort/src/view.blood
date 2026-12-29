@@ -1,0 +1,75 @@
+namespace resort
+
+// A camera can be anywhere over the map. Keep the page's precision until the lists go to WebGL.
+@derive(Copy, Default)
+@repr(C)
+pub struct Plane {
+    a: f64
+    b: f64
+    c: f64
+    d: f64
+    length: f64
+}
+
+@repr(C)
+pub struct Scene {
+    x0: f64
+    z0: f64
+    width: f64
+    depth: f64
+    ox: f64
+    oy: f64
+    oz: f64
+    ex: f64
+    ey: f64
+    ez: f64
+    planes: [Plane; 4]
+    planted: bool
+    x: f64
+    z: f64
+}
+
+@export("jp_scene_size")
+pub fn scene_size() -> u32 { std.mem.size_of<Scene>().to_u32() }
+
+@export("jp_start")
+pub fn start(mut s: Scene, x0: f64, z0: f64, width: f64, depth: f64) {
+    s.x0 = x0
+    s.z0 = z0
+    s.width = width
+    s.depth = depth
+    s.planted = false
+}
+
+/// The origin moves with the rider. The eye and the sides of the picture are relative to it.
+@export("jp_view")
+pub fn view(mut s: Scene, m: [f32], ox: f64, oy: f64, oz: f64, ex: f64, ey: f64, ez: f64) {
+    s.ox = ox
+    s.oy = oy
+    s.oz = oz
+    s.ex = ex + ox
+    s.ey = ey + oy
+    s.ez = ez + oz
+    for i in 0..4u64 {
+        let row = i / 2
+        let sign: f64 = if i % 2 == 0 { 1.0 } else { -1.0 }
+        let a = m[3].to_f64() + sign * m[row].to_f64()
+        let b = m[7].to_f64() + sign * m[row + 4].to_f64()
+        let c = m[11].to_f64() + sign * m[row + 8].to_f64()
+        let d = m[15].to_f64() + sign * m[row + 12].to_f64()
+        s.planes[i] = Plane { a, b, c, d, length: std.f64.sqrt(a * a + b * b + c * c) }
+    }
+}
+
+/// A ball in the same coordinates as the matrix.
+pub fn seen(s: Scene, x: f64, y: f64, z: f64, radius: f64) -> u32 {
+    for p in s.planes {
+        if p.a * x + p.b * y + p.c * z + p.d < -radius * p.length { return 0 }
+    }
+    1
+}
+
+@export("jp_seen")
+pub fn visible(s: Scene, x: f64, y: f64, z: f64, radius: f64) -> u32 {
+    seen(s, x, y, z, radius)
+}

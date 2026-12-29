@@ -87,7 +87,7 @@ export class Crowd {
         z = r.at[2] - oz,
         away = Math.hypot(x - ex, y + 1 - ey, z - ez)
       if (away > MODELS.at(-1)!.to) continue
-      const seen = this.hill.seen(f, x, y + 0.9, z, 1.8)
+      const seen = this.hill.scenery.seen(x, y + 0.9, z, 1.8)
       if (seen || away < SHADOW_M) near.push({ r, away, seen })
     }
     near.sort((a, b) => a.away - b.away)

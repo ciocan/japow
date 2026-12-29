@@ -2,7 +2,7 @@
 
 A snowboarding game for phones, set in deep Hokkaido powder. Japow is what riders call the snow in Japan. Play it at [japow.run](https://japow.run).
 
-The game is written in [Blood](https://github.com/anomalyco/blood) and compiled to a 370 KB WebAssembly module. The page around it is TypeScript, React and Tailwind on [TanStack Start](https://tanstack.com/start), and WebGL2 draws the mountain.
+The game is written in [Blood](https://github.com/anomalyco/blood) and compiled to WebAssembly. A second module loads only on a real mountain. The page around it is TypeScript, React and Tailwind on [TanStack Start](https://tanstack.com/start), and WebGL2 draws the mountain.
 
 ## Run it
 
@@ -98,10 +98,10 @@ Cloudflare Builds deploys every push to `main`, in about a minute. It only runs 
 
 [release-please](https://github.com/googleapis/release-please) keeps a pull request open with the next version and its changelog, made from commit subjects like `feat: add East Mountain`. Merging it makes the tag and the GitHub release. The site does not wait for a release. Every push to `main` is online at once.
 
-The compiled module is in the repository, so you only need Blood to change the game itself. That takes Blood 0.0.25, and LLVM and LLD with the wasm32 target (`brew install llvm lld`).
+Both compiled modules are in the repository, so you only need Blood to change the game itself. That takes Blood 0.0.25, and LLVM and LLD with the wasm32 target (`brew install llvm lld`).
 
 ```sh
-bun run wasm          # check, test, build src/engine/japow.wasm
+bun run wasm          # check, test, build japow.wasm and resort.wasm, and write layout.gen.ts
 bun run wasm fast     # skip the Blood tests
 ```
 
@@ -118,7 +118,8 @@ The page records the time step, steering and buttons of every frame, and the ser
 ## Where things are
 
 - `game/` is the game, in Blood. `ride.blood` has the physics, `chunks.blood` the course, `world.blood` the zones and time of day, `ground.blood` the terrain, `trail.blood` the tracks, `others.blood` the tracks and the spray of other riders, `flora.blood` and `body.blood` the models, `sound.blood` the instruments, and `frame.blood` everything exported to the page.
-- `src/engine/` runs it in the browser. `module.ts` loads it and names its buffers, `render.ts` and `shaders.ts` draw, `game.ts` is the main loop, `mode.ts` reads the address, `run-hud.ts` and `coach.ts` are the readout and its lessons, `records.ts` keeps the best scores and picks the daily mountain, and the rest is input and sound. On a resort `together.ts` runs riding together: `live.ts` is the connection, `wire.ts` and `pose.ts` turn bytes into messages and bodies, `others.ts` works out where everybody is, `crowd.ts` draws them, `tags.ts` puts names over them, and `snow.ts` their tracks and spray. `hud.ts` is the readout of the gates game. Offsets in `module.ts` must match `frame.blood`.
+- `resort/src/` is the part of the Blood engine that only real mountains need. `view.blood` checks what the camera can see. `trees.blood` picks the trees for the ride and for the picture. `ground.blood` picks the squares of ground to draw. `src/engine/scenery.ts` packs the map once and gives WebGL the lists from `resort.wasm`.
+- `src/engine/` runs it in the browser. `module.ts` loads it and names its buffers, `render.ts` and `shaders.ts` draw, `game.ts` is the main loop, `mode.ts` reads the address, `run-hud.ts` and `coach.ts` are the readout and its lessons, `records.ts` keeps the best scores and picks the daily mountain, and the rest is input and sound. On a resort `together.ts` runs riding together: `live.ts` is the connection, `wire.ts` and `pose.ts` turn bytes into messages and bodies, `others.ts` works out where everybody is, `crowd.ts` draws them, `tags.ts` puts names over them, and `snow.ts` their tracks and spray. `hud.ts` is the readout of the gates game. `tools/layout.ts` reads buffer sizes and offsets from Blood and writes `src/engine/layout.gen.ts`.
 - `src/server/` is the leaderboard's side of things. `functions.ts` is what the page can ask, `board.ts` has the rules, `tickets.ts` signs the tickets and `cloudflare.server.ts` connects them to Cloudflare. On the page, `online.ts` talks to it and `recording.ts` writes runs down.
 - `src/components/` has the screens. React draws those, and the readouts in `engine/` write the numbers that change every frame straight to the page.
 - `src/routes/` has the two pages and their heads: the game at `/` and [the About page](https://japow.run/about) at `/about`. `src/styles.css` has the Tailwind theme.
@@ -132,7 +133,8 @@ If a phone cannot hold 60 frames a second, the page lowers resolution first, the
 
 Tests that need long rides use `PRACTICE` mode, where fences do not stop the rider and falls get back up. The game itself never does.
 
-- `blood test` covers the terrain, course, tracks, models and sounds.
+- `blood test` covers the terrain, course, tracks, models and sounds. Run it in `resort/` for the trees, ground and camera of a real mountain. `bun run wasm` runs both and gives the native terrain test 16 MiB of stack where the default is smaller.
+- `tests/layout.test.ts` checks that the page has the current buffer sizes and offsets. `tests/resort.test.ts` also checks the lists that pass between Blood and WebGL.
 - `tests/soak.test.ts` rides with nine kinds of player for 12 simulated minutes each. It fails on traps, NaNs, a rider who stops making progress, a flock count that does not match the birds in the air, a park player who never slides a rail, or a carver who cannot link four carves.
 - `tests/contact.test.ts` measures the gap between each part of the rider and the drawn snow through hard carves: from the start, right after a flip, and riding switch. It fails if the board, hand, hips or chest is not where it should be, or if the rider leaves the pressed snow for over 2% of the time.
 - `tests/physics.test.ts` measures how the rider moves and works back to the forces: turning against lean, gravity, flight path, energy, landings, spins, flips and leg travel.
@@ -156,7 +158,7 @@ Tests that need long rides use `PRACTICE` mode, where fences do not stop the rid
 - `tests/board.test.ts` runs the leaderboard on a real SQLite database. It fails if a made-up score, a used ticket, a changed recording or a rude name gets on, or if an honest run does not.
 - `bun tools/parity.ts old.wasm new.wasm` feeds two builds the same thumbs and stops at the first frame where the rides differ. Run it when a change should only touch how things look.
 - `bun tools/riders.ts` puts up to 36 riders on a resort, from poses of a real ride. `--lift 0` seats them on a lift and `--random` sends nonsense as poses. It only talks to a live server on your own machine.
-- `tools/browser/` holds functions that take a Playwright `page`, for a build served on port 4173. `run.mjs` plays the game from the title to the end screen, both ways up. `board.mjs` puts a run on the leaderboard, lies about another and rides with the server out of reach. `about.mjs` reads the About page at five sizes and goes back and forth between it and the game. The others cover the gates game and the playtest builds: two thumbs on the glass at once, the crash and the retry, menus, a picture of every zone and new move, 20,000 frames in a row, GPU cost, and contact sheets of the rider in carves, powder, skids, grabs, flips and on a rail. Those sheets come from `studio.js`, which needs the dev server. So does `card.mjs`, which takes the picture for links, `src/assets/card.jpg`. Run it again when the rider, the mountain or the logo changes.
+- `tools/browser/` holds functions that take a Playwright `page`, for a build served on port 4173. `engine.mjs` checks the main run and both resorts in portrait, landscape and on a wide screen. It also checks which modules load and what is left behind on leaving a resort. `run.mjs` plays the game from the title to the end screen, both ways up. `board.mjs` puts a run on the leaderboard, lies about another and rides with the server out of reach. `about.mjs` reads the About page at five sizes and goes back and forth between it and the game. The others cover the gates game and the playtest builds: two thumbs on the glass at once, the crash and the retry, menus, a picture of every zone and new move, 20,000 frames in a row, GPU cost, and contact sheets of the rider in carves, powder, skids, grabs, flips and on a rail. Those sheets come from `studio.js`, which needs the dev server. So does `card.mjs`, which takes the picture for links, `src/assets/card.jpg`. Run it again when the rider, the mountain or the logo changes.
 
 ## Licence
 

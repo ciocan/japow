@@ -1,6 +1,24 @@
 // Loads the Blood module and gives its buffers names. Shared by the game and the tests.
 
+import {
+  DRAWS,
+  INST,
+  INST_MAX,
+  OTHER_PUFFS,
+  PATCH_FLOATS,
+  PIECE,
+  PRACTICE,
+  PUFFS,
+  RESORT,
+  RIDER_FLOATS,
+  STRIP_FLOATS,
+  TRAIL_N,
+  U,
+  UNI,
+} from './layout.gen'
 import type { Resort } from './resort'
+
+export * from './layout.gen'
 
 /** The module's exports, as game/frame.blood declares them. */
 interface Exports {
@@ -32,49 +50,10 @@ interface Exports {
   jp_body: (who: number, ...out: number[]) => void
 }
 
-export const TITLE = 0,
-  RIDING = 1,
-  OVER = 2,
-  PRACTICE = 3
-/** Added to a mode, starts the greybox mountain of docs/greybox.md. */
-export const LAB = 8,
-  COURSE = 16,
-  RUN = 32,
-  RESORT = 64
 /** What ended a run. */
 export const FALL = { wash: 1, edge: 2, landing: 3, hit: 4 } as const
-export const STRIP_FLOATS = 66150
-export const TRAIL_N = 1024
-export const PUFFS = 1100,
-  OTHER_PUFFS = 1100 // those of all the others on a resort together
-/** Floats in a piece of somebody's track, and the most that go to the module at once. */
-export const PIECE = 11,
-  PIECES = 32
-/** Floats in one vertex of the rider, and bones that move them. */
-export const RIDER_FLOATS = 15,
-  RIDER_BONES = 22
-
-/** Offsets into the uniform block and draw list. They mirror game/frame.blood. */
-export const U = {
-  view: 0,
-  light: 16,
-  eye: 32,
-  sky: 36,
-  basis: 52,
-  org: 64,
-  patch: 68,
-  hole: 72,
-  misc: 76,
-  fox: 284,
-  strips: 448,
-  hud: 520,
-  events: 560,
-  shade: 608,
-  rider: 640,
-}
-export const D = { strips: 1, counts: 130, shadow: 178, puffs: 194, fox: 195, rects: 196 }
-export const KINDS = 16,
-  BINS = KINDS * 3
+/** The most pieces of somebody's track that go to the module at once. */
+export const PIECES = 32
 
 /** What just happened, as game/state.blood numbers it. */
 export const E = {
@@ -125,11 +104,11 @@ export interface Model {
 export type Readout = Game['hud']
 
 const SIZES = {
-  uni: 904,
-  draws: 448,
-  inst: 3600 * 8,
+  uni: UNI,
+  draws: DRAWS,
+  inst: INST_MAX * INST,
   puffs: PUFFS * 12,
-  patch: 8192,
+  patch: PATCH_FLOATS,
   trail: TRAIL_N * TRAIL_N * 2,
   stage: STRIP_FLOATS * 2,
 }
@@ -147,9 +126,6 @@ export async function open(module: WebAssembly.Module) {
   const instance = await WebAssembly.instantiate(module, {})
   return new Game(instance.exports as unknown as Exports)
 }
-
-/** Bytes in one frame of a recording. `replay` in game/frame.blood says what they hold. */
-export const MOVE = 4
 
 /** How a replayed run went. */
 export interface Replayed {
@@ -294,12 +270,10 @@ export class Game {
   }
 
   /** The trees around the rider, seven numbers each: x, y, z, scale, yaw, glow and kind. */
-  plantHill(trees: number[]) {
-    const at = this.alloc(trees.length * 4 || 4)
-    new Float32Array(this.e.memory.buffer, at, trees.length).set(trees)
-    this.e.jp_hill_trees(this.state, at, trees.length)
-    this.e.blood_free(at, trees.length * 4 || 4)
-    this.refresh()
+  plantHill(trees: ArrayLike<number>) {
+    // A real mountain has no strips to build, so their buffer is free for the trees.
+    this.stage.set(trees)
+    this.e.jp_hill_trees(this.state, this.at.stage, trees.length)
   }
 
   /** Leave out the rest of a ride on the lift. */
