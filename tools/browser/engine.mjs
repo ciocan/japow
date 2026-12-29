@@ -112,6 +112,12 @@ async (page) => {
       if (!boarded) problems.push(`could not board at ${name}`)
       else {
         await page.waitForSelector('#skip')
+        const clear = await page.evaluate(() => {
+          const skip = document.querySelector('#skip').getBoundingClientRect()
+          const speed = document.querySelector('#run-speed').parentElement.getBoundingClientRect()
+          return skip.height > 0 && speed.height > 0 && (skip.bottom <= speed.top || speed.bottom <= skip.top)
+        })
+        if (!clear) problems.push('lift button covers speed at ' + name + ' ' + width)
         await check(name + '-chair')
         await page.click('#skip')
         await page.evaluate(() => {
