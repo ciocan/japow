@@ -24,7 +24,7 @@ priv fn gap(a: f64, low: f64, high: f64) -> f64 {
 
 priv fn across(span: f64, size: u64) -> u64 { std.f64.ceil(span / size.to_f64()).to_u64() }
 
-/// The page samples the smallest squares. Each larger square covers up to four of those below it.
+/// The survey samples the smallest squares. Each larger square covers up to four of those below it.
 /// The last row and column of a level can end partway across a square.
 @export("jp_bounds")
 pub fn combine(s: Scene, mut bounds: [Bounds]) {

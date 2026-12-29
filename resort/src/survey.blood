@@ -1,0 +1,363 @@
+namespace resort
+
+// A survey stays in its own memory. Positions and the plane under the snow are in metres.
+@derive(Copy)
+@repr(C)
+pub struct Survey {
+    cols: f64
+    rows: f64
+    step: f64
+    x: f64
+    z: f64
+    up: f64
+    east: f64
+    south: f64
+    light: [f64; 3]
+}
+
+priv fn round_cell(v: f64) -> f64 { std.f64.floor(v+0.5) }
+
+priv fn curve(a: f64, b: f64, c: f64, d: f64, t: f64) -> f64 {
+    b + 0.5*t*(c-a+t*(2.0*a-5.0*b+4.0*c-d+t*(3.0*(b-c)+d-a)))
+}
+
+priv fn point_at(h: f64, o: u32, cols: u32, step: f64, up: f64, east: f64, south: f64) -> f64 {
+    h/100.0 + up + (o%cols).to_f64()*step*east + (o/cols).to_f64()*step*south
+}
+
+@export("jp_point")
+pub fn read_point(h: f64, o: u32, cols: u32, step: f64, up: f64, east: f64, south: f64) -> f64 {
+    point_at(h,o,cols,step,up,east,south)
+}
+
+priv fn Survey.node(s: Survey, h: [u16], o: u64) -> f64 {
+    point_at(h[o].to_f64(),o.to_u32(),s.cols.to_u32(),s.step,s.up,s.east,s.south)
+}
+
+@export("jp_height")
+pub fn height(s: Survey, h: [u16], x: f64, z: f64) -> f64 {
+    let a = std.num.clamp((x-s.x)/s.step,1.0,s.cols-2.001)
+    let b = std.num.clamp((z-s.z)/s.step,1.0,s.rows-2.001)
+    let i = a.to_u64()
+    let j = b.to_u64()
+    let rows = [0.0f64; 4]
+    for k in 0..4u64 {
+        let o = (j+k-1)*s.cols.to_u64()+i
+        rows[k] = curve(h[o-1].to_f64(), h[o].to_f64(), h[o+1].to_f64(), h[o+2].to_f64(), a-i.to_f64())
+    }
+    let y = curve(rows[0],rows[1],rows[2],rows[3],b-j.to_f64())/100.0
+    y+s.up+(a*s.east+b*s.south)*s.step
+}
+
+@export("jp_pressed")
+pub fn pressed(s: Survey, groom: [u8], x: f64, z: f64) -> f64 {
+    let a = std.num.clamp((x-s.x)/s.step,0.0,s.cols-1.001)
+    let b = std.num.clamp((z-s.z)/s.step,0.0,s.rows-1.001)
+    let i = a.to_u64()
+    let j = b.to_u64()
+    let o = j*s.cols.to_u64()+i
+    let p = o+s.cols.to_u64()
+    let top = groom[o].to_f64()+(groom[o+1].to_f64()-groom[o].to_f64())*(a-i.to_f64())
+    let low = groom[p].to_f64()+(groom[p+1].to_f64()-groom[p].to_f64())*(a-i.to_f64())
+    (top+(low-top)*(b-j.to_f64()))/255.0
+}
+
+// Recreate the shadows here so the map only has to carry the shade cast by the mountain.
+@export("jp_shadows")
+pub fn shadows(s: Survey, h: [u16], trees: [f32], kind: [u8], shade: [u8], mut sun: [u8]) {
+    let flat = std.f64.sqrt(s.light[0]*s.light[0]+s.light[2]*s.light[2])
+    if flat == 0.0 { flat = 1.0 }
+    let lx = -s.light[0]/flat
+    let lz = -s.light[2]/flat
+    let fall = s.light[1]/flat
+    let step = s.step
+    let count = kind.len()
+    for o in 0..sun.len() { sun[o] = 255 }
+    for k in 0..count {
+        let x = (trees[k].to_f64()-s.x)/step
+        let z = (trees[k+count].to_f64()-s.z)/step
+        let tall = trees[k+2*count].to_f64()
+        let fir = kind[k] == 0
+        let wide = tall * (if fir { 0.2 } else { 0.24 })
+        let dense: f64 = if fir { 0.85 } else { 0.42 }
+        let root = s.node(h,(std.num.min(round_cell(z),s.rows-1.0)*s.cols+std.num.min(round_cell(x),s.cols-1.0)).to_u64())
+        let past = false
+        let along: f64 = 0.0
+        while fall > 0.0 && along < tall/fall && !past {
+            let q = -wide-0.7
+            while q <= wide+0.7 {
+                let i = round_cell(x+(lx*along-lz*q)/step)
+                let j = round_cell(z+(lz*along+lx*q)/step)
+                let middle = std.f64.abs(q) < step
+                q += step*0.8
+                if i < 0.0 || j < 0.0 || i >= s.cols || j >= s.rows { continue }
+                let o = (j*s.cols+i).to_u64()
+                let dx = (i-x)*step
+                let dz = (j-z)*step
+                let off = std.f64.abs(dz*lx-dx*lz)
+                let over = (root+tall*0.55-(dx*lx+dz*lz)*fall-s.node(h,o))/tall
+                if over < -0.62 {
+                    if middle { past = true }
+                    continue
+                }
+                let half = wide*std.num.max(1.0-std.f64.abs(over)*1.5,0.12)
+                let soft = std.num.min((half+0.7-off)/1.4,1.0)
+                if soft <= 0.0 { continue }
+                let lit = 255.0*(1.0-dense*(1.0-0.6*std.num.min(off*off/(half*half),1.0))*soft)
+                if lit < sun[o].to_f64() { sun[o] = lit.to_u8() }
+            }
+            along += step*0.8
+        }
+    }
+    for o in 0..sun.len() { sun[o] = round_cell(sun[o].to_f64()*shade[o].to_f64()/255.0).to_u8() }
+}
+
+// A wall blocks a drop within three metres of it, including at the corners.
+priv fn in_house(p: [f64], x: f64, z: f64, walls: bool) -> bool {
+    if p.len() < 2 { return false }
+    let j = p.len()-2
+    let hit = false
+    for k in 0..p.len()/2 {
+        let i = k*2
+        let dx = p[i]-p[j]
+        let dz = p[i+1]-p[j+1]
+        if (p[i+1] > z) != (p[j+1] > z) && x < dx*(z-p[i+1])/dz+p[i] { hit = !hit }
+        if walls {
+            let l = dx*dx+dz*dz
+            let t = if l > 0.0 { std.num.clamp(((x-p[j])*dx+(z-p[j+1])*dz)/l,0.0,1.0) } else { 0.0 }
+            let a = x-p[j]-dx*t
+            let b = z-p[j+1]-dz*t
+            if a*a+b*b <= 9.0 { return true }
+        }
+        j = i
+    }
+    hit
+}
+
+@export("jp_indoors")
+pub fn indoors(p: [f64], x: f64, z: f64) -> u32 { if in_house(p,x,z,false) { 1 } else { 0 } }
+
+// A pair of coordinates is a tower. A longer list is the outline of a house.
+priv fn free_at(trees: [f32], obstacles: [f64], nearby: [u32], x: f64, z: f64) -> bool {
+    let n = trees.len()/3
+    for index in nearby {
+        let i = index.to_u64()
+        if i < n {
+            let dx = trees[i].to_f64()-x
+            let dz = trees[i+n].to_f64()-z
+            if dx*dx+dz*dz <= 1.8*1.8 { return false }
+        } else {
+            let o = i-n
+            let size = obstacles[o].to_u64()
+            if size == 2 {
+                let dx = obstacles[o+1]-x
+                let dz = obstacles[o+2]-z
+                if dx*dx+dz*dz <= 6.25 { return false }
+            } else if in_house(obstacles[o+1..o+1+size],x,z,true) { return false }
+        }
+    }
+    true
+}
+
+priv fn on_map(v: f64, start: f64, span: f64) -> f64 {
+    std.num.min(std.num.max(v,start+60.0),start+span-60.0)
+}
+
+@export("jp_landing")
+pub fn landing(s: Survey, h: [u16], across: [i16], groom: [u8], trees: [f32], obstacles: [f64],
+    mut nearby: [u32], x: f64, z: f64, mut out: [f64]) {
+    let wide = (s.cols-1.0)*s.step
+    let deep = (s.rows-1.0)*s.step
+    let cx = on_map(x,s.x,wide)
+    let cz = on_map(z,s.z,deep)
+    let n = trees.len()/3
+    let count: u64 = 0
+    for i in 0..n {
+        if std.f64.abs(trees[i].to_f64()-cx) < 63.0 && std.f64.abs(trees[i+n].to_f64()-cz) < 63.0 {
+            nearby[count] = i.to_u32()
+            count += 1
+        }
+    }
+    let p: u64 = 0
+    while p < obstacles.len() {
+        let size = obstacles[p].to_u64()
+        let dx = obstacles[p+1]-cx
+        let dz = obstacles[p+2]-cz
+        let reach: f64 = if size == 2 { 65.0 } else { 400.0 }
+        if dx*dx+dz*dz < reach*reach {
+            nearby[count] = (n+p).to_u32()
+            count += 1
+        }
+        p += size+1
+    }
+    let a = cx
+    let b = cz
+    let found = false
+    for ring in 0..41u64 {
+        let far = ring.to_f64()*1.5
+        let steps = std.num.max(round_cell(far*3.0),1.0)
+        for k in 0..steps.to_u64() {
+            let angle = k.to_f64()/steps*3.141592653589793*2.0
+            let u = on_map(cx+std.f64.sin(angle)*far,s.x,wide)
+            let v = on_map(cz+std.f64.cos(angle)*far,s.z,deep)
+            if free_at(trees,obstacles,nearby[0..count],u,v) {
+                a = u
+                b = v
+                found = true
+                break
+            }
+        }
+        if found { break }
+    }
+    out[0] = a
+    out[1] = b
+    let o = (round_cell((b-s.z)/s.step)*s.cols+round_cell((a-s.x)/s.step)).to_u64()
+    let cols = s.cols.to_u64()
+    // Across grows to the right of somebody facing down the piste.
+    let gx = (across[o+1].to_f64()-across[o-1].to_f64())/(200.0*s.step)
+    let gz = (across[o+cols].to_f64()-across[o-cols].to_f64())/(200.0*s.step)
+    let grows = std.f64.sqrt(gx*gx+gz*gz)
+    out[2] = if groom[o] > 100 && grows > 0.8 && grows < 1.2 { std.f64.atan2(gz,gx) }
+        else { std.f64.atan2(height(s,h,a-5.0,b)-height(s,h,a+5.0,b),height(s,h,a,b+5.0)-height(s,h,a,b-5.0)) }
+}
+
+priv fn bucket(s: Survey, trees: [f32], i: u64, wide: u64) -> u64 {
+    let x = (trees[i].to_f64()-s.x)/BUCKET.to_f64()
+    let z = (trees[i+trees.len()/3].to_f64()-s.z)/BUCKET.to_f64()
+    z.to_u64()*wide+x.to_u64()
+}
+
+// Keep map order within a square. The ride checks collisions in this order.
+@export("jp_bins")
+pub fn bins(s: Survey, h: [u16], trees: [f32], wide: u32, mut first: [u32], mut heights: [f64],
+    mut next: [u32], mut order: [u32]) {
+    let width = wide.to_u64()
+    for i in 0..first.len() { first[i] = 0 }
+    for i in 0..order.len() { first[bucket(s,trees,i,width)+1] += 1 }
+    for q in 0..heights.len() {
+        if first[q+1] > 0 {
+            let x = s.x+((q%width).to_f64()+0.5)*BUCKET.to_f64()
+            let z = s.z+((q/width).to_f64()+0.5)*BUCKET.to_f64()
+            heights[q] = height(s,h,x,z)
+        } else { heights[q] = 0.0 }
+        first[q+1] += first[q]
+        next[q] = first[q]
+    }
+    for i in 0..order.len() {
+        let q = bucket(s,trees,i,width)
+        order[next[q].to_u64()] = i.to_u32()
+        next[q] += 1
+    }
+}
+
+@export("jp_plant")
+pub fn plant(s: Survey, h: [u16], trees: [f32], kind: [u8], order: [u32], mut wood: [Tree]) {
+    let n = kind.len()
+    for k in 0..order.len() {
+        let i = order[k].to_u64()
+        let x = trees[i]
+        let z = trees[n+i]
+        let mess = std.f64.sin(i.to_f64()*12.9898)*43758.5453
+        let seed = mess-std.f64.floor(mess)
+        let model: f64 = if kind[i] == 0 { 9.05 } else { 9.55 }
+        wood[k] = Tree {
+            x, z, y: height(s,h,x.to_f64(),z.to_f64()).to_f32(),
+            scale: (trees[n*2+i].to_f64()/model).to_f32(),
+            yaw: (seed*6.28).to_f32(),
+            glow: if kind[i] == 2 { -9.0 } else if kind[i] == 1 { -5.0 } else { 0.0 },
+            kind: if kind[i] == 0 { 0.0 } else { 1.0 },
+            seed: seed.to_f32(),
+        }
+    }
+}
+
+@export("jp_survey_bounds")
+pub fn survey_bounds(s: Survey, h: [u16], mut bounds: [Bounds]) -> u32 {
+    let nx = std.f64.ceil((s.cols-1.0)*s.step/SMALL.to_f64()).to_u64()
+    let nz = std.f64.ceil((s.rows-1.0)*s.step/SMALL.to_f64()).to_u64()
+    let width = SMALL.to_f64()/s.step
+    for q in 0..nx*nz {
+        let low: f64 = 1.0e9
+        let high: f64 = 0.0
+        let j: f64 = 0.0
+        while j <= width {
+            let row = std.num.min((q/nx).to_f64()*width+j,s.rows-1.0)*s.cols
+            let i: f64 = 0.0
+            while i <= width {
+                let v = s.node(h,(row+std.num.min((q%nx).to_f64()*width+i,s.cols-1.0)).to_u64())
+                low = std.num.min(low,v)
+                high = std.num.max(high,v)
+                i += 2.0
+            }
+            j += 2.0
+        }
+        bounds[q] = Bounds { low, high }
+    }
+    (nx*nz).to_u32()
+}
+
+// The board's slope, pressed snow and how fast the ground rises under a flying board.
+@export("jp_under")
+pub fn under(s: Survey, h: [u16], groom: [u8], mut board: [f64], flags: u32) {
+    let x = board[0]
+    let z = board[2]
+    board[10] = height(s,h,x+0.5,z)-height(s,h,x-0.5,z)
+    board[11] = height(s,h,x,z+0.5)-height(s,h,x,z-0.5)
+    board[12] = pressed(s,groom,x,z)
+    if (flags & FLYING) != 0 {
+        board[13] = height(s,h,x,z)
+        board[14] = (height(s,h,x+board[3]*0.1,z+board[5]*0.1)-board[13])*10.0
+    }
+}
+
+@export("jp_blocked")
+pub fn blocked(s: Survey, h: [u16], x: f64, y: f64, z: f64, a: f64, b: f64, c: f64) -> u32 {
+    let k: f64 = 0.1
+    while k < 0.99 {
+        if height(s,h,x+(a-x)*k,z+(c-z)*k) > y+(b-y)*k+0.1 { return 1 }
+        k += 0.08
+    }
+    0
+}
+
+// Canvas rounds exact halves to the even byte.
+priv fn colour_byte(v: f64) -> u8 {
+    let n = std.num.clamp(v,0.0,255.0)
+    let low = std.f64.floor(n)
+    if n-low == 0.5 && low.to_u32()%2 == 0 { low.to_u8() } else { round_cell(n).to_u8() }
+}
+
+@export("jp_contours")
+pub fn contours(s: Survey, h: [u16], groom: [u8], sky: [u8], base: f64, every: u32, start: u32, mut rgba: [u8]) {
+    let gap = every.to_u64()
+    let wide = (s.cols.to_u64()-1)/gap
+    let step = s.step*gap.to_f64()
+    let line: f64 = 2500.0 // centimetres between contours
+    for i in 0..rgba.len()/4 {
+        let q = i+start.to_u64()
+        let o = ((q/wide)*s.cols.to_u64()+q%wide)*gap
+        let here = s.node(h,o)*100.0+base*100.0
+        let east = s.node(h,o+gap)*100.0+base*100.0
+        let south = s.node(h,o+s.cols.to_u64()*gap)*100.0+base*100.0
+        let at = std.f64.floor(here/line)
+        // Light from the north-west, as on printed maps.
+        let lit = std.num.clamp(1.0+(east-here+south-here)/(100.0*step)* -0.55,0.62,1.12)
+        if at != std.f64.floor(east/line) || at != std.f64.floor(south/line) { lit *= 0.86 }
+        let piste = groom[o].to_f64()/255.0
+        let wood = std.num.min((1.0-sky[o].to_f64()/255.0)*2.1,1.0)*(1.0-piste)
+        rgba[i*4] = colour_byte((206.0-64.0*wood+49.0*piste)*lit)
+        rgba[i*4+1] = colour_byte((221.0-57.0*wood+34.0*piste)*lit)
+        rgba[i*4+2] = colour_byte((240.0-44.0*wood+15.0*piste)*lit)
+        rgba[i*4+3] = 255
+    }
+}
+
+test "a wall keeps a drop clear of both its face and its ends" {
+    let p = [0.0f64,0.0, 10.0,0.0, 10.0,10.0, 0.0,10.0]
+    assert indoors(p,5.0,5.0) == 1
+    assert indoors(p,5.0,-1.0) == 0
+    assert in_house(p,5.0,-3.0,true)
+    assert !in_house(p,5.0,-3.01,true)
+    assert in_house(p,12.0,12.0,true)
+    assert !in_house(p,13.0,13.0,true)
+}

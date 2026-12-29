@@ -252,17 +252,29 @@ pub struct Wall { x: f32, z: f32, ux: f32, uz: f32, long: f32, top: f32 }
 @repr(C)
 pub struct Town { n: u64, all: [Wall; 1200] }
 
-/// Take the walls from the page: x and z of both ends, and the height of the top.
+/// Each house gives its floor, height and a list of corners. Close each outline at its first corner.
 @export("jp_hill_walls")
-pub fn hill_walls(mut g: Game, list: [f32]) {
-    let n = min_u64(list.len() / 5, WALLS)
-    g.town.n = n
-    for i in 0..n {
-        let o = i * 5
-        let dx = list[o + 2] - list[o]
-        let dz = list[o + 3] - list[o + 1]
-        let long = max(sqrt(dx * dx + dz * dz), 0.01)
-        g.town.all[i] = Wall { x: list[o], z: list[o + 1], ux: dx / long, uz: dz / long, long, top: list[o + 4] }
+pub fn hill_walls(mut g: Game, list: [f64]) {
+    g.town.n = 0
+    let start: u64 = 0
+    while start+3 <= list.len() {
+        let top = (list[start]+list[start+1]).to_f32()
+        let n = list[start+2].to_u64()
+        start += 3
+        if n > list.len()-start || n%2 != 0 { return }
+        for i in 0..n/2 {
+            if g.town.n == WALLS { return }
+            let o = start+2*i
+            let next = start+(2*i+2)%n
+            let x = list[o].to_f32()
+            let z = list[o+1].to_f32()
+            let dx = list[next].to_f32()-x
+            let dz = list[next+1].to_f32()-z
+            let long = max(sqrt(dx*dx+dz*dz),0.01)
+            g.town.all[g.town.n] = Wall { x, z, ux: dx/long, uz: dz/long, long, top }
+            g.town.n += 1
+        }
+        start += n
     }
 }
 

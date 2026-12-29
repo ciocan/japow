@@ -1,9 +1,9 @@
 // Feed the other boards and the snow under them to Blood. The ride cuts the tracks and throws the spray.
 import { CUTS, NEIGHBOURS, PIECE, SPRAY, type Game } from './module'
 import type { Other, Others } from './others'
-import { heightAt, pressedAt, type Resort } from './resort'
+import type { Resort } from './resort'
 import { Workspace } from './resort-module'
-import { FLYING } from './wire'
+import { survey } from './survey'
 
 const EMPTY = new Float32Array(0)
 export class Snow {
@@ -41,19 +41,12 @@ export class Snow {
       this.previous.delete(r)
       return
     }
-    const { map, board, last } = this,
-      [x, , z] = r.at
+    const { map, board, last } = this
     board.set(r.at)
     board.set(r.v, 3)
     // The first rotation in a pose is the board's.
     for (let i = 0; i < 4; i++) board[6 + i] = r.parts[3 + i]
-    board[10] = heightAt(map, x + 0.5, z) - heightAt(map, x - 0.5, z)
-    board[11] = heightAt(map, x, z + 0.5) - heightAt(map, x, z - 0.5)
-    board[12] = pressedAt(map, x, z)
-    if (r.flags & FLYING) {
-      board[13] = heightAt(map, x, z)
-      board[14] = (heightAt(map, x + r.v[0] * 0.1, z + r.v[2] * 0.1) - board[13]) * 10
-    }
+    survey(map).under(board, r.flags)
     let before = this.previous.get(r)
     if (!before) {
       before = new Float64Array(last.length)

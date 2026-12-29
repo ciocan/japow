@@ -1,6 +1,9 @@
 // The map of a real resort: the shape of the ground, the trees, the lifts and the country around. `tools/resort/bake.ts`
 // writes it from survey data, and the page, the tests and the module read it. x is metres east, z is metres south.
 
+import { assemble } from './survey'
+export { heightAt, pressedAt, indoors, landing, pointAt, shadows } from './survey'
+
 export const FIR = 0,
   BIRCH = 1,
   RIMED = 2 // a birch white with frozen fog
@@ -277,62 +280,6 @@ export function writeResort(r: Resort): Uint8Array<ArrayBuffer> {
   return out.slice(0, at)
 }
 
-/** Height of one point of the grid, in metres above `base`. */
-export const pointAt = (r: Pick<Resort, 'heights' | 'lean' | 'cols' | 'step'>, o: number) => {
-  const h = r.heights[o] / 100
-  if (!r.lean) return h
-  const [up, east, south] = r.lean
-  return h + up + (o % r.cols) * r.step * east + Math.floor(o / r.cols) * r.step * south
-}
-
-/** The shadows of the trees on top of the mountain's own. Making them here saves a third of the download. */
-export function shadows(
-  r: Pick<Resort, 'cols' | 'rows' | 'step' | 'x0' | 'z0' | 'light' | 'heights' | 'lean' | 'trees' | 'shade'>,
-): Uint8Array {
-  const { cols, rows, step, x0, z0, light, trees, shade } = r,
-    flat = Math.hypot(light[0], light[2]) || 1,
-    // The way the shadows fall, and how much lower the light is after each metre.
-    lx = -light[0] / flat,
-    lz = -light[2] / flat,
-    fall = light[1] / flat
-  const out = new Uint8Array(cols * rows).fill(255)
-  for (let n = 0; n < trees.x.length; n++) {
-    const x = (trees.x[n] - x0) / step,
-      z = (trees.z[n] - z0) / step,
-      tall = trees.tall[n]
-    // Bare branches let half of the light by, and firs hardly any.
-    const fir = trees.kind[n] === FIR,
-      wide = tall * (fir ? 0.2 : 0.24),
-      dense = fir ? 0.85 : 0.42
-    const root = pointAt(r, Math.min(Math.round(z), rows - 1) * cols + Math.min(Math.round(x), cols - 1))
-    let past = false
-    for (let s = 0; s < tall / fall && !past; s += step * 0.8) {
-      for (let q = -wide - 0.7; q <= wide + 0.7; q += step * 0.8) {
-        const i = Math.round(x + (lx * s - lz * q) / step),
-          j = Math.round(z + (lz * s + lx * q) / step)
-        if (i < 0 || j < 0 || i >= cols || j >= rows) continue
-        const o = j * cols + i,
-          dx = (i - x) * step,
-          dz = (j - z) * step,
-          off = Math.abs(dz * lx - dx * lz),
-          // Where the ground falls away the shadow has further to go.
-          over = (root + tall * 0.55 - (dx * lx + dz * lz) * fall - pointAt(r, o)) / tall
-        if (over < -0.62) {
-          past ||= Math.abs(q) < step
-          continue
-        }
-        const half = wide * Math.max(1 - Math.abs(over) * 1.5, 0.12),
-          soft = Math.min((half + 0.7 - off) / 1.4, 1)
-        if (soft <= 0) continue
-        const lit = 255 * (1 - dense * (1 - 0.6 * Math.min((off * off) / (half * half), 1)) * soft)
-        if (lit < out[o]) out[o] = lit
-      }
-    }
-  }
-  for (let o = 0; o < out.length; o++) out[o] = Math.round((out[o] * shade[o]) / 255)
-  return out
-}
-
 const broken = () => new Error('The map is damaged')
 
 export function readResort(file: ArrayBuffer): Resort {
@@ -358,7 +305,7 @@ export function readResort(file: ArrayBuffer): Resort {
   ]
   let from = 0
   const lifts = head.lifts.map(({ points, ...l }) => {
-    const own = line.subarray(from, from + points * 3)
+    const own = line.slice(from, from + points * 3)
     from += points * 3
     return Object.assign(l, { line: own })
   })
@@ -402,10 +349,12 @@ export function readResort(file: ArrayBuffer): Resort {
     sky,
     trees,
     lifts,
-    far: head.far.wooded ? { ...head.far, heights: farHeights, wood: wooded[0] } : { ...head.far, heights: farHeights },
-    peak: head.peak && { ...head.peak, heights: stretch(wooded[1], head.peak.cols), wood: wooded[2] },
+    far: head.far.wooded
+      ? { ...head.far, heights: farHeights.slice(), wood: wooded[0].slice() }
+      : { ...head.far, heights: farHeights.slice() },
+    peak: head.peak && { ...head.peak, heights: stretch(wooded[1].slice(), head.peak.cols), wood: wooded[2].slice() },
   }
-  return { ...r, sun: shadows(r) }
+  return assemble(r)
 }
 
 /** Fetch a map, and tell how much of it is here, from 0 to 1. The file is gzipped, because servers do not squeeze files
@@ -426,100 +375,4 @@ export async function fetchResort(name: string, signal: AbortSignal, onPart: (sh
     }),
   )
   return readResort(await new Response(counted.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
-}
-
-/** A smooth curve through b and c, `t` of the way between them. `hillHeight` in game/hill.blood does the same. */
-const curve = (a: number, b: number, c: number, d: number, t: number) =>
-  b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)))
-
-/** Height of the snow at a point, in metres above `base`. */
-export function heightAt(r: Resort, x: number, z: number): number {
-  const fx = Math.min(Math.max((x - r.x0) / r.step, 1), r.cols - 2.001),
-    fz = Math.min(Math.max((z - r.z0) / r.step, 1), r.rows - 2.001)
-  const i = Math.floor(fx),
-    j = Math.floor(fz)
-  const row = (k: number) => {
-    const o = (j + k) * r.cols + i,
-      h = r.heights
-    return curve(h[o - 1], h[o], h[o + 1], h[o + 2], fx - i)
-  }
-  const y = curve(row(-1), row(0), row(1), row(2), fz - j) / 100
-  return r.lean ? y + r.lean[0] + (fx * r.lean[1] + fz * r.lean[2]) * r.step : y
-}
-
-/** How pressed the snow is at a point, from 0 in powder to 1 on a piste. */
-export function pressedAt(r: Resort, x: number, z: number): number {
-  const fx = Math.min(Math.max((x - r.x0) / r.step, 0), r.cols - 1.001),
-    fz = Math.min(Math.max((z - r.z0) / r.step, 0), r.rows - 1.001),
-    i = Math.floor(fx),
-    j = Math.floor(fz),
-    row = (k: number) => {
-      const o = (j + k) * r.cols + i
-      return r.groom[o] + (r.groom[o + 1] - r.groom[o]) * (fx - i)
-    }
-  return (row(0) + (row(1) - row(0)) * (fz - j)) / 255
-}
-
-/** Whether a point is inside a house. */
-export function indoors({ p }: House, x: number, z: number): boolean {
-  let is = false
-  for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2)
-    if (p[i + 1] > z !== p[j + 1] > z && x < ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) is = !is
-  return is
-}
-
-/** Metres from a point to the nearest wall of a house. */
-function toWall({ p }: House, x: number, z: number): number {
-  let least = Infinity
-  for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
-    const dx = p[i] - p[j],
-      dz = p[i + 1] - p[j + 1],
-      t = Math.min(Math.max(((x - p[j]) * dx + (z - p[j + 1]) * dz) / (dx * dx + dz * dz || 1), 0), 1)
-    least = Math.min(least, Math.hypot(x - p[j] - dx * t, z - p[j + 1] - dz * t))
-  }
-  return least
-}
-
-/** The nearest place to a point where somebody can stand, facing down the piste, or down the slope beside one. */
-export function landing(r: Resort, x: number, z: number): Start {
-  const { cols, rows, step, x0, z0, across, groom, trees } = r,
-    EDGE = 60, // metres from the edge of the map, where riders are turned back
-    REACH = 60
-  const inX = (v: number) => Math.min(Math.max(v, x0 + EDGE), x0 + (cols - 1) * step - EDGE),
-    inZ = (v: number) => Math.min(Math.max(v, z0 + EDGE), z0 + (rows - 1) * step - EDGE)
-  const cx = inX(x),
-    cz = inZ(z),
-    near: number[] = []
-  for (let i = 0; i < trees.x.length; i++)
-    if (Math.abs(trees.x[i] - cx) < REACH + 3 && Math.abs(trees.z[i] - cz) < REACH + 3) near.push(i)
-  const houses = r.houses.filter(({ p }) => Math.hypot(p[0] - cx, p[1] - cz) < 400),
-    towers = r.lifts.flatMap((l) => l.towers).filter((t) => Math.hypot(t.x - cx, t.z - cz) < REACH + 5)
-  const free = (a: number, b: number) =>
-    near.every((i) => Math.hypot(trees.x[i] - a, trees.z[i] - b) > 1.8) &&
-    towers.every((t) => Math.hypot(t.x - a, t.z - b) > 2.5) &&
-    houses.every((h) => !indoors(h, a, b) && toWall(h, a, b) > 3)
-  let at = { x: cx, z: cz }
-  search: for (let far = 0; far <= REACH; far += 1.5) {
-    const n = Math.max(Math.round(far * 3), 1)
-    for (let k = 0; k < n; k++) {
-      const a = inX(cx + Math.sin((k / n) * Math.PI * 2) * far),
-        b = inZ(cz + Math.cos((k / n) * Math.PI * 2) * far)
-      if (!free(a, b)) continue
-      at = { x: a, z: b }
-      break search
-    }
-  }
-  const o = Math.round((at.z - z0) / step) * cols + Math.round((at.x - x0) / step),
-    // `across` grows to the right of somebody going down, by a metre for each metre.
-    gx = (across[o + 1] - across[o - 1]) / (200 * step),
-    gz = (across[o + cols] - across[o - cols]) / (200 * step),
-    grows = Math.hypot(gx, gz)
-  if (groom[o] > 100 && grows > 0.8 && grows < 1.2) return { ...at, dir: Math.atan2(gz, gx) }
-  return {
-    ...at,
-    dir: Math.atan2(
-      heightAt(r, at.x - 5, at.z) - heightAt(r, at.x + 5, at.z),
-      heightAt(r, at.x, at.z + 5) - heightAt(r, at.x, at.z - 5),
-    ),
-  }
 }

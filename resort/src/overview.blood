@@ -111,9 +111,7 @@ pub fn orbit(mut o: [f64], goal: [f64], dt: f64, leaving: u32, reduced: u32) -> 
     if leaving != 0 && o[3] < 14.0 { 0 } else { 1 }
 }
 
-// The page supplies the elevation of the snow after each step. No second copy of the height map.
-@export("jp_ray")
-pub fn ray(v: [f64], x: f64, y: f64, aspect: f64, mut p: [f64]) {
+priv fn ray(v: [f64], x: f64, y: f64, aspect: f64, mut p: [f64]) {
     let l: f64 = 0.0
     for i in 0..3u64 {
         let d = v[25+i]+v[19+i]*x*v[28]*aspect+v[22+i]*y*v[28]
@@ -125,8 +123,7 @@ pub fn ray(v: [f64], x: f64, y: f64, aspect: f64, mut p: [f64]) {
     for i in 6u64..10 { p[i] = 0.0 }
 }
 
-@export("jp_trace")
-pub fn trace(v: [f64], mut p: [f64], floor: f64, x: f64, z: f64, wide: f64, deep: f64) -> i32 {
+priv fn trace(v: [f64], mut p: [f64], floor: f64, x: f64, z: f64, wide: f64, deep: f64) -> i32 {
     let over = p[1]-floor
     if p[9] == 0.0 && over < 0.0 {
         if p[0] < x || p[0] > x+wide || p[2] < z || p[2] > z+deep { return -1 }
@@ -144,4 +141,66 @@ pub fn trace(v: [f64], mut p: [f64], floor: f64, x: f64, z: f64, wide: f64, deep
     }
     for i in 0..3u64 { p[i] = v[16+i]+p[i+3]*p[8] }
     if found { 1 } else { 0 }
+}
+
+@export("jp_hit")
+pub fn hit(s: Survey, h: [u16], v: [f64], x: f64, y: f64, aspect: f64, mut p: [f64]) -> i32 {
+    ray(v,x,y,aspect,mut p)
+    let wide = (s.cols-1.0)*s.step
+    let deep = (s.rows-1.0)*s.step
+    let done: i32 = 0
+    while done == 0 {
+        let floor = height(s,h,p[0],p[2])
+        done = trace(v,mut p,floor,s.x,s.z,wide,deep)
+    }
+    done
+}
+
+@export("jp_sight")
+pub fn sight(s: Survey, h: [u16], mut o: [f64], aspect: f64, mut v: [f64]) {
+    // The last three numbers give the origin of the picture on the mountain.
+    for i in 0..3u64 { o[i] -= o[6+i] }
+    camera(o,aspect,mut v)
+    let floor = height(s,h,v[16]+o[6],v[18]+o[8])-o[7]+3.0
+    if v[17] < floor {
+        let lift = floor-v[17]
+        v[17] += lift
+        for i in 0..4u64 { v[12+i] -= v[4+i]*lift }
+    }
+}
+
+@export("jp_short_turn")
+pub fn short_turn(from: f64, to: f64) -> f64 {
+    from+std.f64.atan2(std.f64.sin(to-from),std.f64.cos(to-from))
+}
+
+@export("jp_rotate")
+pub fn rotate(mut o: [f64], right: f64, down: f64) {
+    o[4] += right
+    o[5] = std.num.clamp(o[5]+down,0.2,1.5)
+}
+
+@export("jp_zoom")
+pub fn zoom(distance: f64, by: f64, wheel: u32) -> f64 {
+    let factor = if wheel != 0 { std.f64.exp(std.num.clamp(by,-240.0,240.0)*0.0022) } else { by }
+    std.num.clamp(distance*factor,60.0,FURTHEST)
+}
+
+@export("jp_focus")
+pub fn focus(distance: f64) -> f64 { std.num.min(distance,1300.0) }
+
+@export("jp_behind")
+pub fn behind(x: f64, ground: f64, z: f64, dir: f64, mut o: [f64]) {
+    o[0] = x
+    o[1] = ground+1.0
+    o[2] = z
+    o[3] = 8.0
+    o[4] = dir
+    o[5] = 0.3
+}
+
+test "the map takes the short turn and stays within reach" {
+    assert std.f64.abs(short_turn(3.0,-3.0)-3.28318530718) < 0.00001
+    assert zoom(80.0,0.1,0) == 60.0 && zoom(10000.0,2.0,0) == 14000.0
+    assert zoom(900.0,2000.0,1) == zoom(900.0,240.0,1)
 }

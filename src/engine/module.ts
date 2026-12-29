@@ -319,11 +319,7 @@ export class Game {
       return [at, layer.length]
     })
     r.lifts.forEach(({ line, gap, gauge, leave, full, creep, every, stay, seat, sheds: [, top], door }, i) => {
-      const n = line.length,
-        way = Math.atan2(line[n - 3] - line[0], line[2] - line[n - 1]),
-        beyond = (top.x - line[n - 3]) * Math.sin(way) - (top.z - line[n - 1]) * Math.cos(way) + top.long / 2
-      // Through a side door the board turns at once. In the open there is no wall to get past either.
-      const walls = top.kind !== 'bare' && top.kind !== 'roof'
+      const enclosed = top.kind !== 'bare' && top.kind !== 'roof'
       const about = [
           gap,
           gauge,
@@ -333,29 +329,27 @@ export class Game {
           every,
           stay,
           seat,
-          door ? -1000 : beyond,
-          walls ? top.wide / 2 : 4,
+          top.x,
+          top.z,
+          top.long,
+          top.wide,
+          door,
+          Number(enclosed),
         ],
-        at = this.alloc(line.byteLength + about.length * 4)
-      const to = new Float32Array(this.e.memory.buffer, at, line.length + about.length)
-      to.set(line)
-      to.set(about, line.length)
-      this.e.jp_hill_lift(this.state, i, at, line.length, at + line.byteLength, about.length)
-      this.e.blood_free(at, line.byteLength + about.length * 4)
+        bytes = about.length * 8 + line.byteLength,
+        at = this.alloc(bytes),
+        path = at + about.length * 8
+      new Float64Array(this.e.memory.buffer, at, about.length).set(about)
+      new Float32Array(this.e.memory.buffer, path, line.length).set(line)
+      this.e.jp_hill_lift(this.state, i, path, line.length, at, about.length)
+      this.e.blood_free(at, bytes)
     })
-    // The walls of the houses, which stop whoever rides into them.
-    const walls = r.houses.flatMap(({ p, floor, high }) =>
-      Array.from({ length: p.length / 2 }, (_, i) => {
-        const n = (i * 2 + 2) % p.length
-        return [p[i * 2], p[i * 2 + 1], p[n], p[n + 1], floor + high]
-      }).flat(),
-    )
-    if (walls.length) {
-      const at = this.alloc(walls.length * 4)
-      new Float32Array(this.e.memory.buffer, at, walls.length).set(walls)
-      this.e.jp_hill_walls(this.state, at, walls.length)
-      this.e.blood_free(at, walls.length * 4)
-    }
+    const walls = r.houses.flatMap(({ p, floor, high }) => [floor, high, p.length, ...p])
+    const bytes = Math.max(1, walls.length) * 8,
+      at = this.alloc(bytes)
+    new Float64Array(this.e.memory.buffer, at, walls.length).set(walls)
+    this.e.jp_hill_walls(this.state, at, walls.length)
+    this.e.blood_free(at, bytes)
     this.about = this.alloc(14 * 4)
     this.guest = this.alloc((PIECE * PIECES + OTHER_PUFFS * 12) * 4)
     this.setHill(r, r.start.x, r.start.z, r.start.dir)

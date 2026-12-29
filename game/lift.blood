@@ -85,22 +85,28 @@ priv fn Cable.drop(l: Cable) -> f32 { if l.seat == CABIN { 3.02 } else { 3.74 } 
 
 /// Take one lift from the page: x, y, z for each point of its cable, and then the numbers of `Cable` in order.
 @export("jp_hill_lift")
-pub fn hill_lift(mut g: Game, which: u32, line: [f32], about: [f32]) {
+pub fn hill_lift(mut g: Game, which: u32, line: [f32], about: [f64]) {
     let n = min_u64(line.len() / 3, CABLE_N)
     let k = which.to_u64()
-    if k >= LIFTS || n < 20 || about.len() < 10 { return }
+    if k >= LIFTS || n < 20 || about.len() < 14 { return }
     for i in 0..n { g.lift.all[k].line[i] = v3(line[i * 3], line[i * 3 + 1], line[i * 3 + 2]) }
     g.lift.all[k].n = n
-    g.lift.all[k].gap = about[0]
-    g.lift.all[k].gauge = about[1]
-    g.lift.all[k].leave = about[2]
-    g.lift.all[k].full = about[3]
-    g.lift.all[k].creep = about[4]
-    g.lift.all[k].every = about[5]
-    g.lift.all[k].stay = about[6]
+    g.lift.all[k].gap = about[0].to_f32()
+    g.lift.all[k].gauge = about[1].to_f32()
+    g.lift.all[k].leave = about[2].to_f32()
+    g.lift.all[k].full = about[3].to_f32()
+    g.lift.all[k].creep = about[4].to_f32()
+    g.lift.all[k].every = about[5].to_f32()
+    g.lift.all[k].stay = about[6].to_f32()
     g.lift.all[k].seat = about[7].to_u32()
-    g.lift.all[k].beyond = about[8]
-    g.lift.all[k].half = about[9]
+    // The board turns at once through a side door. Otherwise wait until it has cleared the far wall.
+    let last = line.len()-3
+    let x = line[last].to_f64()
+    let z = line[last+2].to_f64()
+    let way = std.f64.atan2(x-line[0].to_f64(), line[2].to_f64()-z)
+    let beyond = (about[8]-x)*std.f64.sin(way)-(about[9]-z)*std.f64.cos(way)+about[10]*0.5
+    g.lift.all[k].beyond = if about[12] != 0.0 { -1000.0 } else { beyond.to_f32() }
+    g.lift.all[k].half = if about[13] != 0.0 { (about[11]*0.5).to_f32() } else { 4.0 }
     if k + 1 > g.lift.count { g.lift.count = k + 1 }
     g.lift.ride = -1.0
     g.lift.off = 0.0

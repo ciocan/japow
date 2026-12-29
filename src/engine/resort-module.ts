@@ -9,6 +9,28 @@ interface Exports {
   __wasm_call_ctors?: () => void
   blood_alloc: (bytes: number, align: number) => number
   blood_free: (at: number, bytes: number) => void
+  jp_height: (s: number, h: number, n: number, x: number, z: number) => number
+  jp_pressed: (s: number, g: number, n: number, x: number, z: number) => number
+  jp_point: (h: number, o: number, cols: number, step: number, up: number, east: number, south: number) => number
+  jp_indoors: (p: number, n: number, x: number, z: number) => number
+  jp_contours: (s: number, ...layers: number[]) => void
+  jp_blocked: (
+    s: number,
+    h: number,
+    n: number,
+    x: number,
+    y: number,
+    z: number,
+    a: number,
+    b: number,
+    c: number,
+  ) => number
+  jp_under: (s: number, h: number, n: number, g: number, m: number, p: number, k: number, flags: number) => void
+  jp_shadows: (s: number, ...layers: number[]) => void
+  jp_landing: (s: number, ...layers: number[]) => void
+  jp_bins: (s: number, ...layers: number[]) => void
+  jp_plant: (s: number, ...layers: number[]) => void
+  jp_survey_bounds: (s: number, h: number, n: number, bounds: number, m: number) => number
   jp_aim: (o: number, n: number, aspect: number, v: number, room: number) => void
   jp_project: (v: number, n: number, x: number, y: number, z: number, p: number, room: number) => void
   jp_fit: (
@@ -35,18 +57,24 @@ interface Exports {
     deep: number,
   ) => void
   jp_orbit: (o: number, n: number, g: number, m: number, dt: number, leaving: number, reduced: number) => number
-  jp_ray: (v: number, n: number, x: number, y: number, aspect: number, p: number, room: number) => void
-  jp_trace: (
-    v: number,
+  jp_hit: (
+    s: number,
+    h: number,
     n: number,
-    p: number,
+    v: number,
     m: number,
-    floor: number,
     x: number,
-    z: number,
-    wide: number,
-    deep: number,
+    y: number,
+    aspect: number,
+    p: number,
+    size: number,
   ) => number
+  jp_sight: (s: number, h: number, n: number, o: number, m: number, aspect: number, v: number, size: number) => void
+  jp_rotate: (o: number, n: number, right: number, down: number) => void
+  jp_short_turn: (from: number, to: number) => number
+  jp_zoom: (distance: number, by: number, wheel: number) => number
+  jp_focus: (distance: number) => number
+  jp_behind: (x: number, y: number, z: number, dir: number, o: number, n: number) => void
   jp_snow_size: () => number
   jp_snow: (s: number, x: number, z: number, now: number) => void
   jp_fresh: (s: number) => void

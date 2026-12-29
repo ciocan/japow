@@ -4,7 +4,8 @@ import { U } from './module'
 import type { Others } from './others'
 import { project } from './overview'
 import { crown } from './pose'
-import { heightAt, type Resort } from './resort'
+import { survey } from './survey'
+import type { Resort } from './resort'
 
 const TAG =
     'absolute top-0 left-0 whitespace-nowrap font-text text-[15px] leading-none font-black text-white ink-[4px] will-change-transform',
@@ -22,15 +23,6 @@ export class Tags {
     private readonly others: Others,
     private readonly map: Resort,
   ) {}
-
-  /** Whether a slope is in the way. */
-  private hidden(eye: number[], p: number[]) {
-    for (let k = 0.1; k < 0.99; k += 0.08) {
-      const [x, y, z] = eye.map((v, i) => v + (p[i] - v) * k)
-      if (heightAt(this.map, x, z) > y + 0.1) return true
-    }
-    return false
-  }
 
   step(f: Float32Array) {
     const org = [f[U.org], f[U.org + 1], f[U.org + 2]],
@@ -60,7 +52,7 @@ export class Tags {
         // Of names that cover each other only the nearest shows, as on a chair.
         free = taken.every((t) => Math.abs(t[0] - x) > t[2] + half || Math.abs(t[1] - y) > LINE),
         on = r.here && !r.inside && away < FAR && q.w > 0.5 && Math.abs(q.x) < 1.1 && Math.abs(q.y) < 1.1 && free
-      if (!on || this.hidden(eye, p)) continue
+      if (!on || survey(this.map).blocked(eye, p)) continue
       taken.push([x, y, half])
       shown.add(r.id)
       let tag = this.tags.get(r.id)

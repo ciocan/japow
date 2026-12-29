@@ -1,10 +1,10 @@
-// The map stays in the browser. Pack its trees and ground once, then read the lists straight from Blood.
+// Copy the survey into the scene once. Read the draw lists straight from Blood.
 import { BUCKET, INST, LARGE, NEIGHBOURS, PER, SMALL, STRIPS, U } from './layout.gen'
-import { BIRCH, FIR, heightAt, pointAt, RIMED, type Resort } from './resort'
+import type { Resort } from './resort'
+import { survey } from './survey'
 
 const TREES = 14_000, // at most this many distant trees in one picture
-  TILES = 600,
-  HIGH = [9.05, 9.55, 9.55] // heights of the models in metres
+  TILES = 600
 
 interface Exports {
   memory: WebAssembly.Memory
@@ -128,63 +128,7 @@ export class Scenery {
     this.list = list()
     this.tiles = tiles()
     e.jp_start(this.scene, x0, z0, width, depth)
-    this.plant(map, wide)
-    this.ground(map)
-  }
-
-  /** Keep the trees in map order within each square. */
-  private plant(map: Resort, wide: number) {
-    const { trees, x0, z0 } = map,
-      { first, wood, heights } = this,
-      square = (i: number) => Math.floor((trees.z[i] - z0) / BUCKET) * wide + Math.floor((trees.x[i] - x0) / BUCKET)
-    first.fill(0)
-    for (let i = 0; i < trees.x.length; i++) first[square(i) + 1]++
-    for (let q = 0; q < heights.length; q++) {
-      if (first[q + 1]) {
-        const x = x0 + ((q % wide) + 0.5) * BUCKET,
-          z = z0 + (Math.floor(q / wide) + 0.5) * BUCKET
-        heights[q] = heightAt(map, x, z)
-      }
-      first[q + 1] += first[q]
-    }
-    const next = first.slice()
-    for (let i = 0; i < trees.x.length; i++) {
-      const mess = Math.sin(i * 12.9898) * 43758.5453,
-        seed = mess - Math.floor(mess),
-        kind = trees.kind[i],
-        o = next[square(i)]++ * INST
-      wood[o] = trees.x[i]
-      wood[o + 1] = heightAt(map, trees.x[i], trees.z[i])
-      wood[o + 2] = trees.z[i]
-      wood[o + 3] = trees.tall[i] / HIGH[kind]
-      wood[o + 4] = seed * 6.28
-      wood[o + 5] = kind === RIMED ? -9 : kind === BIRCH ? -5 : 0
-      wood[o + 6] = kind === FIR ? FIR : BIRCH
-      wood[o + 7] = seed
-    }
-  }
-
-  /** Sample the survey once. Blood combines these bounds for the larger squares. */
-  private ground(map: Resort) {
-    const { cols, rows, step } = map,
-      nx = Math.ceil(((cols - 1) * step) / SMALL),
-      nz = Math.ceil(((rows - 1) * step) / SMALL),
-      w = SMALL / step
-    let at = this.bounds.length - 2 * nx * nz
-    for (let q = 0; q < nx * nz; q++) {
-      let low = Infinity,
-        high = 0
-      for (let j = 0; j <= w; j += 2) {
-        const start = Math.min(Math.floor(q / nx) * w + j, rows - 1) * cols
-        for (let i = 0; i <= w; i += 2) {
-          const h = pointAt(map, start + Math.min((q % nx) * w + i, cols - 1))
-          low = Math.min(low, h)
-          high = Math.max(high, h)
-        }
-      }
-      this.bounds[at++] = low
-      this.bounds[at++] = high
-    }
+    survey(map).prepare(wide, this.first, this.heights, this.wood, this.bounds)
     this.e.jp_bounds(this.scene, this.bounds.byteOffset, this.bounds.length / 2)
   }
 

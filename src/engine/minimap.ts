@@ -2,10 +2,10 @@
 
 import { css, JACKETS } from './jackets'
 import type { Other } from './others'
-import { FIR, pointAt, type Resort } from './resort'
+import { survey } from './survey'
+import { FIR, type Resort } from './resort'
 
-const SIZES = [300, 620, 0], // metres of mountain from one side to the other, and 0 for all of it
-  STEP = 25 // metres between the lines of equal height
+const SIZES = [300, 620, 0] // metres of mountain from one side to the other, and 0 for all of it
 
 const INK = '#17326b',
   LIFT = '#e2412a',
@@ -44,7 +44,7 @@ const EVERY = 2 // points of the map for each pixel of the picture
 
 /** The whole mountain as a picture. */
 function paint(map: Resort) {
-  const { rows, groom, sky, trees } = map,
+  const { rows, trees } = map,
     step = map.step * EVERY,
     wide = Math.floor((map.cols - 1) / EVERY),
     deep = Math.floor((rows - 1) / EVERY),
@@ -52,28 +52,8 @@ function paint(map: Resort) {
   picture.width = wide
   picture.height = deep
   const c = picture.getContext('2d')!,
-    image = c.createImageData(wide, deep),
-    line = STEP * 100,
-    base = map.base * 100
-  for (let j = 0; j < deep; j++) {
-    for (let i = 0; i < wide; i++) {
-      const o = (j * map.cols + i) * EVERY,
-        h = pointAt(map, o) * 100 + base,
-        east = pointAt(map, o + EVERY) * 100 + base,
-        south = pointAt(map, o + map.cols * EVERY) * 100 + base,
-        at = Math.floor(h / line)
-      // Light from the north-west, as on printed maps.
-      let lit = Math.min(Math.max(1 + ((east - h + south - h) / (100 * step)) * -0.55, 0.62), 1.12)
-      if (at !== Math.floor(east / line) || at !== Math.floor(south / line)) lit *= 0.86
-      const piste = groom[o] / 255,
-        wood = Math.min((1 - sky[o] / 255) * 2.1, 1) * (1 - piste),
-        p = (j * wide + i) * 4
-      image.data[p] = (206 - 64 * wood + 49 * piste) * lit
-      image.data[p + 1] = (221 - 57 * wood + 34 * piste) * lit
-      image.data[p + 2] = (240 - 44 * wood + 15 * piste) * lit
-      image.data[p + 3] = 255
-    }
-  }
+    image = c.createImageData(wide, deep)
+  survey(map).contours(image.data, map.base, EVERY)
   c.putImageData(image, 0, 0)
   c.fillStyle = 'rgb(58 92 120 / .5)'
   for (let i = 0; i < trees.x.length; i++)

@@ -1,0 +1,289 @@
+// Lay out the survey once. The browser keeps views of the same layers for WebGL and the ride.
+import { BUCKET, INST, SMALL } from './layout.gen'
+import { Workspace } from './resort-module'
+import type { House, Resort } from './resort'
+
+type Mountain = Pick<Resort, 'cols' | 'rows' | 'step' | 'x0' | 'z0' | 'light' | 'heights' | 'lean' | 'trees' | 'shade'>
+type MapData = Omit<Resort, 'sun'>
+type Layer = Uint8Array | Int16Array | Uint16Array | Float32Array | Uint32Array | Float64Array
+type Format<T> = { new (buffer: ArrayBuffer, offset: number, n: number): T; BYTES_PER_ELEMENT: number }
+const BATCH = 4096
+const surveys = new WeakMap<Resort, Survey>()
+
+class Survey {
+  readonly work = new Workspace()
+  readonly at: number
+  readonly heights: Uint16Array
+  readonly across: Int16Array
+  readonly groom: Uint8Array
+  readonly sky: Uint8Array
+  readonly shade: Uint8Array
+  readonly sun: Uint8Array
+  readonly forest: Float32Array
+  readonly kind: Uint8Array
+  readonly walls: Float64Array
+  readonly scratch: number
+  readonly room: number
+  readonly result: Float64Array
+
+  constructor(map: Mountain, full?: MapData) {
+    const { cols, rows, step, trees } = map,
+      n = cols * rows,
+      count = trees.x.length,
+      towers = full?.lifts.flatMap((l) => l.towers) ?? [],
+      houses = full?.houses.filter((h) => h.p.length >= 2) ?? [],
+      walls = houses.reduce((sum, h) => sum + 1 + h.p.length, 3 * towers.length),
+      width = (cols - 1) * step,
+      depth = (rows - 1) * step,
+      bins = (Math.floor(width / BUCKET) + 1) * (Math.floor(depth / BUCKET) + 1),
+      tiles = Math.ceil(width / SMALL) * Math.ceil(depth / SMALL)
+    // Take all addresses before creating views. A growing memory detaches every view.
+    let bytes = 0
+    const slot = <T extends Layer>(Type: Format<T>, size: number) => {
+      const start = bytes
+      bytes += Math.ceil((size * Type.BYTES_PER_ELEMENT) / 8) * 8
+      return () => new Type(this.work.buffer, this.at + start, size)
+    }
+    const meta = slot(Float64Array, 11),
+      result = slot(Float64Array, 3),
+      height = slot(Uint16Array, n),
+      across = slot(Int16Array, full ? n : 0),
+      groom = slot(Uint8Array, full ? n : 0),
+      sky = slot(Uint8Array, full ? n : 0),
+      shade = slot(Uint8Array, n),
+      sun = slot(Uint8Array, n),
+      forest = slot(Float32Array, count * 3),
+      kind = slot(Uint8Array, count),
+      plan = slot(Float64Array, walls)
+    const room = full
+      ? Math.max(4 * (count + towers.length + houses.length), 16 * tiles, 16 * bins + 8 + 4 * count + BATCH * INST * 4)
+      : 0
+    this.room = room
+    this.at = this.work.reserve(bytes + room)
+    this.scratch = this.at + bytes
+    meta().set([cols, rows, step, map.x0, map.z0, ...(map.lean ?? [0, 0, 0]), ...map.light])
+    this.result = result()
+    this.heights = height()
+    this.heights.set(map.heights)
+    this.across = across()
+    this.groom = groom()
+    this.sky = sky()
+    if (full) {
+      this.sky.set(full.sky)
+      this.across.set(full.across)
+      this.groom.set(full.groom)
+    }
+    this.shade = shade()
+    this.shade.set(map.shade)
+    this.sun = sun()
+    this.forest = forest()
+    this.forest.set(trees.x)
+    this.forest.set(trees.z, count)
+    this.forest.set(trees.tall, 2 * count)
+    this.kind = kind()
+    this.kind.set(trees.kind)
+    this.walls = plan()
+    let o = 0
+    for (const t of towers) {
+      this.walls.set([2, t.x, t.z], o)
+      o += 3
+    }
+    for (const h of houses) {
+      this.walls[o++] = h.p.length
+      this.walls.set(h.p, o)
+      o += h.p.length
+    }
+  }
+
+  contours(data: Uint8ClampedArray, base: number, every: number) {
+    const { work, at, heights: h, groom: g, sky, scratch, room } = this
+    const bytes = Math.floor(room / 4) * 4
+    for (let i = 0; i < data.length; i += bytes) {
+      const size = Math.min(bytes, data.length - i)
+      work.e.jp_contours(
+        at,
+        h.byteOffset,
+        h.length,
+        g.byteOffset,
+        g.length,
+        sky.byteOffset,
+        sky.length,
+        base,
+        every,
+        i / 4,
+        scratch,
+        size,
+      )
+      data.set(new Uint8Array(work.buffer, scratch, size), i)
+    }
+  }
+
+  under(board: Float64Array, flags: number) {
+    const { work, at, heights: h, groom: g, scratch } = this,
+      p = new Float64Array(work.buffer, scratch, board.length)
+    p.set(board)
+    work.e.jp_under(at, h.byteOffset, h.length, g.byteOffset, g.length, scratch, p.length, flags)
+    board.set(p)
+  }
+
+  blocked(eye: number[], p: number[]) {
+    return !!this.work.e.jp_blocked(
+      this.at,
+      this.heights.byteOffset,
+      this.heights.length,
+      eye[0],
+      eye[1],
+      eye[2],
+      p[0],
+      p[1],
+      p[2],
+    )
+  }
+
+  light() {
+    const { heights: h, forest: f, kind: k, shade, sun } = this
+    this.work.e.jp_shadows(
+      this.at,
+      h.byteOffset,
+      h.length,
+      f.byteOffset,
+      f.length,
+      k.byteOffset,
+      k.length,
+      shade.byteOffset,
+      shade.length,
+      sun.byteOffset,
+      sun.length,
+    )
+    return sun
+  }
+
+  prepare(wide: number, first: Uint32Array, heights: Float64Array, wood: Float32Array, bounds: Float64Array) {
+    const {
+        work: { buffer, e },
+        heights: h,
+        forest: f,
+        kind: k,
+        scratch,
+      } = this,
+      squares = heights.length,
+      start = scratch + 8 * squares,
+      next = start + first.byteLength,
+      order = next + 4 * squares,
+      batch = order + 4 * k.length,
+      data = new Float32Array(buffer, batch, BATCH * INST)
+    e.jp_bins(
+      this.at,
+      h.byteOffset,
+      h.length,
+      f.byteOffset,
+      f.length,
+      wide,
+      start,
+      first.length,
+      scratch,
+      squares,
+      next,
+      squares,
+      order,
+      k.length,
+    )
+    first.set(new Uint32Array(buffer, start, first.length))
+    heights.set(new Float64Array(buffer, scratch, squares))
+    for (let i = 0; i < k.length; i += BATCH) {
+      const size = Math.min(BATCH, k.length - i)
+      e.jp_plant(
+        this.at,
+        h.byteOffset,
+        h.length,
+        f.byteOffset,
+        f.length,
+        k.byteOffset,
+        k.length,
+        order + i * 4,
+        size,
+        batch,
+        size,
+      )
+      wood.set(data.subarray(0, size * INST), i * INST)
+    }
+    const n = e.jp_survey_bounds(this.at, h.byteOffset, h.length, scratch, Math.floor(this.room / 16))
+    bounds.set(new Float64Array(buffer, scratch, 2 * n), bounds.length - 2 * n)
+  }
+}
+
+export function survey(map: Resort) {
+  let s = surveys.get(map)
+  if (!s) {
+    s = new Survey(map, map)
+    surveys.set(map, s)
+  }
+  return s
+}
+
+export function assemble(map: MapData): Resort {
+  const s = new Survey(map, map),
+    { heights, across, groom, shade, forest, kind } = s,
+    n = kind.length
+  const result = {
+    ...map,
+    heights,
+    across,
+    groom,
+    shade,
+    sky: s.sky,
+    sun: s.light(),
+    trees: { x: forest.subarray(0, n), z: forest.subarray(n, 2 * n), tall: forest.subarray(2 * n), kind },
+  }
+  surveys.set(result, s)
+  return result
+}
+
+export function shadows(map: Mountain) {
+  return new Survey(map).light().slice()
+}
+
+const outline = new Workspace()
+export function pointAt(r: Pick<Resort, 'heights' | 'lean' | 'cols' | 'step'>, o: number) {
+  return outline.e.jp_point(r.heights[o], o, r.cols, r.step, r.lean?.[0] ?? 0, r.lean?.[1] ?? 0, r.lean?.[2] ?? 0)
+}
+
+export function heightAt(map: Resort, x: number, z: number) {
+  const s = survey(map)
+  return s.work.e.jp_height(s.at, s.heights.byteOffset, s.heights.length, x, z)
+}
+
+export function pressedAt(map: Resort, x: number, z: number) {
+  const s = survey(map)
+  return s.work.e.jp_pressed(s.at, s.groom.byteOffset, s.groom.length, x, z)
+}
+
+export function indoors({ p }: House, x: number, z: number) {
+  const a = outline.reserve(Math.max(p.length, 1) * 8)
+  new Float64Array(outline.buffer, a, p.length).set(p)
+  return !!outline.e.jp_indoors(a, p.length, x, z)
+}
+
+export function landing(map: Resort, x: number, z: number) {
+  const { work, at, heights: h, across: a, groom: g, forest: f, walls: w, scratch, room, result } = survey(map)
+  work.e.jp_landing(
+    at,
+    h.byteOffset,
+    h.length,
+    a.byteOffset,
+    a.length,
+    g.byteOffset,
+    g.length,
+    f.byteOffset,
+    f.length,
+    w.byteOffset,
+    w.length,
+    scratch,
+    room / 4,
+    x,
+    z,
+    result.byteOffset,
+    3,
+  )
+  return { x: result[0], z: result[1], dir: result[2] }
+}

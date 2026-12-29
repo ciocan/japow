@@ -3,6 +3,7 @@
 // arrows, + and -, and W, A, S and D do the same. A click or a tap on a place or a name starts a ride there. With the
 // keyboard that is Enter, for the name that Tab has chosen or for the ring in the middle.
 
+import { survey } from './survey'
 import { Workspace } from './resort-module'
 import { type Game, U } from './module'
 import { heightAt, landing, pointAt, type Resort, type Start } from './resort'
@@ -17,15 +18,9 @@ export interface Orbit {
   pitch: number // how far down it looks, in radians
 }
 
-const CLOSEST = 60,
-  FURTHEST = 14_000,
-  LOW = 0.2,
-  HIGH = 1.5,
-  STILL = 8, // pixels that a finger may slip and still tap
-  LOOK = 1300, // metres from a name that Tab has chosen
+const STILL = 8, // pixels that a finger may slip and still tap
   DOT = 4.5 // pixels from the middle of another rider's dot to its edge
 
-const clamp = (v: number, low: number, high: number) => Math.min(Math.max(v, low), high)
 const work = new Workspace(),
   start = work.reserve((6 + 6 + 29 + 10) * 8),
   from = new Float64Array(work.buffer, start, 6),
@@ -46,6 +41,10 @@ function read(): Orbit {
 export function aim(o: Orbit, aspect: number) {
   write(o, from)
   work.e.jp_aim(start, 6, aspect, view.byteOffset, view.length)
+  return directions(view)
+}
+
+function directions(view: Float64Array) {
   const three = (at: number) => Array.from(view.subarray(at, at + 3))
   return { view: view.slice(0, 16), eye: three(16), right: three(19), up: three(22), ahead: three(25), tan: view[28] }
 }
@@ -64,24 +63,12 @@ export function hit(
   x: number,
   y: number,
 ): { x: number; z: number } | null {
-  const { x0, z0, cols, rows, step } = map
-  view.set([...eye, ...right, ...up, ...ahead, tan], 16)
-  work.e.jp_ray(view.byteOffset, view.length, x, y, aspect, point.byteOffset, point.length)
-  for (;;) {
-    const floor = heightAt(map, point[0], point[2]),
-      done = work.e.jp_trace(
-        view.byteOffset,
-        view.length,
-        point.byteOffset,
-        point.length,
-        floor,
-        x0,
-        z0,
-        (cols - 1) * step,
-        (rows - 1) * step,
-      )
-    if (done) return done > 0 ? { x: point[0], z: point[2] } : null
-  }
+  const { work, at, scratch, heights: h } = survey(map),
+    v = new Float64Array(work.buffer, scratch, 29),
+    p = new Float64Array(work.buffer, scratch + 29 * 8, 10)
+  v.set([...eye, ...right, ...up, ...ahead, tan], 16)
+  const done = work.e.jp_hit(at, h.byteOffset, h.length, v.byteOffset, v.length, x, y, aspect, p.byteOffset, p.length)
+  return done > 0 ? { x: p[0], z: p[2] } : null
 }
 
 /** See the whole mountain from the hotels, with room for the button below. */
@@ -167,7 +154,8 @@ export class Overview {
   /** The rider, seen from just behind, where the ride's own camera is. */
   private rider(): Orbit {
     const { x, z, dir, ground } = this.game.hud
-    return { x, y: ground + 1, z, far: 8, yaw: dir, pitch: 0.3 }
+    work.e.jp_behind(x, ground, z, dir, start, 6)
+    return read()
   }
 
   /** Rise from the rider to the whole mountain. The first time, `first`, there has been no ride to rise from. */
@@ -183,8 +171,7 @@ export class Overview {
     this.you.wide = 0
     if (first) this.now = { ...this.goal }
     // Turn the short way round.
-    this.now.yaw =
-      this.goal.yaw + Math.atan2(Math.sin(this.now.yaw - this.goal.yaw), Math.cos(this.now.yaw - this.goal.yaw))
+    this.now.yaw = work.e.jp_short_turn(this.goal.yaw, this.now.yaw)
     this.fingers.clear()
     this.stop = new AbortController()
     this.listen(this.stop.signal)
@@ -201,7 +188,7 @@ export class Overview {
     this.leaving = true
     this.dispose()
     const to = this.rider()
-    to.yaw = this.now.yaw + Math.atan2(Math.sin(to.yaw - this.now.yaw), Math.cos(to.yaw - this.now.yaw))
+    to.yaw = work.e.jp_short_turn(this.now.yaw, to.yaw)
     this.goal = to
   }
 
@@ -223,7 +210,7 @@ export class Overview {
       i = this.chosen ? names.indexOf(this.chosen) : by > 0 ? -1 : 0
     this.choose(names[(i + by + names.length) % names.length])
     const { x, y, z } = this.chosen!
-    Object.assign(this.goal, { x, y, z, far: Math.min(this.goal.far, LOOK) })
+    Object.assign(this.goal, { x, y, z, far: work.e.jp_focus(this.goal.far) })
   }
 
   private choose(l: Label | null) {
@@ -317,7 +304,7 @@ export class Overview {
       (e) => {
         e.preventDefault()
         // A mouse counts in lines in some browsers, and a trackpad in pixels.
-        this.zoom(Math.exp(clamp(e.deltaY * (e.deltaMode ? 30 : 1), -240, 240) * 0.0022))
+        this.zoom(e.deltaY * (e.deltaMode ? 30 : 1), true)
       },
       { signal, passive: false },
     )
@@ -345,12 +332,14 @@ export class Overview {
   }
 
   private turn(right: number, down: number) {
-    this.goal.yaw += right
-    this.goal.pitch = clamp(this.goal.pitch + down, LOW, HIGH)
+    write(this.goal, from)
+    work.e.jp_rotate(start, 6, right, down)
+    this.goal.yaw = from[4]
+    this.goal.pitch = from[5]
   }
 
-  private zoom(by: number) {
-    this.goal.far = clamp(this.goal.far * by, CLOSEST, FURTHEST)
+  private zoom(by: number, wheel = false) {
+    this.goal.far = work.e.jp_zoom(this.goal.far, by, Number(wheel))
   }
 
   /** Move across the mountain, so that the ground stays under the finger. */
@@ -390,14 +379,22 @@ export class Overview {
     Object.assign(now, read())
     const f = game.uni,
       org = [kept[U.org], kept[U.org + 1], kept[U.org + 2]],
-      a = aim({ ...now, x: now.x - org[0], y: now.y - org[1], z: now.z - org[2] }, aspect)
-    // Never under the snow.
-    const floor = heightAt(this.map, a.eye[0] + org[0], a.eye[2] + org[2]) - org[1] + 3
-    if (a.eye[1] < floor) {
-      const lift = floor - a.eye[1]
-      a.eye[1] += lift
-      for (let i = 0; i < 4; i++) a.view[12 + i] -= a.view[4 + i] * lift
-    }
+      s = survey(this.map),
+      o = new Float64Array(s.work.buffer, s.scratch, 9),
+      v = new Float64Array(s.work.buffer, s.scratch + 9 * 8, 29)
+    o.set(from)
+    o.set(org, 6)
+    s.work.e.jp_sight(
+      s.at,
+      s.heights.byteOffset,
+      s.heights.length,
+      o.byteOffset,
+      o.length,
+      aspect,
+      v.byteOffset,
+      v.length,
+    )
+    const a = directions(v)
     const { eye, ...way } = a
     this.sight = { ...way, eye: eye.map((v, i) => v + org[i]) }
     this.aspect = aspect
