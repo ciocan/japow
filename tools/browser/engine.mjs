@@ -1,6 +1,10 @@
 // Playwright smoke test against the dev server. Exercise a fresh page and the links that keep the same page alive.
 async (page) => {
   const port = globalThis.JAPOW_PORT ?? 4173
+  // A production build ignores the local socket address.
+  const client = await fetch(`http://localhost:${port}/@vite/client`)
+  if (!client.ok || !client.headers.get('content-type')?.includes('javascript'))
+    throw new Error('Use bun dev for this test.')
   const problems = [], checked = []
   let resorts = 0
   page.on('pageerror', (e) => problems.push(e.message))

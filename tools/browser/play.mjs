@@ -7,6 +7,8 @@ async (page) => {
   page.on('console', (m) => {
     if (['error', 'warning'].includes(m.type())) out.problems.push(m.type() + ' ' + m.text())
   })
+  // Playwright restores its own viewport on navigation, even after the touch override.
+  await page.setViewportSize({ width: 390, height: 844 })
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true })
   await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
@@ -44,6 +46,7 @@ async (page) => {
 
   await page.goto('http://localhost:4173/?old')
   await page.waitForFunction(() => window.japow)
+  await expect('both thumbs fit the phone', () => innerWidth === 390 && innerHeight === 844)
   await wait(1500)
   await shot('title')
   out.gpu = await page.evaluate(() => {
