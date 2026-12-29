@@ -170,3 +170,44 @@
   align-items: center;
   padding: var(--top) var(--side) calc(var(--bottom) + 8px);
 }
+
+/* With its tabs open, Safari can leave just 280 pixels for the game. */
+@media (orientation: landscape) and (max-height: 340px) {
+  #title > h1 {
+    width: min(35vw, 186px);
+    margin-top: 15px;
+  }
+  #title > h1,
+  #best {
+    margin-right: 44%;
+  }
+  #title > div {
+    position: absolute;
+    bottom: var(--bottom);
+    inset-inline: var(--side);
+    width: auto;
+  }
+  #first header {
+    top: calc(var(--top) + 32px);
+  }
+  #first header h1 {
+    font-size: 26px;
+  }
+  #first header p {
+    margin-top: 3px;
+    font-size: 14px;
+  }
+  #first div:has(> #drop) {
+    gap: 6px;
+  }
+  #minimap {
+    width: 90px;
+    height: 90px;
+  }
+  #app:has(#minimap) #pads > div {
+    bottom: calc(var(--bottom) + 8px);
+  }
+  #app:has(#minimap) #pads > div > span {
+    display: none;
+  }
+}

@@ -16,7 +16,7 @@ function Pad({ arrows, className, children }: { arrows: string; className: strin
         <path d={arrows} />
       </svg>
       <i className="absolute top-[38px] left-[38px] size-11 rounded-full border-3 border-white bg-shu shadow-[0_0_0_2px_var(--color-ai)]" />
-      <span className="absolute -inset-x-[30px] top-[124px] text-center font-text text-[15px] leading-[1.2] font-black opacity-0 transition-opacity duration-300 ink-[4.5px] group-not-data-on/pad:group-data-new/pads:opacity-100 short:-top-[22px] short:group-last/pad:-top-[38px]">
+      <span className="absolute group-data-chair/app:hidden -inset-x-[30px] top-[124px] text-center font-text text-[15px] leading-[1.2] font-black opacity-0 transition-opacity duration-300 ink-[4.5px] group-not-data-on/pad:group-data-new/pads:opacity-100 short:-top-[22px] short:group-last/pad:-top-[38px]">
         {children}
       </span>
     </div>

@@ -27,9 +27,36 @@ async (page) => {
     await page.waitForFunction((c) => !window.japow && !c.style.cursor, canvas, { timeout: 5000 })
     await canvas.dispose()
   }
-  for (const [width, height] of [[390, 844], [844, 390], [1440, 900]]) {
+  for (const [width, height] of [[844, 280], [390, 699], [390, 844], [844, 390], [1440, 900]]) {
     await page.setViewportSize({ width, height })
+    const layout = async (stage) => {
+      const bad = await page.evaluate((stage) => {
+        const box = (selector) => document.querySelector(selector).getBoundingClientRect()
+        const overlap = (a,b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+        if (stage === 'title') {
+          return ['#go','#daily','#real','#title ul'].filter((s) => box(s).bottom > innerHeight + 1)
+        }
+        if (stage.endsWith('-above')) return overlap(box('#first header p'),box('#nick')) ? ['mountain summary'] : []
+        const pads = document.querySelector('#pads')
+        if (!pads.getClientRects().length || !document.querySelector('#minimap')) return []
+        const issues = []
+        if (overlap(box('#minimap'),box('#pads>div:first-child'))) issues.push('small map on left thumb')
+        for (const hint of pads.querySelectorAll(':scope>div>span')) {
+          if (!hint.offsetHeight || !pads.hasAttribute('data-new')) continue
+          // The box is wider than the letters. Only the letters must clear the buttons.
+          const text = document.createRange()
+          text.selectNodeContents(hint)
+          for (const target of ['#map','#above','#skip']) {
+            const b = box(target)
+            if (b.height && [...text.getClientRects()].some((r) => r.width && overlap(r,b))) issues.push(target + ' on hint')
+          }
+        }
+        return issues
+      },stage)
+      if (bad.length) problems.push(stage + ' at ' + width + 'x' + height + ' ' + bad.join(', '))
+    }
     const check = async (name) => {
+      await layout(name)
       const bad = await page.evaluate(() => {
         const { renderer: r, game } = window.japow
         if (r.gl.isContextLost() || r.gl.getError() !== r.gl.NO_ERROR) return 'WebGL error'
@@ -37,12 +64,15 @@ async (page) => {
         if (r.hill && !r.hill.scenery.groundTiles()) return 'no ground'
       })
       if (bad) problems.push(`${name} at ${width}: ${bad}`)
-      await page.screenshot({path: `tools/shots/engine-${name}-${width}.png`})
-      checked.push(`${name} at ${width}`)
+      await page.screenshot({path: `tools/shots/engine-${name}-${width}x${height}.png`})
+      checked.push(`${name} at ${width}x${height}`)
     }
     const before = resorts
     await page.goto(`http://localhost:${port}/`)
     await shows('title')
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('#title')).opacity === '1')
+    await layout('title')
+    await page.screenshot({path: `tools/shots/engine-title-${width}x${height}.png`})
     await page.click('#go')
     await shows('riding')
     await page.waitForFunction(() => window.japow.game.hud.metres > 4)
