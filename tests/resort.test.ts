@@ -2,6 +2,8 @@
 // The map is not in git, so these skip themselves on a machine that has not made it with tools/resort/bake.ts.
 
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { country, square, summit, textures } from '../src/engine/land'
+import { SECTORS } from '../src/engine/layout.gen'
 import { Workspace } from '../src/engine/resort-module'
 import { Shape, SNOW } from '../src/engine/shape'
 import { Scenery } from '../src/engine/scenery'
@@ -514,4 +516,37 @@ describe.skipIf(!made)('the houses', () => {
       }
     }
   })
+})
+
+test('the ground, the country and a peak each cover the last point of their grid', () => {
+  // WebGL takes the square before the country reuses the buffer.
+  const tile = square(tiny)
+  expect(tile.ix.reduce((a, b) => Math.max(a, b), 0)).toBe(tile.v.length / 3 - 1)
+  const far = country(tiny)
+  expect(far.ix.length).toBe(far.sector * SECTORS)
+  expect(far.ix.reduce((a, b) => Math.max(a, b), 0)).toBe(far.v.length / 7 - 1)
+  expect(far.v.every(Number.isFinite)).toBe(true)
+  const peak = summit(tiny.far, tiny.base, new Workspace())
+  expect(Array.from(peak.ix)).toEqual([0, 2, 1, 1, 2, 3])
+  expect(peak.v[1]).toBe(-551)
+  expect(peak.v[22]).toBe(1348)
+})
+
+test('the cover carries the survey and the asphalt in map order', () => {
+  const r = { ...tiny, roads: [{ p: [-4, 10, 4, 10], wide: 2, clear: 0.5 }] }
+  let cells = 0
+  textures(r, (row, n, slope, cover) => {
+    cells += r.cols * n
+    expect(slope.every(Number.isFinite)).toBe(true)
+    for (let i = 0; i < cover.length / 4; i++) {
+      const o = row * r.cols + i
+      expect(Array.from(cover.subarray(i * 4, i * 4 + 4))).toEqual([
+        r.groom[o],
+        r.sun[o],
+        r.sky[o],
+        o < r.cols ? 127 : 0,
+      ])
+    }
+  })
+  expect(cells).toBe(r.heights.length)
 })

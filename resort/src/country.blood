@@ -1,0 +1,222 @@
+namespace resort
+
+// A skirt around each square hides the seam with its neighbours.
+pub const QUADS: u64 = 32
+pub const RAYS: u64 = 1440
+pub const RINGS: u64 = 132
+pub const SECTORS: u64 = 24
+const TAU: f64 = 6.283185307179586
+
+@export("jp_tile_mesh")
+pub fn tile_mesh(mut v: [f32], mut ix: [u16]) {
+    let n = QUADS+3
+    for j in 0..n {
+        for i in 0..n {
+            let k = j*n+i
+            v[3*k] = (std.num.clamp(i,1,QUADS+1)-1).to_f32()/QUADS.to_f32()
+            v[3*k+1] = (std.num.clamp(j,1,QUADS+1)-1).to_f32()/QUADS.to_f32()
+            v[3*k+2] = if i == 0 || j == 0 || i == n-1 || j == n-1 { 1.0 } else { 0.0 }
+            if i == n-1 || j == n-1 { continue }
+            let o = (j*(n-1)+i)*6
+            ix[o] = k.to_u16()
+            ix[o+1] = (k+n).to_u16()
+            ix[o+2] = (k+1).to_u16()
+            ix[o+3] = ix[o+2]
+            ix[o+4] = ix[o+1]
+            ix[o+5] = (k+n+1).to_u16()
+        }
+    }
+}
+
+// One strip of slopes and cover. Skipping the rows outside it saves a second full map on the phone.
+@export("jp_cover")
+pub fn cover(s: Survey, h: [u16], groom: [u8], sun: [u8], sky: [u8], roads: [f64],
+    start: u32, mut slope: [f32], mut out: [u8]) {
+    let cols = s.cols.to_u64()
+    let top = start.to_u64()
+    let rows = out.len()/4/cols
+    for j in 0..rows {
+        let row = (top+j)*cols
+        let above = if row >= cols { row-cols } else { 0 }
+        let below = std.num.min(row+cols,h.len()-cols)
+        for i in 0..cols {
+            let right = row+std.num.min(i+1,cols-1)
+            let left = if i > 0 { row+i-1 } else { row }
+            let dx = (h[right].to_f64()-h[left].to_f64())/(200.0*s.step)+s.east
+            let dz = (h[below+i].to_f64()-h[above+i].to_f64())/(200.0*s.step)+s.south
+            let l = std.f64.sqrt(dx*dx+1.0+dz*dz)
+            let o = j*cols+i
+            slope[2*o] = (-dx/l).to_f32()
+            slope[2*o+1] = (-dz/l).to_f32()
+            out[4*o] = groom[row+i]
+            out[4*o+1] = sun[row+i]
+            out[4*o+2] = sky[row+i]
+            out[4*o+3] = 0
+        }
+    }
+    let p: u64 = 0
+    while p < roads.len() {
+        let reach = roads[p]*0.5+1.0
+        let clear = roads[p+1]
+        let n = roads[p+2].to_u64()
+        p += 3
+        for k in 1u64..n/2 {
+            let a = p+2*k
+            let ax = roads[a-2]
+            let az = roads[a-1]
+            let bx = roads[a]
+            let bz = roads[a+1]
+            let low = std.num.max(std.f64.ceil((std.num.min(az,bz)-reach-s.z)/s.step),top.to_f64())
+            let high = std.num.min(std.f64.floor((std.num.max(az,bz)+reach-s.z)/s.step),(top+rows-1).to_f64())
+            if low > high { continue }
+            let from = std.num.max(std.f64.ceil((std.num.min(ax,bx)-reach-s.x)/s.step),0.0)
+            let to = std.num.min(std.f64.floor((std.num.max(ax,bx)+reach-s.x)/s.step),s.cols-1.0)
+            if from > to { continue }
+            let dx = bx-ax
+            let dz = bz-az
+            let l = dx*dx+dz*dz
+            if l == 0.0 { l = 1.0 }
+            for j in low.to_u64()..high.to_u64()+1 {
+                for i in from.to_u64()..to.to_u64()+1 {
+                    let x = s.x+i.to_f64()*s.step-ax
+                    let z = s.z+j.to_f64()*s.step-az
+                    let t = std.num.clamp((x*dx+z*dz)/l,0.0,1.0)
+                    x -= dx*t
+                    z -= dz*t
+                    let amount = std.num.min((reach-std.f64.sqrt(x*x+z*z))*0.5,1.0)*clear*255.0
+                    let o = 4*((j-top)*cols+i)+3
+                    if amount > out[o].to_f64() { out[o] = amount.to_u8() }
+                }
+            }
+        }
+        p += n
+    }
+}
+
+// A patch of coarser ground, with metres above sea level followed by optional tree cover.
+@derive(Copy)
+@repr(C)
+pub struct Country { x: f64, z: f64, cols: f64, step: f64 }
+
+priv fn Country.read(c: Country, data: [i16], offset: u64, x: f64, z: f64) -> f64 {
+    let fx = std.num.clamp((x-c.x)/c.step,0.0,c.cols-1.001)
+    let fz = std.num.clamp((z-c.z)/c.step,0.0,c.cols-1.001)
+    let i = fx.to_u64()
+    let j = fz.to_u64()
+    let a = offset+j*c.cols.to_u64()+i
+    let b = a+c.cols.to_u64()
+    let top = data[a].to_f64()+(data[a+1].to_f64()-data[a].to_f64())*(fx-i.to_f64())
+    let low = data[b].to_f64()+(data[b+1].to_f64()-data[b].to_f64())*(fx-i.to_f64())
+    top+(low-top)*(fz-j.to_f64())
+}
+
+priv fn margin(x: f64, z: f64, wide: f64, deep: f64) -> f64 {
+    std.num.min(std.num.min(x,wide-x),std.num.min(z,deep-z))
+}
+
+priv fn triangles(mut ix: [u32], o: u64, p: u64, stride: u64) {
+    ix[o] = p.to_u32()
+    ix[o+1] = (p+stride).to_u32()
+    ix[o+2] = (p+1).to_u32()
+    ix[o+3] = ix[o+2]
+    ix[o+4] = ix[o+1]
+    ix[o+5] = (p+stride+1).to_u32()
+}
+
+priv fn vertex(mut v: [f32], i: u64, x: f64, y: f64, z: f64, gx: f64, gz: f64, wood: f64, water: bool) {
+    let l = std.f64.sqrt(gx*gx+1.0+gz*gz)
+    v[i] = x.to_f32()
+    v[i+1] = y.to_f32()
+    v[i+2] = z.to_f32()
+    v[i+3] = (-gx/l).to_f32()
+    v[i+4] = (-gz/l).to_f32()
+    v[i+5] = wood.to_f32()
+    v[i+6] = if water { 1.0 } else { 0.0 }
+}
+
+// One sector of rings. They spread out with the distance from the middle of the map.
+@export("jp_country")
+pub fn country(s: Survey, h: [u16], base: f64, c: Country, data: [i16], peak: Country, sector: u32,
+    mut v: [f32], mut ix: [u32]) {
+    let wide = (s.cols-1.0)*s.step
+    let deep = (s.rows-1.0)*s.step
+    let n = c.cols.to_u64()*c.cols.to_u64()
+    let each = RAYS/SECTORS
+    let first = sector.to_u64()*(each+1)*RINGS
+    let span = (peak.cols-1.0)*peak.step
+    for a in 0..each+1 {
+        let t = (sector.to_u64()*each+a).to_f64()/RAYS.to_f64()*TAU
+        let dx = std.f64.sin(t)
+        let dz = std.f64.cos(t)
+        for k in 0..RINGS {
+            let d = 700.0*std.f64.pow(33000.0/700.0,k.to_f64()/(RINGS-1).to_f64())
+            let x = s.x+wide*0.5+dx*d
+            let z = s.z+deep*0.5-dz*d
+            let y = c.read(data,0,x,z)
+            let e = std.num.max(c.step,d*0.02)
+            let gx = (c.read(data,0,x+e,z)-c.read(data,0,x-e,z))/(2.0*e)
+            let gz = (c.read(data,0,x,z+e)-c.read(data,0,x,z-e))/(2.0*e)
+            // Lake Toya lies at 84 m and the sea at 0. Both are level.
+            let water = (y < 0.5 || std.f64.abs(y-84.0) < 0.6) && gx == 0.0 && gz == 0.0
+            let wood: f64 = 0.0
+            if data.len() > n { wood = 2.0+c.read(data,n,x,z)/255.0 }
+            else {
+                let steep = std.f64.atan2(std.f64.sqrt(gx*gx+gz*gz),1.0)*360.0/TAU
+                wood = std.num.clamp((steep-1.5)/7.0,0.0,1.0)*(1.0-std.num.clamp((y-1000.0)/450.0,0.0,1.0))
+            }
+            // Bend the coarse ground to meet the map and sink it under the finer models.
+            let qx = std.num.clamp(x,s.x,s.x+wide)
+            let qz = std.num.clamp(z,s.z,s.z+deep)
+            let near = 1.0-std.f64.sqrt((x-qx)*(x-qx)+(z-qz)*(z-qz))/400.0
+            let meet = if near > 0.0 { (height(s,h,qx,qz)+base-c.read(data,0,qx,qz))*near } else { 0.0 }
+            let over = margin(x-s.x,z-s.z,wide,deep)
+            let under = margin(x-peak.x,z-peak.z,span,span)-300.0
+            let at = y+meet-base-std.num.clamp(over*0.15,0.0,60.0)-std.num.clamp(under*0.3,0.0,150.0)
+            let p = a*RINGS+k
+            vertex(mut v,p*7,x,at,z,gx,gz,wood,water)
+            if a < each && k < RINGS-1 { triangles(mut ix,(a*(RINGS-1)+k)*6,first+p,RINGS) }
+        }
+    }
+}
+
+@export("jp_summit")
+pub fn summit(c: Country, data: [i16], base: f64, mut v: [f32], mut ix: [u32]) {
+    let n = c.cols.to_u64()
+    for j in 0..n {
+        for i in 0..n {
+            let o = j*n+i
+            let right = if i+1 == n { o } else { o+1 }
+            let left = if i == 0 { o } else { o-1 }
+            let below = if j+1 == n { o } else { o+n }
+            let above = if j == 0 { o } else { o-n }
+            let gx = (data[right].to_f64()-data[left].to_f64())/(2.0*c.step)
+            let gz = (data[below].to_f64()-data[above].to_f64())/(2.0*c.step)
+            let wood = if data.len() > n*n { data[o+n*n].to_f64()/255.0 } else { 0.0 }
+            vertex(mut v,o*7,c.x+i.to_f64()*c.step,data[o].to_f64()-base,c.z+j.to_f64()*c.step,gx,gz,2.0+wood,false)
+            if i < n-1 && j < n-1 { triangles(mut ix,(j*(n-1)+i)*6,o,n) }
+        }
+    }
+}
+
+// A bit per sector and one for the summit. Looking straight down includes the whole horizon.
+@export("jp_horizon")
+pub fn horizon(x: f64, y: f64, z: f64, lens: f64, dx: f64, dz: f64) -> u32 {
+    let look = std.f64.atan2(x,-z)
+    let half = if y < -0.45 { TAU*0.5 } else { std.f64.atan2(lens*1.1,1.0)+0.25 }
+    let mask: u32 = 0
+    for i in 0..SECTORS {
+        let off = (i.to_f64()+0.5)/SECTORS.to_f64()*TAU-look
+        if std.f64.abs(std.f64.atan2(std.f64.sin(off),std.f64.cos(off))) <= half+TAU*0.5/SECTORS.to_f64()+0.6 {
+            mask = mask | (1u32 << i.to_u32())
+        }
+    }
+    let off = std.f64.atan2(dx,-dz)-look
+    if std.f64.abs(std.f64.atan2(std.f64.sin(off),std.f64.cos(off))) < half+0.8 { mask = mask | (1u32 << SECTORS.to_u32()) }
+    mask
+}
+
+test "looking down takes in every sector" {
+    assert horizon(0.0,-0.6,-0.8,0.42,0.0,1.0) == 33554431
+    let north = horizon(0.0,0.0,-1.0,0.42,0.0,1.0)
+    assert (north & 1) != 0 && (north & 4096) == 0 && (north & 16777216) == 0
+}

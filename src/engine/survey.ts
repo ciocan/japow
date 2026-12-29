@@ -1,5 +1,5 @@
 // Lay out the survey once. The browser keeps views of the same layers for WebGL and the ride.
-import { BUCKET, INST, SMALL } from './layout.gen'
+import { BUCKET, INST, SMALL, QUADS, RINGS, RAYS, SECTORS } from './layout.gen'
 import { Workspace } from './resort-module'
 import type { House, Resort } from './resort'
 
@@ -55,11 +55,20 @@ class Survey {
       forest = slot(Float32Array, count * 3),
       kind = slot(Uint8Array, count),
       plan = slot(Float64Array, walls)
+    // The survey, texture strips and skyline take turns in this space.
+    const sector = (RAYS / SECTORS + 1) * RINGS * 7 + (RAYS / SECTORS) * (RINGS - 1) * 6
     const room = full
-      ? Math.max(4 * (count + towers.length + houses.length), 16 * tiles, 16 * bins + 8 + 4 * count + BATCH * INST * 4)
+      ? Math.max(
+          4 * (count + towers.length + houses.length),
+          16 * tiles,
+          16 * bins + 8 + 4 * count + BATCH * INST * 4,
+          24 * (QUADS + 3) ** 2,
+          64 + 4 * sector + 2 * (full.far.heights.length + (full.far.wood?.length ?? 0)),
+          12 * cols * 32 + full.roads.reduce((n, r) => n + 8 * (3 + r.p.length), 0),
+        )
       : 0
-    this.room = room
-    this.at = this.work.reserve(bytes + room)
+    this.room = Math.ceil(room / 8) * 8
+    this.at = this.work.reserve(bytes + this.room)
     this.scratch = this.at + bytes
     meta().set([cols, rows, step, map.x0, map.z0, ...(map.lean ?? [0, 0, 0]), ...map.light])
     this.result = result()
@@ -216,6 +225,7 @@ export function survey(map: Resort) {
   let s = surveys.get(map)
   if (!s) {
     s = new Survey(map, map)
+    s.sun.set(map.sun)
     surveys.set(map, s)
   }
   return s

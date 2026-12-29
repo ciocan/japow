@@ -23,6 +23,7 @@ export function layout() {
   for (const file of [
     ...files,
     'resort/src/ground',
+    'resort/src/country',
     'resort/src/trees',
     'resort/src/crowd',
     'resort/src/pose',
@@ -90,6 +91,10 @@ export function layout() {
     'BUCKET',
     'SMALL',
     'LARGE',
+    'RINGS',
+    'RAYS',
+    'SECTORS',
+    'QUADS',
     'NEIGHBOURS',
     'PARTS',
     'POSE_BYTES',

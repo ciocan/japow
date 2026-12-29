@@ -84,6 +84,9 @@ interface Exports {
   ) => number
   jp_step: (...args: number[]) => void
   jp_initial: (state: number, stage: number, n: number) => number
+  jp_strip_mesh: (out: number, n: number) => number
+  jp_patch_mesh: (v: number, n: number, ix: number, m: number) => number
+  jp_simplifies: (kind: number) => number
   jp_prepare: (state: number, stage: number, n: number) => number
   jp_controls_size: () => number
   jp_clear: (c: number) => void
@@ -560,6 +563,25 @@ export class Game {
     return new Float32Array(this.scratch(n * 4, (p) => this.e.jp_voice(kind, hz, rate, p, n)))
   }
 
+  /** Upload these before the next mesh or the first frame uses the staging buffer. */
+  stripMesh() {
+    const at = this.at.stage,
+      n = this.e.jp_strip_mesh(at, this.stage.byteLength / 2)
+    const all = new Uint16Array(this.e.memory.buffer, at, n)
+    let offset = 0
+    const lods = Array.from(all.subarray(0, 3), (count) => {
+      const first = offset
+      offset += count * 2
+      return { first, count }
+    })
+    return { ix: all.subarray(3), lods }
+  }
+  patchMesh() {
+    const at = this.at.stage,
+      half = this.stage.byteLength / 2
+    const count = this.e.jp_patch_mesh(at, half / 4, at + half, half / 2)
+    return { v: this.stage.subarray(1, 1 + this.stage[0]), ix: new Uint16Array(this.e.memory.buffer, at + half, count) }
+  }
   prop(kind: number, lod: number) {
     return this.model((...out) => this.e.jp_prop(kind, lod, ...out), 10)
   }

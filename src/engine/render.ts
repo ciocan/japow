@@ -10,7 +10,6 @@ import {
   INST,
   INST_MAX,
   STRIPS,
-  COLS,
   TRAIL_N,
   U,
   D,
@@ -30,8 +29,6 @@ const INSTANCE_BYTES = INST * 4,
   FRAME_FLOATS = U.misc + 4 // the part of the uniform block the shaders read
 const STRIDE = 10
 const SHADOW = 1024
-const PX = 121,
-  PZ = 131
 
 type Uniforms = Record<string, WebGLUniformLocation | null>
 interface Pass {
@@ -247,24 +244,10 @@ export class Renderer {
   private terrain() {
     const gl = this.gl
     // One index buffer holds three densities of the same strip, each closed by skirts at both ends.
-    const ix: number[] = [],
-      lods: { first: number; count: number }[] = []
-    const quad = (a: number, b: number, c: number, d: number) => ix.push(a, b, d, b, c, d)
-    for (const step of [1, 2, 4]) {
-      const first = ix.length
-      for (let r = 0; r < 32; r += step) {
-        for (let c = 0; c < COLS - 1; c += step)
-          quad(r * COLS + c, r * COLS + c + step, (r + step) * COLS + c + step, (r + step) * COLS + c)
-      }
-      for (let c = 0; c < COLS - 1; c += step) {
-        quad(33 * COLS + c, 33 * COLS + c + step, c + step, c)
-        quad(32 * COLS + c, 32 * COLS + c + step, 34 * COLS + c + step, 34 * COLS + c)
-      }
-      lods.push({ first: first * 2, count: ix.length - first })
-    }
+    const { ix, lods } = this.game.stripMesh()
     this.stripLods = lods
     this.stripV = this.buffer(gl.ARRAY_BUFFER, STRIPS * STRIP_FLOATS * 4)
-    const indices = this.buffer(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(ix))
+    const indices = this.buffer(gl.ELEMENT_ARRAY_BUFFER, ix)
     this.strips = Array.from({ length: STRIPS }, (_, i) => {
       const vao = gl.createVertexArray()
       gl.bindVertexArray(vao)
@@ -275,21 +258,12 @@ export class Renderer {
       this.attrib(2, 4, STRIDE, i * STRIP_FLOATS + 6)
       return vao
     })
-    const at = new Float32Array(PX * PZ * 2),
-      pix: number[] = []
-    for (let j = 0; j < PZ; j++) {
-      for (let i = 0; i < PX; i++) {
-        const k = j * PX + i
-        at[k * 2] = i * 0.1
-        at[k * 2 + 1] = j * 0.1
-        if (i < PX - 1 && j < PZ - 1) pix.push(k, k + 1, k + PX, k + 1, k + PX + 1, k + PX)
-      }
-    }
+    const { v: at, ix: pix } = this.game.patchMesh()
     this.patchVao = gl.createVertexArray()
     gl.bindVertexArray(this.patchVao)
     this.buffer(gl.ARRAY_BUFFER, at)
     this.attrib(0, 2, 2, 0)
-    this.buffer(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(pix))
+    this.buffer(gl.ELEMENT_ARRAY_BUFFER, pix)
     this.patchCount = pix.length
     gl.bindVertexArray(null)
   }
@@ -298,11 +272,10 @@ export class Renderer {
     const gl = this.gl
     this.instV = this.buffer(gl.ARRAY_BUFFER, INST_MAX * INSTANCE_BYTES)
     this.puffV = this.buffer(gl.ARRAY_BUFFER, PUFFS * 48)
-    const lodded = new Set([0, 1, 3, 8, 15])
     this.props = []
     for (let kind = 0; kind < KINDS; kind++) {
       for (let lod = 0; lod < 3; lod++) {
-        if (lod && !lodded.has(kind)) {
+        if (lod && !game.e.jp_simplifies(kind)) {
           this.props.push(this.props[kind * 3])
           continue
         }

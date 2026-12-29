@@ -7,16 +7,12 @@ import { type Game, INST, U } from './module'
 import { Scenery } from './scenery'
 import { resortModule, Workspace } from './resort-module'
 import type { Shape } from './shape'
-import { type Country, heightAt, type Resort } from './resort'
+import { country, square, summit, textures } from './land'
+import { survey } from './survey'
+import { SECTORS } from './layout.gen'
+import type { Resort } from './resort'
 import type { Renderer } from './render'
 import * as S from './shaders'
-
-const QUADS = 32, // along each side of a square of ground
-  RAYS = 1440, // directions the country around is measured in
-  RINGS = 132,
-  SECTORS = 24,
-  CLOSE = 700, // metres from the middle of the map to the nearest ring, and to the furthest
-  AWAY = 33_000
 
 const MAP = `
 uniform highp usampler2D uHeight;  // centimetres
@@ -53,18 +49,6 @@ vec3 paved(vec3 col, vec3 p, vec3 n, float sun, float road) {
   return mix(col, withFog(vec3(0.085, 0.088, 0.096) * (0.75 + 0.5 * grain) * (sunCol.rgb * lit * sun + skyLight(n)), p), bare);
 }
 `
-
-/** A value of a square of country between its points. */
-function between({ cols, step, x0, z0 }: Country, v: ArrayLike<number>, x: number, z: number) {
-  const fx = Math.min(Math.max((x - x0) / step, 0), cols - 1.001),
-    fz = Math.min(Math.max((z - z0) / step, 0), cols - 1.001),
-    i = Math.floor(fx),
-    j = Math.floor(fz),
-    o = j * cols + i
-  const top = v[o] + (v[o + 1] - v[o]) * (fx - i),
-    low = v[o + cols] + (v[o + cols + 1] - v[o + cols]) * (fx - i)
-  return top + (low - top) * (fz - j)
-}
 
 const GROUND_VS =
   S.HEAD +
@@ -244,20 +228,9 @@ export class Hill {
     this.set(r.use('hillPatch'), 0)
     this.textures()
     // One square of ground, with a skirt around it.
-    const grid: number[] = [],
-      ix: number[] = [],
-      n = QUADS + 3
-    for (let j = 0; j < n; j++) {
-      for (let i = 0; i < n; i++) {
-        const a = Math.min(Math.max(i - 1, 0), QUADS),
-          b = Math.min(Math.max(j - 1, 0), QUADS)
-        grid.push(a / QUADS, b / QUADS, i === 0 || j === 0 || i === n - 1 || j === n - 1 ? 1 : 0)
-        const k = j * n + i
-        if (i < n - 1 && j < n - 1) ix.push(k, k + n, k + 1, k + 1, k + n, k + n + 1)
-      }
-    }
+    const { v, ix } = square(map)
     this.count = ix.length
-    this.ground = this.object(new Float32Array(grid), new Uint16Array(ix), [[0, 3, 3, 0]])
+    this.ground = this.object(v, ix, [[0, 3, 3, 0]])
     this.corners = gl.createBuffer()
     gl.bindBuffer(gl.ARRAY_BUFFER, this.corners)
     gl.bufferData(gl.ARRAY_BUFFER, this.scenery.tiles.byteLength, gl.DYNAMIC_DRAW)
@@ -265,11 +238,22 @@ export class Hill {
     gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 12, 0)
     gl.vertexAttribDivisor(1, 1)
     gl.bindVertexArray(null)
-    ;({ vao: this.far, sector: this.sector } = this.country())
-    this.peak = this.summit()
+    const workshop = new Workspace(),
+      horizon = country(map),
+      landscape = (v: Float32Array<ArrayBuffer>, ix: Uint32Array<ArrayBuffer>) =>
+        this.object(v, ix, [
+          [0, 3, 7, 0],
+          [1, 4, 7, 3],
+        ])
+    this.far = landscape(horizon.v, horizon.ix)
+    this.sector = horizon.sector
+    if (map.peak) {
+      const peak = summit(map.peak, map.base, workshop)
+      this.peak = { vao: landscape(peak.v, peak.ix), count: peak.ix.length, x: peak.x, z: peak.z }
+    } else this.peak = null
+    gl.bindVertexArray(null)
     this.buffer = gl.createBuffer()
     this.hooks = gl.createBuffer()
-    const workshop = new Workspace()
     const part = (shape: Shape) => {
       const { v, ix } = shape.build(workshop)
       const vao = this.object(v, ix, [
@@ -319,7 +303,7 @@ export class Hill {
 
   private textures() {
     const gl = this.gl,
-      { cols, rows, step, heights, across, groom, sun, sky } = this.map
+      { cols, rows, heights, across } = this.map
     const make = (unit: number, inside: number, soft: boolean) => {
       gl.activeTexture(gl.TEXTURE0 + unit)
       gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
@@ -339,172 +323,13 @@ export class Hill {
     make(8, gl.RG16F, true)
     make(9, gl.RGBA8, true)
     // A few rows at a time, so that a phone never holds all of it twice.
-    const [, east, south] = this.map.lean ?? [0, 0, 0]
-    const FEW = 128,
-      road = this.roads(),
-      slope = new Float32Array(cols * FEW * 2),
-      cover = new Uint8Array(cols * FEW * 4)
-    for (let top = 0; top < rows; top += FEW) {
-      const n = Math.min(FEW, rows - top)
-      for (let j = 0; j < n; j++) {
-        const row = (top + j) * cols,
-          above = Math.max(top + j - 1, 0) * cols,
-          below = Math.min(top + j + 1, rows - 1) * cols
-        for (let i = 0; i < cols; i++) {
-          const dx =
-              (heights[row + Math.min(i + 1, cols - 1)] - heights[row + Math.max(i - 1, 0)]) / (200 * step) + east,
-            dz = (heights[below + i] - heights[above + i]) / (200 * step) + south,
-            l = Math.sqrt(dx * dx + 1 + dz * dz),
-            o = j * cols + i
-          slope[o * 2] = -dx / l
-          slope[o * 2 + 1] = -dz / l
-          cover[o * 4] = groom[row + i]
-          cover[o * 4 + 1] = sun[row + i]
-          cover[o * 4 + 2] = sky[row + i]
-          cover[o * 4 + 3] = road[row + i]
-        }
-      }
+    textures(this.map, (top, n, slope, cover) => {
       gl.activeTexture(gl.TEXTURE8)
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, top, cols, n, gl.RG, gl.FLOAT, slope)
       gl.activeTexture(gl.TEXTURE9)
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, top, cols, n, gl.RGBA, gl.UNSIGNED_BYTE, cover)
-    }
+    })
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
-  }
-
-  /** How much asphalt shows at each point of the map. */
-  private roads() {
-    const { cols, rows, step, x0, z0, roads } = this.map,
-      out = new Uint8Array(cols * rows)
-    for (const { p, wide, clear } of roads) {
-      const reach = wide / 2 + 1
-      for (let n = 2; n < p.length; n += 2) {
-        const [ax, az, bx, bz] = p.slice(n - 2, n + 2),
-          [dx, dz] = [bx - ax, bz - az],
-          l2 = dx * dx + dz * dz || 1
-        const from = (a: number, b: number, c: number) => Math.max(Math.ceil((Math.min(a, b) - reach - c) / step), 0),
-          to = (a: number, b: number, c: number, most: number) =>
-            Math.min(Math.floor((Math.max(a, b) + reach - c) / step), most - 1)
-        for (let j = from(az, bz, z0); j <= to(az, bz, z0, rows); j++) {
-          for (let i = from(ax, bx, x0); i <= to(ax, bx, x0, cols); i++) {
-            const x = x0 + i * step - ax,
-              z = z0 + j * step - az,
-              t = Math.min(Math.max((x * dx + z * dz) / l2, 0), 1),
-              k = Math.min((reach - Math.hypot(x - dx * t, z - dz * t)) / 2, 1),
-              o = j * cols + i
-            if (k > 0) out[o] = Math.max(out[o], k * clear * 255)
-          }
-        }
-      }
-    }
-    return out
-  }
-
-  /** The country out to 33 km, as rings around the middle of the map that are closer together near it. */
-  private country() {
-    const { far, peak, x0, z0, cols, rows, step, base } = this.map,
-      mx = x0 + ((cols - 1) * step) / 2,
-      mz = z0 + ((rows - 1) * step) / 2
-    const read = (x: number, z: number) => between(far, far.heights, x, z)
-    // The country is measured more coarsely than the map, so close to the map it is bent to meet it.
-    const meet = (x: number, z: number) => {
-      const qx = Math.min(Math.max(x, x0), x0 + (cols - 1) * step),
-        qz = Math.min(Math.max(z, z0), z0 + (rows - 1) * step),
-        near = 1 - Math.hypot(x - qx, z - qz) / 400
-      return near > 0 ? (heightAt(this.map, qx, qz) + base - read(qx, qz)) * near : 0
-    }
-    const v = new Float32Array((RAYS + SECTORS) * RINGS * 7),
-      ix: number[] = [],
-      each = RAYS / SECTORS
-    let o = 0
-    for (let s = 0; s < SECTORS; s++) {
-      const first = o / 7
-      for (let a = 0; a <= each; a++) {
-        const t = ((s * each + a) / RAYS) * Math.PI * 2
-        for (let k = 0; k < RINGS; k++) {
-          const d = CLOSE * (AWAY / CLOSE) ** (k / (RINGS - 1)),
-            x = mx + Math.sin(t) * d,
-            z = mz - Math.cos(t) * d
-          const y = read(x, z),
-            e = Math.max(far.step, d * 0.02),
-            gx = (read(x + e, z) - read(x - e, z)) / (2 * e),
-            gz = (read(x, z + e) - read(x, z - e)) / (2 * e),
-            l = Math.hypot(gx, 1, gz)
-          // The map covers its own ground, so whatever lies under it is sunk out of sight.
-          const over = Math.min(x - x0, x0 + (cols - 1) * step - x, z - z0, z0 + (rows - 1) * step - z)
-          // Lake Toya lies at 84 m and the sea at 0, and both are level.
-          const water = (y < 0.5 || Math.abs(y - 84) < 0.6) && gx === 0 && gz === 0
-          // Farmland is level and bare. Forest covers the slopes up to about 1,200 m, where Yotei and its like go white.
-          const steep = (Math.atan(Math.hypot(gx, gz)) * 180) / Math.PI,
-            wood = far.wood
-              ? 2 + between(far, far.wood, x, z) / 255
-              : Math.min(Math.max((steep - 1.5) / 7, 0), 1) * (1 - Math.min(Math.max((y - 1000) / 450, 0), 1))
-          // The peak has a model of its own, a little way in from its edge.
-          const under = peak
-            ? Math.min(
-                x - peak.x0,
-                peak.x0 + (peak.cols - 1) * peak.step - x,
-                z - peak.z0,
-                peak.z0 + (peak.cols - 1) * peak.step - z,
-              ) - 300
-            : 0
-          v.set(
-            [
-              x,
-              y +
-                meet(x, z) -
-                base -
-                (over > 0 ? Math.min(over * 0.15, 60) : 0) -
-                (under > 0 ? Math.min(under * 0.3, 150) : 0),
-              z,
-              -gx / l,
-              -gz / l,
-              wood,
-              water ? 1 : 0,
-            ],
-            o,
-          )
-          o += 7
-          if (a < each && k < RINGS - 1) {
-            const p = first + a * RINGS + k
-            ix.push(p, p + RINGS, p + 1, p + 1, p + RINGS, p + RINGS + 1)
-          }
-        }
-      }
-    }
-    const vao = this.object(v, new Uint32Array(ix), [
-      [0, 3, 7, 0],
-      [1, 4, 7, 3],
-    ])
-    this.gl.bindVertexArray(null)
-    return { vao, sector: ix.length / SECTORS }
-  }
-
-  /** The mountain across the valley, as a grid. */
-  private summit() {
-    const { peak, base } = this.map
-    if (!peak) return null
-    const { cols, step, x0, z0, heights, wood } = peak,
-      v = new Float32Array(cols * cols * 7),
-      ix: number[] = []
-    for (let j = 0; j < cols; j++) {
-      for (let i = 0; i < cols; i++) {
-        const o = j * cols + i,
-          at = (a: number, b: number) =>
-            heights[Math.min(Math.max(j + b, 0), cols - 1) * cols + Math.min(Math.max(i + a, 0), cols - 1)],
-          gx = (at(1, 0) - at(-1, 0)) / (2 * step),
-          gz = (at(0, 1) - at(0, -1)) / (2 * step),
-          l = Math.hypot(gx, 1, gz)
-        v.set([x0 + i * step, heights[o] - base, z0 + j * step, -gx / l, -gz / l, 2 + (wood?.[o] ?? 0) / 255, 0], o * 7)
-        if (i < cols - 1 && j < cols - 1) ix.push(o, o + cols, o + 1, o + 1, o + cols, o + cols + 1)
-      }
-    }
-    const vao = this.object(v, new Uint32Array(ix), [
-      [0, 3, 7, 0],
-      [1, 4, 7, 3],
-    ])
-    this.gl.bindVertexArray(null)
-    return { vao, count: ix.length, x: x0 + ((cols - 1) * step) / 2, z: z0 + ((cols - 1) * step) / 2 }
   }
 
   private set(u: Record<string, WebGLUniformLocation | null>, reach: number) {
@@ -527,27 +352,26 @@ export class Hill {
     const u = use('far')
     gl.uniform2f(u.uRange, 20, 60_000)
     gl.bindVertexArray(this.far)
-    // Which way the camera looks, and how much of the circle it sees.
-    const look = Math.atan2(f[U.basis + 8], -f[U.basis + 10]),
-      // Looking down, the picture takes in the ground on every side.
-      half = f[U.basis + 9] < -0.45 ? Math.PI : Math.atan(f[U.basis + 3] * f[U.basis + 7] * 1.1) + 0.25
+    const { peak } = this,
+      mask = survey(this.map).work.e.jp_horizon(
+        f[U.basis + 8],
+        f[U.basis + 9],
+        f[U.basis + 10],
+        f[U.basis + 3] * f[U.basis + 7],
+        (peak?.x ?? 0) - f[U.org] - f[U.eye],
+        (peak?.z ?? 0) - (f[U.org + 2] + f[U.eye + 2]),
+      )
     for (let s = 0; s < SECTORS; s++) {
-      const off = ((s + 0.5) / SECTORS) * Math.PI * 2 - look
-      if (Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > half + Math.PI / SECTORS + 0.6) continue
+      if (!(mask & (1 << s))) continue
       gl.drawElements(gl.TRIANGLES, this.sector, gl.UNSIGNED_INT, s * this.sector * 4)
       this.r.calls++
       this.r.tris += this.sector / 3
     }
-    const { peak } = this
-    if (peak) {
-      const off = Math.atan2(peak.x - f[U.org] - f[U.eye], f[U.org + 2] + f[U.eye + 2] - peak.z) - look
-      // It fills up to a quarter of the circle on each side of its middle.
-      if (Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < half + 0.8) {
-        gl.bindVertexArray(peak.vao)
-        gl.drawElements(gl.TRIANGLES, peak.count, gl.UNSIGNED_INT, 0)
-        this.r.calls++
-        this.r.tris += peak.count / 3
-      }
+    if (peak && mask & (1 << SECTORS)) {
+      gl.bindVertexArray(peak.vao)
+      gl.drawElements(gl.TRIANGLES, peak.count, gl.UNSIGNED_INT, 0)
+      this.r.calls++
+      this.r.tris += peak.count / 3
     }
     gl.clear(gl.DEPTH_BUFFER_BIT)
   }

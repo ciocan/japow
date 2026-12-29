@@ -1,0 +1,73 @@
+namespace japow
+
+// Indices for the three densities of a strip and the small patch around the board.
+// Both reuse the strip buffer while the page is setting up WebGL.
+priv fn square_indices(mut out: [u16], at: u64, a: u64, b: u64, c: u64, d: u64) {
+    out[at] = a.to_u16()
+    out[at+1] = b.to_u16()
+    out[at+2] = d.to_u16()
+    out[at+3] = b.to_u16()
+    out[at+4] = c.to_u16()
+    out[at+5] = d.to_u16()
+}
+
+@export("jp_strip_mesh")
+pub fn strip_mesh(mut out: [u16]) -> u32 {
+    // The first three entries are the index counts. Skirts close the gaps between strips.
+    let at: u64 = 3
+    let rows = CELLS.to_u64()
+    let step: u64 = 1
+    for level in 0..3u64 {
+        let start = at
+        for j in 0..rows/step {
+            for i in 0..(COLS-1)/step {
+                let p = (j*COLS+i)*step
+                square_indices(mut out,at,p,p+step,p+step*COLS+step,p+step*COLS)
+                at += 6
+            }
+        }
+        for i in 0..(COLS-1)/step {
+            let c = i*step
+            let a = (rows+1)*COLS+c
+            let b = rows*COLS+c
+            let end = (rows+2)*COLS+c
+            square_indices(mut out,at,a,a+step,c+step,c)
+            square_indices(mut out,at+6,b,b+step,end+step,end)
+            at += 12
+        }
+        out[level] = (at-start).to_u16()
+        step *= 2
+    }
+    at.to_u32()
+}
+
+@export("jp_patch_mesh")
+pub fn patch_mesh(mut v: [f32], mut ix: [u16]) -> u32 {
+    let nx = PATCH_U.to_u64()*10+1
+    let nz = PATCH_S.to_u64()*10+1
+    let at: u64 = 0
+    v[0] = (2*nx*nz).to_f32()
+    for j in 0..nz {
+        for i in 0..nx {
+            let k = j*nx+i
+            v[k*2+1] = (i.to_f64()*0.1).to_f32()
+            v[k*2+2] = (j.to_f64()*0.1).to_f32()
+            if i+1 == nx || j+1 == nz { continue }
+            square_indices(mut ix,at,k,k+1,k+nx+1,k+nx)
+            at += 6
+        }
+    }
+    at.to_u32()
+}
+
+@export("jp_simplifies")
+pub fn simplifies(kind: u32) -> u32 {
+    if kind == FIR || kind == BIRCH || kind == TORII || kind == GHOST || kind == FENCE { 1 } else { 0 }
+}
+
+test "all three densities close both ends of a strip" {
+    let ix = [0u16; 60000]
+    let used = strip_mesh(mut ix)
+    assert ix[0] == 34*188*6 && ix[1] == 18*94*6 && ix[2] == 10*47*6
+    for i in 3u64..used.to_u64() { assert ix[i].to_u64() < COLS*35 }
+}
