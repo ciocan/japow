@@ -27,17 +27,60 @@ interface Exports {
   __wasm_call_ctors?: () => void
   blood_alloc: (bytes: number, align: number) => number
   blood_free: (at: number, bytes: number) => void
+  jp_thumb_size: () => number
+  jp_down: (c: number, thumb: number, right: number, air: number, x: number, y: number, time: number) => void
+  jp_drag: (
+    c: number,
+    thumb: number,
+    right: number,
+    air: number,
+    x: number,
+    y: number,
+    time: number,
+    lock: number,
+  ) => number
+  jp_input: (c: number, thumb: number, dt: number, left: number, right: number, air: number, lock: number) => number
+  jp_record_size: () => number
+  jp_record_reset: (r: number) => void
+  jp_capture: (r: number, dt: number, steer: number, hold: number, flags: number) => void
+  jp_record_length: (r: number) => number
+  jp_record_dt: (r: number) => number
+  jp_record_steer: (r: number) => number
+  jp_measure: (moves: number, n: number, out: number, m: number) => void
+  jp_session_size: () => number
+  jp_fresh: (session: number) => number
+  jp_hints: (session: number, past: number) => number
+  jp_outcome: (session: number, state: number, now: number) => number
+  jp_again: (session: number, now: number) => number
+  jp_can_skip: (state: number) => number
+  jp_daily: (days: number) => number
+  jp_target: (best: number, dailyBest: number, daily: number, today: number) => number
+  jp_records: (at: number, n: number, daily: number, today: number) => void
+  jp_kmh: (speed: number) => number
+  jp_coach_size: () => number
+  jp_coach_reset: (coach: number) => void
+  jp_lesson: (
+    coach: number,
+    counts: number,
+    n: number,
+    dt: number,
+    metres: number,
+    wear: number,
+    saves: number,
+    flock: number,
+    chain: number,
+    chunk: number,
+  ) => number
+  jp_step: (...args: number[]) => void
+  jp_initial: (state: number, stage: number, n: number) => number
+  jp_prepare: (state: number, stage: number, n: number) => number
   jp_controls_size: () => number
   jp_clear: (c: number) => void
   jp_touch: (c: number, right: number, air: number) => void
   jp_key: (c: number, button: number, on: number, repeat: number, air: number) => void
   jp_reach: (short: number) => number
-  jp_slide: (c: number, dx: number, dy: number, x: number, y: number, centre: number, lock: number) => number
   jp_pull: (c: number) => number
-  jp_flick: (c: number, dx: number, dy: number, air: number) => void
-  jp_take: (c: number, dt: number, left: number, x: number, right: number, air: number) => number
   jp_steer: (c: number) => number
-  jp_record: (out: number, n: number, dt: number, steer: number, hold: number, flags: number) => number
   jp_timing_size: () => number
   jp_elapsed: (t: number, ms: number) => number
   jp_real_time: (t: number) => number
@@ -399,9 +442,31 @@ export class Game {
     return this.e.jp_build(this.state, this.at.stage, SIZES.stage, rows)
   }
 
-  frame(dt: number, steer: number, hold: number, flags: number, aspect: number, far: number, detail: number) {
-    const a = this.at
-    this.e.jp_frame(
+  prepare(initial = false) {
+    return (initial ? this.e.jp_initial : this.e.jp_prepare)(this.state, this.at.stage, SIZES.stage)
+  }
+
+  canSkip() {
+    return !!this.e.jp_can_skip(this.state)
+  }
+
+  outcome(session: number, now: number) {
+    return this.e.jp_outcome(session, this.state, now)
+  }
+
+  frame(
+    dt: number,
+    steer: number,
+    hold: number,
+    flags: number,
+    aspect: number,
+    far: number,
+    detail: number,
+    recording?: number,
+  ) {
+    const a = this.at,
+      advance = recording === undefined ? this.e.jp_frame : this.e.jp_step
+    advance(
       this.state,
       a.trail,
       SIZES.trail,
@@ -422,8 +487,21 @@ export class Game {
       SIZES.patch,
       a.draws,
       SIZES.draws,
+      recording ?? 0,
     )
     this.refresh()
+  }
+
+  /** Duration and changes of steering direction per second. */
+  measure(moves: Uint8Array) {
+    const bytes = 16 + moves.length,
+      p = this.alloc(bytes)
+    new Uint8Array(this.e.memory.buffer, p + 16, moves.length).set(moves)
+    this.e.jp_measure(p + 16, moves.length, p, 2)
+    const [secs, turns] = new Float64Array(this.e.memory.buffer, p, 2)
+    this.e.blood_free(p, bytes)
+    this.refresh()
+    return { secs, turns }
   }
 
   /** Ride a recording from the start, without the picture. */

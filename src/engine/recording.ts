@@ -1,64 +1,30 @@
-// What a player did in a run, frame by frame. The server rides it again to find the score, so the game has to be given
-// exactly what is written here: `Recorder.take` rounds the controls first and the ride gets the rounded ones.
-
-import { MAX_FRAMES, MOVE, TICK, type Game } from './module'
+// Blood records the same rounded controls that reach the board. The browser compresses the bytes for the server.
+import { MAX_FRAMES, MOVE, type Game } from './module'
 export { MAX_FRAMES }
 
 export class Recorder {
-  private bytes = new DataView(new ArrayBuffer(MOVE * 8192))
-  private frames = 0
-  private readonly at: number
+  readonly at: number
 
   constructor(private readonly game: Game) {
-    this.at = game.reserve(3 * 8)
+    this.at = game.reserve(game.e.jp_record_size())
   }
 
   reset() {
-    this.frames = 0
-    new Float64Array(this.game.e.memory.buffer, this.at, 3).fill(0)
+    this.game.e.jp_record_reset(this.at)
   }
 
-  /** Write the four bytes from Blood. The first double keeps the fraction of a tick left for next time. */
+  /** Capture one move without drawing a frame. */
   take(dt: number, steer: number, hold: number, flags: number) {
-    const { e } = this.game,
-      move = e.jp_record(this.at, 3, dt, steer, hold, flags),
-      rounded = new Float64Array(e.memory.buffer, this.at, 3)
-    if (this.frames < MAX_FRAMES) {
-      const at = this.frames * MOVE
-      if (at === this.bytes.byteLength) {
-        const more = new Uint8Array(at * 2)
-        more.set(new Uint8Array(this.bytes.buffer))
-        this.bytes = new DataView(more.buffer)
-      }
-      this.bytes.setUint32(at, move, true)
-    }
-    this.frames++
-    return { dt: rounded[1], steer: rounded[2] }
+    const { e } = this.game
+    e.jp_capture(this.at, dt, steer, hold, flags)
+    return { dt: e.jp_record_dt(this.at), steer: e.jp_record_steer(this.at) }
   }
 
   get moves() {
-    return this.frames > MAX_FRAMES ? null : new Uint8Array(this.bytes.buffer.slice(0, this.frames * MOVE))
+    const { e } = this.game,
+      n = e.jp_record_length(this.at)
+    return n < 0 ? null : new Uint8Array(e.memory.buffer.slice(this.at, this.at + n))
   }
-}
-
-/** Seconds that a recording lasts, and how often a second its steering turns back on itself. */
-export function measure(moves: Uint8Array) {
-  let ticks = 0,
-    turns = 0,
-    way = 0,
-    from = 0
-  for (let i = 0; i < moves.length; i += MOVE) {
-    ticks += moves[i] + moves[i + 1] * 256
-    const steer = (moves[i + 2] << 24) >> 24
-    // A resting thumb trembles by a step or two, which is not a turn.
-    if (Math.abs(steer - from) < 6) continue
-    const now = Math.sign(steer - from)
-    if (way && now !== way) turns++
-    way = now
-    from = steer
-  }
-  const secs = ticks / TICK
-  return { secs, turns: secs ? turns / secs : 0 }
 }
 
 const PLAIN = 0,

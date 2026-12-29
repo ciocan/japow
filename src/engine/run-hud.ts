@@ -3,7 +3,7 @@
 
 import { Coach } from './coach'
 import { find, mark, nameSlide, nameTrick, replay } from './hud'
-import { E, RIDING, type GameEvent, type Readout } from './module'
+import { E, RIDING, type Game, type GameEvent, type Readout } from './module'
 import { GREAT_M } from './records'
 
 /** Classes for the elements made here. */
@@ -43,10 +43,12 @@ export class RunHud {
 
   /** `teach` turns the coaching on. The playtest builds go without, so that they measure the game and not the words. */
   constructor(
+    game: Game,
     app: HTMLElement,
     private readonly teach: boolean,
   ) {
     this.coach = new Coach(
+      game,
       this.counts,
       () => app.hasAttribute('data-touched') || matchMedia('(pointer: coarse)').matches,
     )

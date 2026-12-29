@@ -15,6 +15,7 @@ export const SPIN_LEFT = 8
 export const SPIN_RIGHT = 16
 export const GRAB = 32
 export const MAX_FRAMES = 90000
+export const GREAT_M = 1200
 export const TICK = 10000
 export const LOCK = 127
 export const UNI = 904

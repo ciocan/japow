@@ -1,6 +1,6 @@
 namespace japow
 
-// Keys use their trick bits. The browser owns the pointers and sends the distance moved in the last 110 ms.
+// Keys use their trick bits. The browser sends pointer samples as they arrive.
 pub const JUMP: u32 = 1
 pub const BACK: u32 = 2
 pub const FRONT: u32 = 4
@@ -51,7 +51,6 @@ pub fn touch(mut c: Controls, right: u32, air: u32) {
 @export("jp_reach")
 pub fn reach(short: f64) -> f64 { std.num.clamp(short * 0.13, 40.0, 64.0) }
 
-@export("jp_slide")
 pub fn slide(mut c: Controls, dx: f64, dy: f64, x: f64, y: f64, centre: f64, lock: f64) -> f64 {
     if !c.pull && dy > 38.0 && dy > std.f64.abs(dx) * 1.6 {
         c.pull = true
@@ -68,7 +67,6 @@ pub fn slide(mut c: Controls, dx: f64, dy: f64, x: f64, y: f64, centre: f64, loc
 @export("jp_pull")
 pub fn pulling(c: Controls) -> u32 { if c.pull { 1 } else { 0 } }
 
-@export("jp_flick")
 pub fn flick(mut c: Controls, dx: f64, dy: f64, air: u32) {
     let far = std.num.max(std.f64.abs(dx),std.f64.abs(dy))
     if !c.flicked && far > 24.0 {
@@ -81,7 +79,6 @@ pub fn flick(mut c: Controls, dx: f64, dy: f64, air: u32) {
     } else if far < 8.0 { c.flicked = false }
 }
 
-@export("jp_take")
 pub fn take(mut c: Controls, dt: f64, left: u32, x: f64, right: u32, air: u32) -> u32 {
     let want: f64 = 0.0
     if left != 0 {
@@ -108,7 +105,6 @@ pub const MAX_FRAMES: u64 = 90000
 pub const TICK: u64 = 10000
 pub const LOCK: u64 = 127
 
-@export("jp_record")
 pub fn write_move(mut out: [f64], dt: f64, steer: f64, hold: u32, flags: u32) -> u32 {
     let exact = (dt + out[0]) * TICK.to_f64()
     let ticks = std.num.clamp(std.f64.floor(exact+0.5), 5.0, 500.0)
@@ -118,4 +114,107 @@ pub fn write_move(mut out: [f64], dt: f64, steer: f64, hold: u32, flags: u32) ->
     out[2] = angle / LOCK.to_f64()
     let byte = if angle < 0.0 { angle+256.0 } else { angle }
     ticks.to_u32() | (byte.to_u32() << 16) | ((hold | (flags << 2)) << 24)
+}
+
+// Keep the moves first so the browser can copy just the used bytes for the board.
+@repr(C)
+pub struct Recording {
+    moves: [u32; 90000]
+    rounded: [f64; 3]
+    frames: u64
+}
+
+@export("jp_record_size")
+pub fn record_size() -> u32 { std.mem.size_of<Recording>().to_u32() }
+
+@export("jp_record_reset")
+pub fn record_reset(mut r: Recording) {
+    r.frames = 0
+    r.rounded = [0.0f64; 3]
+}
+
+@export("jp_capture")
+pub fn capture(mut r: Recording, dt: f64, steer: f64, hold: u32, flags: u32) {
+    let bits = write_move(mut r.rounded, dt, steer, hold, flags)
+    if r.frames < MAX_FRAMES { r.moves[r.frames] = bits }
+    r.frames += 1
+}
+
+@export("jp_record_length")
+pub fn record_length(r: Recording) -> i32 {
+    if r.frames > MAX_FRAMES { -1 } else { (r.frames * MOVE).to_i32() }
+}
+
+@export("jp_record_dt")
+pub fn record_dt(r: Recording) -> f64 { r.rounded[1] }
+
+@export("jp_record_steer")
+pub fn record_steer(r: Recording) -> f64 { r.rounded[2] }
+
+fn turn_at(byte: u8) -> i32 {
+    let n = byte.to_i32()
+    if n > 127 { n - 256 } else { n }
+}
+
+@export("jp_measure")
+pub fn measure(moves: [u8], mut out: [f64]) {
+    let ticks: u32 = 0
+    let turns: u32 = 0
+    let way: i32 = 0
+    let from: i32 = 0
+    for i in 0..moves.len()/MOVE {
+        let o = i * MOVE
+        ticks += moves[o].to_u32() + moves[o+1].to_u32()*256
+        let angle = turn_at(moves[o+2])
+        // A resting thumb trembles by a step or two, which is not a turn.
+        if angle-from > -6 && angle-from < 6 { continue }
+        let now: i32 = if angle > from { 1 } else { -1 }
+        if way != 0 && way != now { turns += 1 }
+        way = now
+        from = angle
+    }
+    out[0] = ticks.to_f64()/TICK.to_f64()
+    out[1] = if ticks == 0 { 0.0 } else { turns.to_f64()/out[0] }
+}
+
+// At 1000 samples per second the last 110 ms still fit in one ring per thumb.
+@derive(Copy)
+@repr(C)
+pub struct Sample { x: f64, y: f64, time: f64 }
+
+@repr(C)
+pub struct Thumb {
+    trail: [Sample; 128]
+    first: u64
+    last: u64
+    centre: f64
+}
+
+@export("jp_thumb_size")
+pub fn thumb_size() -> u32 { std.mem.size_of<Thumb>().to_u32() }
+
+@export("jp_down")
+pub fn down(mut c: Controls, mut t: Thumb, right: u32, air: u32, x: f64, y: f64, time: f64) {
+    t.first = 0
+    t.last = 0
+    t.centre = x
+    t.trail[0] = Sample { x, y, time }
+    touch(mut c, right, air)
+}
+
+@export("jp_drag")
+pub fn drag(mut c: Controls, mut t: Thumb, right: u32, air: u32, x: f64, y: f64, time: f64, lock: f64) -> f64 {
+    t.last += 1
+    if t.last-t.first >= 128 { t.first += 1 }
+    t.trail[t.last % 128] = Sample { x, y, time }
+    while t.last > t.first+1 && time-t.trail[t.first % 128].time > 110.0 { t.first += 1 }
+    let old = t.trail[t.first % 128]
+    if right == 0 { t.centre = slide(mut c, x-old.x, y-old.y, x, y, t.centre, lock) }
+    else { flick(mut c, x-old.x, y-old.y, air) }
+    t.centre
+}
+
+@export("jp_input")
+pub fn input(mut c: Controls, t: Thumb, dt: f64, left: u32, right: u32, air: u32, lock: f64) -> u32 {
+    take(mut c, dt, left, (t.trail[t.last % 128].x-t.centre)/lock, right, air)
 }

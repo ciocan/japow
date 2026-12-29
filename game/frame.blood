@@ -179,6 +179,29 @@ pub fn build(mut g: Game, mut stage: [f32], budget: u32) -> i32 {
     g.ground.build(mut g.grove, mut stage, g.seed, last, if budget < room { budget } else { room })
 }
 
+// Both the page and the judge build the same rows before each move.
+// Four rows can finish at most one strip.
+@export("jp_prepare")
+pub fn prepare(mut g: Game, mut stage: [f32]) -> i32 {
+    build(mut g, mut stage, 0)
+    let ready: i32 = -1
+    for _ in 0..2u32 {
+        let k = build(mut g, mut stage, 2)
+        if k == -2 { break }
+        if k >= 0 { ready = k }
+    }
+    ready
+}
+
+@export("jp_initial")
+pub fn initial(mut g: Game, mut stage: [f32]) -> i32 {
+    for _ in 0..4000u32 {
+        let k = build(mut g, mut stage, 64)
+        if k != -1 { return k }
+    }
+    -2
+}
+
 /// Advance by `dt` seconds and describe the picture. `flags`: 1 jump, 2 backflip, 4 front flip.
 /// `hold`: 1 while a thumb is down, 2 while it is pulled back to press the tail.
 /// `far` is the draw distance for props in metres and `detail` scales where models simplify.
@@ -194,6 +217,17 @@ pub fn frame(
     g.show(mut uni, mut inst, mut puffs, mut patch, mut draws, clamp(far, 60.0, 440.0), clamp(detail, 0.3, 2.0))
 }
 
+/// Only recorded controls reach the ride. The judge reads the same controls back below.
+@export("jp_step")
+pub fn step(
+    mut g: Game, mut px: [f32], dt: f64, steer: f64, hold: u32, flags: u32, aspect: f32, far: f32, detail: f32,
+    mut uni: [f32], mut inst: [f32], mut puffs: [f32], mut patch: [f32], mut draws: [i32], mut r: Recording,
+) {
+    capture(mut r, dt, steer, hold, flags)
+    frame(mut g, mut px, r.rounded[1].to_f32(), r.rounded[2].to_f32(), hold.to_f32(), flags, aspect, far, detail,
+        mut uni, mut inst, mut puffs, mut patch, mut draws)
+}
+
 /// Bytes in one frame of a recording: the time step in tenths of a millisecond (two bytes, low one first), the
 /// steering from -127 to 127, and the buttons, which are `hold` in two bits and then `flags`.
 const MOVE: u64 = 4
@@ -205,22 +239,21 @@ const MOVE: u64 = 4
 pub fn replay(mut g: Game, mut px: [f32], mut stage: [f32], seed: u32, mode: u32, moves: [u8], mut out: [f32]) -> u32 {
     if px.len() < (TRAIL_N * TRAIL_N * 2).to_u64() || stage.len() < STRIP_FLOATS * 2 || out.len() < 5 { return 0 }
     start(mut g, seed, mode)
-    for _ in 0..4000u32 { if build(mut g, mut stage, 64) == -2 { break } }
+    for _ in 0..4000u32 { if initial(mut g, mut stage) == -2 { break } }
     let n = moves.len() / MOVE
     let used: u32 = 0
     for i in 0..n {
-        build(mut g, mut stage, 0)
-        for _ in 0..2u32 { if build(mut g, mut stage, 2) == -2 { break } }
+        prepare(mut g, mut stage)
         let o = i * MOVE
         let ticks = moves[o].to_u32() + moves[o + 1].to_u32() * 256
-        let turn = moves[o + 2].to_i32()
+        let turn = turn_at(moves[o + 2])
         let keys = moves[o + 3].to_u32()
-        let steer = (if turn > 127 { turn - 256 } else { turn }).to_f32() / 127.0
-        g.advance(mut px, ticks.to_f32() / 10000.0, steer, (keys & 3).to_f32(), keys >> 2, 0.5)
+        let steer = turn.to_f32() / LOCK.to_f32()
+        g.advance(mut px, ticks.to_f32() / TICK.to_f32(), steer, (keys & 3).to_f32(), keys >> 2, 0.5)
         used += 1
-        if g.mode == OVER && g.clock > 0.75 { break }
+        if finished(g) { break }
     }
-    out[0] = if g.mode == OVER && g.clock > 0.75 { 1.0 } else { 0.0 }
+    out[0] = if finished(g) { 1.0 } else { 0.0 }
     out[1] = g.score
     out[2] = -g.r.p.z - g.start
     out[3] = g.how.to_f32()

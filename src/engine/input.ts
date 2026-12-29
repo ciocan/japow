@@ -26,29 +26,13 @@ const BUTTONS: Record<Key, number> = { up: BACK, down: FRONT, left: SPIN_LEFT, r
 /** Whether a key is going into a text field, and so is not for the game. */
 export const typing = (e: KeyboardEvent) => e.target instanceof HTMLInputElement
 
-/** Movement over the last tenth of a second. */
-class Thumb {
-  readonly id: number
+/** The readout draws the thumbs at their current positions and marks where they started. */
+interface Thumb {
+  id: number
   x: number
   y: number
   x0: number
   y0: number
-  private readonly trail: { x: number; y: number; t: number }[]
-
-  constructor(e: PointerEvent) {
-    this.id = e.pointerId
-    this.x0 = this.x = e.clientX
-    this.y0 = this.y = e.clientY
-    this.trail = [{ x: this.x, y: this.y, t: e.timeStamp }]
-  }
-
-  move(e: PointerEvent) {
-    this.x = e.clientX
-    this.y = e.clientY
-    this.trail.push({ x: this.x, y: this.y, t: e.timeStamp })
-    while (this.trail.length > 2 && e.timeStamp - this.trail[0].t > 110) this.trail.shift()
-    return [this.x - this.trail[0].x, this.y - this.trail[0].y] as const
-  }
 }
 
 export class Input {
@@ -56,6 +40,7 @@ export class Input {
   left: Thumb | null = null // the thumb on the snow
   right: Thumb | null = null // the thumb in the air
   device: Device = 'desktop'
+  private readonly thumbs: { left: number; right: number }
   private readonly controls: number
 
   constructor(
@@ -64,6 +49,8 @@ export class Input {
     private readonly game: Game,
   ) {
     this.controls = game.reserve(game.e.jp_controls_size())
+    const bytes = game.e.jp_thumb_size()
+    this.thumbs = { left: game.reserve(bytes), right: game.reserve(bytes) }
     target.addEventListener('pointerdown', (e) => this.down(e), { signal })
     target.addEventListener('pointermove', (e) => this.move(e), { signal })
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
@@ -90,25 +77,40 @@ export class Input {
     const side = e.clientX < innerWidth / 2 ? 'left' : 'right'
     this.device = e.pointerType === 'touch' ? 'mobile' : 'desktop'
     if (this[side]) return
-    this[side] = new Thumb(e)
+    this[side] = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY }
     try {
       ;(e.target as Element).setPointerCapture(e.pointerId)
     } catch {
       /* a synthetic pointer cannot be captured */
     }
     // The jump goes on touch, not on release, so it never feels late. A flick right after adds the trick.
-    this.game.e.jp_touch(this.controls, Number(side === 'right'), Number(this.air))
+    this.game.e.jp_down(
+      this.controls,
+      this.thumbs[side],
+      Number(side === 'right'),
+      Number(this.air),
+      e.clientX,
+      e.clientY,
+      e.timeStamp,
+    )
   }
 
   private move(e: PointerEvent) {
-    const { left, right } = this
-    if (left?.id === e.pointerId) {
-      const [dx, dy] = left.move(e)
-      left.x0 = this.game.e.jp_slide(this.controls, dx, dy, left.x, left.y, left.x0, this.reach)
-    } else if (right?.id === e.pointerId) {
-      const [dx, dy] = right.move(e)
-      this.game.e.jp_flick(this.controls, dx, dy, Number(this.air))
-    }
+    const side = this.left?.id === e.pointerId ? 'left' : this.right?.id === e.pointerId ? 'right' : null
+    if (!side) return
+    const thumb = this[side]!
+    thumb.x = e.clientX
+    thumb.y = e.clientY
+    thumb.x0 = this.game.e.jp_drag(
+      this.controls,
+      this.thumbs[side],
+      Number(side === 'right'),
+      Number(this.air),
+      thumb.x,
+      thumb.y,
+      e.timeStamp,
+      this.reach,
+    )
   }
 
   private up(e: PointerEvent) {
@@ -134,8 +136,15 @@ export class Input {
 
   /** Read this frame's controls and clear the one-shot ones. */
   take(dt: number) {
-    const x = this.left ? (this.left.x - this.left.x0) / this.reach : 0,
-      bits = this.game.e.jp_take(this.controls, dt, Number(!!this.left), x, Number(!!this.right), Number(this.air))
+    const bits = this.game.e.jp_input(
+      this.controls,
+      this.thumbs.left,
+      dt,
+      Number(!!this.left),
+      Number(!!this.right),
+      Number(this.air),
+      this.reach,
+    )
     return { steer: this.game.e.jp_steer(this.controls), hold: bits & 3, flags: bits >>> 2 }
   }
 }

@@ -1,0 +1,127 @@
+namespace japow
+
+// A session spans the title ride and every run until the page closes.
+@derive(Default)
+@repr(C)
+pub struct Session {
+    runs: u32
+    ended: bool
+    shown: f64
+}
+
+@export("jp_session_size")
+pub fn session_size() -> u32 { std.mem.size_of<Session>().to_u32() }
+
+@export("jp_fresh")
+pub fn fresh_run(mut s: Session) -> u32 {
+    s.ended = false
+    s.runs += 1
+    s.runs
+}
+
+@export("jp_hints")
+pub fn hints(s: Session, past: u32) -> u32 {
+    let pads: u32 = if s.runs < 6 && past < 8 { 1 } else { 0 }
+    pads | (if s.runs < 5 { 2 } else { 0 })
+}
+
+fn finished(g: Game) -> bool { g.mode == OVER && g.clock > 0.75 }
+
+@export("jp_outcome")
+pub fn outcome(mut s: Session, g: Game, now: f64) -> u32 {
+    if !s.ended && finished(g) {
+        s.ended = true
+        s.shown = now
+        return 1
+    }
+    // Send the title back up before the mountain gets too steep to join.
+    if g.mode == TITLE && -g.r.p.z-g.start > 1500.0 { return 2 }
+    0
+}
+
+@export("jp_again")
+pub fn again(s: Session, now: f64) -> u32 { if s.ended && now-s.shown > 320.0 { 1 } else { 0 } }
+
+@export("jp_can_skip")
+pub fn can_skip(g: Game) -> u32 {
+    let at = g.chair()
+    if g.hill() && at >= 0.0 && (at-std.f32.floor(at)).to_f64() < 0.93 { 1 } else { 0 }
+}
+
+// This step visits all 997 mountains before it repeats.
+@export("jp_daily")
+pub fn daily(days: i32) -> i32 { (days * 389) % 997 }
+
+@export("jp_target")
+pub fn target(best: f64, day_best: f64, daily: u32, today: u32) -> f64 {
+    if daily == 0 { best } else if today == 1 { day_best } else { 0.0 }
+}
+
+@export("jp_records")
+pub fn records(mut r: [f64], daily: u32, today: u32) {
+    let before = target(r[0],r[3],daily,today)
+    r[4] = std.f64.floor(r[4])
+    r[5] = std.f64.floor(r[5])
+    if daily != 0 { r[3] = std.num.max(before,r[4]) }
+    else { r[0] = std.num.max(before,r[4]) }
+    r[1] = std.num.max(r[1],r[5])
+    r[2] += 1.0
+    r[6] = before
+}
+
+@export("jp_kmh")
+pub fn kmh(speed: f64) -> f64 { std.f64.floor(speed*3.6+0.5) }
+
+@derive(Default)
+@repr(C)
+pub struct Coach {
+    quiet: f64
+    told: u32
+}
+
+@export("jp_coach_size")
+pub fn coach_size() -> u32 { std.mem.size_of<Coach>().to_u32() }
+
+@export("jp_coach_reset")
+pub fn coach_reset(mut c: Coach) { c = Coach.default() }
+
+// Same order as the lines in coach.ts. The edge warning cuts in at once.
+const LIMITS: [u32; 8] = [5,3,3,2,2,3,2,2]
+
+@export("jp_lesson")
+pub fn lesson(mut c: Coach, mut counts: [u32], dt: f64, metres: f64, wear: f64, saves: u32, flock: u32, chain: u32, chunk: u32) -> i32 {
+    c.quiet -= dt
+    let span = CHUNK_M.to_f64()
+    let early = metres - std.f64.floor(metres/span)*span < 14.0
+    let gate = GREAT_M.to_f64()
+    let due: [bool; 8] = [
+        wear > 0.6 && saves < 3,
+        metres > 3.0 && metres < 40.0,
+        flock > 0,
+        flock == 0 && metres > 70.0,
+        chain > 0,
+        chunk == KICKER && early,
+        chunk == DROP && early,
+        metres > gate-120.0 && metres < gate-20.0,
+    ]
+    for i in 0..8u64 {
+        if i > 0 && c.quiet > 0.0 { break }
+        let bit = 1u32 << i.to_u32()
+        if due[i] && (c.told & bit) == 0 && counts[i] < LIMITS[i] {
+            c.told = c.told | bit
+            counts[i] += 1
+            c.quiet = 3.4
+            return i.to_i32()
+        }
+    }
+    -1
+}
+
+test "the retry delay belongs only to the last fall" {
+    let s = Session { shown: 100.0, ended: true, runs: 4 }
+    assert again(s,420.0) == 0 && again(s,421.0) == 1
+    assert hints(s,7) == 3 && hints(s,8) == 2
+    assert fresh_run(mut s) == 5 && again(s,600.0) == 0
+    assert hints(s,0) == 1
+    assert fresh_run(mut s) == 6 && hints(s,0) == 0
+}

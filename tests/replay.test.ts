@@ -3,7 +3,7 @@
 
 import { expect, setDefaultTimeout, test } from 'bun:test'
 import { FRONT, OVER, RIDING, RUN } from '../src/engine/module'
-import { MAX_FRAMES, measure, pack, Recorder, unpack } from '../src/engine/recording'
+import { MAX_FRAMES, pack, Recorder, unpack } from '../src/engine/recording'
 import { clamp, dice, loadGame, start } from './ride'
 
 setDefaultTimeout(30_000)
@@ -32,12 +32,10 @@ function played(n: number, hz: number, keys: boolean) {
     if (keys) want = Math.abs(want) < 0.25 ? 0 : Math.sign(want)
     steer += (want - steer) * (1 - Math.exp(-(keys ? 11 : 40) * dt))
     const flags = h.air > 0 && r() < 0.02 ? FRONT : r() < 0.004 ? 1 : 0,
-      hold = r() < 0.01 ? 1 : 0,
-      now = recorder.take(dt, steer, hold, flags)
-    page.build(0)
-    for (let i = 0; i < 2 && page.build(2) !== -2; i++);
+      hold = r() < 0.01 ? 1 : 0
+    page.prepare()
     // The size of the window and the level of detail must not matter to the ride.
-    page.frame(now.dt, now.steer, hold, flags, 0.4 + (n % 4) * 0.5, 60 + (n % 3) * 150, 0.3 + (n % 2))
+    page.frame(dt, steer, hold, flags, 0.4 + (n % 4) * 0.5, 60 + (n % 3) * 150, 0.3 + (n % 2), recorder.at)
     if (page.hud.mode === OVER && slow === 0 && h.mode !== OVER) slow = 0.42
     if (page.hud.mode === OVER && page.hud.clock > 0.75) break
   }
@@ -71,7 +69,7 @@ for (const keys of [false, true])
   })
 
 test('the ride is given the same numbers on both sides', () => {
-  // The page divides in 64 bits and hands over 32. Blood divides in 32.
+  // Recording divides in 64 bits and hands over 32. Replay divides in 32.
   for (let k = 5; k <= 500; k++) expect(Math.fround(k / 1e4)).toBe(Math.fround(Math.fround(k) / Math.fround(1e4)))
   for (let k = -127; k <= 127; k++) expect(Math.fround(k / 127)).toBe(Math.fround(Math.fround(k) / Math.fround(127)))
 })
@@ -120,7 +118,19 @@ test('a recording says how long it is and how jumpy the steering was', () => {
     calm.take(1 / 60, Math.sin(i / 30), 0, 0)
     wild.take(1 / 60, i % 4 < 2 ? 0.5 : 0.2, 0, 0)
   }
-  expect(measure(calm.moves!).secs).toBeCloseTo(10, 2)
-  expect(measure(calm.moves!).turns).toBeLessThan(1)
-  expect(measure(wild.moves!).turns).toBeGreaterThan(25)
+  expect(server.measure(calm.moves!).secs).toBeCloseTo(10, 2)
+  expect(server.measure(calm.moves!).turns).toBeLessThan(1)
+  expect(server.measure(wild.moves!).turns).toBeGreaterThan(25)
+})
+
+test('the recording stops at the limit and the next run starts with an empty clock', () => {
+  const recorder = new Recorder(page)
+  for (let i = 0; i < MAX_FRAMES; i++) recorder.take(1 / 60, 0, 0, 0)
+  expect(recorder.moves?.length).toBe(MAX_FRAMES * 4)
+  expect(recorder.take(0.01, -1, 1, 1).steer).toBe(-1)
+  expect(recorder.moves).toBeNull()
+  recorder.reset()
+  expect(recorder.moves?.length).toBe(0)
+  recorder.take(0.01, -1, 1, 1)
+  expect(recorder.moves).toEqual(Uint8Array.of(100, 0, 129, 5))
 })

@@ -8,6 +8,7 @@ export function layout() {
     'sound',
     'mix',
     'controls',
+    'chunks',
     'frame',
     'ground',
     'world',
@@ -26,7 +27,7 @@ export function layout() {
     'resort/src/snow',
   ]) {
     const source = readFileSync(new URL(`../${file}.blood`, import.meta.url), 'utf8')
-    for (const [, name, value] of source.matchAll(/^(?:pub )?const (\w+): [ui]\d+ = (\d+) *(?:\/\/.*)?$/gm))
+    for (const [, name, value] of source.matchAll(/^(?:pub )?const (\w+): [uif]\d+ = (\d+)(?:\.0+)? *(?:\/\/.*)?$/gm))
       values[name] = Number(value)
   }
   function take(name: string) {
@@ -52,6 +53,7 @@ export function layout() {
     'SPIN_RIGHT',
     'GRAB',
     'MAX_FRAMES',
+    'GREAT_M',
     'TICK',
     'LOCK',
     'UNI',

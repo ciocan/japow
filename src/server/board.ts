@@ -12,9 +12,9 @@ import {
   type Finished,
   type Signed,
 } from '../engine/board'
-import type { Replayed } from '../engine/module'
+import type { Game, Replayed } from '../engine/module'
 import { nickname } from '../engine/nickname'
-import { measure, unpack } from '../engine/recording'
+import { unpack } from '../engine/recording'
 import { dailySeed } from '../engine/records'
 import { issue, read, sign } from './tickets'
 
@@ -47,6 +47,7 @@ export interface Server {
   files: Files
   key: CryptoKey
   build: string
+  game: Pick<Game, 'e' | 'measure'>
   replay: (seed: number, moves: Uint8Array) => Replayed
   now: () => number
 }
@@ -101,11 +102,11 @@ export async function finish(s: Server, run: Run): Promise<Finished> {
   } catch {
     return { why: 'bad' }
   }
-  const { secs, turns } = measure(moves),
+  const { secs, turns } = s.game.measure(moves),
     waited = (now - (ticket.started || ticket.issued)) / 1000
   if (secs > waited + SLACK || (run.day !== null && !isDay(run.day, now, secs))) return { why: 'bad' }
 
-  const seed = run.day === null ? ticket.seed : dailySeed(run.day),
+  const seed = run.day === null ? ticket.seed : dailySeed(s.game, run.day),
     // Neither proves anything: a long pause looks slow, and a nervous thumb looks jumpy.
     marks = [waited > secs * 1.5 + 30 && 'slow', turns > 14 && 'jitter'].filter(Boolean).join(' ')
   const kept = await s.db

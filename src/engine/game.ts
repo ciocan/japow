@@ -10,7 +10,7 @@ import wasmUrl from './japow.wasm?url'
 import { drawLogo } from './logo'
 import type { Minimap, Size } from './minimap'
 import { RULES, type Mode } from './mode'
-import { D, type Game, load, OVER, RIDING, TITLE, U, type Readout } from './module'
+import { D, type Game, load, RIDING, TITLE, U, type Readout } from './module'
 import { Online } from './online'
 import type { Overview } from './overview'
 import type { Start } from './resort'
@@ -150,31 +150,31 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   const { hill } = renderer
   const input = new Input(view, signal, game),
     old = mode === 'old' ? new Hud(signal) : null,
-    now = old ? null : new RunHud(host.app, mode === 'play'),
+    now = old ? null : new RunHud(game, host.app, mode === 'play'),
     hud = (old ?? now)!,
     pads = new Pads(),
     sound = new Sound(game),
     governor = new Governor(renderer, game),
     timing = governor.timing,
     online = mode === 'play' ? new Online(host.onBoards) : null,
+    session = game.reserve(game.e.jp_session_size()),
     recorder = new Recorder(game)
   drawLogo(host.logo)
 
   let screen: Screen = 'loading',
     last = 0,
     paused = false,
-    ended = false,
     wiping = false,
     next: (() => void) | null = null, // what to do behind the snow
     audible = true,
-    shown = 0,
+    hints = 0,
     runs = 0,
     records = readRecords(),
     day: string | null = null // the daily mountain being ridden
   host.onRecords(records)
   host.onMinimap(minimap?.size ?? null)
 
-  const onChair = () => !!hill && game.hud.chair >= 0 && game.hud.chair < 0.93
+  const onChair = () => !!hill && game.canSkip()
 
   function show(next: Screen) {
     screen = next
@@ -189,25 +189,28 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
       hill.scenery.reset()
     } else {
       game.start(seed, how + RULES[mode].flag)
-      for (let i = 0; i < 4000; i++) {
-        const k = game.build(64)
+      for (;;) {
+        const k = game.prepare(true)
         if (k === -2) break
         if (k >= 0) renderer.strip(k, game.stage)
       }
     }
     renderer.freshTrail = true
     renderer.freshEye = true
-    ended = false
     fresh()
   }
 
   /** Clear the readout for a new run. */
   function fresh() {
-    runs++
+    runs = game.e.jp_fresh(session)
     records = readRecords(records)
     old?.reset()
-    now?.reset(records.far, !day ? records.best : records.day === day ? records.dayBest : 0)
-    pads.reset(runs < 6 && records.runs < 8)
+    now?.reset(
+      records.far,
+      game.e.jp_target(records.best, records.dayBest, Number(day !== null), Number(records.day === day)),
+    )
+    hints = game.e.jp_hints(session, records.runs)
+    pads.reset(!!(hints & 1))
   }
 
   /** Hide the cut to a new run behind a face full of snow. */
@@ -237,7 +240,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     const go = () => {
       show('riding')
       test?.reset()
-      if (old && runs < 5) old.place(game.hud.zone)
+      if (old && hints & 2) old.place(game.hud.zone)
     }
     if (screen === 'title' && !day && game.dropIn()) {
       fresh()
@@ -247,7 +250,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
         if (day) day = today() // it may have turned midnight
         // A ticket for the leaderboard names the mountain. Without one, any will do.
         const seed = online?.start(day)
-        begin(RIDING, day ? dailySeed(day) : seed)
+        begin(RIDING, day ? dailySeed(game, day) : seed)
         go()
       })
   }
@@ -278,11 +281,11 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   function finish(h: Readout): Result | Fall | Ending {
     if (old) return old.result(h)
     if (test) return test.end(h)
-    const run = settle(readRecords(records), {
-      score: Math.floor(h.score),
-      metres: Math.floor(h.metres),
+    const run = settle(game, readRecords(records), {
+      score: h.score,
+      metres: h.metres,
       how: h.how,
-      kmh: Math.round(h.fell * 3.6),
+      kmh: game.e.jp_kmh(h.fell),
       flock: h.best,
       day,
     })
@@ -411,18 +414,14 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
       game.fillHill()
       const trees = hill.scenery.nearby(x, z)
       if (trees) game.plantHill(trees)
-    } else game.build(0)
-    for (let i = 0; i < 2; i++) {
-      const k = game.build(2)
-      if (k === -2) break
+    } else {
+      const k = game.prepare()
       if (k >= 0) renderer.strip(k, game.stage)
     }
     input.air = game.hud.air > 0
     const c = input.take(dt),
-      // The ride gets exactly what the recording says, so that the server can ride it again.
-      given = recorder.take(dt, c.steer, c.hold, c.flags),
       l = LEVELS[renderer.level]
-    game.frame(given.dt, given.steer, c.hold, c.flags, renderer.aspect, l.far, l.detail)
+    game.frame(dt, c.steer, c.hold, c.flags, renderer.aspect, l.far, l.detail, recorder.at)
     const h = game.hud
     for (const e of game.events) {
       const [code, a, b] = e
@@ -442,14 +441,12 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     pads.frame(input)
     if (h.mode === RIDING) test?.frame(h, dt)
     sound.frame()
-    if (h.mode === OVER && h.clock > 0.75 && !ended) {
-      ended = true
-      shown = performance.now()
+    const outcome = game.outcome(session, performance.now())
+    if (outcome === 1) {
       host.onResult(finish(h))
       show('over')
     }
-    // The title rides on for ever; send it back up before the mountain gets too steep to join.
-    if (h.mode === TITLE && h.metres > 1500 && screen === 'title' && !wiping) whiteout(() => begin(TITLE))
+    if (outcome === 2 && screen === 'title' && !wiping) whiteout(() => begin(TITLE))
   }
 
   function frame(now: number) {
@@ -466,7 +463,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
 
   // One touch anywhere and you are riding again. The short wait saves you from a thumb that was still jumping.
   const held = () => host.app.hasAttribute('data-held'),
-    again = () => screen === 'over' && performance.now() - shown > 320 && !held()
+    again = () => screen === 'over' && !!game.e.jp_again(session, performance.now()) && !held()
   window.addEventListener(
     'pointerdown',
     (e) => {

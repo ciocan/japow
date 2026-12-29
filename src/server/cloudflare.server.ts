@@ -37,6 +37,7 @@ export async function server(): Promise<Server> {
     files: env.RUNS,
     key,
     build: __BUILD__,
+    game,
     replay: (seed, moves) => game.replay(seed, RIDING + RUN, moves),
     now: Date.now,
   }

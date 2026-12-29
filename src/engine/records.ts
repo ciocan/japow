@@ -1,9 +1,8 @@
 // What a player has done so far, the daily mountain, and what the end of a run says about them.
 
-import { FALL } from './module'
+import { FALL, GREAT_M, type Game } from './module'
 
-/** Metres to the great gate, as game/chunks.blood has it. */
-export const GREAT_M = 1200
+export { GREAT_M }
 
 export const FALLS: Record<number, { name: string; why: string } | undefined> = {
   [FALL.wash]: { name: 'Washed out', why: 'Held the skid too long' },
@@ -39,18 +38,18 @@ export interface Ending extends Run {
 }
 
 /** Add a run to the records. */
-export function settle(was: Records, run: Run): { records: Records; ending: Ending } {
-  const today = run.day !== null && run.day === was.day,
-    best = run.day === null ? was.best : today ? was.dayBest : 0
-  const records: Records = {
-    ...was,
-    runs: was.runs + 1,
-    far: Math.max(was.far, run.metres),
-    ...(run.day === null
-      ? { best: Math.max(was.best, run.score) }
-      : { day: run.day, dayBest: Math.max(best, run.score) }),
+export function settle(game: Game, was: Records, run: Run): { records: Records; ending: Ending } {
+  const size = 7,
+    at = game.reserve(size * 8)
+  const data = new Float64Array(game.e.memory.buffer, at, size)
+  data.set([was.best, was.far, was.runs, was.dayBest, run.score, run.metres])
+  game.e.jp_records(at, size, Number(run.day !== null), Number(run.day === was.day))
+  const [best, far, runs, dayBest, score, metres, before] = data
+  game.e.blood_free(at, size * 8)
+  return {
+    records: { best, far, runs, dayBest, day: run.day ?? was.day },
+    ending: { ...run, score, metres, best: before, far: was.far, first: before === 0 },
   }
-  return { records, ending: { ...run, best, far: was.far, first: best === 0 } }
 }
 
 const KEY = 'japow-records'
@@ -80,9 +79,9 @@ export function today(now = new Date()) {
 }
 
 /** The mountain of a day. The module knows 997 of them, and this step visits all before it repeats. */
-export function dailySeed(day: string) {
+export function dailySeed(game: Pick<Game, 'e'>, day: string) {
   const days = Math.round(Date.parse(`${day}T00:00:00Z`) / 86_400_000)
-  return (days * 389) % 997
+  return game.e.jp_daily(days)
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']

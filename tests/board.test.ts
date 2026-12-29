@@ -40,6 +40,7 @@ async function setUp() {
     files: { put: (key, value) => Promise.resolve(kept.set(key, value)) },
     key: await makeKey(row.key),
     build: 'now',
+    game: judge,
     replay: (seed, moves) => {
       replays++
       return judge.replay(seed, RIDING + RUN, moves)
@@ -75,7 +76,7 @@ const seedOf = (ticket: string) => Number(ticket.split('.')[1])
 async function honest({ server, clock }: Set, secs = 8, day: string | null = null) {
   const spare = await begin(server, null),
     { stamped } = await begin(server, spare.next),
-    ridden = ride(day ? dailySeed(day) : seedOf(spare.next), secs)
+    ridden = ride(day ? dailySeed(page, day) : seedOf(spare.next), secs)
   clock.now += Math.ceil(ridden.secs * 1000) + 400
   const run: Run = {
     ticket: stamped!,

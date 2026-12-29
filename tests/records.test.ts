@@ -14,6 +14,8 @@ import {
   writeRecords,
   type Run,
 } from '../src/engine/records'
+import { loadGame } from './ride'
+const page = await loadGame()
 
 const ride = (over: Partial<Run> = {}): Run => ({
   score: 1000,
@@ -36,23 +38,23 @@ test('the address picks the game', () => {
 })
 
 test('a run is measured against the best before it', () => {
-  const one = settle(NOTHING, ride())
+  const one = settle(page, NOTHING, ride())
   expect(one.ending).toMatchObject({ first: true, best: 0, far: 0 })
   expect(one.records).toMatchObject({ best: 1000, far: 500, runs: 1 })
-  const two = settle(one.records, ride({ score: 700, metres: 900 }))
+  const two = settle(page, one.records, ride({ score: 700, metres: 900 }))
   expect(two.ending).toMatchObject({ first: false, best: 1000, far: 500 })
   expect(two.records).toMatchObject({ best: 1000, far: 900, runs: 2 })
 })
 
 test('a daily mountain keeps its own best, for that day only', () => {
-  const free = settle(NOTHING, ride({ score: 9000 })).records
-  const first = settle(free, ride({ score: 300, day: '2026-12-26' }))
+  const free = settle(page, NOTHING, ride({ score: 9000 })).records
+  const first = settle(page, free, ride({ score: 300, day: '2026-12-26' }))
   expect(first.ending).toMatchObject({ first: true, best: 0 })
   expect(first.records).toMatchObject({ best: 9000, dayBest: 300, day: '2026-12-26' })
-  const again = settle(first.records, ride({ score: 200, day: '2026-12-26' }))
+  const again = settle(page, first.records, ride({ score: 200, day: '2026-12-26' }))
   expect(again.ending).toMatchObject({ first: false, best: 300 })
   expect(again.records.dayBest).toBe(300)
-  const tomorrow = settle(again.records, ride({ score: 100, day: '2026-12-27' }))
+  const tomorrow = settle(page, again.records, ride({ score: 100, day: '2026-12-27' }))
   expect(tomorrow.ending.first).toBe(true)
   expect(tomorrow.records).toMatchObject({ best: 9000, dayBest: 100, day: '2026-12-27' })
 })
@@ -80,7 +82,7 @@ test('everyone who shares a date shares a mountain, and none comes back for year
   expect(today(new Date(2026, 0, 5, 23, 59))).toBe('2026-01-05')
   expect(dayName('2026-01-05')).toBe('5 Jan')
   const from = Date.UTC(2026, 11, 26),
-    seeds = Array.from({ length: 997 }, (_, i) => dailySeed(today(new Date(from + (i + 0.5) * 86_400_000))))
+    seeds = Array.from({ length: 997 }, (_, i) => dailySeed(page, today(new Date(from + (i + 0.5) * 86_400_000))))
   expect(new Set(seeds).size).toBe(997)
   for (const s of seeds) expect(s >= 0 && s < 997 && Number.isInteger(s)).toBe(true)
 })
@@ -90,7 +92,7 @@ test('the end screen says how close the great gate was', () => {
   expect(reach(1199.9)).toBe('1 m short of the great gate')
   expect(reach(1200)).toBe('At the great gate')
   expect(reach(2400)).toBe('1,200 m past the great gate')
-  const { ending } = settle(NOTHING, ride({ score: 12345, metres: 1300, day: '2026-12-26' }))
+  const { ending } = settle(page, NOTHING, ride({ score: 12345, metres: 1300, day: '2026-12-26' }))
   expect(boast(ending)).toBe('Japow daily, 26 Dec: 12,345 points, 100 m past the great gate. https://japow.run')
 })
 
@@ -100,16 +102,13 @@ const calm = (over: Partial<Readout> = {}) =>
 
 test('the coach says one thing at a time, and stops once it has been learnt', () => {
   const counts: Record<string, number> = {},
-    coach = new Coach(counts, () => true)
+    coach = new Coach(page, counts, () => true)
   const lean = LESSONS.find((l) => l.id === 'lean')!
   for (let run = 0; run < 6; run++) {
     coach.reset()
     const said = [coach.frame(calm({ metres: 10 }), 0.016), coach.frame(calm({ metres: 11, flock: 1 }), 0.016)]
     // The second lesson waits for the first to clear.
-    expect(said).toEqual([
-      run < lean.times ? lean.touch : null,
-      run < lean.times || run > 5 ? null : 'Birds multiply your score',
-    ])
+    expect(said).toEqual([run < 3 ? lean.touch : null, run < 3 || run > 5 ? null : 'Birds multiply your score'])
   }
   // The edge warning never waits.
   coach.reset()
@@ -122,5 +121,18 @@ test('lessons are short, and name keys to players who have them', () => {
   for (const l of LESSONS) {
     expect(l.touch.length).toBeLessThan(48)
     if (/thumb/.test(l.touch)) expect(l.keys).toBeDefined()
+  }
+})
+
+test('the coach gives the right lesson at the lip and near the gate', () => {
+  const coach = new Coach(page, {}, () => false)
+  for (const [chunk, metres, words] of [
+    [4, 120, 'Space off the lip, then an arrow to flip'],
+    [7, 121, 'Hold Shift to grab, let go to land'],
+    [1, 1130, 'The great gate is close'],
+  ] as const) {
+    coach.reset()
+    expect(coach.frame(calm({ metres, chunk, saves: 4, flock: 1 }), 0.016)).toBe('Birds multiply your score')
+    expect(coach.frame(calm({ metres, chunk, saves: 4, flock: 1 }), 3.41)).toBe(words)
   }
 })
