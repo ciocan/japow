@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs'
 
 export function layout() {
   const values: Record<string, number> = {}
-  const files = ['frame', 'ground', 'world', 'trail', 'rider', 'state', 'others', 'hill'].map((f) => 'game/' + f)
+  const files = ['controls', 'frame', 'ground', 'world', 'trail', 'rider', 'state', 'others', 'hill'].map(
+    (f) => 'game/' + f,
+  )
   for (const file of [...files, 'resort/src/ground', 'resort/src/trees', 'resort/src/crowd', 'resort/src/pose']) {
     const source = readFileSync(new URL(`../${file}.blood`, import.meta.url), 'utf8')
     for (const [, name, value] of source.matchAll(/^(?:pub )?const (\w+): [ui]\d+ = (\d+) *(?:\/\/.*)?$/gm))
@@ -24,6 +26,15 @@ export function layout() {
     'RUN',
     'RESORT',
     'MOVE',
+    'JUMP',
+    'BACK',
+    'FRONT',
+    'SPIN_LEFT',
+    'SPIN_RIGHT',
+    'GRAB',
+    'MAX_FRAMES',
+    'TICK',
+    'LOCK',
     'UNI',
     'DRAWS',
     'INST',

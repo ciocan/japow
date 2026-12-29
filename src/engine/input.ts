@@ -2,7 +2,7 @@
 // air: touch to jump, flick to flip or spin, keep it down to grab. Keys do the same.
 
 import type { Device } from './board'
-import { BACK, FRONT, JUMP, SPIN_LEFT, SPIN_RIGHT } from './module'
+import { BACK, FRONT, GRAB, SPIN_LEFT, SPIN_RIGHT, type Game } from './module'
 
 type Key = 'left' | 'right' | 'up' | 'down' | 'grab'
 const KEYS: Record<string, Key | undefined> = {
@@ -21,7 +21,7 @@ const KEYS: Record<string, Key | undefined> = {
   S: 'down',
   Shift: 'grab',
 }
-const TRICKS: Record<Key, number> = { up: BACK, down: FRONT, left: SPIN_LEFT, right: SPIN_RIGHT, grab: 0 }
+const BUTTONS: Record<Key, number> = { up: BACK, down: FRONT, left: SPIN_LEFT, right: SPIN_RIGHT, grab: GRAB }
 
 /** Whether a key is going into a text field, and so is not for the game. */
 export const typing = (e: KeyboardEvent) => e.target instanceof HTMLInputElement
@@ -33,7 +33,6 @@ class Thumb {
   y: number
   x0: number
   y0: number
-  flicked = false
   private readonly trail: { x: number; y: number; t: number }[]
 
   constructor(e: PointerEvent) {
@@ -56,14 +55,15 @@ export class Input {
   air = false // set by the page every frame
   left: Thumb | null = null // the thumb on the snow
   right: Thumb | null = null // the thumb in the air
-  pull = false
-  device: Device = 'desktop' // what the player last steered with
-  private steer = 0
-  private flags = 0
-  private low = 0
-  private readonly keys = new Set<Key>()
+  device: Device = 'desktop'
+  private readonly controls: number
 
-  constructor(target: HTMLElement, signal: AbortSignal) {
+  constructor(
+    target: HTMLElement,
+    signal: AbortSignal,
+    private readonly game: Game,
+  ) {
+    this.controls = game.reserve(game.e.jp_controls_size())
     target.addEventListener('pointerdown', (e) => this.down(e), { signal })
     target.addEventListener('pointermove', (e) => this.move(e), { signal })
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
@@ -79,7 +79,11 @@ export class Input {
 
   /** How far the left thumb slides to reach full lock. */
   get reach() {
-    return Math.max(40, Math.min(64, Math.min(innerWidth, innerHeight) * 0.13))
+    return this.game.e.jp_reach(Math.min(innerWidth, innerHeight))
+  }
+
+  get pull() {
+    return !!this.left && !!this.game.e.jp_pull(this.controls)
   }
 
   private down(e: PointerEvent) {
@@ -93,41 +97,24 @@ export class Input {
       /* a synthetic pointer cannot be captured */
     }
     // The jump goes on touch, not on release, so it never feels late. A flick right after adds the trick.
-    if (side === 'right' && !this.air) this.flags |= JUMP
+    this.game.e.jp_touch(this.controls, Number(side === 'right'), Number(this.air))
   }
 
   private move(e: PointerEvent) {
     const { left, right } = this
     if (left?.id === e.pointerId) {
-      const [dx, dy] = left.move(e),
-        r = this.reach
-      // The centre follows a thumb that slides past full lock, so turning back always answers at once.
-      left.x0 = Math.max(left.x - r, Math.min(left.x + r, left.x0))
-      if (!this.pull && dy > 38 && dy > Math.abs(dx) * 1.6) {
-        this.pull = true
-        this.low = left.y
-      }
-      // Easing the thumb back up lets the nose down again.
-      if (this.pull) {
-        this.low = Math.max(this.low, left.y)
-        if (this.low - left.y > 28) this.pull = false
-      }
+      const [dx, dy] = left.move(e)
+      left.x0 = this.game.e.jp_slide(this.controls, dx, dy, left.x, left.y, left.x0, this.reach)
     } else if (right?.id === e.pointerId) {
-      const [dx, dy] = right.move(e),
-        far = Math.max(Math.abs(dx), Math.abs(dy))
-      if (!right.flicked && far > 24) {
-        right.flicked = true
-        this.flags |=
-          (Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? SPIN_LEFT : SPIN_RIGHT) : dy < 0 ? BACK : FRONT) |
-          (this.air ? 0 : JUMP)
-      } else if (right.flicked && far < 8) right.flicked = false // it has come to rest and can flick again
+      const [dx, dy] = right.move(e)
+      this.game.e.jp_flick(this.controls, dx, dy, Number(this.air))
     }
   }
 
   private up(e: PointerEvent) {
     if (this.left?.id === e.pointerId) {
       this.left = null
-      this.pull = false
+      this.game.e.jp_touch(this.controls, 0, 0)
     }
     if (this.right?.id === e.pointerId) this.right = null
   }
@@ -137,35 +124,18 @@ export class Input {
     if (!k || typing(e) || (e.target instanceof HTMLButtonElement && e.key === ' ')) return
     e.preventDefault()
     this.device = 'desktop'
-    if (on && !e.repeat) {
-      if (this.air) this.flags |= TRICKS[k]
-      else if (k === 'up') this.flags |= JUMP
-    }
-    if (on) this.keys.add(k)
-    else this.keys.delete(k)
+    this.game.e.jp_key(this.controls, BUTTONS[k], Number(on), Number(e.repeat), Number(this.air))
   }
 
   clear() {
-    this.keys.clear()
     this.left = this.right = null
-    this.flags = 0
-    this.pull = false
+    this.game.e.jp_clear(this.controls)
   }
 
   /** Read this frame's controls and clear the one-shot ones. */
   take(dt: number) {
-    const x = this.left ? (this.left.x - this.left.x0) / this.reach : 0
-    const want = this.left
-      ? (Math.sign(x) * Math.max(Math.abs(x) - 0.06, 0)) / 0.94
-      : (this.keys.has('right') ? 1 : 0) - (this.keys.has('left') ? 1 : 0)
-    this.steer += (want - this.steer) * (1 - Math.exp(-(this.left ? 40 : 11) * dt))
-    const flags = this.flags
-    this.flags = 0
-    const press = this.pull || (this.keys.has('down') && !this.air)
-    return {
-      steer: this.steer,
-      hold: press ? 2 : this.right || this.keys.has('grab') || this.keys.has('up') ? 1 : 0,
-      flags,
-    }
+    const x = this.left ? (this.left.x - this.left.x0) / this.reach : 0,
+      bits = this.game.e.jp_take(this.controls, dt, Number(!!this.left), x, Number(!!this.right), Number(this.air))
+    return { steer: this.game.e.jp_steer(this.controls), hold: bits & 3, flags: bits >>> 2 }
   }
 }

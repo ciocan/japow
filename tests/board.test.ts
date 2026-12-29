@@ -52,7 +52,7 @@ type Set = Awaited<ReturnType<typeof setUp>>
 
 /** Ride a mountain for a while, and then fall. */
 function ride(seed: number, secs: number) {
-  const recorder = new Recorder()
+  const recorder = new Recorder(page)
   start(page, seed, RIDING + RUN)
   for (let t = 0; t < 60 * 200; t++) {
     const h = page.hud

@@ -26,6 +26,24 @@ interface Exports {
   __wasm_call_ctors?: () => void
   blood_alloc: (bytes: number, align: number) => number
   blood_free: (at: number, bytes: number) => void
+  jp_controls_size: () => number
+  jp_clear: (c: number) => void
+  jp_touch: (c: number, right: number, air: number) => void
+  jp_key: (c: number, button: number, on: number, repeat: number, air: number) => void
+  jp_reach: (short: number) => number
+  jp_slide: (c: number, dx: number, dy: number, x: number, y: number, centre: number, lock: number) => number
+  jp_pull: (c: number) => number
+  jp_flick: (c: number, dx: number, dy: number, air: number) => void
+  jp_take: (c: number, dt: number, left: number, x: number, right: number, air: number) => number
+  jp_steer: (c: number) => number
+  jp_record: (out: number, n: number, dt: number, steer: number, hold: number, flags: number) => number
+  jp_timing_size: () => number
+  jp_elapsed: (t: number, ms: number) => number
+  jp_real_time: (t: number) => number
+  jp_feedback: (t: number, code: number, a: number, old: number) => number
+  jp_buzz: (t: number, dt: number, wear: number, mode: number) => number
+  jp_settle: (t: number) => void
+  jp_level: (t: number, ms: number, current: number, levels: number) => number
   jp_state_size: () => number
   jp_start: (state: number, seed: number, mode: number) => void
   jp_guide: (state: number) => number
@@ -82,13 +100,6 @@ export const E = {
   line: 20,
   great: 21,
 } as const
-
-/** Bits of the `flags` argument of `Game.frame`. */
-export const JUMP = 1,
-  BACK = 2,
-  FRONT = 4,
-  SPIN_LEFT = 8,
-  SPIN_RIGHT = 16
 
 /** The clock of the lifts starts again after this many ms. `DAY_S` in game/lift.blood is the same. */
 export const LIFT_DAY = 84_000
@@ -168,6 +179,14 @@ export class Game {
       new Uint8Array(e.memory.buffer, this.at[name], n * 4).fill(0)
     }
     this.refresh()
+  }
+
+  /** A zeroed buffer that lives as long as this game. Keep its address across memory growth. */
+  reserve(bytes: number) {
+    const at = this.alloc(bytes)
+    new Uint8Array(this.e.memory.buffer, at, bytes).fill(0)
+    this.refresh()
+    return at
   }
 
   private alloc(bytes: number) {

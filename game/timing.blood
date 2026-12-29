@@ -1,0 +1,83 @@
+namespace japow
+
+// The browser's clock never enters the ride. Only the rounded step is replayed.
+@derive(Default)
+@repr(C)
+pub struct Timing {
+    slow: f64
+    real: f64
+    buzz: f64
+    sum: f64
+    before: f64
+    skip: u32
+    frames: u32
+}
+
+@export("jp_timing_size")
+pub fn timing_size() -> u32 { std.mem.size_of<Timing>().to_u32() }
+
+@export("jp_elapsed")
+pub fn elapsed(mut t: Timing, ms: f64) -> f64 {
+    t.real = std.num.min(ms, 50.0)/1000.0
+    let dt = t.real * (1.0 - 0.7 * std.num.min(t.slow/0.25, 1.0))
+    t.slow = std.num.max(t.slow-t.real, 0.0)
+    dt
+}
+
+@export("jp_real_time")
+pub fn real_time(t: Timing) -> f64 { t.real }
+
+@export("jp_feedback")
+pub fn feedback(mut t: Timing, code: f32, a: f64, old: u32) -> i32 {
+    if code == CRASH {
+        if old == 0 { t.slow = 0.42 }
+        return -1
+    }
+    if code == LAND && a > 0.3 { return 18 }
+    if code == GATE { return 8 }
+    if code == SKID { return 30 }
+    if code == GREAT { return -2 }
+    0
+}
+
+@export("jp_buzz")
+pub fn edge_buzz(mut t: Timing, dt: f64, wear: f64, mode: u32) -> u32 {
+    t.buzz -= dt
+    if wear > 0.55 && t.buzz <= 0.0 && mode == RIDING {
+        t.buzz = 0.26-0.18*wear
+        return 9
+    }
+    0
+}
+
+priv fn wait_for_frames(mut t: Timing) {
+    t.sum = 0.0
+    t.frames = 0
+    t.skip = 45
+}
+
+@export("jp_settle")
+pub fn settle_frames(mut t: Timing) { wait_for_frames(mut t) }
+
+// Allow the display to settle, then measure 50 frames. A negative answer means the display itself is capped.
+@export("jp_level")
+pub fn level(mut t: Timing, ms: f64, current: i32, levels: i32) -> i32 {
+    if ms > 200.0 { return current }
+    if t.skip > 0 {
+        t.skip -= 1
+        return current
+    }
+    t.sum += ms
+    t.frames += 1
+    if t.frames < 50 { return current }
+    let mean = t.sum / t.frames.to_f64()
+    wait_for_frames(mut t)
+    if mean < 17.6 {
+        t.before = 0.0
+        return current
+    }
+    if t.before > 0.0 && current >= 2 && mean > t.before*0.92 { return -1 }
+    if current >= levels - 1 { return current }
+    if t.before == 0.0 { t.before = mean }
+    current+1
+}

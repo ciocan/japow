@@ -213,3 +213,4 @@ The messages are in [the protocol](../live/PROTOCOL.md).
 - **Read the buffer sizes and offsets from Blood at build time.** Claude. A test checks the copy that the page uses, even on a machine without Blood.
 - **One cable for the rider and the picture.** Claude. `game/lift.blood` places every chair. Blood builds the meshes from the same shapes as before. The browser measures the letters on signs because it has the fonts.
 - **Keep the same 80 bytes for a rider.** Claude. Blood packs and reads poses and keeps 24 samples per rider to play them back between messages. The page owns the connection and frees the samples when a rider leaves. The server and its messages stay the same.
+- **Round each move once in Blood.** Claude. The ride gets the same time and steering as the recording. The page keeps the four bytes per frame and compresses them as before. The display clock, slow motion and changes of detail stay outside the state that the server replays.

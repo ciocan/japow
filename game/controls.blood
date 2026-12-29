@@ -1,0 +1,121 @@
+namespace japow
+
+// Keys use their trick bits. The browser owns the pointers and sends the distance moved in the last 110 ms.
+pub const JUMP: u32 = 1
+pub const BACK: u32 = 2
+pub const FRONT: u32 = 4
+pub const SPIN_LEFT: u32 = 8
+pub const SPIN_RIGHT: u32 = 16
+pub const GRAB: u32 = 32
+
+@derive(Default)
+@repr(C)
+pub struct Controls {
+    steer: f64
+    flags: u32
+    keys: u32
+    low: f64
+    pull: bool
+    flicked: bool
+}
+
+@export("jp_controls_size")
+pub fn controls_size() -> u32 { std.mem.size_of<Controls>().to_u32() }
+
+@export("jp_clear")
+pub fn clear_controls(mut c: Controls) {
+    c = Controls { steer: c.steer, ..Controls.default() }
+}
+
+@export("jp_key")
+pub fn key(mut c: Controls, button: u32, on: u32, repeat: u32, air: u32) {
+    if on == 0 {
+        c.keys = c.keys & (button ^ 63)
+        return
+    }
+    c.keys = c.keys | button
+    if repeat != 0 { return }
+    if air != 0 { c.flags = c.flags | (button & 30) }
+    else if button == BACK { c.flags = c.flags | JUMP }
+}
+
+@export("jp_touch")
+pub fn touch(mut c: Controls, right: u32, air: u32) {
+    if right == 0 { c.pull = false }
+    else {
+        c.flicked = false
+        if air == 0 { c.flags = c.flags | JUMP }
+    }
+}
+
+@export("jp_reach")
+pub fn reach(short: f64) -> f64 { std.num.clamp(short * 0.13, 40.0, 64.0) }
+
+@export("jp_slide")
+pub fn slide(mut c: Controls, dx: f64, dy: f64, x: f64, y: f64, centre: f64, lock: f64) -> f64 {
+    if !c.pull && dy > 38.0 && dy > std.f64.abs(dx) * 1.6 {
+        c.pull = true
+        c.low = y
+    }
+    if c.pull {
+        c.low = std.num.max(c.low, y)
+        if c.low-y > 28.0 { c.pull = false }
+    }
+    // Move the centre with a thumb past full lock so that turning back answers at once.
+    std.num.clamp(centre, x-lock, x+lock)
+}
+
+@export("jp_pull")
+pub fn pulling(c: Controls) -> u32 { if c.pull { 1 } else { 0 } }
+
+@export("jp_flick")
+pub fn flick(mut c: Controls, dx: f64, dy: f64, air: u32) {
+    let far = std.num.max(std.f64.abs(dx),std.f64.abs(dy))
+    if !c.flicked && far > 24.0 {
+        c.flicked = true
+        let trick = if std.f64.abs(dx) > std.f64.abs(dy) {
+            if dx < 0.0 { SPIN_LEFT } else { SPIN_RIGHT }
+        } else if dy < 0.0 { BACK } else { FRONT }
+        c.flags = c.flags | trick
+        if air == 0 { c.flags = c.flags | JUMP }
+    } else if far < 8.0 { c.flicked = false }
+}
+
+@export("jp_take")
+pub fn take(mut c: Controls, dt: f64, left: u32, x: f64, right: u32, air: u32) -> u32 {
+    let want: f64 = 0.0
+    if left != 0 {
+        let amount = std.num.max(std.f64.abs(x)-0.06, 0.0) / 0.94
+        want = if x < 0.0 { -amount } else { amount }
+    } else {
+        if (c.keys & SPIN_RIGHT) != 0 { want += 1.0 }
+        if (c.keys & SPIN_LEFT) != 0 { want -= 1.0 }
+    }
+    let rate: f64 = if left != 0 { 40.0 } else { 11.0 }
+    c.steer += (want-c.steer) * (1.0-std.f64.exp(-rate*dt))
+    let flags = c.flags
+    c.flags = 0
+    let hold: u32 = if c.pull || ((c.keys & FRONT) != 0 && air == 0) { 2 }
+        else if right != 0 || (c.keys & (GRAB|BACK)) != 0 { 1 } else { 0 }
+    hold | (flags << 2)
+}
+
+@export("jp_steer")
+pub fn steering(c: Controls) -> f64 { c.steer }
+
+// The same rounded time and steering go to the board and into the recording, even after the ranking limit.
+pub const MAX_FRAMES: u64 = 90000
+pub const TICK: u64 = 10000
+pub const LOCK: u64 = 127
+
+@export("jp_record")
+pub fn write_move(mut out: [f64], dt: f64, steer: f64, hold: u32, flags: u32) -> u32 {
+    let exact = (dt + out[0]) * TICK.to_f64()
+    let ticks = std.num.clamp(std.f64.floor(exact+0.5), 5.0, 500.0)
+    let angle = std.f64.floor(std.num.clamp(steer,-1.0,1.0) * LOCK.to_f64()+0.5)
+    out[0] = std.num.clamp(exact-ticks,-1.0,1.0) / TICK.to_f64()
+    out[1] = ticks / TICK.to_f64()
+    out[2] = angle / LOCK.to_f64()
+    let byte = if angle < 0.0 { angle+256.0 } else { angle }
+    ticks.to_u32() | (byte.to_u32() << 16) | ((hold | (flags << 2)) << 24)
+}

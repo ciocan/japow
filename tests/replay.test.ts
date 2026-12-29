@@ -14,7 +14,7 @@ const page = await loadGame(),
 function played(n: number, hz: number, keys: boolean) {
   const r = dice(n * 7919 + hz),
     seed = Math.floor(r() * 1e9),
-    recorder = new Recorder()
+    recorder = new Recorder(page)
   start(page, seed, RIDING + RUN)
   let steer = 0,
     slow = 0
@@ -77,7 +77,7 @@ test('the ride is given the same numbers on both sides', () => {
 })
 
 test('rounding a time step does not slow the clock', () => {
-  const recorder = new Recorder()
+  const recorder = new Recorder(page)
   let real = 0,
     given = 0
   for (let i = 0; i < 6000; i++) {
@@ -114,8 +114,8 @@ test('what is not a recording is turned away', async () => {
 })
 
 test('a recording says how long it is and how jumpy the steering was', () => {
-  const calm = new Recorder(),
-    wild = new Recorder()
+  const calm = new Recorder(page),
+    wild = new Recorder(page)
   for (let i = 0; i < 600; i++) {
     calm.take(1 / 60, Math.sin(i / 30), 0, 0)
     wild.take(1 / 60, i % 4 < 2 ? 0.5 : 0.2, 0, 0)

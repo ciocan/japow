@@ -1,45 +1,43 @@
 // What a player did in a run, frame by frame. The server rides it again to find the score, so the game has to be given
 // exactly what is written here: `Recorder.take` rounds the controls first and the ride gets the rounded ones.
 
-import { MOVE } from './module'
-
-/** Longer runs are not ranked. This is 25 minutes at 60 frames a second, or 12 at 120. */
-export const MAX_FRAMES = 90_000
-
-const TICK = 1e4, // time steps in a second
-  LOCK = 127 // steering steps from the middle to full lock
+import { MAX_FRAMES, MOVE, TICK, type Game } from './module'
+export { MAX_FRAMES }
 
 export class Recorder {
-  private bytes = new Uint8Array(MOVE * 8192)
+  private bytes = new DataView(new ArrayBuffer(MOVE * 8192))
   private frames = 0
-  private left = 0 // seconds that rounding took off, for the next frame
+  private readonly at: number
+
+  constructor(private readonly game: Game) {
+    this.at = game.reserve(3 * 8)
+  }
 
   reset() {
     this.frames = 0
-    this.left = 0
+    new Float64Array(this.game.e.memory.buffer, this.at, 3).fill(0)
   }
 
-  /** Write a frame down, and return its time step and steering as the ride has to be given them. */
+  /** Write the four bytes from Blood. The first double keeps the fraction of a tick left for next time. */
   take(dt: number, steer: number, hold: number, flags: number) {
-    const ticks = Math.max(5, Math.min(500, Math.round((dt + this.left) * TICK))),
-      turn = Math.round(Math.max(-1, Math.min(1, steer)) * LOCK)
-    this.left = Math.max(-1, Math.min(1, (dt + this.left) * TICK - ticks)) / TICK
+    const { e } = this.game,
+      move = e.jp_record(this.at, 3, dt, steer, hold, flags),
+      rounded = new Float64Array(e.memory.buffer, this.at, 3)
     if (this.frames < MAX_FRAMES) {
       const at = this.frames * MOVE
-      if (at === this.bytes.length) {
+      if (at === this.bytes.byteLength) {
         const more = new Uint8Array(at * 2)
-        more.set(this.bytes)
-        this.bytes = more
+        more.set(new Uint8Array(this.bytes.buffer))
+        this.bytes = new DataView(more.buffer)
       }
-      this.bytes.set([ticks & 255, ticks >> 8, turn & 255, hold | (flags << 2)], at)
+      this.bytes.setUint32(at, move, true)
     }
     this.frames++
-    return { dt: ticks / TICK, steer: turn / LOCK }
+    return { dt: rounded[1], steer: rounded[2] }
   }
 
-  /** The run so far, or null if it is too long to rank. */
   get moves() {
-    return this.frames > MAX_FRAMES ? null : this.bytes.slice(0, this.frames * MOVE)
+    return this.frames > MAX_FRAMES ? null : new Uint8Array(this.bytes.buffer.slice(0, this.frames * MOVE))
   }
 }
 

@@ -1,0 +1,56 @@
+namespace japow
+
+test "a flick adds a trick once until the thumb comes to rest" {
+    let c = Controls.default()
+    touch(mut c, 1, 0)
+    flick(mut c, -25.0, 0.0, 0)
+    assert take(mut c, 0.016, 0, 0.0, 1, 0) == ((JUMP | SPIN_LEFT) << 2) + 1
+    flick(mut c, 31.0, 0.0, 1)
+    assert take(mut c, 0.016, 0, 0.0, 1, 1) == 1
+    flick(mut c, 0.0, 7.0, 1)
+    flick(mut c, 0.0, 25.0, 1)
+    assert take(mut c, 0.016, 0, 0.0, 1, 1) == (FRONT << 2) + 1
+}
+
+test "full lock moves the centre and a pull ends as the left thumb comes up" {
+    let c = Controls.default()
+    assert reach(250.0) == 40.0 && reach(900.0) == 64.0
+    assert slide(mut c, 0.0, 39.0, 180.0, 200.0, 100.0, 50.0) == 130.0
+    assert take(mut c, 0.016, 1, 1.0, 0, 0) == 2 && steering(c) > 0.4
+    assert slide(mut c, 0.0, -29.0, 180.0, 171.0, 130.0, 50.0) == 130.0
+    assert pulling(c) == 0
+    key(mut c, BACK, 1, 0, 0)
+    key(mut c, BACK, 1, 1, 1)
+    assert take(mut c, 0.016, 0, 0.0, 0, 0) == 5
+    clear_controls(mut c)
+    assert take(mut c, 0.016, 0, 0.0, 0, 0) == 0
+}
+
+test "recordings carry the fraction of a tick and keep a negative turn in one byte" {
+    let out = [0.0f64; 3]
+    assert write_move(mut out, 1.0/60.0, -1.0, 2, 1) == 0x068100a7
+    assert out[1] == 0.0167 && out[2] == -1.0
+    assert write_move(mut out, 1.0/60.0, 0.0, 0, 0) == 166
+    assert write_move(mut out, 1.0/60.0, 0.0, 0, 0) == 167
+}
+
+test "a capped display gets full detail back after two reductions" {
+    let t = Timing.default()
+    settle_frames(mut t)
+    for i in 0..3i32 {
+        assert level(mut t, 300.0, i, 5) == i
+        for _ in 0..94 { assert level(mut t, 30.0, i, 5) == i }
+        let next = level(mut t, 30.0, i, 5)
+        if i < 2 { assert next == i+1 } else { assert next == -1 }
+    }
+}
+
+test "a crash slows the board while the real clock keeps ticking" {
+    let t = Timing.default()
+    assert feedback(mut t, CRASH, 0.0, 0) == -1
+    assert elapsed(mut t, 90.0) < 0.016 && real_time(t) == 0.05
+    for _ in 0..9 { assert elapsed(mut t, 50.0) <= 0.05 }
+    assert elapsed(mut t, 50.0) == 0.05
+    assert edge_buzz(mut t, 0.01, 0.8, RIDING) == 9
+    assert edge_buzz(mut t, 0.01, 0.8, RIDING) == 0
+}

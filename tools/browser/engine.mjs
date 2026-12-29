@@ -76,7 +76,7 @@ async (page) => {
         const pose = pack(game.uni,U.rider)
         together.others.frame({type:'frame',time:now>>>0,gone:[],chairs:[],
           new:[{id:7,colour:2,name:''}],
-          moves:[{id:7,age:0,flags:0,pose,at:[x+Math.cos(dir)*2,y,z+Math.sin(dir)*2]}]},now)
+          moves:[{id:7,age:0,flags:0,pose,at:[x+Math.cos(dir)*1.15,y,z+Math.sin(dir)*1.15]}]},now)
         step(1/60)
         renderer.draw(game,1/60)
         return renderer.crowd.drawn.some(d => d.seen && d.bones.every(Number.isFinite))

@@ -10,7 +10,7 @@ import wasmUrl from './japow.wasm?url'
 import { drawLogo } from './logo'
 import type { Minimap, Size } from './minimap'
 import { RULES, type Mode } from './mode'
-import { D, E, load, OVER, RIDING, TITLE, U, type Readout } from './module'
+import { D, type Game, load, OVER, RIDING, TITLE, U, type Readout } from './module'
 import { Online } from './online'
 import type { Overview } from './overview'
 import type { Start } from './resort'
@@ -83,44 +83,26 @@ const REFUSED = {
 /** Lowers detail when frames run long, and leaves it alone when lowering it does not help. */
 class Governor {
   fixed = false
-  private sum = 0
-  private n = 0
-  private skip = 45
-  private before: number | null = null
-  private readonly start = 0
+  readonly timing: number
 
-  constructor(private readonly r: Renderer) {}
+  constructor(
+    private readonly r: Renderer,
+    private readonly game: Game,
+  ) {
+    this.timing = game.reserve(game.e.jp_timing_size())
+    this.reset()
+  }
 
   reset() {
-    this.sum = 0
-    this.n = 0
-    this.skip = 45
+    this.game.e.jp_settle(this.timing)
   }
 
   frame(ms: number) {
-    if (this.fixed || ms > 200) return
-    if (this.skip > 0) {
-      this.skip--
-      return
-    }
-    this.sum += ms
-    if (++this.n < 50) return
-    const mean = this.sum / this.n
-    this.reset()
-    if (mean < 17.6) {
-      this.before = null
-      return
-    }
-    if (this.before && this.r.level - this.start >= 2 && mean > this.before * 0.92) {
-      // Low-power mode caps the display itself. Give the picture back and stop trying.
-      this.r.level = this.start
-      this.fixed = true
-      this.r.resize()
-      return
-    }
-    if (this.r.level >= LEVELS.length - 1) return
-    this.before ??= mean
-    this.r.level++
+    if (this.fixed) return
+    const level = this.game.e.jp_level(this.timing, ms, this.r.level, LEVELS.length)
+    if (level === this.r.level) return
+    if (level < 0) this.fixed = true
+    this.r.level = Math.max(0, level)
     this.r.resize()
   }
 }
@@ -166,15 +148,16 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     together = new Together(resort, game, map, renderer, renderer.hill, overview, find('tags'), host.onNote)
   }
   const { hill } = renderer
-  const input = new Input(view, signal),
+  const input = new Input(view, signal, game),
     old = mode === 'old' ? new Hud(signal) : null,
     now = old ? null : new RunHud(host.app, mode === 'play'),
     hud = (old ?? now)!,
     pads = new Pads(),
     sound = new Sound(game),
-    governor = new Governor(renderer),
+    governor = new Governor(renderer, game),
+    timing = governor.timing,
     online = mode === 'play' ? new Online(host.onBoards) : null,
-    recorder = new Recorder()
+    recorder = new Recorder(game)
   drawLogo(host.logo)
 
   let screen: Screen = 'loading',
@@ -187,9 +170,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     shown = 0,
     runs = 0,
     records = readRecords(),
-    day: string | null = null, // the daily mountain being ridden
-    buzz = 0,
-    slow = 0 // seconds of slow motion left
+    day: string | null = null // the daily mountain being ridden
   host.onRecords(records)
   host.onMinimap(minimap?.size ?? null)
 
@@ -448,22 +429,12 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
       hud.event(e)
       test?.event(e)
       sound.event(code, a, b)
-      // A fall slows down for a moment, so that you see what went wrong.
-      if (code === E.crash && !old) slow = 0.42
-      // Safari has no vibration at all.
-      if (!('vibrate' in navigator)) continue
-      if (code === E.crash) navigator.vibrate([40, 30, 70])
-      else if (code === E.land && a > 0.3) navigator.vibrate(18)
-      else if (code === E.gate) navigator.vibrate(8)
-      else if (code === E.skid) navigator.vibrate(30)
-      else if (code === E.great) navigator.vibrate([20, 60, 20, 60, 60])
+      const pulse = game.e.jp_feedback(timing, code, a, Number(!!old))
+      if (pulse && 'vibrate' in navigator)
+        navigator.vibrate(pulse === -1 ? [40, 30, 70] : pulse === -2 ? [20, 60, 20, 60, 60] : pulse)
     }
-    // An edge that is about to go can be felt as well as heard and seen. The buzz quickens as it gets worse.
-    buzz -= dt
-    if (h.wear > 0.55 && buzz <= 0 && h.mode === RIDING && 'vibrate' in navigator) {
-      navigator.vibrate(9)
-      buzz = 0.26 - 0.18 * h.wear
-    }
+    const buzz = game.e.jp_buzz(timing, dt, h.wear, h.mode)
+    if (buzz && 'vibrate' in navigator) navigator.vibrate(buzz)
     if (hill) host.app.toggleAttribute('data-chair', onChair())
     together?.after(real * 1000, screen === 'riding')
     if (together) minimap?.frame(h.x, h.z, h.dir, together.others.all)
@@ -487,10 +458,8 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     const ms = last ? now - last : 16.7
     last = now
     if (ms <= 0) return
-    const real = Math.min(ms, 50) / 1000,
-      dt = real * (1 - 0.7 * Math.min(slow / 0.25, 1))
-    slow = Math.max(slow - real, 0)
-    step(dt, real)
+    const dt = game.e.jp_elapsed(timing, ms)
+    step(dt, game.e.jp_real_time(timing))
     renderer.draw(game, dt)
     governor.frame(ms)
   }
