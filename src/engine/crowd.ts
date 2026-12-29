@@ -2,6 +2,7 @@
 // they are.
 
 import type { Hill } from './hill'
+import { NEIGHBOURS } from './layout.gen'
 import { JACKETS } from './jackets'
 import { OTHER_PUFFS, RIDER_FLOATS, U, type Game } from './module'
 import type { Other, Others } from './others'
@@ -10,17 +11,11 @@ import { LEVELS, type Renderer } from './render'
 import { riderFs, riderVs } from './rider'
 import { simplify } from './simple'
 
-const MODELS = [
-    { cell: 0.02, to: 16 },
-    { cell: 0.04, to: 45 },
-    { cell: 0.06, to: 900 },
-  ], // metres to a cell of the model, and metres from the camera up to which it is good enough
-  SHADOWS = 3,
-  SHADOW_M = 45
+const CELLS = [0.02, 0.04, 0.06] // metres to a cell of each model
 
 interface Drawn {
   r: Other
-  away: number
+  shadow: boolean
   seen: boolean
   model: number
   bones: Float32Array
@@ -29,6 +24,7 @@ interface Drawn {
 export class Crowd {
   /** Those in the picture and those with a shadow, nearest first. */
   private drawn: Drawn[] = []
+  private readonly available: Other[] = []
   private readonly spare: Float32Array[] = []
   private readonly models: { vao: WebGLVertexArrayObject; count: number }[]
   /** The snow that they throw, as the module writes it. */
@@ -46,7 +42,7 @@ export class Crowd {
       other: [riderVs(false, true), riderFs(false, true)],
       otherD: [riderVs(true, true), riderFs(true, true)],
     })
-    this.models = MODELS.map(({ cell }) => {
+    this.models = CELLS.map((cell) => {
       const m = simplify(v, ix, cell),
         vao = gl.createVertexArray()
       gl.bindVertexArray(vao)
@@ -76,33 +72,24 @@ export class Crowd {
   gather(game: Game) {
     const f = game.uni,
       [ox, oy, oz] = f.subarray(U.org, U.org + 3),
-      [ex, ey, ez] = f.subarray(U.eye, U.eye + 3),
-      most = LEVELS[this.r.level].riders
+      scene = this.hill.scenery,
+      { people, riders } = scene,
+      { available } = this
     for (const d of this.drawn) this.spare.push(d.bones)
-    const near: Omit<Drawn, 'bones' | 'model'>[] = []
+    this.drawn.length = available.length = 0
     for (const r of this.others.all.values()) {
       if (!r.here || r.inside) continue
-      const x = r.at[0] - ox,
-        y = r.at[1] - oy,
-        z = r.at[2] - oz,
-        away = Math.hypot(x - ex, y + 1 - ey, z - ez)
-      if (away > MODELS.at(-1)!.to) continue
-      const seen = this.hill.scenery.seen(x, y + 0.9, z, 1.8)
-      if (seen || away < SHADOW_M) near.push({ r, away, seen })
+      people.set(r.at, available.length * 3)
+      available.push(r)
+      if (available.length === NEIGHBOURS) break
     }
-    near.sort((a, b) => a.away - b.away)
-    const left = [...most]
-    this.drawn = []
-    for (const [i, { r, away, seen }] of near.entries()) {
-      // The best model that is still free, and never a better one than the distance needs.
-      let model = MODELS.findIndex((m) => away <= m.to)
-      while (model < MODELS.length && !left[model]) model++
-      if (model === MODELS.length) break
-      if (!seen && i >= SHADOWS) continue
-      if (seen) left[model]--
-      const bones = this.spare.pop() ?? new Float32Array(BONES)
+    const n = scene.crowd(available.length, LEVELS[this.r.level].riders)
+    for (let i = 0; i < n; i++) {
+      const o = 4 * i,
+        r = available[riders[o]],
+        bones = this.spare.pop() ?? new Float32Array(BONES)
       stand(r.parts, r.at[0] - ox, r.at[1] - oy, r.at[2] - oz, bones)
-      this.drawn.push({ r, away, seen, model, bones })
+      this.drawn.push({ r, model: riders[o + 1], seen: !!riders[o + 2], shadow: !!riders[o + 3], bones })
     }
   }
 
@@ -119,7 +106,7 @@ export class Crowd {
 
   /** Into the shadow map that everything around the player shares. */
   shadow(use: Renderer['use']) {
-    const some = this.drawn.filter((d, i) => i < SHADOWS && d.away < SHADOW_M)
+    const some = this.drawn.filter((d) => d.shadow)
     if (!some.length) return
     const u = use('otherD')
     for (const d of some) this.one({ ...d, model: Math.max(d.model, 1) }, u)

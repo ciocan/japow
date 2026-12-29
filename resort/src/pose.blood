@@ -1,0 +1,259 @@
+namespace resort
+
+// A pose in live/PROTOCOL.md is the pelvis, 18 rotations and two board bends.
+// Every possible 80-byte message must give finite bones, even if it is not a real pose.
+const BOARD: u64 = 16
+const POSE_BYTES: u64 = 80
+const PARTS: u64 = 77
+const ROOT_TWO: f64 = 1.4142135623730951
+
+@derive(Copy)
+struct Joint { bone: u64, parent: i32, x: f64, y: f64, z: f64 }
+
+priv fn joint(bone: u64, parent: i32, x: f64, y: f64, z: f64) -> Joint { Joint { bone, parent, x, y, z } }
+
+// Each bone follows the one it hangs from. The coordinates are their joint in the model.
+priv fn chain(i: u64) -> Joint {
+    match i {
+        0 => joint(BOARD, -1, 0.0, 0.0, 0.0),
+        1 => joint(0, -1, 0.0, 0.893, 0.0),
+        2 => joint(13, 0, 0.0, 0.985, 0.0),
+        3 => joint(1, 13, 0.0, 1.105, 0.0),
+        4 => joint(2, 1, 0.0, 1.44, -0.01),
+        5 => joint(19, 0, 0.0, 0.86, 0.0),
+        6 => joint(20, 1, 0.03, 1.335, 0.0),
+        7 => joint(3, 20, 0.185, 1.338, 0.0),
+        8 => joint(4, 3, 0.401, 1.131, 0.015),
+        9 => joint(14, 4, 0.532, 0.974, 0.178),
+        10 => joint(7, 0, 0.09, 0.843, 0.0),
+        11 => joint(8, 7, 0.2419, 0.4842, 0.1571),
+        12 => joint(21, 1, -0.03, 1.335, 0.0),
+        13 => joint(5, 21, -0.185, 1.338, 0.0),
+        14 => joint(6, 5, -0.401, 1.131, 0.015),
+        15 => joint(15, 6, -0.532, 0.974, 0.178),
+        16 => joint(9, 0, -0.09, 0.843, 0.0),
+        _ => joint(10, 9, -0.2419, 0.4842, 0.1571),
+    }
+}
+
+// Compute the largest component first so the division stays away from zero.
+priv fn rotation(b: [f32], o: u64) -> u32 {
+    let a = b[o].to_f64()
+    let d = b[o+1].to_f64()
+    let g = b[o+2].to_f64()
+    let h = b[o+4].to_f64()
+    let e = b[o+5].to_f64()
+    let f = b[o+6].to_f64()
+    let c = b[o+8].to_f64()
+    let i = b[o+9].to_f64()
+    let k = b[o+10].to_f64()
+    let q = [1.0+a+e+k, 1.0+a-e-k, 1.0-a+e-k, 1.0-a-e+k]
+    let m: u64 = 0
+    for j in 1u64..4 { if q[j] > q[m] { m = j } }
+    let s = 0.5 / std.f64.sqrt(q[m])
+    let row = match m {
+        0 => [q[0], i-f, g-c, h-d],
+        1 => [i-f, q[1], d+h, g+c],
+        2 => [g-c, d+h, q[2], f+i],
+        _ => [h-d, g+c, f+i, q[3]],
+    }
+    m = 0
+    for j in 1u64..4 { if std.f64.abs(row[j]) > std.f64.abs(row[m]) { m = j } }
+    let bits = m.to_u32()
+    let flip = if row[m] < 0.0 { -s } else { s }
+    for j in 0..4u64 {
+        if j == m { continue }
+        let v = std.f64.floor((row[j] * flip * ROOT_TWO + 1.0) * 511.5 + 0.5)
+        bits = (bits << 10) | std.num.clamp(v, 0.0, 1023.0).to_u32()
+    }
+    bits
+}
+
+priv fn signed(value: f64, limit: f64) -> u32 {
+    let v = std.num.clamp(std.f64.floor(value + 0.5), -limit, limit)
+    if v < 0.0 { (v + 65536.0).to_u32() } else { v.to_u32() }
+}
+
+@export("jp_pack")
+pub fn pack(b: [f32], mut bytes: [u8]) {
+    let board = BOARD * 12
+    for r in 0..3u64 {
+        let p = b[r*4+1].to_f64() * 0.893 + b[r*4+3].to_f64()
+        let n = signed((p - b[board+r*4+3].to_f64()) * 1000.0, 32767.0)
+        bytes[r*2] = (n & 255).to_u8()
+        bytes[r*2+1] = (n >> 8).to_u8()
+    }
+    for i in 0..18u64 {
+        let bits = rotation(b, chain(i).bone * 12)
+        for j in 0..4u64 { bytes[6 + i*4 + j] = ((bits >> (j.to_u32()*8)) & 255).to_u8() }
+    }
+    for i in 0..2u64 {
+        let along: f64 = 0.0
+        let up: f64 = 0.0
+        for r in 0..3u64 {
+            let at = board + r*4
+            let end = b[at + (i+1)*12].to_f64()
+            along += end * b[at].to_f64()
+            up += end * b[at+1].to_f64()
+        }
+        let sign: f64 = if i == 0 { 1.0 } else { -1.0 }
+        bytes[78+i] = (signed(std.f64.atan2(up, along) * 200.0 * sign, 127.0) & 255).to_u8()
+    }
+}
+
+priv fn even(mut p: [f32], o: u64) {
+    let length: f64 = 0.0
+    for j in 0..4u64 {
+        let x = p[o+j].to_f64()
+        length += x*x
+    }
+    let n = std.f64.sqrt(length)
+    if n < 0.000001 {
+        p[o] = 1.0
+        for j in 1u64..4 { p[o+j] = 0.0 }
+    } else {
+        for j in 0..4u64 { p[o+j] = (p[o+j].to_f64() / n).to_f32() }
+    }
+}
+
+@export("jp_unpack")
+pub fn unpack(bytes: [u8], mut p: [f32]) {
+    for i in 0..3u64 {
+        let n = bytes[i*2].to_i32() + bytes[i*2+1].to_i32()*256
+        if n >= 32768 { n -= 65536 }
+        p[i] = n.to_f32() / 1000.0
+    }
+    for i in 0..18u64 {
+        let bits: u32 = 0
+        for j in 0..4u64 { bits = bits | (bytes[6 + i*4 + j].to_u32() << (j.to_u32()*8)) }
+        let m = (bits >> 30).to_u64()
+        let o = 3 + i * 4
+        let left: f64 = 1.0
+        let shift: u32 = 30
+        for j in 0..4u64 {
+            if j == m { continue }
+            shift -= 10
+            let v = ((bits >> shift) & 1023).to_f64() / (1023.0 / ROOT_TWO) - ROOT_TWO * 0.5
+            p[o+j] = v.to_f32()
+            left -= v*v
+        }
+        p[o+m] = std.f64.sqrt(std.num.max(left, 0.0)).to_f32()
+        if left <= 0.0 { even(mut p, o) }
+    }
+    for i in 0..2u64 {
+        let n = bytes[78+i].to_i32()
+        if n >= 128 { n -= 256 }
+        p[75+i] = n.to_f32() / 200.0
+    }
+}
+
+@export("jp_real")
+pub fn real(p: [f32]) -> u32 {
+    let x = p[0].to_f64()
+    let y = p[1].to_f64()
+    let z = p[2].to_f64()
+    if x*x+y*y+z*z < 4.0 { 1 } else { 0 }
+}
+
+@export("jp_mix")
+pub fn mix(a: [f32], b: [f32], k: f64, mut p: [f32]) {
+    blend_pose(a,b,k,mut p)
+}
+
+pub fn blend_pose(a: [f32], b: [f32], k: f64, mut p: [f32]) {
+    for i in 0..PARTS {
+        if i < 3 || i >= 75 {
+            let from = a[i].to_f64()
+            p[i] = (from + (b[i].to_f64() - from) * k).to_f32()
+        }
+    }
+    for i in 0..18u64 {
+        let o = 3 + i*4
+        // A rotation and its negative are the same turn. Blend with the nearer one.
+        let dot: f64 = 0.0
+        for j in o..o+4 { dot += a[j].to_f64()*b[j].to_f64() }
+        let near = if dot < 0.0 { -k } else { k }
+        for j in o..o+4 { p[j] = (a[j].to_f64() * (1.0-k) + b[j].to_f64() * near).to_f32() }
+        even(mut p, o)
+    }
+}
+
+@export("jp_turn")
+pub fn turn_pose(p: [f32], by: f64, mut out: [f32]) {
+    let c = std.f64.cos(by)
+    let s = std.f64.sin(by)
+    let a = std.f64.cos(by * 0.5)
+    let b = -std.f64.sin(by * 0.5)
+    let x = p[0].to_f64()
+    let z = p[2].to_f64()
+    out[0] = (x*c - z*s).to_f32()
+    out[1] = p[1]
+    out[2] = (x*s + z*c).to_f32()
+    for r in 0..18u64 {
+        let o = 3 + r*4
+        let w = p[o].to_f64()
+        let i = p[o+1].to_f64()
+        let j = p[o+2].to_f64()
+        let k = p[o+3].to_f64()
+        out[o] = (a*w - b*j).to_f32()
+        out[o+1] = (a*i + b*k).to_f32()
+        out[o+2] = (a*j + b*w).to_f32()
+        out[o+3] = (a*k - b*i).to_f32()
+    }
+    out[75] = p[75]
+    out[76] = p[76]
+}
+
+@export("jp_stand")
+pub fn stand(p: [f32], x: f64, y: f64, z: f64, mut out: [f32]) {
+    let origin = [x, y, z]
+    for i in 0..18u64 {
+        let h = chain(i)
+        let q = 3 + i*4
+        let a = p[q].to_f64()
+        let b = p[q+1].to_f64()
+        let c = p[q+2].to_f64()
+        let d = p[q+3].to_f64()
+        let m = [1.0-2.0*(c*c+d*d), 2.0*(b*c-a*d), 2.0*(b*d+a*c),
+                 2.0*(b*c+a*d), 1.0-2.0*(b*b+d*d), 2.0*(c*d-a*b),
+                 2.0*(b*d-a*c), 2.0*(c*d+a*b), 1.0-2.0*(b*b+c*c)]
+        for r in 0..3u64 {
+            let at = h.bone*12 + r*4
+            let t = origin[r]
+            if h.parent >= 0 {
+                let f = h.parent.to_u64()*12 + r*4
+                t = out[f].to_f64()*h.x + out[f+1].to_f64()*h.y + out[f+2].to_f64()*h.z + out[f+3].to_f64()
+            } else if h.bone == 0 { t += p[r].to_f64() }
+            let j = r*3
+            for k in 0..3u64 { out[at+k] = m[j+k].to_f32() }
+            out[at+3] = (t - m[j]*h.x - m[j+1]*h.y - m[j+2]*h.z).to_f32()
+        }
+    }
+    // Both feet stay strapped to the board. The ends flex 26 cm from its middle.
+    let board = BOARD * 12
+    for i in 0..2u64 {
+        for j in 0..12u64 { out[(11+i)*12+j] = out[board+j] }
+        let sign: f64 = if i == 0 { 1.0 } else { -1.0 }
+        let bend = sign * p[75+i].to_f64()
+        let c = std.f64.cos(bend)
+        let s = std.f64.sin(bend)
+        for r in 0..3u64 {
+            let b = board + r*4
+            let at = b + (i+1)*12
+            let bx = out[b].to_f64()
+            let by = out[b+1].to_f64()
+            out[at] = (bx*c + by*s).to_f32()
+            out[at+1] = (by*c - bx*s).to_f32()
+            out[at+2] = out[b+2]
+            out[at+3] = (out[b+3].to_f64() + (bx-out[at].to_f64()) * sign * 0.26).to_f32()
+        }
+    }
+}
+
+@export("jp_crown")
+pub fn crown(bones: [f32], mut xyz: [f64]) {
+    for i in 0..3u64 {
+        let head = 24 + i*4
+        xyz[i] = bones[head+1].to_f64()*1.72 + bones[head+3].to_f64()
+    }
+}

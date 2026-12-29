@@ -4,21 +4,12 @@
 
 import { places } from './lift'
 import { type Game, LIFT_DAY } from './module'
-import { mix, PARTS, POSE_BYTES, real, turn, unpack } from './pose'
+import { PARTS, POSE_BYTES, turn, unpack } from './pose'
 import { CABIN, heightAt, type Resort } from './resort'
-import { MOVED, whole, type Message } from './wire'
+import { Workspace } from './resort-module'
+import { whole, type Message } from './wire'
 
-const START_MS = 350, // how far in the past a new rider is shown
-  MOST_MS = 1000,
-  LEAST_MS = 150,
-  SPARE_MS = 30, // more than the worst delay of late
-  SHRINK = 0.03, // of the time that passes. More would show as a change of speed.
-  RECENT_MS = 6000, // the worst delay is of the last two of these
-  GAP_M = 30, // further than this between two poses is a jump
-  STILL_M = 0.05,
-  SIT_MS = 500, // to sit down on a chair
-  TOP_S = 2.5, // to wait at the top for the first pose after it
-  POSES = 24 // to keep of one rider
+const TOP_S = 2.5 // to wait at the top for the first pose after it
 
 /** How somebody sits on a lift that runs to the north. It is from a real ride on the No.1 Quad at Rusutsu. */
 export const SITTING = unpack(
@@ -64,77 +55,29 @@ export class Other {
   flags = 0
   /** Counts the times that they were put somewhere else, so that no track leads there. */
   cuts = 0
-  delay = START_MS
-  poses: Shown[] = []
+  delay = 0
+  sampled = false
   ride: Ride | null = null
-  way: Way | null = null
-  private worst = [0, 0]
-  private since = 0
+  sit = 1
 
   constructor(
     readonly id: number,
     readonly colour: number,
     readonly name: string,
+    readonly playback: number,
   ) {}
-
-  /** A pose has come. `time` is the moment that the picture shows, without this rider's delay. */
-  add(p: Shown, time: number) {
-    const last = this.poses.at(-1)
-    if (last && p.time < last.time) return
-    if (last?.time === p.time) this.poses.pop()
-    else if (last) this.late(time - last.time, broken(last, p) || near(last.at, p.at), time)
-    this.poses.push(p)
-    if (this.poses.length > POSES) this.poses.shift()
-  }
-
-  /** The picture ran out of poses `ms` after the last one, unless the delay is longer than that. */
-  private late(ms: number, still: boolean, time: number) {
-    if (time - this.since > RECENT_MS) {
-      this.worst = [0, this.worst[0]]
-      this.since = time
-    }
-    // From one pose to the same one there is nothing to blend.
-    if (still) return
-    const need = Math.min(ms, MOST_MS)
-    this.worst[0] = Math.max(this.worst[0], need)
-    // They stood still at the last pose, so going on from there does not show.
-    if (need > this.delay) this.delay = need
-  }
-
-  /** Come closer to now, if the last poses were quick enough for that. */
-  shrink(ms: number) {
-    const want = Math.max(Math.max(...this.worst) + SPARE_MS, LEAST_MS)
-    if (this.worst[0] && this.worst[1] && this.delay > want) this.delay = Math.max(this.delay - ms * SHRINK, want)
-  }
 }
 
-const near = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < STILL_M
-/** Whether nobody may glide from one pose to the next. */
-const broken = (a: Shown, b: Shown) =>
-  (b.flags & MOVED) !== 0 || Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1], a.at[2] - b.at[2]) > GAP_M
-
-/** Rounds the way through the poses. Straight lines between them would leave corners in the track. */
-function between(poses: Shown[], i: number, before: Way | null): Way {
-  const [a, b, c] = [poses[i], poses[i + 1], poses[i + 2]],
-    ms = b.time - a.time
-  const straight = [0, 1, 2].map((k) => (b.at[k] - a.at[k]) / ms) as Point,
-    out = before?.b === a ? before.into : straight,
-    into = c && !broken(b, c) ? ([0, 1, 2].map((k) => (c.at[k] - a.at[k]) / (c.time - a.time)) as Point) : straight
-  return { a, b, out, into }
-}
-
-/** Where the way is, `k` of the way along, and how fast. */
+/** Where the way is, k of the way along, and how fast. */
 export function along({ a, b, out, into }: Way, k: number, at: Point, v: Point) {
-  const ms = b.time - a.time,
-    k2 = k * k,
-    k3 = k2 * k
+  const work = new Workspace(),
+    start = work.reserve(18 * 8),
+    values = new Float64Array(work.buffer, start, 18)
+  values.set([...a.at, ...b.at, ...out, ...into])
+  work.e.jp_along(start, 3, start + 24, 3, start + 48, 3, start + 72, 3, b.time - a.time, k, start + 96, 6)
   for (let i = 0; i < 3; i++) {
-    const p = a.at[i],
-      q = b.at[i],
-      s = out[i] * ms,
-      e = into[i] * ms
-    at[i] = (2 * k3 - 3 * k2 + 1) * p + (k3 - 2 * k2 + k) * s + (3 * k2 - 2 * k3) * q + (k3 - k2) * e
-    v[i] = (((6 * k2 - 6 * k) * (p - q) + (3 * k2 - 4 * k + 1) * s + (3 * k2 - 2 * k) * e) / ms) * 1000
+    at[i] = values[12 + i]
+    v[i] = values[15 + i]
   }
 }
 
@@ -142,6 +85,12 @@ export class Others {
   readonly all = new Map<number, Other>()
   /** The moment on the screen for somebody without a delay, by the server's clock. */
   time = 0
+  private readonly work = new Workspace()
+  private readonly size = this.work.e.jp_playback_size()
+  private readonly start = this.work.reserve(10 * 8 + PARTS * 4 + POSE_BYTES)
+  private shown = new Float64Array(this.work.buffer, this.start, 10)
+  private parts = new Float32Array(this.work.buffer, this.start + 80, PARTS)
+  private bytes = new Uint8Array(this.work.buffer, this.start + 80 + PARTS * 4, POSE_BYTES)
   constructor(
     private readonly map: Resort,
     private readonly game: Game,
@@ -151,106 +100,101 @@ export class Others {
   frame(m: Frame, now: number) {
     const at = whole(m.time, now)
     if (!this.all.size) this.time = now
-    for (const id of m.gone) this.all.delete(id)
-    for (const { id, colour, name } of m.new) this.all.set(id, new Other(id, colour & 15, name))
+    const { work, size } = this
+    for (const id of m.gone) this.leave(id)
+    for (const { id, colour, name } of m.new) {
+      this.leave(id)
+      const playback = work.e.blood_alloc(size, 16) >>> 0
+      if (!playback) throw new Error('No room for another rider')
+      work.e.jp_join(playback)
+      this.all.set(id, new Other(id, colour & 15, name, playback))
+    }
+    // A new rider can grow the memory. Never keep a view of the old one.
+    if (this.shown.buffer !== work.buffer) {
+      this.shown = new Float64Array(work.buffer, this.start, 10)
+      this.parts = new Float32Array(work.buffer, this.start + 80, PARTS)
+      this.bytes = new Uint8Array(work.buffer, this.start + 80 + PARTS * 4, POSE_BYTES)
+    }
     for (const p of m.moves) {
       const r = this.all.get(p.id)
       if (!r || p.pose.length !== POSE_BYTES) continue
-      const parts = unpack(p.pose, new Float32Array(PARTS))
-      // The server never looks into a pose, so this may be nonsense.
-      if (real(parts)) r.add({ time: at - p.age, flags: p.flags, at: p.at as Point, parts }, this.time)
+      this.bytes.set(p.pose)
+      if (
+        work.e.jp_add(
+          r.playback,
+          at - p.age,
+          p.flags,
+          p.at[0],
+          p.at[1],
+          p.at[2],
+          this.bytes.byteOffset,
+          POSE_BYTES,
+          this.time,
+        )
+      )
+        r.sampled = true
     }
     for (const c of m.chairs) {
       const r = this.all.get(c.id)
       if (!r || !this.map.lifts[c.lift]) continue
       // On the same chair they may only have moved over.
-      const from = r.ride?.lift === c.lift ? r.ride.from : r.poses.length ? at : 0
+      const from = r.ride?.lift === c.lift ? r.ride.from : r.sampled ? at : 0
       r.ride = { lift: c.lift, seat: c.seat, departed: whole(c.departed, now), from }
     }
   }
 
+  private leave(id: number) {
+    const r = this.all.get(id)
+    if (r) this.work.e.blood_free(r.playback, this.size)
+    this.all.delete(id)
+  }
+
   clear() {
-    this.all.clear()
+    for (const id of this.all.keys()) this.leave(id)
   }
 
   /** Move everybody to the moment that the next picture shows. `clock` is what the chairs are drawn by, and `mine` the
    *  player's own chair: its lift, and the seconds since it left. */
   step(now: number, ms: number, clock: number, mine: { lift: number; t: number } | null) {
-    // A steady step from picture to picture. The time that the browser gives is only right to the millisecond or worse.
-    this.time += ms
-    const off = now - this.time
-    this.time = Math.abs(off) > 250 ? now : this.time + off * 0.05
-    const taken = new Map<string, Other[]>()
+    const { work, shown, parts } = this
+    this.time = work.e.jp_tick(this.time, now, ms)
+    const own: Other[] = []
     for (const r of this.all.values()) {
-      r.shrink(ms)
-      const t = this.time - r.delay
-      this.move(r, t)
-      if (!r.ride) continue
-      // The first pose after a ride says that they got off, and until then they sit.
-      const after = r.poses.find((p) => p.time > r.ride!.from)
-      if (after && t >= after.time) {
-        r.ride = null
-        r.poses = r.poses.filter((p) => p.time >= after.time)
-        r.way = null
-        r.cuts++
-        this.move(r, t)
-      } else if (t >= r.ride.from) this.sit(r, clock, mine, taken)
+      const state = work.e.jp_play(
+        r.playback,
+        this.time,
+        ms,
+        r.ride?.from ?? -1,
+        shown.byteOffset,
+        shown.length,
+        parts.byteOffset,
+        PARTS,
+      )
+      r.cuts = shown[7]
+      r.delay = shown[8]
+      r.seated = r.inside = false
+      r.here = !!(state & 1)
+      if (state & 4) r.ride = null
+      if (state & 2 && r.ride) {
+        r.sit = shown[9]
+        if (mine?.lift === r.ride.lift && Math.abs(mine.t - this.ridden(r.ride, clock)) < 1) own.push(r)
+        else this.seat(r, clock, false, r.ride.seat)
+      } else if (r.here) {
+        r.flags = shown[6]
+        for (let i = 0; i < 3; i++) {
+          r.at[i] = shown[i]
+          r.v[i] = shown[i + 3]
+        }
+        r.parts.set(parts)
+      }
     }
-    // Everybody on the player's chair is only known now, and the lowest number sits next to them.
-    for (const [key, sitting] of taken) {
-      const own = key === 'own'
-      sitting.sort((a, b) => a.ride!.seat - b.ride!.seat)
-      sitting.forEach((r, i) => this.seat(r, clock, own, own ? i : r.ride!.seat))
-    }
+    // On the player's chair the lowest seat number sits next to them.
+    own.sort((a, b) => a.ride!.seat - b.ride!.seat)
+    own.forEach((r, i) => this.seat(r, clock, true, i))
   }
 
-  private move(r: Other, t: number) {
-    const { poses } = r
-    r.seated = r.inside = false
-    if (!poses.length) {
-      r.here = false
-      return
-    }
-    r.here = true
-    let i = 0
-    while (i + 1 < poses.length && poses[i + 1].time <= t) {
-      if (broken(poses[i], poses[i + 1])) r.cuts++
-      i++
-    }
-    if (i) poses.splice(0, i)
-    const a = poses[0],
-      b = poses[1]
-    r.flags = a.flags
-    if (!b || t < a.time || broken(a, b)) {
-      // When there is no news they stand where they were.
-      r.at[0] = a.at[0]
-      r.at[1] = a.at[1]
-      r.at[2] = a.at[2]
-      r.v.fill(0)
-      r.parts.set(a.parts)
-      return
-    }
-    if (r.way?.a !== a || r.way.b !== b) r.way = between(poses, 0, r.way)
-    const k = Math.min((t - a.time) / (b.time - a.time), 1)
-    along(r.way, k, r.at, r.v)
-    mix(a.parts, b.parts, k, r.parts)
-  }
-
-  /** Seconds since a chair left, by the clock that the chairs are drawn with. */
   private ridden({ lift, departed }: Ride, clock: number) {
-    const { every } = this.map.lifts[lift],
-      into = clock % every,
-      // The clock on the screen may still be a little behind the server's, so take the nearest chair.
-      since = (((clock * 1000 - (departed % LIFT_DAY)) % LIFT_DAY) + LIFT_DAY) % LIFT_DAY,
-      whole = Math.round((this.time - departed - since) / LIFT_DAY) * (LIFT_DAY / 1000)
-    return Math.round((since / 1000 + whole - into) / every) * every + into
-  }
-
-  private sit(r: Other, clock: number, mine: { lift: number; t: number } | null, taken: Map<string, Other[]>) {
-    const ride = r.ride!,
-      own = mine?.lift === ride.lift && Math.abs(mine.t - this.ridden(ride, clock)) < 1,
-      key = own ? 'own' : String(r.id)
-    taken.set(key, [...(taken.get(key) ?? []), r])
+    return this.work.e.jp_ridden(this.time, departed, clock, this.map.lifts[lift].every, LIFT_DAY)
   }
 
   private seat(r: Other, clock: number, own: boolean, i: number) {
@@ -266,17 +210,20 @@ export class Others {
     r.here = chair !== null && place !== undefined
     if (!chair || !place) return
     const [right, ahead, turned] = place,
-      s = Math.sin(chair.dir),
-      c = Math.cos(chair.dir)
-    const last = r.poses[0],
-      k = last ? Math.min((this.time - r.delay - ride.from) / SIT_MS, 1) : 1
-    r.at[0] = chair.x + c * right + s * ahead
-    r.at[2] = chair.z + s * right - c * ahead
-    // Inside a station the board slides along the floor.
-    r.at[1] = Math.max(chair.y - chair.drop, heightAt(this.map, r.at[0], r.at[2]))
-    turn(SITTING, chair.dir + turned, r.parts)
-    if (k >= 1) return
-    for (let a = 0; a < 3; a++) r.at[a] = last.at[a] + (r.at[a] - last.at[a]) * k
-    mix(last.parts, r.parts, k, r.parts)
+      { work, shown, parts } = this
+    work.e.jp_place(chair.x, chair.z, chair.dir, right, ahead, shown.byteOffset, shown.length)
+    turn(SITTING, chair.dir + turned, parts)
+    work.e.jp_sit(
+      r.playback,
+      heightAt(this.map, shown[0], shown[2]),
+      chair.y - chair.drop,
+      r.sit,
+      shown.byteOffset,
+      shown.length,
+      parts.byteOffset,
+      PARTS,
+    )
+    for (let i = 0; i < 3; i++) r.at[i] = shown[i]
+    r.parts.set(parts)
   }
 }

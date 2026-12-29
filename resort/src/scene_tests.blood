@@ -64,3 +64,15 @@ test "the highest and lowest corners reach the top even when the last row is sho
     combine(s, mut bounds)
     assert bounds[0].low == -2.0 && bounds[0].high == 30.0
 }
+
+test "nearby riders get the available models and only the nearest three cast shadows" {
+    let s = flat()
+    let positions = [50.0f64,0.0,0.0, 10.0,0.0,0.0, 5.0,0.0,0.0, 35.0,0.0,0.0, 910.0,0.0,0.0]
+    let out = [0u32; 20]
+    assert crowd(s, positions, 1, 2, 1, mut out) == 4
+    assert out[0] == 2 && out[1] == 0 && out[3] == 1
+    assert out[4] == 1 && out[5] == 1 && out[7] == 1
+    assert out[8] == 3 && out[9] == 1 && out[11] == 1
+    assert out[12] == 0 && out[13] == 2 && out[15] == 0
+    assert crowd(s, positions, 0, 0, 2, mut out) == 2
+}

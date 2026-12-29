@@ -212,3 +212,4 @@ The messages are in [the protocol](../live/PROTOCOL.md).
 - **Load `resort.wasm` only on a real mountain.** Claude. The main run and the server that checks recordings have no use for those lists. The ride still gets nearby trees in the same order, because a different order can change a collision.
 - **Read the buffer sizes and offsets from Blood at build time.** Claude. A test checks the copy that the page uses, even on a machine without Blood.
 - **One cable for the rider and the picture.** Claude. `game/lift.blood` places every chair. Blood builds the meshes from the same shapes as before. The browser measures the letters on signs because it has the fonts.
+- **Keep the same 80 bytes for a rider.** Claude. Blood packs and reads poses and keeps 24 samples per rider to play them back between messages. The page owns the connection and frees the samples when a rider leaves. The server and its messages stay the same.

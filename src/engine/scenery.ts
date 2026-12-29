@@ -1,5 +1,5 @@
 // The map stays in the browser. Pack its trees and ground once, then read the lists straight from Blood.
-import { BUCKET, INST, LARGE, PER, SMALL, STRIPS, U } from './layout.gen'
+import { BUCKET, INST, LARGE, NEIGHBOURS, PER, SMALL, STRIPS, U } from './layout.gen'
 import { BIRCH, FIR, heightAt, pointAt, RIMED, type Resort } from './resort'
 
 const TREES = 14_000, // at most this many distant trees in one picture
@@ -25,6 +25,16 @@ interface Exports {
     ey: number,
     ez: number,
   ) => void
+  jp_crowd: (
+    scene: number,
+    points: number,
+    n: number,
+    high: number,
+    medium: number,
+    low: number,
+    out: number,
+    room: number,
+  ) => number
   jp_seen: (scene: number, x: number, y: number, z: number, radius: number) => number
   jp_near: (scene: number, x: number, z: number, ...buffers: number[]) => number
   jp_trees: (scene: number, reach: number, detail: number, all: number, ...buffers: number[]) => number
@@ -53,6 +63,8 @@ export class Scenery {
   private readonly cable: Float32Array
   readonly hooks: Float32Array
   readonly hanging: Uint32Array
+  readonly people: Float64Array
+  readonly riders: Uint32Array
   readonly starts: number[]
 
   constructor(instance: WebAssembly.Instance, map: Resort, capacities: number[] = []) {
@@ -83,7 +95,9 @@ export class Scenery {
       return places - n
     })
     this.starts.push(places)
-    const cable = reserve(Float32Array, Math.max(0, ...capacities) * 6),
+    const people = reserve(Float64Array, NEIGHBOURS * 3),
+      riders = reserve(Uint32Array, NEIGHBOURS * 4),
+      cable = reserve(Float32Array, Math.max(0, ...capacities) * 6),
       hooks = reserve(Float32Array, places * INST),
       hanging = reserve(Uint32Array, capacities.length),
       view = reserve(Float32Array, 16),
@@ -96,6 +110,8 @@ export class Scenery {
       counts = reserve(Uint32Array, 4),
       list = reserve(Float32Array, TREES * INST),
       tiles = reserve(Float32Array, TILES * 3)
+    this.people = people()
+    this.riders = riders()
     this.cable = cable()
     this.hooks = hooks()
     this.hooks.fill(0)
@@ -228,6 +244,19 @@ export class Scenery {
       (starts[i + 2] - starts[i + 1]) * INST,
       hanging.byteOffset + i * 4,
       2,
+    )
+  }
+
+  crowd(count: number, [high, medium, low]: number[]) {
+    return this.e.jp_crowd(
+      this.scene,
+      this.people.byteOffset,
+      count * 3,
+      high,
+      medium,
+      low,
+      this.riders.byteOffset,
+      this.riders.length,
     )
   }
 

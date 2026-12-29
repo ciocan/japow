@@ -9,6 +9,50 @@ interface Exports {
   __wasm_call_ctors?: () => void
   blood_alloc: (bytes: number, align: number) => number
   blood_free: (at: number, bytes: number) => void
+  jp_pack: (bones: number, n: number, bytes: number, room: number) => void
+  jp_unpack: (bytes: number, n: number, pose: number, room: number) => void
+  jp_real: (pose: number, n: number) => number
+  jp_mix: (a: number, n: number, b: number, m: number, k: number, out: number, room: number) => void
+  jp_turn: (p: number, n: number, by: number, out: number, room: number) => void
+  jp_stand: (p: number, n: number, x: number, y: number, z: number, bones: number, room: number) => void
+  jp_crown: (bones: number, n: number, out: number, room: number) => void
+  jp_along: (...way: number[]) => void
+  jp_playback_size: () => number
+  jp_join: (r: number) => void
+  jp_add: (
+    r: number,
+    time: number,
+    flags: number,
+    x: number,
+    y: number,
+    z: number,
+    bytes: number,
+    n: number,
+    now: number,
+  ) => number
+  jp_tick: (time: number, now: number, ms: number) => number
+  jp_play: (
+    r: number,
+    now: number,
+    ms: number,
+    ride: number,
+    out: number,
+    n: number,
+    pose: number,
+    room: number,
+  ) => number
+  jp_ridden: (time: number, departed: number, clock: number, every: number, day: number) => number
+  jp_place: (x: number, z: number, dir: number, right: number, ahead: number, out: number, n: number) => void
+  jp_sit: (
+    r: number,
+    floor: number,
+    height: number,
+    k: number,
+    out: number,
+    n: number,
+    pose: number,
+    room: number,
+  ) => void
   jp_mesh: (plan: number, n: number, verts: number, m: number, indices: number, room: number) => number
   jp_roof: (points: number, n: number, at: number, room: number) => void
 }

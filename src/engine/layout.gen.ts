@@ -28,6 +28,9 @@ export const RIDER_BONES = 22
 export const BUCKET = 50
 export const SMALL = 16
 export const LARGE = 512
+export const NEIGHBOURS = 36
+export const PARTS = 77
+export const POSE_BYTES = 80
 
 export const U = {
   view: 0,

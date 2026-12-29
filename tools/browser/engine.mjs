@@ -65,6 +65,25 @@ async (page) => {
       await shows('riding')
       await page.waitForFunction(() => window.japow.game.hud.speed > 1)
       await check(name)
+      // Loop a pose back on this page. No connection or message to a live server.
+      const drawn = await page.evaluate(async () => {
+        const {together, game, renderer, U, step} = window.japow
+        const {pack} = await import('/src/engine/pose.ts')
+        const {x,z,dir} = game.hud
+        const board = U.rider + 192
+        const y = game.uni[U.org+1] + game.uni[board+7]
+        const now = Date.now()
+        const pose = pack(game.uni,U.rider)
+        together.others.frame({type:'frame',time:now>>>0,gone:[],chairs:[],
+          new:[{id:7,colour:2,name:''}],
+          moves:[{id:7,age:0,flags:0,pose,at:[x+Math.cos(dir)*2,y,z+Math.sin(dir)*2]}]},now)
+        step(1/60)
+        renderer.draw(game,1/60)
+        return renderer.crowd.drawn.some(d => d.seen && d.bones.every(Number.isFinite))
+      })
+      if (!drawn) problems.push('no nearby rider at ' + name)
+      await check(name+'-pair')
+      await page.evaluate(() => window.japow.together.others.clear())
       // Move to the first lift with a straight run into the queue. Ride the actual clock and cable.
       const boarded = await page.evaluate(() => {
         const {game, renderer, step, input} = window.japow
@@ -91,6 +110,10 @@ async (page) => {
         await page.waitForSelector('#skip')
         await check(name + '-chair')
         await page.click('#skip')
+        await page.evaluate(() => {
+          const {game,step} = window.japow
+          for(let i=0;i<2400 && game.hud.chair>=0;i++) step(1/60)
+        })
         await page.waitForFunction(() => window.japow.game.hud.chair < 0, null, {timeout: 40000})
       }
       await page.keyboard.press('o')

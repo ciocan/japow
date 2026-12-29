@@ -1,0 +1,205 @@
+namespace resort
+
+// A rider keeps the latest 24 poses. Times are milliseconds on the server's clock.
+const KEEP: u64 = 24
+const MOVED: u32 = 1
+
+@derive(Copy)
+@repr(C)
+struct Sample {
+    time: f64
+    flags: u32
+    at: [f64; 3]
+    pose: [f32; 77]
+}
+
+@repr(C)
+pub struct Playback {
+    samples: [Sample; 24]
+    first: u64
+    n: u64
+    delay: f64
+    since: f64
+    worst: f64
+    previous: f64
+    cuts: u32
+    // Keep the tangents until the next segment. A late pose must not bend a turn already on screen.
+    from: f64
+    to: f64
+    leave: [f64; 3]
+    arrive: [f64; 3]
+}
+
+@export("jp_playback_size")
+pub fn playback_size() -> u32 { std.mem.size_of<Playback>().to_u32() }
+
+@export("jp_join")
+pub fn join(mut r: Playback) {
+    r.first = 0
+    r.n = 0
+    r.delay = 350.0
+    r.since = 0.0
+    r.worst = 0.0
+    r.previous = 0.0
+    r.cuts = 0
+    r.from = -1.0
+    r.to = -1.0
+}
+
+priv fn distance_squared(a: Sample, b: Sample) -> f64 {
+    let square: f64 = 0.0
+    for i in 0..3u64 {
+        let d = a.at[i]-b.at[i]
+        square += d*d
+    }
+    square
+}
+
+priv fn broken(a: Sample, b: Sample) -> bool { (b.flags & MOVED) != 0 || distance_squared(a,b) > 900.0 }
+
+@export("jp_add")
+pub fn add_sample(mut r: Playback, time: f64, flags: u32, x: f64, y: f64, z: f64, bytes: [u8], now: f64) -> u32 {
+    let p = Sample { time, flags, at: [x,y,z], pose: [0.0f32; 77] }
+    unpack(bytes, mut p.pose)
+    if real(p.pose) == 0 { return 0 }
+    if r.n > 0 {
+        let last = r.samples[(r.first+r.n-1)%KEEP]
+        if time < last.time { return 0 }
+        if time == last.time {
+            r.n -= 1
+            if time == r.to { r.to = -1.0 }
+        } else {
+            if now - r.since > 6000.0 {
+                r.previous = r.worst
+                r.worst = 0.0
+                r.since = now
+            }
+            // No need to wait for a blend across a jump, or a move of less than 5 cm.
+            if !broken(last,p) && distance_squared(last,p) >= 0.0025 {
+                let need = std.num.min(now-last.time, 1000.0)
+                r.worst = std.num.max(r.worst, need)
+                r.delay = std.num.max(r.delay, need)
+            }
+        }
+    }
+    r.samples[(r.first+r.n)%KEEP] = p
+    if r.n == KEEP { r.first = (r.first+1)%KEEP } else { r.n += 1 }
+    1
+}
+
+@export("jp_tick")
+pub fn tick(time: f64, now: f64, ms: f64) -> f64 {
+    let t = time+ms
+    let off = now-t
+    if std.f64.abs(off) > 250.0 { now } else { t+off*0.05 }
+}
+
+// Cubic through the two positions and their tangents. The derivative gives the speed of the board in m/s.
+@export("jp_along")
+pub fn along(a: [f64], b: [f64], leave: [f64], arrive: [f64], ms: f64, k: f64, mut out: [f64]) {
+    glide(a,b,leave,arrive,ms,k,mut out)
+}
+
+priv fn glide(a: [f64], b: [f64], leave: [f64], arrive: [f64], ms: f64, k: f64, mut out: [f64]) {
+    let k2 = k*k
+    let k3 = k2*k
+    for i in 0..3u64 {
+        let s = leave[i]*ms
+        let e = arrive[i]*ms
+        out[i] = (2.0*k3-3.0*k2+1.0)*a[i] + (k3-2.0*k2+k)*s + (3.0*k2-2.0*k3)*b[i] + (k3-k2)*e
+        out[3+i] = ((6.0*k2-6.0*k)*(a[i]-b[i]) + (3.0*k2-4.0*k+1.0)*s + (3.0*k2-2.0*k)*e) / ms * 1000.0
+    }
+}
+
+priv fn move_to(mut r: Playback, time: f64, mut out: [f64], mut pose: [f32]) {
+    while r.n > 1 {
+        let next = (r.first+1)%KEEP
+        if r.samples[next].time > time { break }
+        if broken(r.samples[r.first],r.samples[next]) { r.cuts += 1 }
+        r.first = next
+        r.n -= 1
+    }
+    let a = r.samples[r.first]
+    let b = if r.n > 1 { r.samples[(r.first+1)%KEEP] } else { a }
+    out[6] = a.flags.to_f64()
+    if r.n < 2 || time < a.time || broken(a,b) {
+        for i in 0..3u64 { out[i] = a.at[i] }
+        for i in 3u64..6 { out[i] = 0.0 }
+        for i in 0..PARTS { pose[i] = a.pose[i] }
+        return
+    }
+    let ms = b.time - a.time
+    if r.from != a.time || r.to != b.time {
+        let c = if r.n > 2 { r.samples[(r.first+2)%KEEP] } else { b }
+        let ahead = r.n >= 3 && !broken(b,c)
+        for i in 0..3u64 {
+            let straight = (b.at[i]-a.at[i])/ms
+            r.leave[i] = if r.to == a.time { r.arrive[i] } else { straight }
+            r.arrive[i] = if ahead { (c.at[i]-a.at[i])/(c.time-a.time) } else { straight }
+        }
+        r.from = a.time
+        r.to = b.time
+    }
+    let k = std.num.min((time-a.time)/ms, 1.0)
+    glide(a.at, b.at, r.leave, r.arrive, ms, k, mut out)
+    blend_pose(a.pose, b.pose, k, mut pose)
+}
+
+// Bits in the result say whether to draw, seat or release the rider.
+@export("jp_play")
+pub fn play(mut r: Playback, now: f64, ms: f64, ride: f64, mut out: [f64], mut pose: [f32]) -> u32 {
+    let want = std.num.max(std.num.max(r.worst, r.previous)+30.0, 150.0)
+    if r.worst > 0.0 && r.previous > 0.0 && r.delay > want {
+        r.delay = std.num.max(r.delay - ms*0.03, want)
+    }
+    let t = now - r.delay
+    let result: u32 = 0
+    if r.n > 0 {
+        move_to(mut r,t,mut out,mut pose)
+        result = 1
+    }
+    if ride >= 0.0 && t >= ride {
+        if r.n > 0 && r.samples[r.first].time > ride && r.samples[r.first].time <= t {
+            r.from = -1.0
+            r.to = -1.0
+            r.cuts += 1
+            move_to(mut r,t,mut out,mut pose)
+            result += 4
+        } else {
+            result += 2
+            out[9] = if r.n > 0 { std.num.min((t-ride)/500.0, 1.0) } else { 1.0 }
+        }
+    }
+    out[7] = r.cuts.to_f64()
+    out[8] = r.delay
+    result
+}
+
+// The clock on screen may lag behind the server. Take the nearest chair on this cable.
+@export("jp_ridden")
+pub fn ridden(now: f64, departed: f64, clock: f64, every: f64, day: f64) -> f64 {
+    let into = clock % every
+    let since = ((clock*1000.0 - (departed % day)) % day + day) % day
+    let whole = std.f64.floor((now-departed-since)/day+0.5)*(day/1000.0)
+    std.f64.floor((since/1000.0+whole-into)/every + 0.5)*every + into
+}
+
+@export("jp_place")
+pub fn place(x: f64, z: f64, dir: f64, right: f64, ahead: f64, mut out: [f64]) {
+    let c = std.f64.cos(dir)
+    let s = std.f64.sin(dir)
+    out[0] = x + c*right + s*ahead
+    out[2] = z + s*right - c*ahead
+}
+
+// In a station the board slides along the floor. Sit down over half a second.
+@export("jp_sit")
+pub fn sit(r: Playback, floor: f64, height: f64, k: f64, mut out: [f64], mut pose: [f32]) {
+    out[1] = std.num.max(height, floor)
+    if k >= 1.0 || r.n == 0 { return }
+    let last = r.samples[r.first]
+    let sitting = [0.0f32; 77]
+    for i in 0..PARTS { sitting[i] = pose[i] }
+    for i in 0..3u64 { out[i] = last.at[i] + (out[i]-last.at[i])*k }
+    blend_pose(last.pose, sitting, k, mut pose)
+}

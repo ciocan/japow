@@ -1,0 +1,52 @@
+namespace resort
+
+// The live server keeps at most 36 riders in range. Draw the nearest first.
+pub const NEIGHBOURS: u64 = 36
+
+@derive(Copy, Default)
+struct Candidate {
+    index: u32
+    distance: f64
+    visible: u32
+}
+
+@export("jp_crowd")
+pub fn crowd(s: Scene, points: [f64], high: u32, medium: u32, low: u32, mut out: [u32]) -> u32 {
+    let order = [Candidate.default(); 36]
+    let n: u64 = 0
+    for i in 0..std.num.min(NEIGHBOURS, points.len()/3) {
+        let x = points[i*3]
+        let y = points[i*3+1]
+        let z = points[i*3+2]
+        let dx = x - s.ex
+        let dy = y + 1.0 - s.ey
+        let dz = z - s.ez
+        let distance = dx*dx + dy*dy + dz*dz
+        if distance > 900.0*900.0 { continue }
+        let visible = seen(s, x-s.ox, y+0.9-s.oy, z-s.oz, 1.8)
+        if visible == 0 && distance >= 45.0*45.0 { continue }
+        let j = n
+        while j > 0 && order[j-1].distance > distance {
+            order[j] = order[j-1]
+            j -= 1
+        }
+        order[j] = Candidate { index: i.to_u32(), distance, visible }
+        n += 1
+    }
+    let left = [high, medium, low]
+    let count: u64 = 0
+    for i in 0..n {
+        let d = order[i]
+        let model: u64 = if d.distance <= 256.0 { 0 } else if d.distance <= 2025.0 { 1 } else { 2 }
+        while model < 3 && left[model] == 0 { model += 1 }
+        if model == 3 { break }
+        if d.visible == 0 && i >= 3 { continue }
+        if d.visible != 0 { left[model] -= 1 }
+        out[count*4] = d.index
+        out[count*4+1] = model.to_u32()
+        out[count*4+2] = d.visible
+        out[count*4+3] = if count < 3 && d.distance < 2025.0 { 1 } else { 0 }
+        count += 1
+    }
+    count.to_u32()
+}
