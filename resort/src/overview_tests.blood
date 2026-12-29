@@ -1,0 +1,36 @@
+namespace resort
+
+test "a ray through the centre meets flat snow under the point the camera sees" {
+    let o = [120.0f64,300.0,-80.0,900.0,-1.2,0.8]
+    let v = [0.0f64;29]
+    let p = [0.0f64;10]
+    aim(o,0.46,mut v)
+    ray(v,0.0,0.0,0.46,mut p)
+    let done: i32 = 0
+    for _ in 0..100 {
+        done = trace(v,mut p,300.0,-500.0,-500.0,1000.0,1000.0)
+        if done != 0 { break }
+    }
+    assert done == 1
+    assert std.f64.abs(p[0]-120.0) < 0.1 && std.f64.abs(p[2]+80.0) < 0.1
+}
+
+test "reduced motion goes straight to the rider when closing the map" {
+    let o = [120.0f64,300.0,-80.0,900.0,-1.2,0.8]
+    let goal = [100.0f64,250.0,10.0,8.0,0.0,0.3]
+    assert orbit(mut o,goal,0.016,1,1) == 0
+    assert o[0] == 100.0 && o[2] == 10.0
+}
+
+test "a simpler model keeps both windings of a thin part" {
+    let v = [0.0f32;60]
+    v[15] = 0.01
+    v[30] = 0.5
+    v[46] = 0.5
+    let ix = [0u16,2,3, 1,2,3, 2,0,3, 0,1,2]
+    let sizes = [0u32;2]
+    simplify(mut v,mut ix,15,0.06,mut sizes)
+    assert sizes[0] == 45 && sizes[1] == 6
+    assert ix[0] == 0 && ix[1] == 1 && ix[2] == 2
+    assert ix[3] == 1 && ix[4] == 0 && ix[5] == 2
+}

@@ -1,0 +1,294 @@
+namespace resort
+
+// A line lasts two minutes. Keep at most 65536 pieces and look through one row of 8 m cells per frame.
+// The ride has a 32 m square of snow. Each end of a piece needs a little over a metre around it.
+const HISTORY: u64 = 65536
+const FLYING: u32 = 2
+const FALLING: u32 = 4
+pub const CUTS: u64 = 4
+pub const TRACK: u64 = 11
+pub const SPRAY: u64 = 12
+
+@derive(Copy)
+@repr(C)
+struct Mark {
+    piece: [f32; 11]
+    key: u32
+    before: u64
+    born: f64
+    cut: u32  // A bool here makes every call check all 65536 flags at the module boundary.
+}
+
+@derive(Copy)
+@repr(C)
+struct Cloud {
+    far: f64
+    values: [f32; 12]
+}
+
+@repr(C)
+pub struct Snowfield {
+    marks: [Mark; 65536]
+    heads: [u64; 65536]
+    next: u64
+    first: u64
+    row: i32
+    due: [u64; 40]
+    waiting: u64
+    x: f64
+    z: f64
+    time: f64
+    near: [Cloud; 36]
+    n: u64
+    bursts: [Cloud; 36]
+    count: u64
+}
+
+@export("jp_snow_size")
+pub fn snow_size() -> u32 { std.mem.size_of<Snowfield>().to_u32() }
+
+priv fn fresh(mut s: Snowfield) {
+    for n in s.first..s.next { s.marks[n%HISTORY].cut = 0 }
+    s.waiting = 0
+}
+
+@export("jp_fresh")
+pub fn fresh_snow(mut s: Snowfield) { fresh(mut s) }
+
+@export("jp_snow")
+pub fn start_snow(mut s: Snowfield, x: f64, z: f64, now: f64) {
+    while s.first < s.next && now-s.marks[s.first%HISTORY].born > 120000.0 { s.first += 1 }
+    let dx = x-s.x
+    let dz = z-s.z
+    if dx*dx+dz*dz > 36.0 { fresh(mut s) }
+    s.x = x
+    s.z = z
+    s.time = now
+    s.n = 0
+    s.count = 0
+}
+
+priv fn coord(v: f64) -> u32 {
+    ((std.f64.floor(v/8.0)%65536.0+65536.0)%65536.0).to_u32()
+}
+
+priv fn grid(x: f64, z: f64) -> u32 { (coord(x) << 16) | coord(z) }
+
+priv fn slot(key: u32) -> u64 { (((key >> 8) & 65280) | (key & 255)).to_u64() }
+
+priv fn remember(mut s: Snowfield, values: [f64; 11]) {
+    let n = s.next
+    let key = grid((values[0]+values[2])*0.5,(values[1]+values[3])*0.5)
+    let cell = slot(key)
+    let piece = [0.0f32; 11]
+    for i in 0..TRACK { piece[i] = values[i].to_f32() }
+    s.marks[n%HISTORY] = Mark { piece,key,before: s.heads[cell],born: s.time,cut: 0 }
+    // Zero ends a chain. A new piece links to the previous one in the same slot.
+    s.next += 1
+    s.heads[cell] = s.next
+    if s.next-s.first > HISTORY { s.first += 1 }
+}
+
+@derive(Copy, Default)
+struct Feel { dir: f64, lean: f64, groom: f64, across: f64, sink: f64 }
+
+// The board's rotation comes first after the pelvis. Subtract the slope's part of the tilt.
+priv fn feel(p: [f64]) -> Feel {
+    let w = p[6]
+    let i = p[7]
+    let j = p[8]
+    let k = p[9]
+    let nx = 1.0-2.0*(j*j+k*k)
+    let nz = 2.0*(i*k-w*j)
+    let ux = 2.0*(i*j-w*k)
+    let uz = 2.0*(j*k+w*i)
+    let dir = if p[3]*p[3]+p[5]*p[5] > 0.25 { std.f64.atan2(p[3],-p[5]) } else { std.f64.atan2(nx,-nz) }
+    let c = std.f64.cos(dir)
+    let sn = std.f64.sin(dir)
+    let dx = p[10]
+    let dz = p[11]
+    let steep = std.f64.sqrt(dx*dx+1.0+dz*dz)
+    let tip = ux*c + uz*sn + (dx*c+dz*sn)/steep
+    let lean = std.f64.asin(std.num.clamp(tip,-1.0,1.0))
+    let edge = std.num.min(std.f64.abs(lean),1.0)
+    let groom = p[12]
+    let across = std.num.min(std.f64.abs(nx*c+nz*sn),1.0)
+    let sink = (0.18+0.11*std.f64.pow(edge,1.5))*(1.0-groom)
+    Feel { dir,lean,groom,across,sink }
+}
+
+priv fn cloud(p: [f64], f: Feel, far: f64, burst: u32, how: f64) -> Cloud {
+    let values = [0.0f32; 12]
+    for i in 0..6u64 { values[i] = p[i].to_f32() }
+    values[8] = p[12].to_f32()
+    if burst == 0 {
+        values[6] = f.dir.to_f32()
+        values[7] = f.lean.to_f32()
+        values[9] = f.sink.to_f32()
+        values[10] = f.across.to_f32()
+    } else {
+        values[6] = how.to_f32()
+        values[11] = burst.to_f32()
+    }
+    Cloud { far, values }
+}
+
+// The last place and lean are kept per rider. A reset or a new rider must never leave a line across the mountain.
+@export("jp_follow")
+pub fn follow(mut s: Snowfield, p: [f64], cuts: u32, flags: u32, mut last: [f64]) {
+    let x = p[0]
+    let z = p[2]
+    let flying = (flags & FLYING) != 0
+    let same = last[6] != 0.0 && last[3] == cuts.to_f64()
+    let old = last[4].to_u32()
+    let dx = x-s.x
+    let dz = z-s.z
+    let far = dx*dx+dz*dz
+    let f = feel(p)
+    let burst: u32 = 0
+    let how: f64 = 0.0
+    let update = true
+    let lean: f64 = 0.0
+    let hit: f64 = 0.0
+    if same && flying {
+        if (old & FLYING) == 0 && p[1] > p[13]-2.0 { burst = 1 }
+        hit = std.num.max(p[14]-p[4],0.0)
+    } else if same {
+        let fell = (flags & FALLING) != 0 && (old & FALLING) == 0
+        let landed = (old & FLYING) != 0
+        let a = x-last[0]
+        let b = z-last[1]
+        let least: f64 = if far < 1600.0 { 0.25 } else { 1.0 }
+        let weight = std.num.min(last[5]/9.0,1.0)
+        if fell {
+            burst = 3
+            how = 0.7
+        } else if landed && weight > 0.12 {
+            burst = 2
+            how = weight
+        }
+        if burst != 0 {
+            let size = if fell { 0.6 } else { 0.34+0.38*weight }
+            let deep = if fell { 0.3 } else { 0.12+0.3*weight }
+            remember(mut s,[x,z,x,z,0.0,f.groom,0.0,0.0,size,deep*(1.0-0.78*f.groom),0.0])
+        }
+        update = landed || a*a+b*b >= least
+        if update && !landed {
+            let down = (flags & FALLING) != 0
+            let tilt = if down { 0.0 } else { f.lean }
+            let across = if down { 0.6 } else { f.across }
+            remember(mut s,[last[0],last[1],x,z,tilt,f.groom,f.sink,across,0.0,0.0,last[2]])
+        }
+        lean = f.lean
+    }
+    last[4] = flags.to_f64()
+    if update {
+        last[0] = x
+        last[1] = z
+        last[2] = lean
+        last[3] = cuts.to_f64()
+        last[5] = hit
+        last[6] = 1.0
+    }
+    if far > 2500.0 { return }
+    if burst != 0 && s.count < NEIGHBOURS {
+        s.bursts[s.count] = cloud(p,f,far,burst,how)
+        s.count += 1
+    }
+    if (flags & (FLYING|FALLING)) != 0 || p[3]*p[3]+p[4]*p[4]+p[5]*p[5] <= 2.25 || s.n >= NEIGHBOURS { return }
+    let j = s.n
+    while j > 0 && s.near[j-1].far > far {
+        s.near[j] = s.near[j-1]
+        j -= 1
+    }
+    s.near[j] = cloud(p,f,far,0,0.0)
+    s.n += 1
+}
+
+// Bursts are in message order. The closest moving boards get the remaining spray.
+@export("jp_spray")
+pub fn spray(s: Snowfield, limit: u32, mut out: [f32]) -> u32 {
+    let n: u64 = 0
+    if limit > 0 {
+        for i in 0..s.count {
+            for j in 0..SPRAY { out[n*SPRAY+j] = s.bursts[i].values[j] }
+            n += 1
+        }
+        for i in 0..std.num.min(limit.to_u64(),s.n) {
+            for j in 0..SPRAY { out[n*SPRAY+j] = s.near[i].values[j] }
+            n += 1
+        }
+    }
+    n.to_u32()*2 + if s.n > 0 { 1 } else { 0 }
+}
+
+@derive(Copy, Default)
+struct Found { n: u64, far: f64 }
+
+priv fn look(mut s: Snowfield) {
+    s.row = (s.row+1)%5
+    let best = [Found.default(); 20]
+    let count: u64 = 0
+    for a in 0..5i32 {
+        let key = grid(s.x+(a-2).to_f64()*8.0, s.z+(s.row-2).to_f64()*8.0)
+        let at = s.heads[slot(key)]
+        let list = [0u64; 200]
+        let have: u64 = 0
+        // Newest 200 in the cell. Walk back through them in time order so ties stay in order.
+        while at > s.first && have < 200 {
+            let i = (at-1)%HISTORY
+            if s.marks[i].key == key {
+                list[have] = at-1
+                have += 1
+            }
+            at = s.marks[i].before
+        }
+        while have > 0 {
+            have -= 1
+            let n = list[have]
+            let i = n%HISTORY
+            let p = s.marks[i].piece
+            let x = std.num.max(std.f64.abs(p[0].to_f64()-s.x),std.f64.abs(p[2].to_f64()-s.x))
+            let z = std.num.max(std.f64.abs(p[1].to_f64()-s.z),std.f64.abs(p[3].to_f64()-s.z))
+            let far = std.num.max(x,z)
+            if far > 15.2 { s.marks[i].cut = 0 }
+            if far >= 14.9 || s.marks[i].cut != 0 { continue }
+            if s.time-s.marks[i].born < 500.0 { far -= 8.0 }
+            let j = count
+            while j > 0 && best[j-1].far > far {
+                if j < 20 { best[j] = best[j-1] }
+                j -= 1
+            }
+            if j < 20 { best[j] = Found { n, far } }
+            count = std.num.min(count+1,20)
+        }
+    }
+    for i in 0..count {
+        let n = best[i].n
+        s.due[s.waiting] = n
+        s.waiting += 1
+        s.marks[n%HISTORY].cut = 1
+    }
+}
+
+@export("jp_tracks")
+pub fn tracks(mut s: Snowfield, mut out: [f32]) -> u32 {
+    if s.waiting < 20 { look(mut s) }
+    let count = std.num.min(s.waiting,CUTS)
+    for i in 0..count {
+        let p = s.marks[s.due[i]%HISTORY].piece
+        for j in 0..TRACK { out[i*TRACK+j] = p[j] }
+    }
+    count.to_u32()
+}
+
+// A bit per piece, from the ride. A full texture update list can leave some for later.
+@export("jp_cut")
+pub fn finish_tracks(mut s: Snowfield, done: u32) {
+    let count = std.num.min(s.waiting,CUTS)
+    for i in 0..count {
+        s.marks[s.due[i]%HISTORY].cut = (done >> i.to_u32()) & 1
+    }
+    s.waiting -= count
+    for i in 0..s.waiting { s.due[i] = s.due[i+count] }
+}

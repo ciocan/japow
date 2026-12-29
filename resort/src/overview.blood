@@ -1,0 +1,147 @@
+namespace resort
+
+// A camera above a resort. Keep the matrix in double precision for picking places on the snow.
+const NEAR_M: f64 = 4.0
+const FAR_M: f64 = 26000.0
+const FURTHEST: f64 = 14000.0
+
+priv fn lens(aspect: f64) -> f64 { if aspect < 1.0 { 0.7 } else { 0.42 } }
+
+// The view is column major, followed by eye, right, up, ahead and the tangent of half the vertical angle.
+priv fn camera(o: [f64], aspect: f64, mut v: [f64]) {
+    let s = std.f64.sin(o[4])
+    let c = std.f64.cos(o[4])
+    let d = std.f64.sin(o[5])
+    let l = std.f64.cos(o[5])
+    let tan = lens(aspect)
+    let right = [c, 0.0, s]
+    let up = [s*d, l, -c*d]
+    let ahead = [s*l, -d, -c*l]
+    for i in 0..3u64 {
+        v[16+i] = o[i]-ahead[i]*o[3]
+        v[19+i] = right[i]
+        v[22+i] = up[i]
+        v[25+i] = ahead[i]
+        v[4*i] = right[i]/(tan*aspect)
+        v[4*i+1] = up[i]/tan
+        v[4*i+2] = ahead[i]*((FAR_M+NEAR_M)/(FAR_M-NEAR_M))
+        v[4*i+3] = ahead[i]
+    }
+    for i in 0..4u64 {
+        v[12+i] = -(v[i]*v[16]+v[i+4]*v[17]+v[i+8]*v[18])
+    }
+    v[14] -= (2.0*FAR_M*NEAR_M)/(FAR_M-NEAR_M)
+    v[28] = tan
+}
+
+@export("jp_aim")
+pub fn aim(o: [f64], aspect: f64, mut v: [f64]) { camera(o,aspect,mut v) }
+
+priv fn project_at(v: [f64], x: f64, y: f64, z: f64, i: u64) -> f64 {
+    v[i]*x+v[4+i]*y+v[8+i]*z+v[12+i]
+}
+
+@export("jp_project")
+pub fn project(v: [f64], x: f64, y: f64, z: f64, mut p: [f64]) {
+    let w = project_at(v,x,y,z,3)
+    p[0] = project_at(v,x,y,z,0)/w
+    p[1] = project_at(v,x,y,z,1)/w
+    p[2] = w
+}
+
+// Slide the map between the top and the space for the button. Step back until all four corners fit.
+@export("jp_fit")
+pub fn fit(x: f64, z: f64, wide: f64, deep: f64, yaw: f64, aspect: f64, y: f64, mut o: [f64]) {
+    let dx = std.f64.sin(yaw)
+    let dz = -std.f64.cos(yaw)
+    o[0] = x+wide*0.5
+    o[1] = y
+    o[2] = z+deep*0.5
+    o[3] = (std.f64.abs(dx)*wide+std.f64.abs(dz)*deep)*0.8
+    o[4] = yaw
+    o[5] = 0.95
+    let v = [0.0f64; 29]
+    while o[3] > 0.0 && o[3] < FURTHEST {
+        for i in 0..13u64 {
+            camera(o,aspect,mut v)
+            let low: f64 = 1.0e30
+            let high: f64 = -1.0e30
+            let inside = true
+            for k in 0..4u64 {
+                let a = x+(k/2).to_f64()*wide
+                let b = z+(k%2).to_f64()*deep
+                let w = project_at(v,a,y,b,3)
+                let h = project_at(v,a,y,b,1)/w
+                low = std.num.min(low,h)
+                high = std.num.max(high,h)
+                if w <= 0.0 || std.f64.abs(project_at(v,a,y,b,0)/w) >= 0.98 || h >= 0.84 || h <= -0.64 { inside = false }
+            }
+            if i == 12 {
+                if inside { return }
+                break
+            }
+            let off = ((low+high)*0.5-(0.84-0.64)*0.5)*o[3]*lens(aspect)*0.8
+            o[0] = std.num.clamp(o[0]+off*dx,x,x+wide)
+            o[2] = std.num.clamp(o[2]+off*dz,z,z+deep)
+        }
+        o[3] *= 1.03
+    }
+}
+
+@export("jp_pan")
+pub fn pan(mut o: [f64], dx: f64, dy: f64, width: f64, height: f64, x: f64, z: f64, wide: f64, deep: f64) {
+    let metres = 2.0*o[3]*lens(width/height)/height
+    let right = -dx*metres
+    let on = dy*metres/std.num.max(std.f64.sin(o[5]),0.35)
+    let s = std.f64.sin(o[4])
+    let c = std.f64.cos(o[4])
+    o[0] = std.num.clamp(o[0]+(c*right+s*on),x,x+wide)
+    o[2] = std.num.clamp(o[2]+(s*right-c*on),z,z+deep)
+}
+
+@export("jp_orbit")
+pub fn orbit(mut o: [f64], goal: [f64], dt: f64, leaving: u32, reduced: u32) -> u32 {
+    let rate: f64 = if leaving != 0 { -7.0 } else { -4.5 }
+    let k = if reduced != 0 { 1.0 } else { 1.0-std.f64.exp(rate*dt) }
+    for i in 0..6u64 {
+        // Scale the distance by a fraction of itself. The motion looks steady from near and far.
+        if i == 3 { o[i] *= std.f64.pow(goal[i]/o[i], k) }
+        else { o[i] += (goal[i]-o[i])*k }
+    }
+    if leaving != 0 && o[3] < 14.0 { 0 } else { 1 }
+}
+
+// The page supplies the elevation of the snow after each step. No second copy of the height map.
+@export("jp_ray")
+pub fn ray(v: [f64], x: f64, y: f64, aspect: f64, mut p: [f64]) {
+    let l: f64 = 0.0
+    for i in 0..3u64 {
+        let d = v[25+i]+v[19+i]*x*v[28]*aspect+v[22+i]*y*v[28]
+        p[i] = v[16+i]
+        p[i+3] = d
+        l += d*d
+    }
+    for i in 0..3u64 { p[i+3] /= std.f64.sqrt(l) }
+    for i in 6u64..10 { p[i] = 0.0 }
+}
+
+@export("jp_trace")
+pub fn trace(v: [f64], mut p: [f64], floor: f64, x: f64, z: f64, wide: f64, deep: f64) -> i32 {
+    let over = p[1]-floor
+    if p[9] == 0.0 && over < 0.0 {
+        if p[0] < x || p[0] > x+wide || p[2] < z || p[2] > z+deep { return -1 }
+        p[9] = 1.0
+    }
+    let found = false
+    if p[9] == 0.0 {
+        p[6] = p[8]
+        p[8] += std.num.max(std.f64.abs(over)*0.4,1.5)
+        if p[8] >= FAR_M { return -1 }
+    } else {
+        if over < 0.0 { p[7] = p[8] } else { p[6] = p[8] }
+        found = p[7]-p[6] <= 0.1
+        p[8] = if found { p[7] } else { (p[7]+p[6])*0.5 }
+    }
+    for i in 0..3u64 { p[i] = v[16+i]+p[i+3]*p[8] }
+    if found { 1 } else { 0 }
+}

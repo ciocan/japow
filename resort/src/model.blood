@@ -1,0 +1,75 @@
+namespace resort
+
+// Smaller rider models for the other boards. The dominant bone, part and painted face must agree
+// before two vertices can share a cell. Rounding is the same at both ends of a cell.
+priv fn model_key(v: [f32], o: u64, size: f64) -> u64 {
+    let a = v[o+13].to_f64()
+    let b = v[o+14].to_f64()
+    let c = 1.0-a-b
+    let index: u64 = if a >= b && a >= c { 0 } else if b >= c { 1 } else { 2 }
+    let bone = v[o+10+index].to_u64()
+    let part = std.f64.floor(v[o+6].to_f64()+0.5).to_u64()
+    let face: u64 = if part == 5 { std.num.min(std.f64.floor(v[o+9].to_f64()+0.5).to_u64(),2) }
+        else if v[o+9] > 0.0 { 1 } else { 0 }
+    let key: u64 = 0
+    for i in o..o+3 {
+        let cell = std.f64.floor(v[i].to_f64()/size+0.5)+64.0
+        key = key*128+cell.to_u64()
+    }
+    ((key*32+bone)*8+part)*4+face
+}
+
+@export("jp_model")
+pub fn simplify(mut v: [f32], mut ix: [u16], stride: u32, size: f64, mut counts: [u32]) {
+    let f = stride.to_u64()
+    let verts = v.len()/f
+    let cells = Map.new<u64,u64>()
+    let to = Vec.filled(verts,0u64)
+    let sums = Vec.filled(verts*6,0.0f64)
+    let n = Vec.filled(verts,0u64)
+    for i in 0..verts {
+        let o = i*f
+        let key = model_key(v,o,size)
+        let at = cells.lookup(key).unwrap_or(cells.len())
+        if at == cells.len() {
+            cells.insert(key,at)
+            for k in 6u64..f { v[at*f+k] = v[o+k] }
+        }
+        to[i] = at
+        n[at] += 1
+        for k in 0..6u64 { sums[at*6+k] += v[o+k].to_f64() }
+    }
+    for i in 0..cells.len() {
+        let o = i*f
+        let length: f64 = 0.0
+        for k in 0..3u64 {
+            let p = sums[i*6+k].to_f32()
+            let normal = sums[i*6+k+3].to_f32()
+            v[o+k] = (p.to_f64()/n[i].to_f64()).to_f32()
+            v[o+k+3] = normal
+            length += normal.to_f64()*normal.to_f64()
+        }
+        if length == 0.0 { continue }
+        let l = std.f64.sqrt(length)
+        for k in 3u64..6 { v[o+k] = (v[o+k].to_f64()/l).to_f32() }
+    }
+    let seen = Set.new<u64>()
+    let used: u64 = 0
+    for i in 0..ix.len()/3 {
+        let a = to[ix[i*3].to_u64()]
+        let b = to[ix[i*3+1].to_u64()]
+        let c = to[ix[i*3+2].to_u64()]
+        if a == b || b == c || a == c { continue }
+        // Keep the reverse winding. It can be the other side of a thin part.
+        let low = std.num.min(a,std.num.min(b,c))
+        let p = if low == a { b } else if low == b { c } else { a }
+        let q = if low == a { c } else if low == b { a } else { b }
+        if !seen.insert((low*65536+p)*65536+q) { continue }
+        ix[used] = a.to_u16()
+        ix[used+1] = b.to_u16()
+        ix[used+2] = c.to_u16()
+        used += 3
+    }
+    counts[0] = (cells.len()*f).to_u32()
+    counts[1] = used.to_u32()
+}

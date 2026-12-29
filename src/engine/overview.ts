@@ -1,8 +1,9 @@
-// The view of a real mountain from above. The ride stands still while it is open, so the page moves the camera itself.
+// The view of a real mountain from above. The ride stands still while it is open, and Blood moves the camera above it.
 // Dragging turns the mountain, two fingers or the wheel zoom, and two fingers or the right button move across it. The
 // arrows, + and -, and W, A, S and D do the same. A click or a tap on a place or a name starts a ride there. With the
 // keyboard that is Enter, for the name that Tab has chosen or for the ring in the middle.
 
+import { Workspace } from './resort-module'
 import { type Game, U } from './module'
 import { heightAt, landing, pointAt, type Resort, type Start } from './resort'
 
@@ -16,54 +17,46 @@ export interface Orbit {
   pitch: number // how far down it looks, in radians
 }
 
-const NEAR = 4,
-  FAR = 26_000,
-  CLOSEST = 60,
+const CLOSEST = 60,
   FURTHEST = 14_000,
   LOW = 0.2,
   HIGH = 1.5,
-  BACK = 14, // metres from the rider at which the view from above gives way to the ride
   STILL = 8, // pixels that a finger may slip and still tap
-  TOP = 0.84, // the share of the picture's height that the whole mountain may fill, above its middle
-  BOTTOM = -0.64, // and below it
   LOOK = 1300, // metres from a name that Tab has chosen
   DOT = 4.5 // pixels from the middle of another rider's dot to its edge
 
-/** Tangent of half the height of the picture, wider on a tall screen so that the mountain fits across it. */
-const lens = (aspect: number) => (aspect < 1 ? 0.7 : 0.42)
-
 const clamp = (v: number, low: number, high: number) => Math.min(Math.max(v, low), high)
+const work = new Workspace(),
+  start = work.reserve((6 + 6 + 29 + 10) * 8),
+  from = new Float64Array(work.buffer, start, 6),
+  to = new Float64Array(work.buffer, start + 6 * 8, 6),
+  view = new Float64Array(work.buffer, start + 12 * 8, 29),
+  point = new Float64Array(work.buffer, start + 41 * 8, 10)
 
-/** The camera's place, its directions, and the matrix from the map to the picture, column by column. */
+function write(o: Orbit, values: Float64Array) {
+  values.set([o.x, o.y, o.z, o.far, o.yaw, o.pitch])
+}
+
+function read(): Orbit {
+  const [x, y, z, far, yaw, pitch] = from
+  return { x, y, z, far, yaw, pitch }
+}
+
+/** The camera's place, its directions and the matrix from map to picture. */
 export function aim(o: Orbit, aspect: number) {
-  const s = Math.sin(o.yaw),
-    c = Math.cos(o.yaw),
-    d = Math.sin(o.pitch),
-    l = Math.cos(o.pitch),
-    tan = lens(aspect)
-  const right = [c, 0, s],
-    up = [s * d, l, -c * d],
-    ahead = [s * l, -d, -c * l]
-  const eye = [o.x - ahead[0] * o.far, o.y - ahead[1] * o.far, o.z - ahead[2] * o.far]
-  const za = (FAR + NEAR) / (FAR - NEAR),
-    rows = [right.map((v) => v / (tan * aspect)), up.map((v) => v / tan), ahead.map((v) => v * za), ahead]
-  const view = new Float64Array(16)
-  rows.forEach((row, i) => {
-    for (let k = 0; k < 3; k++) view[k * 4 + i] = row[k]
-    view[12 + i] = -(row[0] * eye[0] + row[1] * eye[1] + row[2] * eye[2])
-  })
-  view[14] -= (2 * FAR * NEAR) / (FAR - NEAR)
-  return { view, eye, right, up, ahead, tan }
+  write(o, from)
+  work.e.jp_aim(start, 6, aspect, view.byteOffset, view.length)
+  const three = (at: number) => Array.from(view.subarray(at, at + 3))
+  return { view: view.slice(0, 16), eye: three(16), right: three(19), up: three(22), ahead: three(25), tan: view[28] }
 }
 
-/** Where a point lands in the picture: -1 to 1 across and up, and `w` metres in front of the camera. */
-export function project(view: ArrayLike<number>, x: number, y: number, z: number) {
-  const at = (i: number) => view[i] * x + view[4 + i] * y + view[8 + i] * z + view[12 + i],
-    w = at(3)
-  return { x: at(0) / w, y: at(1) / w, w }
+export function project(matrix: ArrayLike<number>, x: number, y: number, z: number) {
+  for (let i = 0; i < 16; i++) view[i] = matrix[i]
+  work.e.jp_project(view.byteOffset, 16, x, y, z, point.byteOffset, 3)
+  return { x: point[0], y: point[1], w: point[2] }
 }
 
-/** Where the line of sight through a point of the picture meets the snow. `x` and `y` go from -1 to 1. */
+/** Follow a ray through the map until the snow meets it. */
 export function hit(
   map: Resort,
   { eye, right, up, ahead, tan }: Omit<ReturnType<typeof aim>, 'view'>,
@@ -71,66 +64,35 @@ export function hit(
   x: number,
   y: number,
 ): { x: number; z: number } | null {
-  const way = [0, 1, 2].map((i) => ahead[i] + right[i] * x * tan * aspect + up[i] * y * tan),
-    l = Math.hypot(...way),
-    x1 = map.x0 + (map.cols - 1) * map.step,
-    z1 = map.z0 + (map.rows - 1) * map.step
-  const at = (s: number) => [0, 1, 2].map((i) => eye[i] + (way[i] / l) * s),
-    on = ([a, , b]: number[]) => a >= map.x0 && a <= x1 && b >= map.z0 && b <= z1
-  let last = 0
-  for (let s = 0; s < FAR;) {
-    const p = at(s),
-      over = p[1] - heightAt(map, p[0], p[2])
-    // Past the edge of the map there is only the country around, and nobody rides there.
-    if (over < 0 && !on(p)) return null
-    if (over < 0) {
-      // Somewhere in the last step. Halve it until it is short.
-      let [low, high] = [last, s]
-      while (high - low > 0.1) {
-        const mid = (low + high) / 2,
-          q = at(mid)
-        if (q[1] < heightAt(map, q[0], q[2])) high = mid
-        else low = mid
-      }
-      const q = at(high)
-      return { x: q[0], z: q[2] }
-    }
-    last = s
-    // No slope here is steep enough to come up through a step this long.
-    s += Math.max(Math.abs(over) * 0.4, 1.5)
+  const { x0, z0, cols, rows, step } = map
+  view.set([...eye, ...right, ...up, ...ahead, tan], 16)
+  work.e.jp_ray(view.byteOffset, view.length, x, y, aspect, point.byteOffset, point.length)
+  for (;;) {
+    const floor = heightAt(map, point[0], point[2]),
+      done = work.e.jp_trace(
+        view.byteOffset,
+        view.length,
+        point.byteOffset,
+        point.length,
+        floor,
+        x0,
+        z0,
+        (cols - 1) * step,
+        (rows - 1) * step,
+      )
+    if (done) return done > 0 ? { x: point[0], z: point[2] } : null
   }
-  return null
 }
 
-/** The whole mountain, seen from where its hotels stand. So the way down runs towards the bottom, where the button needs
- *  some room. */
+/** See the whole mountain from the hotels, with room for the button below. */
 export function fit(
   map: Pick<Resort, 'x0' | 'z0' | 'cols' | 'rows' | 'step' | 'facing'>,
   aspect: number,
   y: number,
 ): Orbit {
-  const wide = (map.cols - 1) * map.step,
-    deep = (map.rows - 1) * map.step,
-    yaw = map.facing ?? Math.PI,
-    ahead = [Math.sin(yaw), -Math.cos(yaw)],
-    far = (Math.abs(ahead[0]) * wide + Math.abs(ahead[1]) * deep) * 0.8,
-    o = { x: map.x0 + wide / 2, y, z: map.z0 + deep / 2, far, yaw, pitch: 0.95 }
-  const corners = () => {
-    const { view } = aim(o, aspect)
-    return [0, 1].flatMap((a) => [0, 1].map((b) => project(view, map.x0 + a * wide, y, map.z0 + b * deep)))
-  }
-  for (; o.far < FURTHEST; o.far *= 1.03) {
-    // Slide the mountain up or down until it lies between the edges, and step back if it is still too large.
-    for (let i = 0; i < 12; i++) {
-      const at = corners().map((p) => p.y),
-        off = ((Math.max(...at) + Math.min(...at)) / 2 - (TOP + BOTTOM) / 2) * o.far * lens(aspect) * 0.8
-      // From too close some corners lie behind the camera and mean nothing, so never leave the map.
-      o.x = clamp(o.x + off * ahead[0], map.x0, map.x0 + wide)
-      o.z = clamp(o.z + off * ahead[1], map.z0, map.z0 + deep)
-    }
-    if (corners().every((p) => p.w > 0 && Math.abs(p.x) < 0.98 && p.y < TOP && p.y > BOTTOM)) break
-  }
-  return o
+  const { x0, z0, cols, rows, step, facing } = map
+  work.e.jp_fit(x0, z0, (cols - 1) * step, (rows - 1) * step, facing ?? Math.PI, aspect, y, start, 6)
+  return read()
 }
 
 const LABEL =
@@ -394,14 +356,22 @@ export class Overview {
   /** Move across the mountain, so that the ground stays under the finger. */
   private pan(dx: number, dy: number) {
     const { goal, map } = this,
-      tall = this.view.clientHeight || innerHeight,
-      m = (2 * goal.far * lens(this.view.clientWidth / tall)) / tall,
-      right = -dx * m,
-      on = (dy * m) / Math.max(Math.sin(goal.pitch), 0.35)
-    goal.x += Math.cos(goal.yaw) * right + Math.sin(goal.yaw) * on
-    goal.z += Math.sin(goal.yaw) * right - Math.cos(goal.yaw) * on
-    goal.x = clamp(goal.x, map.x0, map.x0 + (map.cols - 1) * map.step)
-    goal.z = clamp(goal.z, map.z0, map.z0 + (map.rows - 1) * map.step)
+      { x0, z0, cols, rows, step } = map
+    write(goal, from)
+    work.e.jp_pan(
+      start,
+      6,
+      dx,
+      dy,
+      this.view.clientWidth,
+      this.view.clientHeight || innerHeight,
+      x0,
+      z0,
+      (cols - 1) * step,
+      (rows - 1) * step,
+    )
+    goal.x = from[0]
+    goal.z = from[2]
     goal.y = heightAt(map, goal.x, goal.z)
   }
 
@@ -409,15 +379,15 @@ export class Overview {
   step(dt: number, aspect: number): boolean {
     const { now, goal, game, kept } = this
     if (!kept) return false
-    const k = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 1 - Math.exp((this.leaving ? -7 : -4.5) * dt)
-    for (const key of ['x', 'y', 'z', 'yaw', 'pitch'] as const) now[key] += (goal[key] - now[key]) * k
-    // Distance changes by a share of itself, which looks steady from near and from far.
-    now.far *= (goal.far / now.far) ** k
-    if (this.leaving && now.far < BACK) {
+    write(now, from)
+    write(goal, to)
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (!work.e.jp_orbit(start, 6, to.byteOffset, 6, dt, Number(this.leaving), Number(reduced))) {
       game.uni.set(kept)
       this.kept = null
       return false
     }
+    Object.assign(now, read())
     const f = game.uni,
       org = [kept[U.org], kept[U.org + 1], kept[U.org + 2]],
       a = aim({ ...now, x: now.x - org[0], y: now.y - org[1], z: now.z - org[2] }, aspect)

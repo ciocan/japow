@@ -51,6 +51,8 @@ export const LARGE = 512
 export const NEIGHBOURS = 36
 export const PARTS = 77
 export const POSE_BYTES = 80
+export const CUTS = 4
+export const SPRAY = 12
 
 export const U = {
   view: 0,

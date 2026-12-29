@@ -1,9 +1,10 @@
 // The tracks and the spray of the others on a resort.
 
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { D, TRAIL_N, U, type Game } from '../src/engine/module'
+import { CUTS, D, PIECE, TRAIL_N, U, type Game } from '../src/engine/module'
 import { Others } from '../src/engine/others'
 import { pack } from '../src/engine/pose'
+import { Workspace } from '../src/engine/resort-module'
 import { Snow } from '../src/engine/snow'
 import { FALLING, FLYING, low, MOVED, type Moved } from '../src/engine/wire'
 import { made, mountain, resort, rusutsu, turn } from './hill'
@@ -334,4 +335,37 @@ test.skipIf(!made)('nonsense from other pages never spoils the snow', () => {
   expect(least).toBeGreaterThan(-0.51)
   expect(most).toBeLessThan(0.35)
   expect(turn(g.hud.dir)).toBeFinite()
+})
+
+test('after the history wraps only the latest 200 pieces in a cell can be cut', () => {
+  const work = new Workspace(),
+    { e } = work,
+    size = e.jp_snow_size(),
+    field = work.reserve(size + 22 * 8 + CUTS * PIECE * 4),
+    p = new Float64Array(work.buffer, field + size, 15),
+    last = new Float64Array(work.buffer, p.byteOffset + p.byteLength, 7),
+    out = new Float32Array(work.buffer, last.byteOffset + last.byteLength, CUTS * PIECE)
+  e.jp_snow(field, 0, 0, START)
+  p[6] = 1
+  for (let i = 0; i < 65540; i++) {
+    p[0] = i % 2
+    p[12] = i / 65540
+    e.jp_follow(field, p.byteOffset, p.length, 0, 0, last.byteOffset, last.length)
+  }
+  const collected = () => {
+    const seen: number[] = []
+    for (let i = 0; i < 70; i++) {
+      const n = e.jp_tracks(field, out.byteOffset, out.length)
+      for (let j = 0; j < n; j++) seen.push(Math.round(out[j * PIECE + 5] * 65540))
+      e.jp_cut(field, (1 << n) - 1)
+    }
+    return seen
+  }
+  const expected = Array.from({ length: 200 }, (_, i) => 65340 + i)
+  expect(collected()).toEqual(expected)
+  e.jp_fresh(field)
+  expect(collected()).toEqual(expected)
+  e.jp_fresh(field)
+  e.jp_snow(field, 0, 0, START + 120001)
+  expect(collected()).toEqual([])
 })

@@ -47,3 +47,41 @@ test "only the player's own chair stays open" {
     hooks(s, cable, mut seats, mut covers, mut counts)
     assert counts[0] == 2 && counts[1] == 1 && covers[0] == 10.0
 }
+
+// A chair fills from the middle. Leave a place for the player on their own chair.
+// A cabin has no open bench. Only four neighbours inside the player's cabin can be seen.
+@export("jp_places")
+pub fn places(width: f64, own: u32, mut out: [f64]) -> u32 {
+    if width == 0.0 {
+        if own == 0 {
+            for i in 0..30u64 { out[i] = 0.0 }
+            return 10
+        }
+        let cabin = [-0.52f64,0.5,0.5, 0.52,-0.5,-0.4, 0.52,0.5,0.2, -0.52,-0.5,-0.2]
+        for i in 0..12u64 { out[i] = cabin[i] }
+        return 4
+    }
+    let space: f64 = 0.56
+    let n = std.num.max(std.f64.floor(2.0*width/space+0.5).to_u64(),1)
+    if n == 2 && own != 0 {
+        out[0] = space
+        out[1] = 0.0
+        out[2] = 0.3
+        return 1
+    }
+    let count: u64 = 0
+    for i in 0..n {
+        let x = (i.to_f64()-(n-1).to_f64()*0.5)*space
+        if own != 0 && std.f64.abs(x) <= space { continue }
+        let j = count*3
+        while j > 0 && std.f64.abs(out[j-3]) > std.f64.abs(x) {
+            for k in 0..3u64 { out[j+k] = out[j+k-3] }
+            j -= 3
+        }
+        out[j] = x
+        out[j+1] = 0.0
+        out[j+2] = if i%2 == 0 { -0.1 } else { 0.3 }
+        count += 1
+    }
+    count.to_u32()
+}

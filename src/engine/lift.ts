@@ -2,6 +2,7 @@
 // The shapes and colours come from photos and videos of each lift, see
 // docs/resorts/rusutsu.md.
 
+import { Workspace } from './resort-module'
 import { CABIN, type LiftMap, type Look, PAIR, QUAD, type Shed, SINGLE, SIX } from './resort'
 import { type Paint, Shape, SNOW, type Triple, up, v } from './shape'
 
@@ -615,7 +616,7 @@ export const still = standing
 /** Half the width of a chair. */
 const WIDTHS: Record<number, number> = { [QUAD]: 1.12, [PAIR]: 0.62, [SIX]: 1.68, [SINGLE]: 0.3 }
 
-const PLACE = 0.56 // metres from one place on a chair to the next
+const benches = new Map<number, Sitting[]>()
 
 /** Where somebody sits: metres to the right of the middle of the chair and ahead of it, and how far they are turned. */
 export type Sitting = [right: number, ahead: number, turned: number]
@@ -623,21 +624,17 @@ export type Sitting = [right: number, ahead: number, turned: number]
 /** The places on a chair. The first ones to come sit in the middle. The player always does, so on their own chair the
  *  others take what is left outside. Nobody can see into another cabin, so there everybody is in the middle. */
 export function places(seat: number, own: boolean): Sitting[] {
-  if (seat === CABIN)
-    return own
-      ? [
-          [-0.52, 0.5, 0.5],
-          [0.52, -0.5, -0.4],
-          [0.52, 0.5, 0.2],
-          [-0.52, -0.5, -0.2],
-        ]
-      : Array.from({ length: 10 }, (): Sitting => [0, 0, 0])
-  const n = Math.max(Math.round((WIDTHS[seat] * 2) / PLACE), 1),
-    // Boards point to the side up there, so neighbours turn a little away from each other.
-    all = Array.from({ length: n }, (_, i): Sitting => [(i - (n - 1) / 2) * PLACE, 0, i % 2 ? 0.3 : -0.1])
-      .filter(([a]) => !own || n === 2 || Math.abs(a) > PLACE)
-      .sort(([a], [b]) => Math.abs(a) - Math.abs(b))
-  return own && n === 2 ? [[PLACE, 0, 0.3]] : own && n < 2 ? [] : all
+  const key = 2 * seat + Number(own)
+  let list = benches.get(key)
+  if (!list) {
+    const work = new Workspace(),
+      at = work.reserve(30 * 8),
+      count = work.e.jp_places(seat === CABIN ? 0 : WIDTHS[seat], Number(own), at, 30),
+      p = new Float64Array(work.buffer, at, 30)
+    list = Array.from({ length: count }, (_, i): Sitting => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]])
+    benches.set(key, list)
+  }
+  return list
 }
 
 /** Lifts with the same name here have the same chairs. */

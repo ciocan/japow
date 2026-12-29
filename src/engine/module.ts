@@ -377,7 +377,7 @@ export class Game {
   }
 
   /** Let one of the others throw snow. `who` and `burst` are as in game/others.blood. */
-  otherSnow(who: number[], dt: number, burst = 0) {
+  otherSnow(who: ArrayLike<number>, dt: number, burst = 0) {
     new Float32Array(this.e.memory.buffer, this.guest, who.length).set(who)
     this.e.jp_other_snow(this.state, this.guest, who.length, dt, burst)
   }

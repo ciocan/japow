@@ -9,6 +9,62 @@ interface Exports {
   __wasm_call_ctors?: () => void
   blood_alloc: (bytes: number, align: number) => number
   blood_free: (at: number, bytes: number) => void
+  jp_aim: (o: number, n: number, aspect: number, v: number, room: number) => void
+  jp_project: (v: number, n: number, x: number, y: number, z: number, p: number, room: number) => void
+  jp_fit: (
+    x: number,
+    z: number,
+    wide: number,
+    deep: number,
+    yaw: number,
+    aspect: number,
+    y: number,
+    o: number,
+    n: number,
+  ) => void
+  jp_pan: (
+    o: number,
+    n: number,
+    dx: number,
+    dy: number,
+    w: number,
+    h: number,
+    x: number,
+    z: number,
+    wide: number,
+    deep: number,
+  ) => void
+  jp_orbit: (o: number, n: number, g: number, m: number, dt: number, leaving: number, reduced: number) => number
+  jp_ray: (v: number, n: number, x: number, y: number, aspect: number, p: number, room: number) => void
+  jp_trace: (
+    v: number,
+    n: number,
+    p: number,
+    m: number,
+    floor: number,
+    x: number,
+    z: number,
+    wide: number,
+    deep: number,
+  ) => number
+  jp_snow_size: () => number
+  jp_snow: (s: number, x: number, z: number, now: number) => void
+  jp_fresh: (s: number) => void
+  jp_follow: (s: number, pose: number, n: number, cuts: number, flags: number, last: number, m: number) => void
+  jp_spray: (s: number, limit: number, out: number, n: number) => number
+  jp_tracks: (s: number, out: number, n: number) => number
+  jp_cut: (s: number, done: number) => void
+  jp_model: (
+    v: number,
+    n: number,
+    ix: number,
+    m: number,
+    stride: number,
+    cell: number,
+    counts: number,
+    room: number,
+  ) => void
+  jp_places: (width: number, own: number, out: number, n: number) => number
   jp_pack: (bones: number, n: number, bytes: number, room: number) => void
   jp_unpack: (bytes: number, n: number, pose: number, room: number) => void
   jp_real: (pose: number, n: number) => number
