@@ -114,3 +114,16 @@ pub fn other_puffs(mut g: Game, dt: f32, mut puffs: [f32]) -> u32 {
     drift_all(mut g.others.puffs, clamp(dt, 0.0, 0.05))
     g.cam.place(g.others.puffs, mut puffs, g.corner(), g.r.v).to_u32()
 }
+
+// Keep the order of the single-board calls, including the other riders' random draws.
+@export("jp_clouds")
+pub fn clouds(mut g: Game, all: [f32], dt: f32) {
+    let stride = THROWN+1
+    for i in 0..all.len()/stride {
+        let o = i*stride
+        let burst = all[o+THROWN]
+        if std.f32.is_finite(burst) && burst >= 0.0 && burst <= 255.0 {
+            other_snow(mut g,all[o..o+THROWN],dt,burst.to_u32())
+        }
+    }
+}

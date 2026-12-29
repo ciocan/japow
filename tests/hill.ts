@@ -7,11 +7,12 @@ import { readResort, type Resort } from '../src/engine/resort'
 import { loadGame } from './ride'
 
 /** The map of a resort, and a game of its own to ride it in. */
-export async function mountain(name: string) {
+export async function mountain(name: string, survey?: Resort) {
   const file = Bun.file(new URL(`../public/resorts/${name}.bin`, import.meta.url)),
     made = await file.exists()
   if (!made) console.log(`No map of ${name} here, so its tests are skipped. bun tools/resort/bake.ts makes one.`)
-  const resort = made ? readResort(gunzipSync(await file.arrayBuffer()).buffer) : (null as unknown as Resort),
+  const resort =
+      survey ?? (made ? readResort(gunzipSync(await file.arrayBuffer()).buffer) : (null as unknown as Resort)),
     ride = await loadGame()
   if (made) ride.loadHill(resort)
 

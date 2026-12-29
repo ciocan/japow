@@ -7,12 +7,14 @@ import { pack } from '../src/engine/pose'
 import { Workspace } from '../src/engine/resort-module'
 import { Snow } from '../src/engine/snow'
 import { FALLING, FLYING, low, MOVED, type Moved } from '../src/engine/wire'
-import { made, mountain, resort, rusutsu, turn } from './hill'
+import { made, mountain, resort, turn } from './hill'
 import { dice, quantile } from './ride'
 
 setDefaultTimeout(60_000)
 
-const other = await mountain('rusutsu'),
+// The rides start with identical state even when another file has ridden the shared test game.
+const rusutsu = await mountain('rusutsu', resort),
+  other = await mountain('rusutsu', resort),
   START = 1798416000000,
   TEXEL = 32 / TRAIL_N
 

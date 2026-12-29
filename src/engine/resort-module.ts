@@ -9,6 +9,9 @@ interface Exports {
   __wasm_call_ctors?: () => void
   blood_alloc: (bytes: number, align: number) => number
   blood_free: (at: number, bytes: number) => void
+  jp_stretch: (a: number, n: number, cols: number) => void
+  jp_expand: (a: number, n: number, cols: number, sky: number, size: number, tight: number) => void
+  jp_forest: (s: number, a: number, n: number, wide: number, trees: number, size: number) => number
   jp_tile_mesh: (v: number, n: number, ix: number, m: number) => void
   jp_cover: (s: number, ...layers: number[]) => void
   jp_country: (s: number, ...layers: number[]) => void
@@ -19,24 +22,26 @@ interface Exports {
   jp_point: (h: number, o: number, cols: number, step: number, up: number, east: number, south: number) => number
   jp_indoors: (p: number, n: number, x: number, z: number) => number
   jp_contours: (s: number, ...layers: number[]) => void
-  jp_blocked: (
+  jp_names: (
     s: number,
     h: number,
     n: number,
-    x: number,
-    y: number,
-    z: number,
-    a: number,
-    b: number,
-    c: number,
-  ) => number
-  jp_under: (s: number, h: number, n: number, g: number, m: number, p: number, k: number, flags: number) => void
+    view: number,
+    size: number,
+    width: number,
+    height: number,
+    rows: number,
+    len: number,
+  ) => void
+  jp_surfaces: (s: number, h: number, n: number, g: number, m: number, p: number, k: number) => void
   jp_shadows: (s: number, ...layers: number[]) => void
   jp_landing: (s: number, ...layers: number[]) => void
   jp_bins: (s: number, ...layers: number[]) => void
   jp_plant: (s: number, ...layers: number[]) => void
   jp_survey_bounds: (s: number, h: number, n: number, bounds: number, m: number) => number
   jp_aim: (o: number, n: number, aspect: number, v: number, room: number) => void
+  jp_labels: (view: number, n: number, width: number, height: number, rows: number, size: number) => void
+  jp_points: (v: number, n: number, xyz: number, size: number) => void
   jp_project: (v: number, n: number, x: number, y: number, z: number, p: number, room: number) => void
   jp_fit: (
     x: number,
@@ -83,6 +88,7 @@ interface Exports {
   jp_snow_size: () => number
   jp_snow: (s: number, x: number, z: number, now: number) => void
   jp_fresh: (s: number) => void
+  jp_follow_all: (s: number, boards: number, n: number) => void
   jp_follow: (s: number, pose: number, n: number, cuts: number, flags: number, last: number, m: number) => void
   jp_spray: (s: number, limit: number, out: number, n: number) => number
   jp_tracks: (s: number, out: number, n: number) => number
@@ -125,8 +131,11 @@ interface Exports {
     now: number,
   ) => number
   jp_tick: (time: number, now: number, ms: number) => number
-  jp_play: (
+  jp_players: (
     r: number,
+    capacity: number,
+    active: number,
+    count: number,
     now: number,
     ms: number,
     clock: number,
@@ -137,7 +146,7 @@ interface Exports {
     n: number,
     pose: number,
     room: number,
-  ) => number
+  ) => void
   jp_board: (r: number, lift: number, seat: number, departed: number, now: number, every: number, cabin: number) => void
   jp_chair_rank: (seats: number, n: number, i: number) => number
   jp_place: (x: number, z: number, dir: number, right: number, ahead: number, out: number, n: number) => void

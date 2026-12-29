@@ -159,6 +159,7 @@ interface Exports {
   jp_hill_clock: (state: number, to: number, jump: number) => void
   jp_hill_walls: (state: number, list: number, n: number) => void
   jp_other_tracks: (...args: number[]) => number
+  jp_clouds: (state: number, p: number, n: number, dt: number) => void
   jp_other_snow: (state: number, who: number, n: number, dt: number, burst: number) => void
   jp_other_puffs: (state: number, dt: number, puffs: number, n: number) => number
   jp_build: (state: number, stage: number, size: number, rows: number) => number
@@ -423,11 +424,27 @@ export class Game {
   }
 
   /** Cut pieces of the others' tracks, after a frame. Returns a bit for each that was cut. The others have to wait. */
-  otherTracks(pieces: ArrayLike<number>[]) {
+  otherTracks(pieces: ArrayLike<number>[] | Float32Array) {
     const to = new Float32Array(this.e.memory.buffer, this.guest, PIECE * PIECES)
-    pieces.forEach((p, i) => to.set(p, i * PIECE))
+    if (pieces instanceof Float32Array) to.set(pieces)
+    else pieces.forEach((p, i) => to.set(p, i * PIECE))
     const { trail, draws } = this.at
-    return this.e.jp_other_tracks(this.state, trail, SIZES.trail, this.guest, pieces.length * PIECE, draws, SIZES.draws)
+    return this.e.jp_other_tracks(
+      this.state,
+      trail,
+      SIZES.trail,
+      this.guest,
+      pieces instanceof Float32Array ? pieces.length : pieces.length * PIECE,
+      draws,
+      SIZES.draws,
+    )
+  }
+
+  clouds(data: Float32Array, dt: number) {
+    // This part of the staging area gets its final contents from otherPuffs later in the same step.
+    const at = this.guest + PIECE * PIECES * 4
+    new Float32Array(this.e.memory.buffer, at, OTHER_PUFFS * 12).set(data)
+    this.e.jp_clouds(this.state, at, data.length, dt)
   }
 
   /** Let one of the others throw snow. `who` and `burst` are as in game/others.blood. */
@@ -612,6 +629,19 @@ export class Game {
     return out
   }
 
+  get boardX() {
+    return this.uni[U.org] + this.uni[U.rider + 192 + 3]
+  }
+  get boardZ() {
+    return this.uni[U.org + 2] + this.uni[U.rider + 192 + 11]
+  }
+  get air() {
+    return this.uni[U.hud + 7]
+  }
+  get liftPosition() {
+    return this.uni[U.hud + 39]
+  }
+
   get hud() {
     const h = this.uni,
       o = U.hud
@@ -623,7 +653,7 @@ export class Game {
       speed: h[o + 4],
       zone: h[o + 5],
       fox: h[o + 6],
-      air: h[o + 7],
+      air: this.air,
       lean: h[o + 8],
       tumble: h[o + 9],
       clock: h[o + 10],
@@ -656,9 +686,9 @@ export class Game {
       ground: h[o + 38],
       chair: h[o + 39] < 0 ? -1 : h[o + 39] % 1, // how far up a lift, from 0 to 1, or -1 when not on one
       lift: Math.floor(h[o + 39]), // and which one
-      x: h[U.org] + h[U.rider + 192 + 3],
+      x: this.boardX,
       y: h[U.org + 1] + h[U.rider + 192 + 7],
-      z: h[U.org + 2] + h[U.rider + 192 + 11],
+      z: this.boardZ,
     }
   }
 

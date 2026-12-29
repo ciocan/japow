@@ -4,7 +4,8 @@ import { Workspace } from './resort-module'
 import type { House, Resort } from './resort'
 
 type Mountain = Pick<Resort, 'cols' | 'rows' | 'step' | 'x0' | 'z0' | 'light' | 'heights' | 'lean' | 'trees' | 'shade'>
-type MapData = Omit<Resort, 'sun'>
+type MapData = Omit<Resort, 'sun' | 'trees'>
+type Packed = MapData & { trees: { count: Uint8Array; wood: Uint8Array[]; wide: number; tight: number } }
 type Layer = Uint8Array | Int16Array | Uint16Array | Float32Array | Uint32Array | Float64Array
 type Format<T> = { new (buffer: ArrayBuffer, offset: number, n: number): T; BYTES_PER_ELEMENT: number }
 const BATCH = 4096
@@ -26,10 +27,10 @@ class Survey {
   readonly room: number
   readonly result: Float64Array
 
-  constructor(map: Mountain, full?: MapData) {
+  constructor(map: Mountain | Packed, full?: MapData) {
     const { cols, rows, step, trees } = map,
       n = cols * rows,
-      count = trees.x.length,
+      count = 'wood' in trees ? trees.wood[3].length : trees.x.length,
       towers = full?.lifts.flatMap((l) => l.towers) ?? [],
       houses = full?.houses.filter((h) => h.p.length >= 2) ?? [],
       walls = houses.reduce((sum, h) => sum + 1 + h.p.length, 3 * towers.length),
@@ -59,6 +60,7 @@ class Survey {
     const sector = (RAYS / SECTORS + 1) * RINGS * 7 + (RAYS / SECTORS) * (RINGS - 1) * 6
     const room = full
       ? Math.max(
+          'wood' in trees ? Math.max(full.sky.length, trees.count.length + 3 * count) : 0,
           4 * (count + towers.length + houses.length),
           16 * tiles,
           16 * bins + 8 + 4 * count + BATCH * INST * 4,
@@ -78,7 +80,7 @@ class Survey {
     this.groom = groom()
     this.sky = sky()
     if (full) {
-      this.sky.set(full.sky)
+      if (!('wood' in trees)) this.sky.set(full.sky)
       this.across.set(full.across)
       this.groom.set(full.groom)
     }
@@ -86,11 +88,35 @@ class Survey {
     this.shade.set(map.shade)
     this.sun = sun()
     this.forest = forest()
-    this.forest.set(trees.x)
-    this.forest.set(trees.z, count)
-    this.forest.set(trees.tall, 2 * count)
     this.kind = kind()
-    this.kind.set(trees.kind)
+    if ('wood' in trees && full) {
+      // Restore the file directly into the final views. The sparse sky and tree bytes take turns in scratch.
+      const { e, buffer } = this.work,
+        packed = new Uint8Array(buffer, this.scratch, this.room)
+      e.jp_stretch(this.heights.byteOffset, n, cols)
+      e.jp_stretch(this.across.byteOffset, n, cols)
+      packed.set(full.sky)
+      e.jp_expand(this.scratch, full.sky.length, cols, this.sky.byteOffset, n, trees.tight)
+      packed.set(trees.count)
+      for (let i = 0; i < 3; i++) packed.set(trees.wood[i], trees.count.length + i * count)
+      if (
+        !e.jp_forest(
+          this.at,
+          this.scratch,
+          trees.count.length + 3 * count,
+          trees.wide,
+          this.forest.byteOffset,
+          this.forest.length,
+        )
+      )
+        throw new Error('The map is damaged')
+      this.kind.set(trees.wood[3])
+    } else if ('x' in trees) {
+      this.forest.set(trees.x)
+      this.forest.set(trees.z, count)
+      this.forest.set(trees.tall, 2 * count)
+      this.kind.set(trees.kind)
+    }
     this.walls = plan()
     let o = 0
     for (const t of towers) {
@@ -127,26 +153,12 @@ class Survey {
     }
   }
 
-  under(board: Float64Array, flags: number) {
+  surfaces(board: Float64Array) {
     const { work, at, heights: h, groom: g, scratch } = this,
       p = new Float64Array(work.buffer, scratch, board.length)
     p.set(board)
-    work.e.jp_under(at, h.byteOffset, h.length, g.byteOffset, g.length, scratch, p.length, flags)
+    work.e.jp_surfaces(at, h.byteOffset, h.length, g.byteOffset, g.length, scratch, p.length)
     board.set(p)
-  }
-
-  blocked(eye: number[], p: number[]) {
-    return !!this.work.e.jp_blocked(
-      this.at,
-      this.heights.byteOffset,
-      this.heights.length,
-      eye[0],
-      eye[1],
-      eye[2],
-      p[0],
-      p[1],
-      p[2],
-    )
   }
 
   light() {
@@ -231,7 +243,7 @@ export function survey(map: Resort) {
   return s
 }
 
-export function assemble(map: MapData): Resort {
+export function assemble(map: Packed): Resort {
   const s = new Survey(map, map),
     { heights, across, groom, shade, forest, kind } = s,
     n = kind.length

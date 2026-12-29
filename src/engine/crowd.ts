@@ -6,11 +6,11 @@ import { NEIGHBOURS } from './layout.gen'
 import { JACKETS } from './jackets'
 import { OTHER_PUFFS, RIDER_FLOATS, U, type Game } from './module'
 import type { Other, Others } from './others'
-import { BONES, stand } from './pose'
 import type { Renderer } from './render'
 import { riderFs, riderVs } from './rider'
 import { simplify } from './simple'
 
+const coats = JACKETS.map((pair) => new Float32Array(pair.flat()))
 const CELLS = [0.02, 0.04, 0.06] // metres to a cell of each model
 
 interface Drawn {
@@ -25,7 +25,6 @@ export class Crowd {
   /** Those in the picture and those with a shadow, nearest first. */
   private drawn: Drawn[] = []
   private readonly available: Other[] = []
-  private readonly spare: Float32Array[] = []
   private readonly models: { vao: WebGLVertexArrayObject; count: number }[]
   /** The snow that they throw, as the module writes it. */
   puffs: Float32Array<ArrayBuffer> = new Float32Array(0)
@@ -75,7 +74,6 @@ export class Crowd {
       scene = this.hill.scenery,
       { people, riders } = scene,
       { available } = this
-    for (const d of this.drawn) this.spare.push(d.bones)
     this.drawn.length = available.length = 0
     for (const r of this.others.all.values()) {
       if (!r.here || r.inside) continue
@@ -87,8 +85,7 @@ export class Crowd {
     for (let i = 0; i < n; i++) {
       const o = 4 * i,
         r = available[riders[o]],
-        bones = this.spare.pop() ?? new Float32Array(BONES)
-      stand(r.parts, r.at[0] - ox, r.at[1] - oy, r.at[2] - oz, bones)
+        bones = r.bones(ox, oy, oz)
       this.drawn.push({ r, model: riders[o + 1], seen: !!riders[o + 2], shadow: !!riders[o + 3], bones })
     }
   }
@@ -118,7 +115,7 @@ export class Crowd {
       u = use('other')
     for (const d of this.drawn) {
       if (!d.seen) continue
-      gl.uniform3fv(u.uJacket, JACKETS[d.r.colour].flat())
+      gl.uniform3fv(u.uJacket, coats[d.r.colour])
       this.one(d, u)
     }
   }

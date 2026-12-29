@@ -288,9 +288,20 @@ export function readResort(file: ArrayBuffer): Resort {
     size = view.getUint32(4, true)
   if (view.getUint32(0) !== MARK || size > file.byteLength - 8) throw broken()
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 8, size))) as Head
+  if (
+    ![head.cols, head.rows, head.step, head.trees].every(Number.isFinite) ||
+    head.cols < 1 ||
+    head.rows < 1 ||
+    head.step <= 0 ||
+    head.trees < 0 ||
+    !Number.isInteger(head.cols) ||
+    !Number.isInteger(head.rows) ||
+    size % 4
+  )
+    throw broken()
   let at = 8 + size
   const parts = layout(head).map(([Kind, n]) => {
-    if (at + n * Kind.BYTES_PER_ELEMENT > file.byteLength) throw broken()
+    if (!Number.isSafeInteger(n) || n < 0 || at + n * Kind.BYTES_PER_ELEMENT > file.byteLength) throw broken()
     const part = new Kind(file, at, n)
     at = (at + part.byteLength + 3) & ~3
     return part
@@ -309,45 +320,14 @@ export function readResort(file: ArrayBuffer): Resort {
     from += points * 3
     return Object.assign(l, { line: own })
   })
-  const { cols, rows, step } = head,
-    nc = nodes(cols),
-    sky = new Uint8Array(cols * rows)
-  stretch(thin, nc)
-  for (let j = 0; j < rows; j++) {
-    const b = Math.floor(j / EVERY) * nc,
-      t = (j % EVERY) / EVERY,
-      below = t ? nc : 0
-    for (let i = 0; i < cols; i++) {
-      const o = b + Math.floor(i / EVERY),
-        u = (i % EVERY) / EVERY,
-        next = u ? 1 : 0
-      const top = thin[o] + (thin[o + next] - thin[o]) * u,
-        low = thin[o + below] + (thin[o + below + next] - thin[o + below]) * u
-      sky[j * cols + i] = Math.round(top + (low - top) * t)
-    }
-  }
-  const n = head.trees,
-    trees: Forest = {
-      x: new Float32Array(n),
-      z: new Float32Array(n),
-      tall: Float32Array.from(wood[2], (h) => h / PARTS),
-      kind: wood[3],
-    },
-    wide = squares(cols, step)
-  for (let q = 0, i = 0; q < count.length; q++) {
-    for (let k = 0; k < count[q]; k++, i++) {
-      trees.x[i] = head.x0 + (q % wide) * SQUARE + wood[0][i] / PARTS
-      trees.z[i] = head.z0 + Math.floor(q / wide) * SQUARE + wood[1][i] / PARTS
-    }
-  }
   const r = {
     ...head,
-    heights: stretch(heights, cols),
-    across: stretch(across, cols),
+    heights,
+    across,
     groom,
     shade,
-    sky,
-    trees,
+    sky: thin,
+    trees: { count, wood, wide: squares(head.cols, head.step), tight: nodes(head.cols) },
     lifts,
     far: head.far.wooded
       ? { ...head.far, heights: farHeights.slice(), wood: wooded[0].slice() }

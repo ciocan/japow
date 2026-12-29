@@ -334,3 +334,26 @@ test('the way between two poses starts and ends at them', () => {
   along(way, 1, at, v)
   expect([...at, ...v].map((n) => Math.round(n * 1000) / 1000)).toEqual([2, 2, 5, 0, 0, 20])
 })
+
+test.skipIf(!made)('a reused slot has a new pose and the same bones serve the name and model', () => {
+  const others = new Others(resort, game)
+  const ids = Array.from({ length: 36 }, (_, i) => i)
+  others.frame(frame(START, { new: ids.map(come), moves: ids.map((i) => moved(0, [i, 20, 30], 0, i)) }), START)
+  others.step(START + 250, 16, 10, null)
+  const old = others.all.get(7)!
+  const cached = old.bones(5, 6, 7)
+  expect(old.bones(5, 6, 7)).toBe(cached)
+  const expected = new Float32Array(BONES)
+  stand(old.parts, 2, 14, 23, expected)
+  expect(cached).toEqual(expected)
+  others.frame(frame(START + 500, { gone: [7], new: [come(44)] }), START + 500)
+  others.step(START + 750, 16, 10, null)
+  expect(others.all.get(44)!.here).toBe(false)
+  expect(others.all.get(8)!.at[0]).toBe(8)
+  others.frame(frame(START + 800, { moves: [moved(0, [2, 3, 4], 0, 44)] }), START + 800)
+  others.step(START + 1100, 16, 10, null)
+  const fresh = others.all.get(44)!
+  expect(fresh.at).toEqual([2, 3, 4])
+  stand(fresh.parts, 2, 3, 4, expected)
+  expect(fresh.bones(0, 0, 0)).toEqual(expected)
+})

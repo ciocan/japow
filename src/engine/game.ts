@@ -412,7 +412,8 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   function step(dt: number, real = dt) {
     together?.before()
     if (hill) {
-      const { x, z } = game.hud
+      const x = game.boardX,
+        z = game.boardZ
       game.fillHill()
       const trees = hill.scenery.nearby(x, z)
       if (trees) game.plantHill(trees)
@@ -420,7 +421,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
       const k = game.prepare()
       if (k >= 0) renderer.strip(k, game.stage)
     }
-    input.air = game.hud.air > 0
+    input.air = game.air > 0
     const c = input.take(dt),
       l = renderer.quality
     game.frame(dt, c.steer, c.hold, c.flags, renderer.aspect, l.far, l.detail, recorder.at)
@@ -437,7 +438,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     const buzz = game.e.jp_buzz(timing, dt, h.wear, h.mode)
     if (buzz && 'vibrate' in navigator) navigator.vibrate(buzz)
     if (hill) host.app.toggleAttribute('data-chair', onChair())
-    together?.after(real * 1000, screen === 'riding')
+    together?.after(real * 1000, screen === 'riding', h)
     if (together) minimap?.frame(h.x, h.z, h.dir, together.others.all)
     hud.frame(h, dt)
     pads.frame(input)

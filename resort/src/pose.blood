@@ -254,6 +254,63 @@ pub fn stand(p: [f32], x: f64, y: f64, z: f64, mut out: [f32]) {
 pub fn crown(bones: [f32], mut xyz: [f64]) {
     for i in 0..3u64 {
         let head = 24 + i*4
-        xyz[i] = bones[head+1].to_f64()*1.72 + bones[head+3].to_f64()
+        xyz[i] = helmet(bones[head+1].to_f64(),bones[head+3].to_f64())
     }
 }
+
+// A name needs only the up and translation columns of the helmet, plus its half width.
+// Return the centre, baseline and opacity in the first three slots of each row.
+@export("jp_names")
+pub fn names(s: Survey, h: [u16], v: [f64], width: f64, height_px: f64, mut rows: [f64]) {
+    let order = [0u64;36]
+    let n: u64 = 0
+    for i in 0..std.num.min(rows.len()/7,NEIGHBOURS) {
+        let o = i*7
+        let x = helmet(rows[o],rows[o+1])
+        let y = helmet(rows[o+2],rows[o+3])
+        let z = helmet(rows[o+4],rows[o+5])
+        let dx = x-v[19]
+        let dy = y-v[20]
+        let dz = z-v[21]
+        let away = std.f64.sqrt(dx*dx+dy*dy+dz*dz)
+        rows[o+2] = 0.0
+        if away >= 60.0 { continue }
+        let p = [0.0f64;3]
+        project(v,x,y+0.12,z,mut p)
+        if p[2] <= 0.5 || std.f64.abs(p[0]) >= 1.1 || std.f64.abs(p[1]) >= 1.1 { continue }
+        rows[o] = (p[0]+1.0)*0.5*width
+        rows[o+1] = (1.0-p[1])*0.5*height_px
+        rows[o+2] = away
+        rows[o+3] = x+v[16]
+        rows[o+4] = y+v[17]
+        rows[o+5] = z+v[18]
+        let j = n
+        while j > 0 && rows[order[j-1]+2] > away {
+            order[j] = order[j-1]
+            j -= 1
+        }
+        order[j] = o
+        n += 1
+    }
+    // A name hidden by a ridge leaves the space free for the next rider.
+    let used: u64 = 0
+    for i in 0..n {
+        let o = order[i]
+        let away = rows[o+2]
+        rows[o+2] = 0.0
+        let free = true
+        for j in 0..used {
+            let b = order[j]
+            if std.f64.abs(rows[o]-rows[b]) <= rows[o+6]+rows[b+6] && std.f64.abs(rows[o+1]-rows[b+1]) <= 18.0 {
+                free = false
+                break
+            }
+        }
+        if !free || blocked(s,h,v[16]+v[19],v[17]+v[20],v[18]+v[21],rows[o+3],rows[o+4],rows[o+5]) != 0 { continue }
+        rows[o+2] = std.num.min((60.0-away)/15.0,1.0)
+        order[used] = o
+        used += 1
+    }
+}
+
+priv fn helmet(up: f64, at: f64) -> f64 { up*1.72+at }

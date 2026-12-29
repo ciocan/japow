@@ -73,3 +73,11 @@ pub fn seen(s: Scene, x: f64, y: f64, z: f64, radius: f64) -> u32 {
 pub fn visible(s: Scene, x: f64, y: f64, z: f64, radius: f64) -> u32 {
     seen(s, x, y, z, radius)
 }
+
+@export("jp_lifts")
+pub fn lifts_in_view(s: Scene, x: f64, y: f64, z: f64, bounds: [f64], mut visible: [u32]) {
+    for i in 0..std.num.min(bounds.len()/4,visible.len()) {
+        let o = i*4
+        visible[i] = seen(s,bounds[o]-x,bounds[o+1]-y,bounds[o+2]-z,bounds[o+3])
+    }
+}

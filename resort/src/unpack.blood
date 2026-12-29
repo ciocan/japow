@@ -1,0 +1,79 @@
+namespace resort
+
+// Both signed and unsigned planes wrap at 16 bits. A zero neighbour stops the diagonal predictor.
+@export("jp_stretch")
+pub fn stretch(mut a: [u16], width: u32) {
+    let n = width.to_u64()
+    let o: u64 = 0
+    if n == 0 || a.len()%n != 0 { return }
+    while o < a.len() {
+        let left: i32 = 0
+        let diagonal: i32 = 0
+        for i in o..o+n {
+            let up: i32 = if i < n { 0 } else { a[i-n].to_i32() }
+            let older = if up != 0 && left != 0 { diagonal } else { 0 }
+            let y = (a[i].to_i32() + left + up - older) & 65535
+            a[i] = y.to_u16()
+            left = y
+            diagonal = up
+        }
+        o += n
+    }
+}
+@export("jp_expand")
+pub fn expand(mut a: [u8], width: u32, mut sky: [u8], tight: u32) {
+    let n = width.to_u64()
+    let w = tight.to_u64()
+    if n == 0 || sky.len()%n != 0 || w == 0 || a.len()%w != 0 { return }
+    for i in 1..a.len() {
+        let left = if i%w != 0 { a[i-1].to_i32() } else { 0 }
+        let up = if i >= w { a[i-w].to_i32() } else { 0 }
+        let diag = if left != 0 && up != 0 { a[i-w-1].to_i32() } else { 0 }
+        a[i] = ((a[i].to_i32()+left+up-diag)&255).to_u8()
+    }
+    // One sky sample every four cells. The weights sum to 16, so adding 8 rounds halves up.
+    for j in 0..sky.len()/n {
+        let row = (j/4)*w
+        let below = if j%4 == 0 { 0u64 } else { w }
+        let t = (j%4).to_u32()
+        for i in 0..n {
+            let o = row + i/4
+            let u = (i%4).to_u32()
+            let next = if u == 0 { 0u64 } else { 1u64 }
+            let high = a[o].to_u32()*(4-u)+a[o+next].to_u32()*u
+            let low = a[o+below].to_u32()*(4-u)+a[o+below+next].to_u32()*u
+            sky[j*n+i] = ((high*(4-t)+low*t+8)/16).to_u8()
+        }
+    }
+}
+
+// Counts in square order, then the three byte planes for east, south and height in quarters of a metre.
+@export("jp_forest")
+pub fn forest(s: Survey, a: [u8], wide: u32, mut trees: [f32]) -> u32 {
+    let n = trees.len()/3
+    if wide == 0 || a.len() < n*3 { return 0 }
+    let at = a.len()-n*3
+    let i: u64 = 0
+    for q in 0..at {
+        let end = i+a[q].to_u64()
+        if end > n { return 0 }
+        let x = s.x+(q%wide.to_u64()).to_f64()*32.0
+        let z = s.z+(q/wide.to_u64()).to_f64()*32.0
+        while i < end {
+            trees[i] = (x+a[at+i].to_f64()*0.25).to_f32()
+            trees[n+i] = (z+a[at+n+i].to_f64()*0.25).to_f32()
+            trees[2*n+i] = a[at+2*n+i].to_f32()*0.25
+            i += 1
+        }
+    }
+    if i == n { 1 } else { 0 }
+}
+
+test "the sky rounds half up and stops at the last node" {
+    let a = [0u8, 2u8, 2u8, 2u8]
+    let sky = [0u8; 25]
+    expand(mut a,5,mut sky,2)
+    assert sky[1] == 1
+    assert sky[4] == 2
+    assert sky[24] == 6
+}

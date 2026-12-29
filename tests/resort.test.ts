@@ -119,6 +119,28 @@ describe('the map file', () => {
   test('comes back as it went in', () => {
     expect(readResort(writeResort(tiny).buffer)).toEqual(tiny)
   })
+  test('zero neighbours and signed distances survive two reads of one file', () => {
+    const heights = Uint16Array.of(0, 65535, 0, 10, 2, 1, 0, 19, 0, 9, 0, 1, 7, 2, 6, 9, 65535, 0, 4, 0)
+    const across = Int16Array.of(-32768, 32767, 0, -1, 0, 3, 0, -4, 4, 0, 1, -2, 3, 0, 4, 6, 5, -4, 1, 0)
+    const sky = Uint8Array.from({ length: 20 }, (_, i) => (i % 5) * 2 + Math.floor(i / 5) * 4)
+    const bytes = writeResort({ ...tiny, heights, across, sky }).buffer
+    for (let i = 0; i < 2; i++) {
+      const map = readResort(bytes)
+      expect(map.heights).toEqual(heights)
+      expect(map.across).toEqual(across)
+      // The final sample is at the edge, with the same four cell spacing as the others.
+      expect(map.sky).toEqual(Uint8Array.from({ length: 20 }, (_, j) => (j % 5) * 2 + Math.floor(j / 5) * 3))
+    }
+  })
+  test('rejects a forest with more or fewer trees than its squares', () => {
+    for (const n of [2, 4]) {
+      const bytes = writeResort(tiny)
+      const header = new DataView(bytes.buffer).getUint32(4, true)
+      const text = new TextDecoder().decode(bytes.subarray(8, 8 + header)).replace('"trees":3', '"trees":' + n)
+      bytes.set(new TextEncoder().encode(text), 8)
+      expect(() => readResort(bytes.buffer)).toThrow('The map is damaged')
+    }
+  })
   test('says so when it is cut short', () => {
     const whole = writeResort(tiny)
     for (const part of [0, 6, 0.1, 0.5, 0.95])
@@ -549,4 +571,26 @@ test('the cover carries the survey and the asphalt in map order', () => {
     }
   })
   expect(cells).toBe(r.heights.length)
+})
+
+test('only the nearest visible name can take a place on the screen', () => {
+  const work = new Workspace(),
+    at = work.reserve(1024)
+  const metadata = new Float64Array(work.buffer, at, 11)
+  metadata.set([5, 4, 2, -4, 10])
+  const h = new Uint16Array(work.buffer, at + 88, 20)
+  h.fill(0)
+  const view = new Float64Array(work.buffer, at + 128, 22)
+  view[15] = 1
+  view[17] = 10
+  view[18] = 10
+  const rows = new Float64Array(work.buffer, at + 320, 14)
+  const check = () => {
+    rows.set([0, 0, 0, 0, 0, 5, 20, 0, 0, 0, 0, 0, 2, 20])
+    work.e.jp_names(at, h.byteOffset, h.length, view.byteOffset, view.length, 390, 699, rows.byteOffset, rows.length)
+    return [rows[2], rows[9]]
+  }
+  expect(check()).toEqual([0, 1])
+  h.fill(2000)
+  expect(check()).toEqual([0, 0])
 })

@@ -244,3 +244,15 @@ test "seat numbers put the lowest next to the player" {
     assert chair_rank(seats,0) == 3 && chair_rank(seats,1) == 0
     assert chair_rank(seats,2) == 1 && chair_rank(seats,3) == 2
 }
+
+// Slots stay with their riders. The active indices are in arrival order, even after a slot is reused.
+@export("jp_players")
+pub fn players(mut riders: [Playback], active: [u32], now: f64, ms: f64, clock: f64, day: f64, mine: i32, since: f64, mut out: [f64], mut poses: [f32]) {
+    for k in 0..active.len() {
+        let i = active[k].to_u64()
+        let p = k*PARTS
+        let o = k*14
+        let state = play(mut riders[i], now, ms, clock, day, mine, since, mut out[o..o+13], mut poses[p..p+PARTS])
+        out[o+13] = state.to_f64()
+    }
+}

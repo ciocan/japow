@@ -5,12 +5,13 @@ import type { Resort } from './resort'
 import { Workspace } from './resort-module'
 import { survey } from './survey'
 
+const ROW = 24 // board and snow, cut number, flags and seven values from the previous frame
 const EMPTY = new Float32Array(0)
 export class Snow {
   private readonly work = new Workspace()
   private readonly field: number
-  private readonly board: Float64Array
-  private readonly last: Float64Array
+  private readonly boards: Float64Array
+  private readonly history: Float64Array[] = []
   private readonly pieces: Float32Array
   private readonly spray: Float32Array
   private readonly previous = new WeakMap<Other, Float64Array>()
@@ -22,13 +23,12 @@ export class Snow {
   ) {
     const { work } = this,
       size = work.e.jp_snow_size(),
-      bytes = size + (15 + 7) * 8 + (CUTS * PIECE + NEIGHBOURS * 2 * SPRAY) * 4,
+      bytes = size + ROW * NEIGHBOURS * 8 + (CUTS * PIECE + NEIGHBOURS * 2 * SPRAY) * 4,
       at = work.reserve(bytes)
     this.field = at
     new Uint8Array(work.buffer, at, size).fill(0)
-    this.board = new Float64Array(work.buffer, at + size, 15)
-    this.last = new Float64Array(work.buffer, at + size + 15 * 8, 7)
-    this.pieces = new Float32Array(work.buffer, at + size + 22 * 8, CUTS * PIECE)
+    this.boards = new Float64Array(work.buffer, at + size, ROW * NEIGHBOURS)
+    this.pieces = new Float32Array(work.buffer, at + size + this.boards.byteLength, CUTS * PIECE)
     this.spray = new Float32Array(work.buffer, this.pieces.byteOffset + this.pieces.byteLength, NEIGHBOURS * 2 * SPRAY)
   }
 
@@ -41,20 +41,33 @@ export class Snow {
       this.previous.delete(r)
       return
     }
-    const { map, board, last } = this
-    board.set(r.at)
-    board.set(r.v, 3)
-    // The first rotation in a pose is the board's.
-    for (let i = 0; i < 4; i++) board[6 + i] = r.parts[3 + i]
-    survey(map).under(board, r.flags)
+    const { boards, history } = this
+    const o = history.length * ROW
+    boards.set(r.at, o)
+    boards.set(r.v, o + 3)
+    for (let i = 0; i < 4; i++) boards[o + 6 + i] = r.parts[3 + i]
+    boards[o + 15] = r.cuts
+    boards[o + 16] = r.flags
     let before = this.previous.get(r)
     if (!before) {
-      before = new Float64Array(last.length)
+      before = new Float64Array(7)
       this.previous.set(r, before)
     }
-    last.set(before)
-    this.work.e.jp_follow(this.field, board.byteOffset, board.length, r.cuts, r.flags, last.byteOffset, last.length)
-    before.set(last)
+    boards.set(before, o + 17)
+    history.push(before)
+  }
+
+  private flush() {
+    const { boards, history } = this
+    if (!history.length) return
+    const n = history.length * ROW
+    survey(this.map).surfaces(boards.subarray(0, n))
+    this.work.e.jp_follow_all(this.field, boards.byteOffset, n)
+    for (let i = 0; i < history.length; i++) {
+      const before = history[i]
+      for (let j = 0; j < 7; j++) before[j] = boards[i * ROW + 17 + j]
+    }
+    history.length = 0
   }
 
   step(others: Others, now: number, ms: number, x: number, z: number, limit: number) {
@@ -67,17 +80,20 @@ export class Snow {
       } = this,
       dt = Math.min(ms, 50) / 1000
     e.jp_snow(field, x, z, now)
-    for (const r of others.all.values()) this.follow(r)
+    for (const r of others.all.values()) {
+      this.follow(r)
+      if (this.history.length === NEIGHBOURS) this.flush()
+    }
+    this.flush()
     // The low bit says that a moving board is close enough to keep the particle pool alive.
     const clouds = e.jp_spray(field, limit, spray.byteOffset, spray.length)
-    for (let i = 0; i < clouds >>> 1; i++) {
-      const o = i * SPRAY
-      game.otherSnow(spray.subarray(o, o + SPRAY - 1), dt, spray[o + SPRAY - 1])
+    if (clouds >>> 1) {
+      game.clouds(spray.subarray(0, (clouds >>> 1) * SPRAY), dt)
       this.floating = true
     }
     const n = e.jp_tracks(field, pieces.byteOffset, pieces.length)
     if (n) {
-      const done = game.otherTracks(Array.from({ length: n }, (_, i) => pieces.subarray(i * PIECE, (i + 1) * PIECE)))
+      const done = game.otherTracks(pieces.subarray(0, n * PIECE))
       e.jp_cut(field, done)
     }
     if (!this.floating) return EMPTY

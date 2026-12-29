@@ -204,3 +204,41 @@ test "the map takes the short turn and stays within reach" {
     assert zoom(80.0,0.1,0) == 60.0 && zoom(10000.0,2.0,0) == 14000.0
     assert zoom(900.0,2000.0,1) == zoom(900.0,240.0,1)
 }
+
+@export("jp_points")
+pub fn points(v: [f64], mut xyz: [f64]) {
+    for i in 0..xyz.len()/3 {
+        let o = i*3
+        let x = xyz[o]
+        let y = xyz[o+1]
+        let z = xyz[o+2]
+        project(v,x,y,z,mut xyz[o..o+3])
+    }
+}
+
+// Put the chosen label first. Every accepted box keeps later labels out.
+@export("jp_labels")
+pub fn labels(v: [f64], width: f64, tall: f64, mut data: [f64]) {
+    let point = [0.0f64;3]
+    for i in 0..data.len()/4 {
+        let o = i*4
+        project(v,data[o],data[o+1],data[o+2],mut point)
+        let x = (point[0]+1.0)*0.5*width
+        let y = (1.0-point[1])*0.5*tall
+        let half = data[o+3]*0.5+4.0
+        data[o+2] = 0.0
+        if data[o+3] <= 0.0 || point[2] <= 0.0 || x-half <= 0.0 || x+half >= width || y <= 26.0 || y >= tall { continue }
+        let fits = true
+        for j in 0..i {
+            let b = j*4
+            if data[b+2] > 0.0 && std.f64.abs(x-data[b]) <= half+data[b+2] && std.f64.abs(y-data[b+1]) <= 26.0 {
+                fits = false
+                break
+            }
+        }
+        if !fits { continue }
+        data[o] = x
+        data[o+1] = y
+        data[o+2] = half
+    }
+}

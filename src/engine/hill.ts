@@ -191,7 +191,7 @@ export class Hill {
   private readonly sector: number
   private readonly houses: Part[]
   private readonly buffer: WebGLBuffer
-  private readonly lifts: { seat: number; stands: Part; ball: [number, number, number, number] }[]
+  private readonly lifts: { seat: number; stands: Part }[]
   private readonly seats: (Part | null)[][]
   private readonly hooks: WebGLBuffer
   private readonly corner: [number, number]
@@ -272,10 +272,10 @@ export class Hill {
       const n = l.line.length,
         middle = [0, 1, 2].map((a) => (l.line[a] + l.line[n - 3 + a]) / 2),
         far = Math.hypot(l.line[0] - middle[0], l.line[1] - middle[1], l.line[2] - middle[2]) + 40
+      this.scenery.lifts.set([...middle, far], 4 * i)
       return {
         seat: of[i],
         stands: part(still(l)),
-        ball: [middle[0], middle[1], middle[2], far],
       }
     })
     this.houses = town(map.houses).map(part)
@@ -414,23 +414,31 @@ export class Hill {
   lift(use: Renderer['use']) {
     const gl = this.gl,
       f = this.game.uni,
-      { chair, lift } = this.game.hud,
+      position = this.game.liftPosition,
+      lift = Math.floor(position),
+      chair = position < 0 ? -1 : position % 1,
       scene = this.scenery
     scene.buildings(f)
     const draws: [Part, number, number][] = this.houses.map((h) => [h, 0, 1])
-    this.lifts.forEach(({ seat, stands, ball }, i) => {
-      if (!scene.seen(ball[0] - f[U.org], ball[1] - f[U.org + 1], ball[2] - f[U.org + 2], ball[3])) return
+    this.lifts.forEach(({ seat, stands }, i) => {
+      if (!scene.visible[i]) return
       if (stands.count) draws.push([stands, 0, 1])
       scene.hang(seat, this.game.chairs(i, f[U.misc + 3], i === lift ? chair : -1))
     })
+    // Seat and hood ranges are in ascending order. Closing each gap cannot overwrite a later range.
+    let used = 1
     this.seats.forEach((kind, k) =>
       kind.forEach((shape, which) => {
         const i = k * 2 + which
-        if (shape && scene.hanging[i]) draws.push([shape, scene.starts[i], scene.hanging[i]])
+        const n = scene.hanging[i]
+        if (!shape || !n) return
+        scene.hooks.copyWithin(used * INST, scene.starts[i] * INST, (scene.starts[i] + n) * INST)
+        draws.push([shape, used, n])
+        used += n
       }),
     )
     gl.bindBuffer(gl.ARRAY_BUFFER, this.hooks)
-    gl.bufferData(gl.ARRAY_BUFFER, scene.hooks, gl.DYNAMIC_DRAW)
+    gl.bufferData(gl.ARRAY_BUFFER, scene.hooks, gl.DYNAMIC_DRAW, 0, used * INST)
     const u = use('prop')
     gl.uniform1f(u.uFar, 1e6)
     gl.uniform1f(u.uFlap, 0)

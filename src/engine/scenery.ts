@@ -35,7 +35,16 @@ interface Exports {
     out: number,
     room: number,
   ) => number
-  jp_seen: (scene: number, x: number, y: number, z: number, radius: number) => number
+  jp_lifts: (
+    scene: number,
+    x: number,
+    y: number,
+    z: number,
+    bounds: number,
+    n: number,
+    visible: number,
+    m: number,
+  ) => void
   jp_near: (scene: number, x: number, z: number, ...buffers: number[]) => number
   jp_trees: (scene: number, reach: number, detail: number, all: number, ...buffers: number[]) => number
   jp_hooks: (scene: number, ...buffers: number[]) => void
@@ -66,6 +75,8 @@ export class Scenery {
   readonly people: Float64Array
   readonly riders: Uint32Array
   readonly starts: number[]
+  readonly lifts: Float64Array
+  readonly visible: Uint32Array
 
   constructor(instance: WebAssembly.Instance, map: Resort, capacities: number[] = []) {
     const e = (this.e = instance.exports as unknown as Exports)
@@ -95,7 +106,9 @@ export class Scenery {
       return places - n
     })
     this.starts.push(places)
-    const people = reserve(Float64Array, NEIGHBOURS * 3),
+    const lifts = reserve(Float64Array, map.lifts.length * 4),
+      visible = reserve(Uint32Array, map.lifts.length),
+      people = reserve(Float64Array, NEIGHBOURS * 3),
       riders = reserve(Uint32Array, NEIGHBOURS * 4),
       cable = reserve(Float32Array, Math.max(0, ...capacities) * 6),
       hooks = reserve(Float32Array, places * INST),
@@ -110,6 +123,8 @@ export class Scenery {
       counts = reserve(Uint32Array, 4),
       list = reserve(Float32Array, TREES * INST),
       tiles = reserve(Float32Array, TILES * 3)
+    this.lifts = lifts()
+    this.visible = visible()
     this.people = people()
     this.riders = riders()
     this.cable = cable()
@@ -170,6 +185,16 @@ export class Scenery {
   }
 
   buildings(f: Float32Array) {
+    this.e.jp_lifts(
+      this.scene,
+      f[U.org],
+      f[U.org + 1],
+      f[U.org + 2],
+      this.lifts.byteOffset,
+      this.lifts.length,
+      this.visible.byteOffset,
+      this.visible.length,
+    )
     this.hanging.fill(0)
     for (let i = 0; i < 3; i++) this.hooks[i] = -f[U.org + i]
   }
@@ -202,10 +227,6 @@ export class Scenery {
       this.riders.byteOffset,
       this.riders.length,
     )
-  }
-
-  seen(x: number, y: number, z: number, radius: number) {
-    return !!this.e.jp_seen(this.scene, x, y, z, radius)
   }
 
   trees(reach: number, detail: number, all: boolean) {

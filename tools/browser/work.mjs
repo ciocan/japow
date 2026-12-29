@@ -91,8 +91,8 @@ async (page) => {
         for (const name of ['drawArrays', 'drawArraysInstanced', 'drawElements', 'drawElementsInstanced']) {
           count(name, () => { draws[program] = (draws[program] ?? 0) + 1 })
         }
-        count('bufferData', (_, data) => {
-          if (typeof data !== 'number') uploads.buffer += data.byteLength
+        count('bufferData', (_, data, usage, start = 0, length = 0) => {
+          if (typeof data !== 'number') uploads.buffer += length ? length * data.BYTES_PER_ELEMENT : data.byteLength - start * data.BYTES_PER_ELEMENT
         })
         count('bufferSubData', (_, offset, data, start = 0, length = 0) => {
           uploads.buffer += (length || data.length - start) * data.BYTES_PER_ELEMENT

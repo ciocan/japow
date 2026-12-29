@@ -5,7 +5,7 @@ import { Crowd } from './crowd'
 import type { Hill } from './hill'
 import { ownJacket, JACKETS } from './jackets'
 import { Live, type Note } from './live'
-import { U, type Game } from './module'
+import { U, type Game, type Readout } from './module'
 import { shownName } from './name'
 import { Others } from './others'
 import type { Overview } from './overview'
@@ -103,25 +103,24 @@ export class Together {
   }
 
   /** The player's own chair, or null. */
-  private mine() {
-    const { chair, lift } = this.game.hud
+  private mine({ chair, lift }: Readout) {
     if (chair < 0) return null
     const t = this.game.aboard
     return t >= 0 ? { lift, t } : null
   }
 
   /** After it, `ms` later than the last one. `riding` is off for a frame that nobody rode. */
-  after(ms: number, riding: boolean) {
+  after(ms: number, riding: boolean, hud: Readout) {
     const now = this.live.now(),
       { game } = this,
-      mine = this.mine()
+      mine = this.mine(hud)
     this.others.step(now, ms, game.uni[U.misc + 3], mine)
-    const { x, z } = game.hud
+    const { x, z } = hud
     this.crowd.puffs = this.snow.step(this.others, now, ms, x, z, this.renderer.quality.spray)
     this.tags.step(game.uni)
     if (!riding) return
     this.here()
-    const { hud, uni } = game,
+    const { uni } = game,
       { e } = this.work,
       flags = e.jp_send(
         this.sender,

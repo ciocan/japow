@@ -2,20 +2,24 @@
 
 The target is 60 frames a second on a phone. Keep resort code out of the main run. See the [engine review](engine-review.md) for all parts of the game and the [Blood package review](blood-packages.md) for the GPU options.
 
-## Shorten the wait for a mountain
+## Done in the second phase
 
-- [ ] Decode the two grid layers and expand the sky in Blood, directly into the survey. Compare all values on both maps and test damaged files. The [prototype](engine-review.md#opening-a-resort) saved 55.2 ms at Rusutsu and 21.4 ms at Hirafu in those loops on a desktop. Measure the full load and peak memory on a phone.
-- [ ] Unpack trees into the same survey. Keep their order. Measure the extra copies for the skyline and the three rider models before changing how they are built.
+- The survey now restores both 16 bit planes, the sparse sky and all the trees in Blood. Reading a map leaves the file intact. The checked layers and trees matched the previous reader on both resorts.
+- Other riders share one playback call and two calls to work out the snow under all their boards and the tracks and spray. The ride accepts bursts in the same order as before. Its own random draws stay separate.
+- A rider's name and model share the bones for this frame and camera origin. Blood chooses the visible names, nearest first. It also projects the dots and names above the mountain, giving the chosen one priority.
+- Blood checks all lifts in one call. The page packs just the active chairs and hoods for WebGL. Each step reads the full HUD once.
+
+| With 36 named riders | Calls into Blood before | After | Buffer bytes before |   After |
+| -------------------- | ----------------------: | ----: | ------------------: | ------: |
+| Rusutsu              |                     306 |    73 |             139,199 |  51,883 |
+| Hirafu               |                     295 |    72 |             156,901 | 126,274 |
+
+The draw counts were unchanged. In a separate local Bun test, five reads of each decompressed map took a median of 500 then 395 ms for Rusutsu and 152 then 115 ms for Hirafu. This includes the survey and shadows. It excludes fetch, gzip and drawing. The numbers are from a Mac.
 
 ## Shorten a frame
 
-1. **Build each rider's pose once.** `tags.ts` asks `pose.ts` for the top of the helmet. `crowd.ts` asks for the same bones again to draw the rider. Have Blood return the helmet position with the bones. Sort, project and check names for overlap in one pass. Keep the names and page elements in TypeScript. Check that the nearest name still wins and that a ridge still hides a rider's name.
-2. **Pass all the boards to Blood together.** `others.ts` plays back one rider at a time. `snow.ts` passes each board to `jp_under` and then `jp_follow`. With 36 boards that takes 108 calls including playback. Give each stage a list. Pass the resulting tracks and spray to the ride in batches. Keep the player's particles and random numbers separate. Check tracks after a drop, a lift ride and a rider leaving.
-3. **Send only the chairs in view.** `hill.ts` sends the full `scenery.hooks` buffer to WebGL each frame. Have Blood test lift visibility in one pass and pack the building, seat and hood lists together. Send just the occupied part. Check the view from above, an empty lift and a shared chair. The player's hood must stay open.
-4. **Read the frame once.** `Game.hud` builds a new object on every read. The page read it seven times per resort frame and twice on a run. Keep the few values needed before the step separate. Pass the same readout to the rest of the page after the step. Check that jumping, boarding and the end screen still respond on the right frame.
-5. **Project the view from above in batches.** `overview.ts` copies the same camera matrix for every name and dot. Give Blood the matrix once, the points and the measured text widths. Return visible positions and keep keyboard focus and drawing on the page. Check that the chosen name keeps priority.
-6. **Check the cost of the picture.** On a phone, compare the cost of the shadows, ground, powder and flakes at fixed detail. Try drawing consecutive skyline sectors together. Count the bytes and calls for the trail and the near patch. Check the edges of the patch after a jump and a new start.
-7. **Measure loops already in Blood.** Compare busy and empty particle pools and check the wall scan near buildings. Keep the order of collisions and random draws. Replay the same recorded rides before and after.
+1. **Check the cost of the picture.** On a phone, compare the cost of the shadows, ground, powder and flakes at fixed detail. Try drawing consecutive skyline sectors together. Count the bytes and calls for the trail and the near patch. Check the edges of the patch after a jump and a new start.
+2. **Measure loops already in Blood.** Compare busy and empty particle pools and check the wall scan near buildings. Keep the order of collisions and random draws. Replay the same recorded rides before and after.
 
 ## Fit the phone with Safari open
 
@@ -37,7 +41,7 @@ Run [work.mjs](../tools/browser/work.mjs) with a Playwright page against `bun de
 | Rusutsu         |    52 |              191 |           306 |
 | Hirafu          |    40 |              180 |           295 |
 
-With names, Blood built 67 to 68 sets of bones per frame. The lift buffers held 87,648 bytes at Rusutsu and 30,816 at Hirafu. In the opening view of the ride, fewer than 400 bytes were in use on average at either resort. The view and lift clock affect these counts.
+Before batching, with names, Blood built 67 to 68 sets of bones per frame. The lift buffers held 87,648 bytes at Rusutsu and 30,816 at Hirafu. In the opening view of the ride, fewer than 400 bytes were in use on average at either resort. The view and lift clock affect these counts.
 
 The counters change how long a frame takes. Time a production build on a phone with the counters off. Compare the same route, detail and rider count before and after each change. Record the median and 99th percentile frame times, frames over 16.7 ms and time spent on the CPU and GPU separately where available. If drawing dominates, measure shadows, snow and spray before moving more code to Blood.
 

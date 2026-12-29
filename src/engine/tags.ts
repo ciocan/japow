@@ -1,23 +1,19 @@
 // The names over the other riders, as elements of the page.
 
 import { U } from './module'
-import type { Others } from './others'
-import { project } from './overview'
-import { crown } from './pose'
+import type { Other, Others } from './others'
 import { survey } from './survey'
 import type { Resort } from './resort'
 
 const TAG =
     'absolute top-0 left-0 whitespace-nowrap font-text text-[15px] leading-none font-black text-white ink-[4px] will-change-transform',
-  FAR = 60, // metres from the camera
-  FADE = 15,
-  HIGH = 0.12, // metres over the helmet
-  LETTER = 4.5, // pixels, about half a letter
-  LINE = 18
+  REACH = 63, // metres from the camera to the board, allowing three for the rider
+  ROW = 7 // two columns of the helmet matrix and the half width of the name
 
 export class Tags {
   private readonly tags = new Map<number, HTMLElement>()
 
+  private readonly near: Other[] = []
   constructor(
     private readonly at: HTMLElement,
     private readonly others: Others,
@@ -25,48 +21,73 @@ export class Tags {
   ) {}
 
   step(f: Float32Array) {
-    const org = [f[U.org], f[U.org + 1], f[U.org + 2]],
-      eye = [0, 1, 2].map((i) => f[U.eye + i] + org[i]),
-      view = f.subarray(U.view, U.view + 16),
-      wide = this.at.clientWidth,
-      tall = this.at.clientHeight
-    for (const [id, tag] of this.tags) {
+    const { near, tags } = this
+    for (const [id, tag] of tags) {
       if (this.others.all.has(id)) continue
       tag.remove()
-      this.tags.delete(id)
+      tags.delete(id)
     }
-    const taken: number[][] = [],
-      shown = new Set<number>(),
-      near = [...this.others.all.values()]
-        .filter((r) => r.name && Math.hypot(...r.at.map((v, i) => v - eye[i])) < FAR + 3)
-        .map((r) => {
-          const p = crown(r.parts, r.at[0], r.at[1], r.at[2])
-          return { r, p, away: Math.hypot(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]) }
-        })
-        .sort((q, s) => q.away - s.away)
-    for (const { r, p, away } of near) {
-      const q = project(view, p[0] - org[0], p[1] + HIGH - org[1], p[2] - org[2]),
-        x = ((q.x + 1) / 2) * wide,
-        y = ((1 - q.y) / 2) * tall,
-        half = r.name.length * LETTER + 4,
-        // Of names that cover each other only the nearest shows, as on a chair.
-        free = taken.every((t) => Math.abs(t[0] - x) > t[2] + half || Math.abs(t[1] - y) > LINE),
-        on = r.here && !r.inside && away < FAR && q.w > 0.5 && Math.abs(q.x) < 1.1 && Math.abs(q.y) < 1.1 && free
-      if (!on || survey(this.map).blocked(eye, p)) continue
-      taken.push([x, y, half])
-      shown.add(r.id)
-      let tag = this.tags.get(r.id)
+    near.length = 0
+    const ox = f[U.org],
+      oy = f[U.org + 1],
+      oz = f[U.org + 2]
+    const ex = ox + f[U.eye],
+      ey = oy + f[U.eye + 1],
+      ez = oz + f[U.eye + 2]
+    for (const r of this.others.all.values()) {
+      if (r.here && !r.inside && r.name && Math.hypot(r.at[0] - ex, r.at[1] - ey, r.at[2] - ez) < REACH) near.push(r)
+      else {
+        const tag = tags.get(r.id)
+        if (tag) tag.style.opacity = '0'
+      }
+    }
+    if (!near.length) return
+    // Reuse the survey's scratch so the visibility test can read the ground without another copy.
+    const { work, at, scratch, heights } = survey(this.map)
+    const v = new Float64Array(work.buffer, scratch, 22)
+    v.set(f.subarray(U.view, U.view + 16))
+    v.set(f.subarray(U.org, U.org + 3), 16)
+    v.set(f.subarray(U.eye, U.eye + 3), 19)
+    const rows = new Float64Array(work.buffer, scratch + v.byteLength, near.length * ROW)
+    for (let i = 0; i < near.length; i++) {
+      const r = near[i],
+        bones = r.bones(ox, oy, oz)
+      for (let j = 0; j < 3; j++) {
+        rows[i * ROW + j * 2] = bones[24 + j * 4 + 1]
+        rows[i * ROW + j * 2 + 1] = bones[24 + j * 4 + 3]
+      }
+      rows[i * ROW + 6] = r.name.length * 4.5 + 4
+    }
+    work.e.jp_names(
+      at,
+      heights.byteOffset,
+      heights.length,
+      scratch,
+      v.length,
+      this.at.clientWidth,
+      this.at.clientHeight,
+      rows.byteOffset,
+      rows.length,
+    )
+    for (let i = 0; i < near.length; i++) {
+      const r = near[i],
+        o = i * ROW,
+        opacity = rows[o + 2]
+      let tag = tags.get(r.id)
+      if (!opacity) {
+        if (tag) tag.style.opacity = '0'
+        continue
+      }
       if (!tag) {
         tag = document.createElement('div')
         tag.className = TAG
-        // It comes from another player, so it is text and never markup.
-        tag.textContent = r.name
         this.at.append(tag)
-        this.tags.set(r.id, tag)
+        tags.set(r.id, tag)
       }
-      tag.style.opacity = Math.min((FAR - away) / FADE, 1).toFixed(2)
-      tag.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`
+      // A returning rider can have a new name. It is always text.
+      if (tag.textContent !== r.name) tag.textContent = r.name
+      tag.style.opacity = opacity.toFixed(2)
+      tag.style.transform = `translate(${rows[o].toFixed(1)}px, ${rows[o + 1].toFixed(1)}px) translate(-50%, -100%)`
     }
-    for (const [id, tag] of this.tags) if (!shown.has(id)) tag.style.opacity = '0'
   }
 }

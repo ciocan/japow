@@ -292,3 +292,27 @@ pub fn finish_tracks(mut s: Snowfield, done: u32) {
     s.waiting -= count
     for i in 0..s.waiting { s.due[i] = s.due[i+count] }
 }
+
+// The survey and the snowfield live in separate memories. Send one list across, in rider order.
+// Each record holds the board, the cut number and flags, then the previous seven values.
+const FOLLOW: u64 = 24
+@export("jp_surfaces")
+pub fn surfaces(s: Survey, h: [u16], groom: [u8], mut boards: [f64]) {
+    for i in 0..boards.len()/FOLLOW {
+        let o = i*FOLLOW
+        let flags = boards[o+16].to_u32()
+        under(s,h,groom,mut boards[o..o+15],flags)
+    }
+}
+
+@export("jp_follow_all")
+pub fn follow_all(mut s: Snowfield, mut boards: [f64]) {
+    for i in 0..boards.len()/FOLLOW {
+        let o = i*FOLLOW
+        let board = [0.0f64;15]
+        for j in 0..15u64 { board[j] = boards[o+j] }
+        let cuts = boards[o+15].to_u32()
+        let flags = boards[o+16].to_u32()
+        follow(mut s,board,cuts,flags,mut boards[o+17..o+FOLLOW])
+    }
+}

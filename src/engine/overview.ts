@@ -106,6 +106,16 @@ function label(text: string, x: number, y: number, z: number, how: string, from:
 }
 
 export class Overview {
+  private readonly projection = new Workspace()
+
+  private rows(matrix: ArrayLike<number>, size: number) {
+    const w = this.projection,
+      at = w.reserve((16 + size) * 8),
+      v = new Float64Array(w.buffer, at, 16)
+    v.set(matrix)
+    return { at, data: new Float64Array(w.buffer, at + 16 * 8, size) }
+  }
+
   private now: Orbit
   private goal: Orbit
   private kept: Float32Array | null = null
@@ -422,12 +432,16 @@ export class Overview {
     ink.lineWidth = 2 * k
     ink.strokeStyle = '#17326b'
     ink.fillStyle = '#ff7a59'
-    for (const [x, y, z] of others) {
-      const p = project(view, x - org[0], y - org[1], z - org[2])
-      if (p.w <= 0 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) continue
-      // Each has an outline of its own, so that a group still looks like several people.
+    if (!others.length) return
+    const { at, data } = this.rows(view, others.length * 3)
+    for (let i = 0; i < others.length; i++) for (let j = 0; j < 3; j++) data[3 * i + j] = others[i][j] - org[j]
+    this.projection.e.jp_points(at, 16, data.byteOffset, data.length)
+    for (let i = 0; i < data.length; i += 3) {
+      const x = data[i],
+        y = data[i + 1]
+      if (data[i + 2] <= 0 || Math.abs(x) > 1 || Math.abs(y) > 1) continue
       ink.beginPath()
-      ink.arc(((p.x + 1) / 2) * wide, ((1 - p.y) / 2) * tall, DOT * k, 0, Math.PI * 2)
+      ink.arc(((x + 1) / 2) * wide, ((1 - y) / 2) * tall, DOT * k, 0, Math.PI * 2)
       ink.fill()
       ink.stroke()
     }
@@ -437,30 +451,29 @@ export class Overview {
   private write(view: ArrayLike<number>, org: number[]) {
     const wide = this.view.clientWidth,
       tall = this.view.clientHeight,
-      taken: number[][] = [],
       ready = !this.leaving && this.now.far > 40
-    // The chosen name comes first, so that no other takes its place.
-    for (const l of this.chosen ? [this.chosen, ...this.labels.filter((q) => q !== this.chosen)] : this.labels) {
-      // The page shows them a moment after the view opens, and only then do they have a width.
+    // Put the chosen name first and measure once the page has shown it.
+    const labels = this.chosen ? [this.chosen, ...this.labels.filter((l) => l !== this.chosen)] : this.labels
+    const { at, data } = this.rows(view, labels.length * 4)
+    for (let i = 0; i < labels.length; i++) {
+      const l = labels[i],
+        o = i * 4
       l.wide ||= l.at.offsetWidth
-      const p = project(view, l.x - org[0], l.y - org[1], l.z - org[2]),
-        x = ((p.x + 1) / 2) * wide,
-        y = ((1 - p.y) / 2) * tall
-      const box = [x - l.wide / 2 - 4, y - 26, x + l.wide / 2 + 4, y]
-      const fits =
-        ready &&
-        l.wide > 0 &&
-        p.w > 0 &&
-        box[0] > 0 &&
-        box[2] < wide &&
-        box[1] > 0 &&
-        y < tall &&
-        taken.every((t) => box[2] < t[0] || box[0] > t[2] || box[3] < t[1] || box[1] > t[3])
-      l.at.style.opacity = fits ? '1' : '0'
-      l.box = fits ? box : null
-      if (!fits) continue
-      taken.push(box)
-      l.at.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`
+      data[o] = l.x - org[0]
+      data[o + 1] = l.y - org[1]
+      data[o + 2] = l.z - org[2]
+      data[o + 3] = l.wide
+    }
+    if (ready) this.projection.e.jp_labels(at, 16, wide, tall, data.byteOffset, data.length)
+    for (let i = 0; i < labels.length; i++) {
+      const l = labels[i],
+        o = i * 4,
+        x = data[o],
+        y = data[o + 1],
+        half = ready ? data[o + 2] : 0
+      l.at.style.opacity = half ? '1' : '0'
+      l.box = half ? [x - half, y - 26, x + half, y] : null
+      if (half) l.at.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`
     }
   }
 }

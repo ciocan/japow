@@ -4,7 +4,7 @@
 
 import { places } from './lift'
 import { type Game, LIFT_DAY, NEIGHBOURS } from './module'
-import { PARTS, POSE_BYTES, turn, unpack } from './pose'
+import { BONES, PARTS, POSE_BYTES, stand, turn, unpack } from './pose'
 import { CABIN, heightAt, type Resort } from './resort'
 import { Workspace } from './resort-module'
 import { whole, type Message } from './wire'
@@ -46,6 +46,28 @@ export class Other {
   readonly at: Point = [0, 0, 0] // the board's running surface
   readonly v: Point = [0, 0, 0] // m/s
   readonly parts = new Float32Array(PARTS)
+  private readonly body = new Float32Array(BONES)
+  private built = false
+  private ox = 0
+  private oy = 0
+  private oz = 0
+
+  // The name and the model use the same pose relative to the camera origin.
+  bones(x: number, y: number, z: number) {
+    if (!this.built || this.ox !== x || this.oy !== y || this.oz !== z) {
+      this.ox = x
+      this.oy = y
+      this.oz = z
+      stand(this.parts, this.at[0] - x, this.at[1] - y, this.at[2] - z, this.body)
+      this.built = true
+    }
+    return this.body
+  }
+
+  moved() {
+    this.built = false
+  }
+
   flags = 0
   /** Counts the times that they were put somewhere else, so that no track leads there. */
   cuts = 0
@@ -82,11 +104,23 @@ export class Others {
   time = 0
   private readonly work = new Workspace()
   private readonly size = this.work.e.jp_playback_size()
-  private readonly start = this.work.reserve(13 * 8 + PARTS * 4 + POSE_BYTES + NEIGHBOURS * 4)
-  private shown = new Float64Array(this.work.buffer, this.start, 13)
-  private parts = new Float32Array(this.work.buffer, this.start + 104, PARTS)
-  private bytes = new Uint8Array(this.work.buffer, this.start + 104 + PARTS * 4, POSE_BYTES)
-  private seats = new Uint32Array(this.work.buffer, this.bytes.byteOffset + POSE_BYTES, NEIGHBOURS)
+  // Reserve the protocol maximum once. A seat can overwrite the single pose scratch space during playback.
+  private readonly pool = this.work.reserve(
+    NEIGHBOURS * (this.size + 14 * 8 + PARTS * 4 + 8) + 13 * 8 + PARTS * 4 + POSE_BYTES,
+  )
+  private readonly slots = Array.from({ length: NEIGHBOURS }, (_, i) => NEIGHBOURS - 1 - i)
+  private readonly results = new Float64Array(this.work.buffer, this.pool + this.size * NEIGHBOURS, 14 * NEIGHBOURS)
+  private readonly poses = new Float32Array(
+    this.work.buffer,
+    this.results.byteOffset + this.results.byteLength,
+    PARTS * NEIGHBOURS,
+  )
+  private readonly active = new Uint32Array(this.work.buffer, this.poses.byteOffset + this.poses.byteLength, NEIGHBOURS)
+  private readonly start = this.active.byteOffset + this.active.byteLength
+  private readonly shown = new Float64Array(this.work.buffer, this.start, 13)
+  private readonly parts = new Float32Array(this.work.buffer, this.start + 104, PARTS)
+  private readonly bytes = new Uint8Array(this.work.buffer, this.start + 104 + PARTS * 4, POSE_BYTES)
+  private readonly seats = new Uint32Array(this.work.buffer, this.bytes.byteOffset + POSE_BYTES, NEIGHBOURS)
   constructor(
     private readonly map: Resort,
     private readonly game: Game,
@@ -100,17 +134,11 @@ export class Others {
     for (const id of m.gone) this.leave(id)
     for (const { id, colour, name } of m.new) {
       this.leave(id)
-      const playback = work.e.blood_alloc(size, 16) >>> 0
-      if (!playback) throw new Error('No room for another rider')
+      const slot = this.slots.pop()
+      if (slot === undefined) continue
+      const playback = this.pool + slot * size
       work.e.jp_join(playback)
       this.all.set(id, new Other(id, colour & 15, name, playback))
-    }
-    // A new rider can grow the memory. Never keep a view of the old one.
-    if (this.shown.buffer !== work.buffer) {
-      this.shown = new Float64Array(work.buffer, this.start, 13)
-      this.parts = new Float32Array(work.buffer, this.start + 104, PARTS)
-      this.bytes = new Uint8Array(work.buffer, this.start + 104 + PARTS * 4, POSE_BYTES)
-      this.seats = new Uint32Array(work.buffer, this.bytes.byteOffset + POSE_BYTES, NEIGHBOURS)
     }
     for (const p of m.moves) {
       const r = this.all.get(p.id)
@@ -138,7 +166,7 @@ export class Others {
 
   private leave(id: number) {
     const r = this.all.get(id)
-    if (r) this.work.e.blood_free(r.playback, this.size)
+    if (r) this.slots.push((r.playback - this.pool) / this.size)
     this.all.delete(id)
   }
 
@@ -149,34 +177,45 @@ export class Others {
   /** Move everybody to the moment that the next picture shows. `clock` is what the chairs are drawn by, and `mine` the
    *  player's own chair: its lift, and the seconds since it left. */
   step(now: number, ms: number, clock: number, mine: { lift: number; t: number } | null) {
-    const { work, shown, parts } = this
+    const { work, active, results, poses } = this
     this.time = work.e.jp_tick(this.time, now, ms)
+    if (!this.all.size) return
     const own: Other[] = []
+    let n = 0
+    for (const r of this.all.values()) active[n++] = (r.playback - this.pool) / this.size
+    work.e.jp_players(
+      this.pool,
+      NEIGHBOURS,
+      active.byteOffset,
+      n,
+      this.time,
+      ms,
+      clock,
+      LIFT_DAY,
+      mine?.lift ?? -1,
+      mine?.t ?? 0,
+      results.byteOffset,
+      results.length,
+      poses.byteOffset,
+      poses.length,
+    )
+    let k = 0
     for (const r of this.all.values()) {
-      const state = work.e.jp_play(
-        r.playback,
-        this.time,
-        ms,
-        clock,
-        LIFT_DAY,
-        mine?.lift ?? -1,
-        mine?.t ?? 0,
-        shown.byteOffset,
-        shown.length,
-        parts.byteOffset,
-        PARTS,
-      )
-      r.cuts = shown[7]
-      r.delay = shown[8]
+      r.moved()
+      const o = k * 14,
+        p = k++ * PARTS,
+        state = results[o + 13]
+      r.cuts = results[o + 7]
+      r.delay = results[o + 8]
       r.seated = r.inside = false
       r.here = !!(state & 1)
       if (state & 2) {
         r.seated = true
         r.inside = !!(state & 8)
-        r.sit = shown[9]
-        r.lift = shown[10]
-        r.seconds = shown[11]
-        r.seat = shown[12]
+        r.sit = results[o + 9]
+        r.lift = results[o + 10]
+        r.seconds = results[o + 11]
+        r.seat = results[o + 12]
         if (state & 4) {
           if (own.length >= this.seats.length) {
             r.here = false
@@ -186,12 +225,12 @@ export class Others {
           own.push(r)
         } else this.seat(r, false, r.seat)
       } else if (r.here) {
-        r.flags = shown[6]
+        r.flags = results[o + 6]
         for (let i = 0; i < 3; i++) {
-          r.at[i] = shown[i]
-          r.v[i] = shown[i + 3]
+          r.at[i] = results[o + i]
+          r.v[i] = results[o + i + 3]
         }
-        r.parts.set(parts)
+        r.parts.set(poses.subarray(p, p + PARTS))
       }
     }
     own.forEach((r, i) => this.seat(r, true, work.e.jp_chair_rank(this.seats.byteOffset, own.length, i)))
