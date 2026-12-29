@@ -199,8 +199,7 @@ pub fn summit(c: Country, data: [i16], base: f64, mut v: [f32], mut ix: [u32]) {
 }
 
 // A bit per sector and one for the summit. Looking straight down includes the whole horizon.
-@export("jp_horizon")
-pub fn horizon(x: f64, y: f64, z: f64, lens: f64, dx: f64, dz: f64) -> u32 {
+priv fn horizon(x: f64, y: f64, z: f64, lens: f64, dx: f64, dz: f64) -> u32 {
     let look = std.f64.atan2(x,-z)
     let half = if y < -0.45 { TAU*0.5 } else { std.f64.atan2(lens*1.1,1.0)+0.25 }
     let mask: u32 = 0
@@ -213,6 +212,54 @@ pub fn horizon(x: f64, y: f64, z: f64, lens: f64, dx: f64, dz: f64) -> u32 {
     let off = std.f64.atan2(dx,-dz)-look
     if std.f64.abs(std.f64.atan2(std.f64.sin(off),std.f64.cos(off))) < half+0.8 { mask = mask | (1u32 << SECTORS.to_u32()) }
     mask
+}
+
+// The index buffer has the sectors in compass order. Each uninterrupted stretch takes one draw.
+// The first word is for the separate summit mesh. What follows is pairs of start and count.
+@export("jp_horizon")
+pub fn skyline(x: f64, y: f64, z: f64, lens: f64, dx: f64, dz: f64, mut spans: [u32]) -> u32 {
+    if spans.len() < 1 + 2 * SECTORS { return 0 }
+    let mask = horizon(x,y,z,lens,dx,dz)
+    spans[0] = mask >> SECTORS.to_u32()
+    let n: u64 = 1
+    let i: u64 = 0
+    while i < SECTORS {
+        let start = i
+        while i < SECTORS && (mask & (1u32 << i.to_u32())) != 0 { i += 1 }
+        if i > start {
+            spans[n] = start.to_u32()
+            spans[n+1] = (i-start).to_u32()
+            n += 2
+        }
+        i += 1
+    }
+    n.to_u32()
+}
+
+test "skyline draws meet at the north seam without repeating a sector" {
+    let spans = [0u32;49]
+    assert skyline(0.0,-0.6,-0.8,0.42,0.0,1.0,mut spans) == 3
+    assert spans[0] == 1 && spans[1] == 0 && spans[2] == 24
+    assert skyline(0.0,0.0,-1.0,0.42,0.0,1.0,mut spans) == 5
+    assert spans[0] == 0 && spans[1] == 0 && spans[3]+spans[4] == 24
+    assert spans[2] < spans[3]
+    for i in 0..360u64 {
+        let a = i.to_f64()*TAU/360.0
+        let x = std.f64.sin(a)
+        let z = -std.f64.cos(a)
+        let end = skyline(x,0.0,z,0.8,1.0,0.0,mut spans).to_u64()
+        let mask = spans[0] << 24
+        let at: u64 = 1
+        while at < end {
+            for j in spans[at].to_u64()..(spans[at]+spans[at+1]).to_u64() {
+                let bit = 1u32 << j.to_u32()
+                assert (mask & bit) == 0
+                mask = mask | bit
+            }
+            at += 2
+        }
+        assert mask == horizon(x,0.0,z,0.8,1.0,0.0)
+    }
 }
 
 test "looking down takes in every sector" {

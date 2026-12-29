@@ -1,0 +1,85 @@
+#if defined(PATCH) || defined(NEAR)
+uniform float uBlur;
+#endif
+uniform sampler2D uTrail;
+uniform vec4 uRider;     // xyz, height above the snow
+
+vec2 bump(vec2 uv) { return texture(uSnow, uv).xy - 0.5; }
+
+uniform vec4 uShade[6];  // balls standing in for the rider: xyz, radius
+
+// How much of the sky the rider's body leaves open above a point.
+float underBody(vec3 p, vec3 n) {
+  vec2 q = p.xz - uShade[0].xz;
+  if (dot(q, q) > 8.0) return 1.0;
+  float dark = 0.0;
+  for (int i = 0; i < 6; i++) {
+    vec3 d = uShade[i].xyz - p;
+    float r2 = uShade[i].w * uShade[i].w, l2 = max(dot(d, d), r2);
+    dark += max(dot(n, d), 0.0) * r2 / (l2 * sqrt(l2) + 1e-5);
+  }
+  return 1.0 - 0.88 * min(dark * 1.3, 1.0);
+}
+
+// groom: how pressed the snow is. u: metres across the slope. Ridges run down it.
+vec3 shadeSnow(vec3 p, vec3 n, float baked, float ao, float glow, float churn, float groom, float u) {
+  vec3 toEye = eye.xyz - p;
+  float dist = length(toEye);
+  vec3 v = toEye / dist;
+  vec2 w = p.xz;
+  // Wind crust close up, broad drifts further off. Both tile every 32 m or less, as the origin does.
+  float close = exp(-dist * 0.055);
+  vec2 d = bump(w / 16.0) * 0.70 + bump(w / 4.0 + 0.37) * 0.72 * close;
+  d += bump(w / 1.0) * (0.42 + churn * 1.1) * exp(-dist * 0.12);
+  float whole = groom * (1.0 - smoothstep(0.10, 0.45, churn));
+  d *= 1.0 - 0.80 * groom * (1.0 - 0.6 * smoothstep(0.1, 0.6, churn));
+  n = normalize(n + vec3(d.x, 0.0, d.y));
+  float tint = 1.0;
+  if (whole > 0.01) {
+    // Corduroy: a comb of ridges close up, which melts into the broad stripes of each machine pass.
+    const float PITCH = 0.055, PASS = 5.2;
+    float wide = max(fwidth(u) / PITCH, 0.0001);
+    float comb = (1.0 - smoothstep(0.22, 0.62, wide)) * whole;
+    float lane = u / PASS + 0.5, side = mod(floor(lane), 2.0) * 2.0 - 1.0;
+    float seam = abs(fract(lane) - 0.5) * 2.0;
+    float ridge = u / PITCH * 6.2832;
+    n = normalize(n + vec3(cos(ridge) * (0.26 + 0.16 * texture(uVapour, w * 0.09).r) * comb, 0.0, side * 0.045 * whole)
+      + vec3(sign(fract(lane) - 0.5) * smoothstep(0.955, 0.985, seam) * 0.30 * whole, 0.0, 0.0));
+    tint = 1.0 + (0.055 * side - 0.035) * whole - 0.10 * comb * (0.5 - 0.5 * sin(ridge));
+  }
+
+  float nl = dot(n, sunDir.xyz);
+  vec3 q = toShadow(p + n * 0.05);
+  float edge = shadowEdge(q);
+  float s = baked;
+#ifdef PATCH
+  if (edge < 1.0) s = mix(shadow4(q), baked, smoothstep(0.72, 0.98, edge));
+  s = min(s, pastBody(p + n * 0.01, uBlur));
+#else
+  if (edge < 1.0) s = mix(shadow1(q), baked, smoothstep(0.72, 0.98, edge));
+#ifdef NEAR
+  if (dot(p.xz - uRider.xz, p.xz - uRider.xz) < 900.0) s = min(s, pastBody(p + n * 0.01, uBlur));
+#endif
+#endif
+  // Light enters snow and comes out nearby, so its terminator is soft and its shade is blue.
+  float lit = clamp((nl + 0.16) / 1.16, 0.0, 1.0);
+  vec3 sun = sunCol.rgb * lit * s;
+  vec3 bleed = sunCol.rgb * vec3(0.05, 0.075, 0.12) * (1.0 - s * 0.5) * smoothstep(-0.4, 0.4, nl);
+  float below = uRider.w > 0.0 ? exp(-dot(w - uRider.xz, w - uRider.xz) * 2.4) * smoothstep(0.1, 1.0, uRider.w) * 0.5 : 0.0;
+  vec3 c = (sun + (skyLight(n) + bleed) * ao) * vec3(0.90, 0.93, 0.965) * (1.0 - below) * tint;
+  // Low sun shines through crests.
+  float through = max(dot(-v, sunDir.xyz), 0.0);
+  c += sunCol.rgb * s * through * through * through * (0.10 + 0.22 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0));
+  // Lanterns glow orange. Floodlights are baked as negative values and are close to white.
+  c += (glow > 0.0 ? vec3(1.0, 0.36, 0.08) * (0.03 + 0.48 * sunDir.w) * glow : vec3(1.0, 0.93, 0.82) * -1.6 * sunDir.w * glow) * (0.75 + 0.35 * n.y);
+
+  // Ice crystals. Two layers of noise slide past each other as the eye moves, so grains wink.
+  if (dist < 34.0) {
+    float grain = exp2(floor(log2(max(dist, 2.0)) - 1.0));
+    vec2 uv = w / (2.0 * grain);
+    float a = texture(uSnow, uv).a * texture(uSnow, uv + v.xz * 0.05 + 0.21).a;
+    float wink = smoothstep(0.60, 0.84, a) * (1.0 - smoothstep(18.0, 34.0, dist));
+    c += wink * (sunCol.rgb * s * 3.4 + vec3(1.0, 0.5, 0.18) * abs(glow) * sunDir.w * 1.5 + zenith.rgb * 0.7 + horizon.rgb * 0.5 * sunDir.w);
+  }
+  return withFog(c, p);
+}

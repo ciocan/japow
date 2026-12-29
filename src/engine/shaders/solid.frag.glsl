@@ -1,0 +1,77 @@
+in vec3 vP; in vec3 vN; in vec3 vC; in vec3 vQ; flat in float vMat; in vec4 vI; // glow, seed, shake, height
+out vec4 o;
+uniform vec4 uRider;
+void main() {
+#ifdef NEAR
+  // Whatever comes between the lens and the rider dissolves.
+  vec3 ab = uRider.xyz + vec3(0.0, 0.9, 0.0) - eye.xyz, ap = vP - eye.xyz;
+  float along = clamp(dot(ap, ab) / dot(ab, ab), 0.0, 1.0);
+  float clear = smoothstep(0.55, 1.75, length(ap - ab * along)) + smoothstep(0.86, 1.0, along);
+  if (clear < fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
+#endif
+  vec3 n = normalize(vN);
+  vec3 toEye = eye.xyz - vP;
+  float dist = length(toEye);
+  vec3 v = toEye / dist;
+  if (dot(n, v) < 0.0 && vMat != 1.0) n = -n;
+  vec3 col = vC;
+  float gloss = 0.0, fur = 0.0, wrap = 0.12, sheen = 24.0;
+  vec3 emit = vec3(0.0);
+  float night = sunDir.w;
+  if (vMat == 1.0) {                                   // snow
+    wrap = 0.35;
+    if (dist < 40.0) n = normalize(n + vec3(texture(uSnow, vQ.xz * 0.9).xy - 0.5, 0.0).xzy * 0.7);
+  } else if (vMat == 2.0) {                            // lamps
+    float beat = 0.92 + 0.08 * sin(eye.w * 7.0 + vI.y * 40.0) * sin(eye.w * 3.1 + vI.y * 9.0);
+    emit = vC * (0.25 + 3.2 * night) * beat;
+  } else if (vMat == 4.0) {                            // needles
+    col = mix(col, vec3(0.72, 0.78, 0.86), clamp(zenith.w * 0.35 + n.y * 0.30, 0.0, 0.6));
+    wrap = 0.3;
+  } else if (vMat == 5.0) { gloss = 0.55;              // lacquer and lenses
+  } else if (vMat == 6.0) {                            // bark
+    col *= 0.72 + 0.5 * texture(uVapour, vec2(vQ.x + vQ.z, vQ.y * 3.0) * 0.21).g;
+  } else if (vMat == 7.0) { fur = 1.0; wrap = 0.4;
+    n = normalize(n + (vec3(texture(uSnow, vQ.xy * 2.3).xy, 0.5) - 0.5) * 0.5);
+  } else if (vMat == 8.0) {                            // the board
+    vec2 b = vC.xy;
+    gloss = 0.8; sheen = 60.0;
+    if (vC.z > 0.5) {
+      vec2 g = vec2(b.x * 16.0, b.y * 26.0);
+      g.x += mod(floor(g.y), 2.0) * 0.5;
+      vec2 f = vec2(fract(g.x) - 0.5, fract(g.y));
+      float ring = sin(length(f) * 24.0);
+      col = mix(vec3(0.018, 0.05, 0.17), vec3(0.62, 0.74, 0.86), smoothstep(0.2, 0.5, ring) * smoothstep(0.62, 0.2, b.x));
+      col = mix(col, vec3(0.80, 0.055, 0.02), smoothstep(0.105, 0.10, length(b - vec2(0.50, 0.0))));
+    } else {
+      col = vec3(0.80, 0.075, 0.025);
+      vec2 m = b - vec2(0.0, -0.015);
+      float paw = smoothstep(0.066, 0.06, length(m * vec2(1.0, 1.15)));
+      for (int i = 0; i < 4; i++) {
+        float a = (float(i) - 1.5) * 0.52;
+        paw = max(paw, smoothstep(0.032, 0.027, length(m - vec2(cos(a) * 0.12, sin(a) * 0.12))));
+      }
+      col = mix(col, vec3(0.9), paw);
+    }
+  }
+  // Trees on a real mountain carry a mark. Frozen fog makes every twig of the high ones white, and the others are the
+  // brown that a birch wood is in winter.
+  if (vI.x < -8.0) { col = mix(col, vec3(0.80, 0.85, 0.92), 0.82); wrap = 0.4; }
+  else if (vI.x < -4.0 && vMat != 1.0 && vMat != 4.0) col *= vec3(0.42, 0.37, 0.35);
+  vec3 q = toShadow(vP + n * 0.09);
+  float s = shadowEdge(q) < 0.98 ? shadow1(q) : 1.0;
+  float nl = dot(n, sunDir.xyz);
+  float lit = clamp((nl + wrap) / (1.0 + wrap), 0.0, 1.0);
+  float ground = smoothstep(-0.2, 1.6, vI.w);
+  vec3 bounce = (sunCol.rgb * 0.26 + horizon.rgb * 0.35) * clamp(0.55 - n.y * 0.55, 0.0, 1.0);
+  vec3 c = col * (sunCol.rgb * lit * s + (skyLight(n) * 0.9 + bounce) * mix(0.62, 1.0, ground));
+  float edge = 1.0 - clamp(dot(n, v), 0.0, 1.0);
+  float into = max(dot(-v, sunDir.xyz), 0.0);
+  c += (sunCol.rgb * s * (0.12 + 0.75 * into) + horizon.rgb * 0.16) * edge * edge * edge * (0.25 + 0.25 * fur) * (col * 0.7 + 0.12);
+  if (gloss > 0.0) {
+    vec3 h = normalize(v + sunDir.xyz);
+    c += sunCol.rgb * s * pow(max(dot(n, h), 0.0), sheen) * gloss;
+    c += airCol(reflect(-v, n)) * gloss * (0.05 + 0.5 * edge * edge * edge);
+  }
+  if (vI.x > -4.0) c += col * (vI.x > 0.0 ? vec3(1.0, 0.50, 0.18) * vI.x * (0.08 + 0.75 * night) : vec3(1.0, 0.93, 0.82) * -1.6 * vI.x * night) + emit;
+  o = vec4(finish(withFog(c, vP)), 1.0);
+}

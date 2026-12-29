@@ -26,7 +26,7 @@ A local Bun loop compared the two builds in alternating order after warmup. With
 
 ## Shorten a frame
 
-On a phone, compare the cost of the shadows, ground, powder and flakes at fixed detail. Try drawing consecutive skyline sectors together. Count the bytes and calls for the trail and the near patch. Check the edges of the patch after a jump and a new start.
+On a phone, compare the cost of the shadows, ground, powder and flakes at fixed detail. The near patch still uploads 32,768 bytes per frame at full detail. Measure a smaller update against the cost of more calls. Check the edges of the patch after a jump and a new start.
 
 ## Fit the phone with Safari open
 
@@ -34,9 +34,12 @@ On a phone, compare the cost of the shadows, ground, powder and flakes at fixed 
 - [x] At 844 by 280, keep the choices, instructions and best score visible on the title. Make room for the name field below the mountain summary.
 - [x] Keep the small map and buttons clear of the rings. On very short resort screens the title teaches the gestures and the rings have no captions. The browser check needs a Playwright page with touch enabled to see the rings.
 
-## Shader maintenance
+## Done in the fourth phase
 
-- [ ] Move the GPU programs in `shaders.ts` into `.glsl` files. Replace the text substitutions in `hill.ts` with explicit variants for the resort sky and snow. Check all variants on a run and both resorts. Moving the source files alone leaves the GPU work unchanged.
+- The GLSL lives in [shaders/](../src/engine/shaders/). The map, roads and distant terrain load with the resort. Explicit variants select the patch, sky, shadows and riders. The page no longer searches the source text to change a shader.
+- Blood joins consecutive sectors of the skyline. A test compared every degree of heading with the original mask. Looking down now takes one draw for the 24 sectors. The summit has its own mesh.
+- In the same opening view, Rusutsu went from 25.4 to 16.4 draws per frame alone and from 59.5 to 50.5 with 36 named riders. Hirafu went from 24.9 to 15.9 and from 59.6 to 50.6. For one fixed frame on each mountain and one on the main run, all pixels matched the previous shaders and separate draws at 844 by 390 in Chrome. The comparison restored the wind and snow between draws.
+- The [WebGPU experiment](../tools/browser/compute.mjs) stays outside the game. It compares a sample of 4,096 trees with Blood and checks 1,100 snow samples. See the [package review](blood-packages.md).
 
 ## How to compare
 

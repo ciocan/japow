@@ -1,5 +1,5 @@
 // Copy the survey into the scene once. Read the draw lists straight from Blood.
-import { BUCKET, INST, LARGE, NEIGHBOURS, PER, SMALL, STRIPS, U } from './layout.gen'
+import { BUCKET, INST, LARGE, NEIGHBOURS, PER, SECTORS, SMALL, STRIPS, U } from './layout.gen'
 import type { Resort } from './resort'
 import { survey } from './survey'
 
@@ -25,6 +25,16 @@ interface Exports {
     ey: number,
     ez: number,
   ) => void
+  jp_horizon: (
+    x: number,
+    y: number,
+    z: number,
+    lens: number,
+    dx: number,
+    dz: number,
+    spans: number,
+    n: number,
+  ) => number
   jp_crowd: (
     scene: number,
     points: number,
@@ -69,6 +79,7 @@ export class Scenery {
   readonly counts: Uint32Array
   readonly list: Float32Array
   readonly tiles: Float32Array
+  readonly spans: Uint32Array
   private readonly cable: Float32Array
   readonly hooks: Float32Array
   readonly hanging: Uint32Array
@@ -122,6 +133,7 @@ export class Scenery {
       near = reserve(Float32Array, STRIPS * PER * 7),
       counts = reserve(Uint32Array, 4),
       list = reserve(Float32Array, TREES * INST),
+      spans = reserve(Uint32Array, 1 + 2 * SECTORS),
       tiles = reserve(Float32Array, TILES * 3)
     this.lifts = lifts()
     this.visible = visible()
@@ -142,6 +154,7 @@ export class Scenery {
     this.counts = counts()
     this.list = list()
     this.tiles = tiles()
+    this.spans = spans()
     e.jp_start(this.scene, x0, z0, width, depth)
     survey(map).prepare(wide, this.first, this.heights, this.wood, this.bounds)
     this.e.jp_bounds(this.scene, this.bounds.byteOffset, this.bounds.length / 2)
@@ -166,6 +179,20 @@ export class Scenery {
       near.length,
     )
     return n < 0 ? null : near.subarray(0, n)
+  }
+
+  /** Return the end of the list. The summit flag comes before the pairs of first sector and count. */
+  horizon(f: Float32Array, x: number, z: number) {
+    return this.e.jp_horizon(
+      f[U.basis + 8],
+      f[U.basis + 9],
+      f[U.basis + 10],
+      f[U.basis + 3] * f[U.basis + 7],
+      x - f[U.org] - f[U.eye],
+      z - (f[U.org + 2] + f[U.eye + 2]),
+      this.spans.byteOffset,
+      this.spans.length,
+    )
   }
 
   /** Set the camera once, before choosing riders, chairs, trees and ground. */

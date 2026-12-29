@@ -18,6 +18,12 @@ The [gpu package](https://github.com/anomalyco/blood/tree/3b4f42b088cf5677468cd2
 
 **For a separate WebGPU experiment**, start with just the distant trees. Keep their static data on the GPU. Have the browser create the device, compile WGSL and dispatch a visibility pass that feeds the draw directly. Compare that with the existing Blood tree selection and instanced WebGL drawing at the same view distance. Avoid reading a list back into JavaScript each frame. Keep the near trees for collisions in Blood. Measure the cold start, peak memory, GPU time and missed frames on real phones. Require the current WebGL2 path to work when the device is unavailable or lost. A second renderer is only worth maintaining if those measurements justify it.
 
+### Browser compute check
+
+[compute.mjs](../tools/browser/compute.mjs) takes a copy of the view and a sample of the forest at Rusutsu. [cull.wgsl](../tools/browser/cull.wgsl) checks each tree against the four sides of the view and tests the age and direction of sample snow. A single readback compares the tree flags with Blood and the snow flags with known answers. Chrome agreed on 4,096 trees and 1,100 snow samples. Safari in the iPhone simulator exposed WebGPU but returned no adapter.
+
+The test uses the browser's GPU interface directly. It measures correctness only. The game still uses WebGL2 and never loads this code. A full WebGPU renderer would need to consume the result on the GPU and beat that path on a phone. Keep the physics, random draws and recordings in Blood.
+
 ## Checks on the two versions
 
 With the 0.0.25 compiler, `blood check` passed on 19 release packages. They were `gpu`, `ui.render_plan`, `noise`, `materials`, `motion`, `color`, `math`, `timeline`, `bitmap`, `graph`, `pool`, `cache`, `shader`, `audio`, `audio.sfx`, `verify`, `image`, `abi` and `blas`.

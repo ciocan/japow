@@ -1,6 +1,6 @@
 # Where Japow spends work
 
-Reviewed on 29 December 2026 on `engine/blood`. See the [refactoring queue](refactoring.md) for the next changes and the [Blood package review](blood-packages.md) for the GPU options.
+This review describes the baseline on 29 December 2026 on `engine/blood`, before the map, snow, crowd, culling and shader changes. See the [refactoring queue](refactoring.md) for the next changes and the [Blood package review](blood-packages.md) for the GPU options.
 
 **Start with real mountain loading and crowded rides.** Decoding the maps has a measured CPU win in a separate Blood prototype. During a ride the best leads are doing a rider's pose twice, processing boards one by one and sending empty space for chairs. Measure frame time on a phone before deciding which of these to ship. For a solo run, measure the cost of the picture first.
 
