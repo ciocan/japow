@@ -1,0 +1,64 @@
+namespace resort
+
+// A move at most every tenth of a second. A chair needs only a reminder each second.
+const POSE_MS: f64 = 100.0
+
+@derive(Default)
+@repr(C)
+pub struct Sender {
+    due: f64
+    moved: u32
+    lift: i32
+    departed: f64
+    last: f64
+}
+
+@export("jp_sender_size")
+pub fn sender_size() -> u32 { std.mem.size_of<Sender>().to_u32() }
+
+@export("jp_moved")
+pub fn moved(mut s: Sender) {
+    s.moved = MOVED
+    s.lift = -1
+}
+
+// The result is a pose's flags, -1 to wait or -2 to send the departure of a chair.
+@export("jp_send")
+pub fn send(mut s: Sender, now: f64, lift: i32, ride: f64, every: f64, air: f64, tumble: f64) -> i32 {
+    if lift >= 0 {
+        if ride < 0.0 || every <= 0.0 { return -1 }
+        let gap = every*1000.0
+        let departed = std.f64.floor((now-ride*1000.0)/gap+0.5)*gap
+        if s.lift == lift && s.departed == departed && now-s.last < 1000.0 { return -1 }
+        s.lift = lift
+        s.departed = departed
+        s.last = now
+        return -2
+    }
+    s.lift = -1
+    if now < s.due && s.due-now <= POSE_MS { return -1 }
+    // Keep an even beat after a late frame without sending a burst.
+    s.due = std.num.clamp(s.due+POSE_MS,now+POSE_MS*0.5,now+POSE_MS)
+    let flags = s.moved
+    s.moved = 0
+    if air > 0.0 { flags = flags | FLYING }
+    if tumble > 0.0 { flags = flags | FALLING }
+    flags.to_i32()
+}
+
+@export("jp_departed")
+pub fn departure(s: Sender) -> f64 { s.departed }
+
+test "only the first move carries the cut and a changed chair goes out at once" {
+    let s = Sender.default()
+    moved(mut s)
+    assert send(mut s,1000.0,-1,-1.0,0.0,1.0,0.0) == 3
+    assert send(mut s,1049.0,-1,-1.0,0.0,0.0,1.0) == -1
+    assert send(mut s,1050.0,-1,-1.0,0.0,0.0,1.0) == 4
+    assert send(mut s,1060.0,0,-1.0,6.0,0.0,0.0) == -1
+    assert send(mut s,62000.0,0,2.1,6.0,0.0,0.0) == -2
+    assert departure(s) == 60000.0
+    assert send(mut s,62999.0,0,3.0,6.0,0.0,0.0) == -1
+    assert send(mut s,63000.0,0,3.0,6.0,0.0,0.0) == -2
+    assert send(mut s,63001.0,1,3.0,6.0,0.0,0.0) == -2
+}

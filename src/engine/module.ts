@@ -1,6 +1,7 @@
 // Loads the Blood module and gives its buffers names. Shared by the game and the tests.
 
 import {
+  DAY_S,
   DRAWS,
   INST,
   INST_MAX,
@@ -56,6 +57,16 @@ interface Exports {
   jp_daily: (days: number) => number
   jp_target: (best: number, dailyBest: number, daily: number, today: number) => number
   jp_records: (at: number, n: number, daily: number, today: number) => void
+  jp_meter: (m: number, n: number, score: number, speed: number, metres: number, dt: number) => number
+  jp_gate_records: (
+    m: number,
+    n: number,
+    score: number,
+    metres: number,
+    gates: number,
+    top: number,
+    best: number,
+  ) => void
   jp_kmh: (speed: number) => number
   jp_coach_size: () => number
   jp_coach_reset: (coach: number) => void
@@ -87,7 +98,10 @@ interface Exports {
   jp_feedback: (t: number, code: number, a: number, old: number) => number
   jp_buzz: (t: number, dt: number, wear: number, mode: number) => number
   jp_settle: (t: number) => void
-  jp_level: (t: number, ms: number, current: number, levels: number) => number
+  jp_spell: (at: number, n: number, lean: number, flock: number, dt: number) => void
+  jp_actions: (screen: number, resort: number) => number
+  jp_quality: (level: number, w: number, h: number, ratio: number, out: number, n: number) => void
+  jp_level: (t: number, ms: number, current: number) => number
   jp_drift_size: () => number
   jp_picture: (
     m: number,
@@ -183,8 +197,8 @@ export const E = {
   great: 21,
 } as const
 
-/** The clock of the lifts starts again after this many ms. `DAY_S` in game/lift.blood is the same. */
-export const LIFT_DAY = 84_000
+/** The clock of the lifts starts again after this many ms. */
+export const LIFT_DAY = DAY_S * 1000
 
 type Floats = Float32Array<ArrayBuffer>
 type Layer = Uint16Array | Int16Array | Uint8Array
@@ -402,7 +416,7 @@ export class Game {
   /** Set the lifts by the time in ms, so that they run alike on every page. A small difference goes away little by little,
    *  or at once with `jump`. */
   setLifts(unix: number, jump = false) {
-    this.e.jp_hill_clock(this.state, (unix % LIFT_DAY) / 1000, jump ? 1 : 0)
+    this.e.jp_hill_clock(this.state, unix, jump ? 1 : 0)
   }
 
   /** Cut pieces of the others' tracks, after a frame. Returns a bit for each that was cut. The others have to wait. */
@@ -621,6 +635,7 @@ export class Game {
       chair: h[o + 39] < 0 ? -1 : h[o + 39] % 1, // how far up a lift, from 0 to 1, or -1 when not on one
       lift: Math.floor(h[o + 39]), // and which one
       x: h[U.org] + h[U.rider + 192 + 3],
+      y: h[U.org + 1] + h[U.rider + 192 + 7],
       z: h[U.org + 2] + h[U.rider + 192 + 11],
     }
   }

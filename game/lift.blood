@@ -116,7 +116,8 @@ pub fn hill_lift(mut g: Game, which: u32, line: [f32], about: [f64]) {
 /// because a jump could pass over the moment that a chair arrives. With `jump` it goes at once, and a rider on a chair
 /// moves to the nearest one.
 @export("jp_hill_clock")
-pub fn hill_clock(mut g: Game, to: f32, jump: u32) {
+pub fn hill_clock(mut g: Game, unix: f64, jump: u32) {
+    let to = ((unix % (DAY_S.to_f64()*1000.0))/1000.0).to_f32()
     if g.lift.count == 0 || !std.f32.is_finite(to) { return }
     let off = to - g.lift.clock
     off -= floor(off / DAY_S + 0.5) * DAY_S

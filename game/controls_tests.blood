@@ -38,9 +38,9 @@ test "a capped display gets full detail back after two reductions" {
     let t = Timing.default()
     settle_frames(mut t)
     for i in 0..3i32 {
-        assert level(mut t, 300.0, i, 5) == i
-        for _ in 0..94 { assert level(mut t, 30.0, i, 5) == i }
-        let next = level(mut t, 30.0, i, 5)
+        assert level(mut t, 300.0, i) == i
+        for _ in 0..94 { assert level(mut t, 30.0, i) == i }
+        let next = level(mut t, 30.0, i)
         if i < 2 { assert next == i+1 } else { assert next == -1 }
     }
 }

@@ -8,6 +8,8 @@ export function layout() {
     'sound',
     'mix',
     'controls',
+    'session',
+    'lift',
     'chunks',
     'frame',
     'ground',
@@ -46,6 +48,7 @@ export function layout() {
     'RUN',
     'RESORT',
     'MOVE',
+    'DAY_S',
     'JUMP',
     'BACK',
     'FRONT',
@@ -94,7 +97,7 @@ export function layout() {
     'SPRAY',
   ])
     lines.push(`export const ${name} = ${take(name)}`)
-  for (const prefix of ['U', 'D', 'PIC']) {
+  for (const prefix of ['U', 'D', 'PIC', 'SCREEN', 'CAN']) {
     lines.push('', `export const ${prefix} = {`)
     for (const key of Object.keys(values).filter((k) => k.startsWith(prefix + '_')))
       lines.push(`  ${key.slice(prefix.length + 1).toLowerCase()}: ${take(key)},`)

@@ -3,7 +3,7 @@
 // live/PROTOCOL.md says how far back that has to be. crowd.ts draws them.
 
 import { places } from './lift'
-import { type Game, LIFT_DAY } from './module'
+import { type Game, LIFT_DAY, NEIGHBOURS } from './module'
 import { PARTS, POSE_BYTES, turn, unpack } from './pose'
 import { CABIN, heightAt, type Resort } from './resort'
 import { Workspace } from './resort-module'
@@ -30,12 +30,6 @@ interface Shown {
   at: Point
   parts: Float32Array
 }
-interface Ride {
-  lift: number
-  seat: number
-  departed: number
-  from: number // when it began, by the server's clock
-}
 /** The way from one pose to the next. It is settled when it begins, so that a pose that comes later cannot bend it. */
 interface Way {
   a: Shown
@@ -56,8 +50,9 @@ export class Other {
   /** Counts the times that they were put somewhere else, so that no track leads there. */
   cuts = 0
   delay = 0
-  sampled = false
-  ride: Ride | null = null
+  lift = -1
+  seconds = 0
+  seat = 0
   sit = 1
 
   constructor(
@@ -87,10 +82,11 @@ export class Others {
   time = 0
   private readonly work = new Workspace()
   private readonly size = this.work.e.jp_playback_size()
-  private readonly start = this.work.reserve(10 * 8 + PARTS * 4 + POSE_BYTES)
-  private shown = new Float64Array(this.work.buffer, this.start, 10)
-  private parts = new Float32Array(this.work.buffer, this.start + 80, PARTS)
-  private bytes = new Uint8Array(this.work.buffer, this.start + 80 + PARTS * 4, POSE_BYTES)
+  private readonly start = this.work.reserve(13 * 8 + PARTS * 4 + POSE_BYTES + NEIGHBOURS * 4)
+  private shown = new Float64Array(this.work.buffer, this.start, 13)
+  private parts = new Float32Array(this.work.buffer, this.start + 104, PARTS)
+  private bytes = new Uint8Array(this.work.buffer, this.start + 104 + PARTS * 4, POSE_BYTES)
+  private seats = new Uint32Array(this.work.buffer, this.bytes.byteOffset + POSE_BYTES, NEIGHBOURS)
   constructor(
     private readonly map: Resort,
     private readonly game: Game,
@@ -111,35 +107,32 @@ export class Others {
     }
     // A new rider can grow the memory. Never keep a view of the old one.
     if (this.shown.buffer !== work.buffer) {
-      this.shown = new Float64Array(work.buffer, this.start, 10)
-      this.parts = new Float32Array(work.buffer, this.start + 80, PARTS)
-      this.bytes = new Uint8Array(work.buffer, this.start + 80 + PARTS * 4, POSE_BYTES)
+      this.shown = new Float64Array(work.buffer, this.start, 13)
+      this.parts = new Float32Array(work.buffer, this.start + 104, PARTS)
+      this.bytes = new Uint8Array(work.buffer, this.start + 104 + PARTS * 4, POSE_BYTES)
+      this.seats = new Uint32Array(work.buffer, this.bytes.byteOffset + POSE_BYTES, NEIGHBOURS)
     }
     for (const p of m.moves) {
       const r = this.all.get(p.id)
       if (!r || p.pose.length !== POSE_BYTES) continue
       this.bytes.set(p.pose)
-      if (
-        work.e.jp_add(
-          r.playback,
-          at - p.age,
-          p.flags,
-          p.at[0],
-          p.at[1],
-          p.at[2],
-          this.bytes.byteOffset,
-          POSE_BYTES,
-          this.time,
-        )
+      work.e.jp_add(
+        r.playback,
+        at - p.age,
+        p.flags,
+        p.at[0],
+        p.at[1],
+        p.at[2],
+        this.bytes.byteOffset,
+        POSE_BYTES,
+        this.time,
       )
-        r.sampled = true
     }
     for (const c of m.chairs) {
       const r = this.all.get(c.id)
       if (!r || !this.map.lifts[c.lift]) continue
-      // On the same chair they may only have moved over.
-      const from = r.ride?.lift === c.lift ? r.ride.from : r.sampled ? at : 0
-      r.ride = { lift: c.lift, seat: c.seat, departed: whole(c.departed, now), from }
+      const { every, seat } = this.map.lifts[c.lift]
+      work.e.jp_board(r.playback, c.lift, c.seat, whole(c.departed, now), at, every, Number(seat === CABIN))
     }
   }
 
@@ -164,7 +157,10 @@ export class Others {
         r.playback,
         this.time,
         ms,
-        r.ride?.from ?? -1,
+        clock,
+        LIFT_DAY,
+        mine?.lift ?? -1,
+        mine?.t ?? 0,
         shown.byteOffset,
         shown.length,
         parts.byteOffset,
@@ -174,11 +170,21 @@ export class Others {
       r.delay = shown[8]
       r.seated = r.inside = false
       r.here = !!(state & 1)
-      if (state & 4) r.ride = null
-      if (state & 2 && r.ride) {
+      if (state & 2) {
+        r.seated = true
+        r.inside = !!(state & 8)
         r.sit = shown[9]
-        if (mine?.lift === r.ride.lift && Math.abs(mine.t - this.ridden(r.ride, clock)) < 1) own.push(r)
-        else this.seat(r, clock, false, r.ride.seat)
+        r.lift = shown[10]
+        r.seconds = shown[11]
+        r.seat = shown[12]
+        if (state & 4) {
+          if (own.length >= this.seats.length) {
+            r.here = false
+            continue
+          }
+          this.seats[own.length] = r.seat
+          own.push(r)
+        } else this.seat(r, false, r.seat)
       } else if (r.here) {
         r.flags = shown[6]
         for (let i = 0; i < 3; i++) {
@@ -188,22 +194,13 @@ export class Others {
         r.parts.set(parts)
       }
     }
-    // On the player's chair the lowest seat number sits next to them.
-    own.sort((a, b) => a.ride!.seat - b.ride!.seat)
-    own.forEach((r, i) => this.seat(r, clock, true, i))
+    own.forEach((r, i) => this.seat(r, true, work.e.jp_chair_rank(this.seats.byteOffset, own.length, i)))
   }
 
-  private ridden({ lift, departed }: Ride, clock: number) {
-    return this.work.e.jp_ridden(this.time, departed, clock, this.map.lifts[lift].every, LIFT_DAY)
-  }
-
-  private seat(r: Other, clock: number, own: boolean, i: number) {
-    const ride = r.ride!,
-      { seat } = this.map.lifts[ride.lift],
-      chair = this.game.riding(ride.lift, this.ridden(ride, clock), TOP_S),
+  private seat(r: Other, own: boolean, i: number) {
+    const { seat } = this.map.lifts[r.lift],
+      chair = this.game.riding(r.lift, r.seconds, TOP_S),
       place = places(seat, own)[i]
-    r.seated = true
-    r.inside = seat === CABIN && !own
     r.flags = 0
     r.v.fill(0)
     // At the top there is news of them, or they stopped their game on the way. Then they are nowhere.

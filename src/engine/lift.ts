@@ -3,7 +3,7 @@
 // docs/resorts/rusutsu.md.
 
 import { Workspace } from './resort-module'
-import { CABIN, type LiftMap, type Look, PAIR, QUAD, type Shed, SINGLE, SIX } from './resort'
+import { CABIN, type LiftMap, type Look, type Shed } from './resort'
 import { type Paint, Shape, SNOW, type Triple, up, v } from './shape'
 
 const POSTS: Record<Look['post'], Paint> = {
@@ -614,7 +614,7 @@ function walls({ W, L, panel, front, glass, words }: (typeof CABINS)['red']) {
 export const still = standing
 
 /** Half the width of a chair. */
-const WIDTHS: Record<number, number> = { [QUAD]: 1.12, [PAIR]: 0.62, [SIX]: 1.68, [SINGLE]: 0.3 }
+const bench = new Workspace()
 
 const benches = new Map<number, Sitting[]>()
 
@@ -627,9 +627,9 @@ export function places(seat: number, own: boolean): Sitting[] {
   const key = 2 * seat + Number(own)
   let list = benches.get(key)
   if (!list) {
-    const work = new Workspace(),
+    const work = bench,
       at = work.reserve(30 * 8),
-      count = work.e.jp_places(seat === CABIN ? 0 : WIDTHS[seat], Number(own), at, 30),
+      count = work.e.jp_places(bench.e.jp_width(seat), Number(own), at, 30),
       p = new Float64Array(work.buffer, at, 30)
     list = Array.from({ length: count }, (_, i): Sitting => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]])
     benches.set(key, list)
@@ -650,7 +650,7 @@ export function seats(lifts: LiftMap[]) {
       const cabin = CABINS[look.cabin ?? 'red']
       return [frame(cabin), walls(cabin)]
     }
-    const W = WIDTHS[seat]
+    const W = bench.e.jp_width(seat)
     return [chair(W), look.hood === 'none' ? null : bubble(HOODS[look.hood], W + 0.08)]
   })
   return { kinds, of: lifts.map((l) => names.indexOf(name(l))) }

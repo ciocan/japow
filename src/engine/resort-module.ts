@@ -92,6 +92,11 @@ interface Exports {
     counts: number,
     room: number,
   ) => void
+  jp_sender_size: () => number
+  jp_moved: (s: number) => void
+  jp_send: (s: number, now: number, lift: number, ride: number, every: number, air: number, tumble: number) => number
+  jp_departed: (s: number) => number
+  jp_width: (seat: number) => number
   jp_places: (width: number, own: number, out: number, n: number) => number
   jp_pack: (bones: number, n: number, bytes: number, room: number) => void
   jp_unpack: (bytes: number, n: number, pose: number, room: number) => void
@@ -119,13 +124,17 @@ interface Exports {
     r: number,
     now: number,
     ms: number,
-    ride: number,
+    clock: number,
+    day: number,
+    mine: number,
+    since: number,
     out: number,
     n: number,
     pose: number,
     room: number,
   ) => number
-  jp_ridden: (time: number, departed: number, clock: number, every: number, day: number) => number
+  jp_board: (r: number, lift: number, seat: number, departed: number, now: number, every: number, cabin: number) => void
+  jp_chair_rank: (seats: number, n: number, i: number) => number
   jp_place: (x: number, z: number, dir: number, right: number, ahead: number, out: number, n: number) => void
   jp_sit: (
     r: number,

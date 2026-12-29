@@ -85,3 +85,11 @@ pub fn places(width: f64, own: u32, mut out: [f64]) -> u32 {
     }
     count.to_u32()
 }
+
+
+// Half the width in metres, shared by the model and its passengers.
+@export("jp_width")
+pub fn bench_width(seat: u32) -> f64 {
+    if seat == 0 { 1.12 } else if seat == 1 { 0.62 } else if seat == 3 { 1.68 }
+    else if seat == 4 { 0.3 } else { 0.0 }
+}

@@ -7,7 +7,7 @@ import { JACKETS } from './jackets'
 import { OTHER_PUFFS, RIDER_FLOATS, U, type Game } from './module'
 import type { Other, Others } from './others'
 import { BONES, stand } from './pose'
-import { LEVELS, type Renderer } from './render'
+import type { Renderer } from './render'
 import { riderFs, riderVs } from './rider'
 import { simplify } from './simple'
 
@@ -83,7 +83,7 @@ export class Crowd {
       available.push(r)
       if (available.length === NEIGHBOURS) break
     }
-    const n = scene.crowd(available.length, LEVELS[this.r.level].riders)
+    const n = scene.crowd(available.length, this.r.quality.riders)
     for (let i = 0; i < n; i++) {
       const o = 4 * i,
         r = available[riders[o]],

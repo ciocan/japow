@@ -1,7 +1,7 @@
 // The log of the playtest builds in docs/greybox.md. It stays on the phone, and the end screen adds it up, because the
 // playtests are judged on what it says.
 
-import { E, type GameEvent, type Readout } from './module'
+import { E, type Game, type GameEvent, type Readout } from './module'
 import { RULES, type Mode } from './mode'
 
 /** Seconds ridden, and how many of them in a deep lean. */
@@ -49,10 +49,7 @@ export interface Fall extends Run {
   best: number // the best score before this run
 }
 
-const LATELY = 10,
-  MANY = 5
-// 60% of the deepest lean on pressed snow, in radians. Past it the edge wears.
-const DEEP = 0.79
+const LATELY = 10
 
 const key = (mode: Mode) => (RULES[mode].score ? `japow-${mode}` : 'japow-edge')
 
@@ -106,16 +103,19 @@ export function answer(mode: Mode, said: number): Tally {
 
 /** Watches one run at a time. */
 export class EdgeLog {
-  private all: Spell = { secs: 0, deep: 0 }
-  private many: Spell = { secs: 0, deep: 0 }
+  private readonly times: number
   private lines: [number, number][] = []
   private tricks = 0
 
-  constructor(private readonly mode: Mode) {}
+  constructor(
+    private readonly game: Game,
+    private readonly mode: Mode,
+  ) {
+    this.times = game.reserve(4 * 8)
+  }
 
   reset() {
-    this.all = { secs: 0, deep: 0 }
-    this.many = { secs: 0, deep: 0 }
+    new Float64Array(this.game.e.memory.buffer, this.times, 4).fill(0)
     this.lines = []
     this.tricks = 0
   }
@@ -126,17 +126,16 @@ export class EdgeLog {
   }
 
   frame(h: Readout, dt: number) {
-    for (const spell of h.flock >= MANY ? [this.all, this.many] : [this.all]) {
-      spell.secs += dt
-      if (Math.abs(h.lean) > DEEP) spell.deep += dt
-    }
+    this.game.e.jp_spell(this.times, 4, h.lean, h.flock, dt)
   }
 
   end(h: Readout): Fall {
+    const [secs, deep, manySecs, manyDeep] = new Float64Array(this.game.e.memory.buffer, this.times, 4)
     const run: Run = {
-      ...this.all,
+      secs,
+      deep,
       how: h.how,
-      kmh: Math.round(h.fell * 3.6),
+      kmh: this.game.e.jp_kmh(h.fell),
       skids: h.skids,
       saves: h.saves,
     }
@@ -145,7 +144,7 @@ export class EdgeLog {
       run.metres = Math.floor(h.metres)
       run.flock = h.best
       run.lines = this.lines
-      run.many = this.many
+      run.many = { secs: manySecs, deep: manyDeep }
       run.where = h.chunk
       run.tricks = this.tricks
     }

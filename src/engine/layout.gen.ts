@@ -8,6 +8,7 @@ export const COURSE = 16
 export const RUN = 32
 export const RESORT = 64
 export const MOVE = 4
+export const DAY_S = 84
 export const JUMP = 1
 export const BACK = 2
 export const FRONT = 4
@@ -96,4 +97,23 @@ export const PIC = {
   close: 28,
   solid: 29,
   batches: 32,
+} as const
+
+export const SCREEN = {
+  loading: 0,
+  title: 1,
+  riding: 2,
+  paused: 3,
+  above: 4,
+  over: 5,
+} as const
+
+export const CAN = {
+  ride: 1,
+  home: 2,
+  pause: 4,
+  resume: 8,
+  look: 16,
+  drop: 32,
+  join: 64,
 } as const

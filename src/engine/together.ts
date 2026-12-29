@@ -10,15 +10,14 @@ import { shownName } from './name'
 import { Others } from './others'
 import type { Overview } from './overview'
 import { pack } from './pose'
-import { LEVELS, type Renderer } from './render'
+import type { Renderer } from './render'
 import type { Resort } from './resort'
 import { Snow } from './snow'
 import { Tags } from './tags'
-import { FALLING, FLYING, low, MOVED } from './wire'
+import { low } from './wire'
+import { Workspace } from './resort-module'
 
-const LIVE = 'wss://live.japow.run',
-  POSE_MS = 100,
-  CHAIR_MS = 1000
+const LIVE = 'wss://live.japow.run'
 
 /** Where the server for a resort is. While developing there is none, unless the address of the page asks for one:
  *  `?live` is the real one, and `?live=ws://localhost:9410` another. */
@@ -35,9 +34,8 @@ export class Together {
   private readonly crowd: Crowd
   private readonly online: boolean
   private jump = true // the lifts' clock may, because nobody saw the last picture
-  private moved = true // the player was put somewhere else
-  private due = 0
-  private sat: { lift: number; departed: number; at: number } | null = null
+  private readonly work = new Workspace()
+  private readonly sender = this.work.reserve(this.work.e.jp_sender_size())
 
   constructor(
     resort: string,
@@ -49,6 +47,7 @@ export class Together {
     tags: HTMLElement,
     note: (n: Note) => void,
   ) {
+    this.work.e.jp_moved(this.sender)
     const jacket = ownJacket(),
       url = address(resort)
     this.others = new Others(map, game)
@@ -92,8 +91,8 @@ export class Together {
   }
   /** The player starts somewhere else. */
   put() {
-    this.moved = this.jump = true
-    this.sat = null
+    this.jump = true
+    this.work.e.jp_moved(this.sender)
     this.snow.fresh()
   }
 
@@ -118,35 +117,25 @@ export class Together {
       mine = this.mine()
     this.others.step(now, ms, game.uni[U.misc + 3], mine)
     const { x, z } = game.hud
-    this.crowd.puffs = this.snow.step(this.others, now, ms, x, z, LEVELS[this.renderer.level].spray)
+    this.crowd.puffs = this.snow.step(this.others, now, ms, x, z, this.renderer.quality.spray)
     this.tags.step(game.uni)
     if (!riding) return
     this.here()
     const { hud, uni } = game,
-      board = U.rider + 192,
-      at = [0, 1, 2].map((i) => uni[U.org + i] + uni[board + i * 4 + 3])
-    if (hud.chair >= 0) {
-      if (!mine) return
-      const every = this.map.lifts[mine.lift].every * 1000,
-        departed = Math.round((now - mine.t * 1000) / every) * every,
-        { sat } = this
-      if (sat?.lift === mine.lift && sat.departed === departed && now - sat.at < CHAIR_MS) return
-      this.sat = { lift: mine.lift, departed, at: now }
-      this.live.chair(mine.lift, departed, at)
-      return
-    }
-    this.sat = null
-    if (now < this.due && this.due - now <= POSE_MS) return
-    // Even steps, unless a frame took longer than one.
-    this.due = Math.max(this.due + POSE_MS, now + POSE_MS / 2)
-    if (this.due > now + POSE_MS) this.due = now + POSE_MS
-    this.live.pose({
-      time: low(Math.round(now)),
-      flags: (this.moved ? MOVED : 0) | (hud.air > 0 ? FLYING : 0) | (hud.tumble > 0 ? FALLING : 0),
-      at,
-      pose: pack(uni, U.rider),
-    })
-    this.moved = false
+      { e } = this.work,
+      flags = e.jp_send(
+        this.sender,
+        now,
+        hud.lift,
+        mine?.t ?? -1,
+        mine ? this.map.lifts[mine.lift].every : 0,
+        hud.air,
+        hud.tumble,
+      )
+    if (flags === -1) return
+    const at = [hud.x, hud.y, hud.z]
+    if (flags === -2) this.live.chair(hud.lift, e.jp_departed(this.sender), at)
+    else this.live.pose({ time: low(Math.round(now)), flags, at, pose: pack(uni, U.rider) })
   }
 
   /** A frame of the view from above, where the ride stands still. */

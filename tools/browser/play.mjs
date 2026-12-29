@@ -25,12 +25,14 @@ async (page) => {
     await send('touchStart')
   }
   const slide = async (id, x, y, steps = 5) => {
-    const a = down.get(id)
+    // Send samples eight milliseconds apart even when the browser takes longer to acknowledge them.
+    const a = down.get(id), moves = []
     for (let i = 1; i <= steps; i++) {
       down.set(id, { id, x: a.x + ((x - a.x) * i) / steps, y: a.y + ((y - a.y) * i) / steps })
-      await send('touchMove')
+      moves.push(send('touchMove'))
       await wait(8)
     }
+    await Promise.all(moves)
   }
   const lift = async (id) => {
     const p = down.get(id)

@@ -10,7 +10,7 @@ import wasmUrl from './japow.wasm?url'
 import { drawLogo } from './logo'
 import type { Minimap, Size } from './minimap'
 import { RULES, type Mode } from './mode'
-import { D, type Game, load, RIDING, TITLE, U, type Readout } from './module'
+import { CAN, SCREEN, D, type Game, load, RIDING, TITLE, U, type Readout } from './module'
 import { Online } from './online'
 import type { Overview } from './overview'
 import type { Start } from './resort'
@@ -18,11 +18,11 @@ import { Pads } from './pads'
 import { Recorder } from './recording'
 import { dailySeed, readRecords, settle, today, writeRecords, type Ending, type Records } from './records'
 import type { Note } from './live'
-import { LEVELS, Renderer } from './render'
+import { Renderer } from './render'
 import { RunHud } from './run-hud'
 import type { Together } from './together'
 
-export type Screen = 'loading' | 'title' | 'riding' | 'paused' | 'above' | 'over'
+export type Screen = keyof typeof SCREEN
 
 /** Where the last run stands on the leaderboard, and what to say instead when it cannot go there. */
 export interface Rank {
@@ -99,7 +99,7 @@ class Governor {
 
   frame(ms: number) {
     if (this.fixed) return
-    const level = this.game.e.jp_level(this.timing, ms, this.r.level, LEVELS.length)
+    const level = this.game.e.jp_level(this.timing, ms, this.r.level)
     if (level === this.r.level) return
     if (level < 0) this.fixed = true
     this.r.level = Math.max(0, level)
@@ -125,7 +125,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   const [game] = await Promise.all([fetchGame(), document.fonts.load('40px "Mochiy Pop One"').catch(() => [])])
   if (signal.aborted) return null
   const { view } = host,
-    test = mode === 'play' || mode === 'old' || mode === 'resort' ? null : new EdgeLog(mode)
+    test = mode === 'play' || mode === 'old' || mode === 'resort' ? null : new EdgeLog(game, mode)
   const renderer = new Renderer(view, game)
   let overview: Overview | null = null,
     minimap: Minimap | null = null,
@@ -149,7 +149,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   }
   const { hill } = renderer
   const input = new Input(view, signal, game),
-    old = mode === 'old' ? new Hud(signal) : null,
+    old = mode === 'old' ? new Hud(game, signal) : null,
     now = old ? null : new RunHud(game, host.app, mode === 'play'),
     hud = (old ?? now)!,
     pads = new Pads(),
@@ -161,7 +161,8 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     recorder = new Recorder(game)
   drawLogo(host.logo)
 
-  let screen: Screen = 'loading',
+  let actions = 0,
+    screen: Screen = 'loading',
     last = 0,
     paused = false,
     wiping = false,
@@ -178,6 +179,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
 
   function show(next: Screen) {
     screen = next
+    actions = game.e.jp_actions(SCREEN[next], Number(!!hill))
     host.onScreen(next)
   }
 
@@ -233,7 +235,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
 
   function ride() {
     // The buttons take a moment to fade, and a second tap on one is not a second run.
-    if (screen === 'riding') return
+    if (!(actions & CAN.ride)) return
     sound.start()
     input.clear()
     // The name of the place gets in the way when runs last seconds, so later runs start without it.
@@ -242,7 +244,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
       test?.reset()
       if (old && hints & 2) old.place(game.hud.zone)
     }
-    if (screen === 'title' && !day && game.dropIn()) {
+    if (actions & CAN.join && !day && game.dropIn()) {
       fresh()
       go()
     } else
@@ -256,14 +258,14 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   }
 
   function choose(daily: boolean) {
-    if (screen === 'riding') return
+    if (!(actions & CAN.ride)) return
     day = daily ? today() : null
     ride()
   }
 
   /** Leave a run that is paused or over, and show the title with a new mountain behind it. */
   function home() {
-    if (hill || (screen !== 'paused' && screen !== 'over')) return
+    if (!(actions & CAN.home)) return
     sound.start()
     whiteout(() => {
       day = null
@@ -310,7 +312,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   }
 
   function pause(on: boolean) {
-    if (on === paused || (on && screen !== 'riding')) return
+    if (on === paused || !(actions & (on ? CAN.pause : CAN.resume))) return
     paused = on
     input.clear()
     show(on ? 'paused' : 'riding')
@@ -325,7 +327,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
 
   /** Leave the ride where it is and look at the mountain from above, or fly back and ride on. */
   function above(on: boolean) {
-    if (!overview || on !== (screen === 'riding')) return
+    if (!overview || !(actions & (on ? CAN.look : CAN.drop))) return
     if (!on) {
       overview.close()
       return
@@ -356,7 +358,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
 
   /** Start a ride at another place on the mountain, and fly down to it. */
   function drop({ x, z, dir }: Start) {
-    if (!overview || !hill || screen !== 'above') return
+    if (!overview || !hill || !(actions & CAN.drop)) return
     game.startHill(x, z, dir)
     hill.scenery.reset()
     together?.put()
@@ -420,7 +422,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     }
     input.air = game.hud.air > 0
     const c = input.take(dt),
-      l = LEVELS[renderer.level]
+      l = renderer.quality
     game.frame(dt, c.steer, c.hold, c.flags, renderer.aspect, l.far, l.detail, recorder.at)
     const h = game.hud
     for (const e of game.events) {

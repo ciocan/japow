@@ -2,7 +2,7 @@
 // to its elements itself, because it changes up to sixty times a second.
 
 import { Coach } from './coach'
-import { find, mark, nameSlide, nameTrick, replay } from './hud'
+import { Meter, find, mark, nameSlide, nameTrick, replay } from './hud'
 import { E, RIDING, type Game, type GameEvent, type Readout } from './module'
 import { GREAT_M } from './records'
 
@@ -24,9 +24,8 @@ function learnt(): Record<string, number> {
 
 export class RunHud {
   private score = -1
-  private best = 0 // the score to beat, 0 once it is beaten
   private hold = 0 // seconds that the callout on show may not be replaced
-  private shown = 0
+  private readonly meter: Meter
   private birds = -1
   private kmh = -1
   private way = -1
@@ -47,6 +46,7 @@ export class RunHud {
     app: HTMLElement,
     private readonly teach: boolean,
   ) {
+    this.meter = new Meter(game)
     this.coach = new Coach(
       game,
       this.counts,
@@ -57,10 +57,9 @@ export class RunHud {
 
   /** `far` is the furthest the player has been, in metres, and `best` the score to beat. */
   reset(far: number, best: number) {
-    this.best = best
+    this.meter.reset(best)
     this.hold = 0
     this.score = this.kmh = this.way = -1
-    this.shown = 0
     this.coach.reset()
     this.calls.replaceChildren()
     mark(this.hint, 'on', false)
@@ -114,16 +113,8 @@ export class RunHud {
 
   frame(h: Readout, dt: number) {
     this.hold -= dt
-    if (this.best > 0 && h.score > this.best) {
-      this.best = 0
-      this.call('New best!', 0, 1.2)
-    }
-    // Points roll up rather than jump.
-    this.shown += (h.score - this.shown) * (1 - Math.exp(-9 * dt))
-    if (h.score - this.shown < 1) this.shown = h.score
-    const score = Math.floor(this.shown),
-      kmh = Math.round(h.speed * 3.6),
-      way = Math.round(Math.min(h.metres / GREAT_M, 1) * 500) / 5
+    const { score, kmh, way, beaten } = this.meter.frame(h, dt)
+    if (beaten) this.call('New best!', 0, 1.2)
     if (score !== this.score) this.tally.textContent = (this.score = score).toLocaleString('en')
     if (kmh !== this.kmh) this.speed.textContent = String((this.kmh = kmh))
     if (way !== this.way) this.done.style.width = `${(this.way = way)}%`

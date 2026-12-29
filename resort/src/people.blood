@@ -23,6 +23,12 @@ pub struct Playback {
     worst: f64
     previous: f64
     cuts: u32
+    lift: i32
+    boarded: f64
+    departed: f64
+    every: f64
+    seat: u32
+    cabin: u32
     // Keep the tangents until the next segment. A late pose must not bend a turn already on screen.
     from: f64
     to: f64
@@ -37,6 +43,7 @@ pub fn playback_size() -> u32 { std.mem.size_of<Playback>().to_u32() }
 pub fn join(mut r: Playback) {
     r.first = 0
     r.n = 0
+    r.lift = -1
     r.delay = 350.0
     r.since = 0.0
     r.worst = 0.0
@@ -145,9 +152,20 @@ priv fn move_to(mut r: Playback, time: f64, mut out: [f64], mut pose: [f32]) {
     blend_pose(a.pose, b.pose, k, mut pose)
 }
 
-// Bits in the result say whether to draw, seat or release the rider.
+// A change of seat on the same lift does not start the ride again.
+@export("jp_board")
+pub fn board_chair(mut r: Playback, lift: i32, seat: u32, departed: f64, time: f64, every: f64, cabin: u32) {
+    if r.lift != lift { r.boarded = if r.n > 0 { time } else { 0.0 } }
+    r.lift = lift
+    r.seat = seat
+    r.departed = departed
+    r.every = every
+    r.cabin = cabin
+}
+
+// Bits in the result say whether to draw, seat, share the player's chair or hide inside a cabin.
 @export("jp_play")
-pub fn play(mut r: Playback, now: f64, ms: f64, ride: f64, mut out: [f64], mut pose: [f32]) -> u32 {
+pub fn play(mut r: Playback, now: f64, ms: f64, clock: f64, day: f64, mine: i32, since: f64, mut out: [f64], mut pose: [f32]) -> u32 {
     let want = std.num.max(std.num.max(r.worst, r.previous)+30.0, 150.0)
     if r.worst > 0.0 && r.previous > 0.0 && r.delay > want {
         r.delay = std.num.max(r.delay - ms*0.03, want)
@@ -158,15 +176,22 @@ pub fn play(mut r: Playback, now: f64, ms: f64, ride: f64, mut out: [f64], mut p
         move_to(mut r,t,mut out,mut pose)
         result = 1
     }
-    if ride >= 0.0 && t >= ride {
+    let ride = r.boarded
+    if r.lift >= 0 && t >= ride {
         if r.n > 0 && r.samples[r.first].time > ride && r.samples[r.first].time <= t {
             r.from = -1.0
             r.to = -1.0
             r.cuts += 1
             move_to(mut r,t,mut out,mut pose)
-            result += 4
+            r.lift = -1
         } else {
             result += 2
+            let time = ridden(now,r.departed,clock,r.every,day)
+            if r.lift == mine && std.f64.abs(since-time) < 1.0 { result += 4 }
+            else if r.cabin != 0 { result += 8 }
+            out[10] = r.lift.to_f64()
+            out[11] = time
+            out[12] = r.seat.to_f64()
             out[9] = if r.n > 0 { std.num.min((t-ride)/500.0, 1.0) } else { 1.0 }
         }
     }
@@ -176,8 +201,7 @@ pub fn play(mut r: Playback, now: f64, ms: f64, ride: f64, mut out: [f64], mut p
 }
 
 // The clock on screen may lag behind the server. Take the nearest chair on this cable.
-@export("jp_ridden")
-pub fn ridden(now: f64, departed: f64, clock: f64, every: f64, day: f64) -> f64 {
+priv fn ridden(now: f64, departed: f64, clock: f64, every: f64, day: f64) -> f64 {
     let into = clock % every
     let since = ((clock*1000.0 - (departed % day)) % day + day) % day
     let whole = std.f64.floor((now-departed-since)/day+0.5)*(day/1000.0)
@@ -202,4 +226,21 @@ pub fn sit(r: Playback, floor: f64, height: f64, k: f64, mut out: [f64], mut pos
     for i in 0..PARTS { sitting[i] = pose[i] }
     for i in 0..3u64 { out[i] = last.at[i] + (out[i]-last.at[i])*k }
     blend_pose(last.pose, sitting, k, mut pose)
+}
+
+// On the player's chair the lowest seat number sits next to them. Keep arrival order for ties.
+@export("jp_chair_rank")
+pub fn chair_rank(seats: [u32], index: u32) -> u32 {
+    let spot: u32 = 0
+    let at = index.to_u64()
+    for i in 0..seats.len() {
+        if seats[i] < seats[at] || (seats[i] == seats[at] && i < at) { spot += 1 }
+    }
+    spot
+}
+
+test "seat numbers put the lowest next to the player" {
+    let seats = [5u32,1,3,3]
+    assert chair_rank(seats,0) == 3 && chair_rank(seats,1) == 0
+    assert chair_rank(seats,2) == 1 && chair_rank(seats,3) == 2
 }

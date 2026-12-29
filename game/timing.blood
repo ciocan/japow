@@ -61,7 +61,7 @@ pub fn settle_frames(mut t: Timing) { wait_for_frames(mut t) }
 
 // Allow the display to settle, then measure 50 frames. A negative answer means the display itself is capped.
 @export("jp_level")
-pub fn level(mut t: Timing, ms: f64, current: i32, levels: i32) -> i32 {
+pub fn level(mut t: Timing, ms: f64, current: i32) -> i32 {
     if ms > 200.0 { return current }
     if t.skip > 0 {
         t.skip -= 1
@@ -77,7 +77,34 @@ pub fn level(mut t: Timing, ms: f64, current: i32, levels: i32) -> i32 {
         return current
     }
     if t.before > 0.0 && current >= 2 && mean > t.before*0.92 { return -1 }
-    if current >= levels - 1 { return current }
+    if current >= LEVELS - 1 { return current }
     if t.before == 0.0 { t.before = mean }
     current+1
+}
+
+// Each row gives the screen scale and pixel limit, reach, detail and snow, then the numbers
+// of riders at each of three distances and how many can throw snow.
+const LEVELS: i32 = 5
+const QUALITY: [f64; 45] = [
+    2.0, 2100000.0, 330.0, 1.0, 1.0, 3.0, 7.0, 26.0, 10.0,
+    1.7, 1500000.0, 330.0, 0.9, 1.0, 2.0, 6.0, 28.0, 7.0,
+    1.45, 1100000.0, 280.0, 0.75, 0.8, 1.0, 5.0, 24.0, 3.0,
+    1.2, 800000.0, 240.0, 0.6, 0.6, 0.0, 5.0, 17.0, 0.0,
+    1.0, 550000.0, 190.0, 0.5, 0.4, 0.0, 3.0, 13.0, 0.0,
+]
+
+@export("jp_quality")
+pub fn quality(level: i32, w: f64, h: f64, ratio: f64, mut out: [f64]) {
+    let i = std.num.clamp(level,0,LEVELS-1).to_u64()*9
+    let scale = std.num.min(ratio,std.num.min(QUALITY[i],std.f64.sqrt(QUALITY[i+1]/(w*h))))
+    out[0] = std.num.max(std.f64.floor(w*scale+0.5),1.0)
+    out[1] = std.num.max(std.f64.floor(h*scale+0.5),1.0)
+    for k in 2..9u64 { out[k] = QUALITY[i+k] }
+}
+
+test "the last level fits the pixel budget and leaves spray off" {
+    let out = [0.0f64; 9]
+    quality(4,1600.0,1000.0,2.0,mut out)
+    assert out[0] == 938.0 && out[1] == 586.0
+    assert out[2] == 190.0 && out[8] == 0.0
 }

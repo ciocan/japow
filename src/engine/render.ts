@@ -33,16 +33,6 @@ const SHADOW = 1024
 const PX = 121,
   PZ = 131
 
-/** Steps the governor moves through when a phone cannot hold 60 frames a second. `riders` is how many others to draw on a
- *  resort, with each of the models in crowd.ts, and `spray` how many of them throw snow. */
-export const LEVELS = [
-  { dpr: 2, pixels: 2.1e6, far: 330, detail: 1, flakes: 1, riders: [3, 7, 26], spray: 10 },
-  { dpr: 1.7, pixels: 1.5e6, far: 330, detail: 0.9, flakes: 1, riders: [2, 6, 28], spray: 7 },
-  { dpr: 1.45, pixels: 1.1e6, far: 280, detail: 0.75, flakes: 0.8, riders: [1, 5, 24], spray: 3 },
-  { dpr: 1.2, pixels: 0.8e6, far: 240, detail: 0.6, flakes: 0.6, riders: [0, 5, 17], spray: 0 },
-  { dpr: 1, pixels: 0.55e6, far: 190, detail: 0.5, flakes: 0.4, riders: [0, 3, 13], spray: 0 },
-]
-
 type Uniforms = Record<string, WebGLUniformLocation | null>
 interface Pass {
   p: WebGLProgram
@@ -57,6 +47,8 @@ export class Renderer {
   readonly gl: WebGL2RenderingContext
   readonly p: Record<string, Pass> = {}
   level = 0
+  private readonly settings: number
+  quality!: { far: number; detail: number; flakes: number; riders: number[]; spray: number }
   aspect = 1
   calls = 0
   tris = 0
@@ -107,6 +99,7 @@ export class Renderer {
     this.programs()
     this.terrain()
     this.models(game)
+    this.settings = game.reserve(9 * 8)
     this.drift = game.reserve(game.e.jp_drift_size())
     this.resize()
   }
@@ -353,12 +346,12 @@ export class Renderer {
   }
 
   resize() {
-    const l = LEVELS[this.level]
     const w = this.canvas.clientWidth || innerWidth,
-      h = this.canvas.clientHeight || innerHeight
-    const k = Math.min(devicePixelRatio || 1, l.dpr, Math.sqrt(l.pixels / (w * h)))
-    const cw = Math.max(Math.round(w * k), 1),
-      ch = Math.max(Math.round(h * k), 1)
+      h = this.canvas.clientHeight || innerHeight,
+      { e } = this.game
+    e.jp_quality(this.level, w, h, devicePixelRatio || 1, this.settings, 9)
+    const [cw, ch, far, detail, flakes, high, middle, low, spray] = new Float64Array(e.memory.buffer, this.settings, 9)
+    this.quality = { far, detail, flakes, riders: [high, middle, low], spray }
     if (this.canvas.width !== cw || this.canvas.height !== ch) {
       this.canvas.width = cw
       this.canvas.height = ch
@@ -469,7 +462,7 @@ export class Renderer {
     const gl = this.gl,
       f = game.uni,
       d = game.draws,
-      level = LEVELS[this.level]
+      level = this.quality
     this.calls = this.tris = 0
     this.far = level.far
     const p = game.picture
@@ -600,7 +593,7 @@ export class Renderer {
       { hill } = this
     if (!hill) return
     this.calls = this.tris = 0
-    const level = LEVELS[this.level]
+    const level = this.quality
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.frameBuffer)
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, game.uni, 0, FRAME_FLOATS)
     gl.enable(gl.DEPTH_TEST)

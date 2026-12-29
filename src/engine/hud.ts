@@ -1,7 +1,7 @@
 // The readout while riding: gates, score, flock, callouts, thumbs and the fox's trust. It changes up to sixty
 // times a second, so it writes to the elements in components/hud.tsx itself instead of going through React.
 
-import { E, RIDING, type GameEvent, type Readout } from './module'
+import { E, RIDING, type Game, type GameEvent, type Readout } from './module'
 
 /** Classes for the elements made here. */
 const BIRD = 'bird -mr-[9px] size-[26px] animate-hop'
@@ -124,6 +124,30 @@ function savedBest() {
   }
 }
 
+/** Read the numbers from Blood again after a memory change. */
+export class Meter {
+  private readonly at: number
+  constructor(private readonly game: Game) {
+    this.at = game.reserve(5 * 8)
+  }
+  private get data() {
+    return new Float64Array(this.game.e.memory.buffer, this.at, 5)
+  }
+  reset(best = 0) {
+    this.data.set([0, best])
+  }
+  frame(h: Readout, dt: number) {
+    const beaten = this.game.e.jp_meter(this.at, 5, h.score, h.speed, h.metres, dt)
+    const m = this.data
+    return { beaten, score: m[2], kmh: m[3], way: m[4] }
+  }
+  gates(h: Readout, top: number, best: number) {
+    this.game.e.jp_gate_records(this.at, 5, h.score, h.metres, h.gates, top, best)
+    const [points, metres, bestGates, newGates, newPoints] = this.data
+    return { points, metres, bestGates, newGates: !!newGates, newPoints: !!newPoints }
+  }
+}
+
 export class Hud {
   best = savedBest()
   top = saved('japow-gates')
@@ -132,7 +156,7 @@ export class Hud {
   private flocked = -1
   private paws = -1
   private combo = 0
-  private shown = 0
+  private readonly meter: Meter
   private trick: { name: string; points: number } | null = null
   private tips: string[] = []
   private readonly told: Record<number, number> = {}
@@ -145,7 +169,8 @@ export class Hud {
   private readonly hint = find('tip')
   private readonly fox = find('fox')
 
-  constructor(signal: AbortSignal) {
+  constructor(game: Game, signal: AbortSignal) {
+    this.meter = new Meter(game)
     this.hint.addEventListener('animationend', () => this.tip(), { signal })
     this.reset()
   }
@@ -155,7 +180,7 @@ export class Hud {
     this.gates.textContent = '0'
     this.tips = []
     this.trick = null
-    this.shown = 0
+    this.meter.reset()
     this.score = -1
     this.combo = 0
     this.calls.replaceChildren()
@@ -251,10 +276,7 @@ export class Hud {
       this.gates.textContent = String(h.gates)
       replay(this.gates)
     }
-    // Points roll up rather than jump.
-    this.shown += (h.score - this.shown) * (1 - Math.exp(-9 * dt))
-    if (h.score - this.shown < 1) this.shown = h.score
-    const score = Math.floor(this.shown)
+    const { score } = this.meter.frame(h, dt)
     if (score !== this.score) {
       this.score = score
       this.tally.textContent = score.toLocaleString('en')
@@ -300,24 +322,15 @@ export class Hud {
 
   /** Close the run: keep its records and say how it went. */
   result(h: Readout): Result {
-    const points = Math.floor(h.score),
-      { gates } = h
-    const result = {
-      gates,
-      points,
-      metres: Math.floor(h.metres),
-      trick: this.trick?.name ?? 'None yet',
-      newGates: gates > this.top,
-      bestGates: Math.max(gates, this.top),
-      newPoints: points > this.best,
-    }
+    const { gates } = h,
+      result = { gates, trick: this.trick?.name ?? 'None yet', ...this.meter.gates(h, this.top, this.best) }
     if (result.newGates) {
       this.top = gates
       save('japow-gates', gates)
     }
     if (result.newPoints) {
-      this.best = points
-      save('japow-best', points)
+      this.best = result.points
+      save('japow-best', result.points)
     }
     return result
   }

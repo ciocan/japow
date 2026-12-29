@@ -125,3 +125,84 @@ test "the retry delay belongs only to the last fall" {
     assert hints(s,0) == 1
     assert fresh_run(mut s) == 6 && hints(s,0) == 0
 }
+
+// Which actions the page can offer now. A resort opens above the mountain and never returns to the title.
+const SCREEN_LOADING: u32 = 0
+const SCREEN_TITLE: u32 = 1
+const SCREEN_RIDING: u32 = 2
+const SCREEN_PAUSED: u32 = 3
+const SCREEN_ABOVE: u32 = 4
+const SCREEN_OVER: u32 = 5
+const CAN_RIDE: u32 = 1
+const CAN_HOME: u32 = 2
+const CAN_PAUSE: u32 = 4
+const CAN_RESUME: u32 = 8
+const CAN_LOOK: u32 = 16
+const CAN_DROP: u32 = 32
+const CAN_JOIN: u32 = 64
+
+@export("jp_actions")
+pub fn actions(screen: u32, resort: u32) -> u32 {
+    if screen == SCREEN_TITLE { return CAN_RIDE | CAN_JOIN }
+    if screen == SCREEN_RIDING { return if resort != 0 { CAN_PAUSE | CAN_LOOK } else { CAN_PAUSE } }
+    if screen == SCREEN_ABOVE { return CAN_DROP | CAN_RESUME }
+    if screen == SCREEN_PAUSED { return if resort != 0 { CAN_RESUME } else { CAN_RESUME | CAN_HOME | CAN_RIDE } }
+    if screen == SCREEN_OVER { return CAN_RIDE | CAN_HOME }
+    0
+}
+
+test "a second tap cannot start another run and a resort stays on its own mountain" {
+    assert (actions(SCREEN_RIDING,0) & CAN_RIDE) == 0
+    assert (actions(SCREEN_RIDING,1) & CAN_LOOK) != 0
+    assert (actions(SCREEN_PAUSED,1) & CAN_HOME) == 0
+    assert (actions(SCREEN_PAUSED,0) & CAN_HOME) != 0
+    assert (actions(SCREEN_ABOVE,1) & CAN_DROP) != 0
+}
+
+// Playtest builds measure time past the lean that starts to wear the edge.
+// Keep a second count for the parts of a run with at least five birds.
+@export("jp_spell")
+pub fn spell(mut times: [f64], lean: f64, flock: u32, dt: f64) {
+    let deep = std.f64.abs(lean) > 0.79
+    times[0] += dt
+    if deep { times[1] += dt }
+    if flock >= 5 {
+        times[2] += dt
+        if deep { times[3] += dt }
+    }
+}
+
+// Both readouts show the score rolling up. Only the exact score can beat a record.
+@export("jp_meter")
+pub fn meter(mut m: [f64], score: f64, speed: f64, metres: f64, dt: f64) -> u32 {
+    m[0] += (score-m[0])*(1.0-std.f64.exp(-9.0*dt))
+    if score-m[0] < 1.0 { m[0] = score }
+    m[2] = std.f64.floor(m[0])
+    m[3] = kmh(speed)
+    m[4] = std.f64.floor(std.num.min(metres/GREAT_M.to_f64(),1.0)*500.0+0.5)/5.0
+    if m[1] > 0.0 && score > m[1] {
+        m[1] = 0.0
+        return 1
+    }
+    0
+}
+
+@export("jp_gate_records")
+pub fn gate_records(mut m: [f64], score: f64, metres: f64, gates: f64, top: f64, best: f64) {
+    m[0] = std.f64.floor(score)
+    m[1] = std.f64.floor(metres)
+    m[2] = std.num.max(gates,top)
+    m[3] = if gates > top { 1.0 } else { 0.0 }
+    m[4] = if m[0] > best { 1.0 } else { 0.0 }
+}
+
+test "a record is announced once even while the score is rolling up" {
+    let m = [0.0f64,100.0,0.0,0.0,0.0]
+    assert meter(mut m,100.0,10.0,600.0,0.016) == 0
+    assert meter(mut m,101.0,10.0,600.0,0.016) == 1
+    assert m[2] < 100.0 && m[3] == 36.0 && m[4] == 50.0
+    assert meter(mut m,102.0,10.0,1350.0,0.016) == 0 && m[4] == 100.0
+    gate_records(mut m,102.75,1350.8,4.0,5.0,102.0)
+    assert m[0] == 102.0 && m[1] == 1350.0 && m[2] == 5.0
+    assert m[3] == 0.0 && m[4] == 0.0
+}
