@@ -1,14 +1,30 @@
 namespace japow
 
+// One bit per slot in either pool. Visiting the low bits first keeps the old blending order,
+// even when a burst has wrapped around the end of the pool.
+@repr(C)
+pub struct Active { words: [u64;18] }
+
+pub fn Active.clear(mut a: Active) { a.words = [0u64;18] }
+
+priv fn Active.mark(mut a: Active, slot: u64) {
+    a.words[slot/64] = a.words[slot/64] | (1u64 << (slot%64))
+}
+
 pub fn Game.puff(mut g: Game, p: V3, v: V3, life: f32, size: f32, grow: f32, kind: f32) {
+    // Every burst starts with positive life. Only drift retires slots.
     let one = Puff { p, v, age: 0.0, life, size, grow, seed: g.rand(), kind }
     // The snow of the others must not push out the player's own.
     if g.others.busy != 0 {
-        g.others.puffs[g.others.n % OTHER_PUFFS] = one
+        let slot = g.others.n % OTHER_PUFFS
+        g.others.puffs[slot] = one
+        g.others.active.mark(slot)
         g.others.n += 1
         return
     }
-    g.puffs[g.nputs % PUFFS] = one
+    let slot = g.nputs % PUFFS
+    g.puffs[slot] = one
+    g.active.mark(slot)
     g.nputs += 1
 }
 
@@ -102,30 +118,65 @@ pub fn Game.throw_snow(mut g: Game, dt: f32) {
     }
 }
 
-pub fn Game.drift(mut g: Game, dt: f32) { drift_all(mut g.puffs, dt) }
+pub fn Game.drift(mut g: Game, dt: f32) { drift_all(mut g.puffs, mut g.active, dt) }
 
 /// Let snow in the air move on.
-pub fn drift_all(mut puffs: [Puff], dt: f32) {
+pub fn drift_all(mut puffs: [Puff], mut active: Active, dt: f32) {
     let breeze = v3(0.8, 0.1, 0.5)
     let slow = std.f32.exp(-2.3 * dt)
     let light = std.f32.exp(-0.7 * dt)
-    for p in mut puffs {
-        if p.age >= p.life { continue }
-        p.age += dt
-        if p.kind == 1.0 {
-            p.v = p.v.mul(light)
-            p.v.y -= 8.5 * dt
-        } else if p.kind == 3.0 {
-            // Fine snow stops almost at once in the air, and the heavier part of it falls.
-            p.v = breeze.add(p.v.sub(breeze).mul(std.f32.exp(-3.4 * dt)))
-            p.v.y -= 6.0 * dt
-        } else if p.kind == 0.0 {
-            p.v = breeze.add(p.v.sub(breeze).mul(slow))
-            p.v.y -= 1.1 * dt
-        } else {
-            p.v = p.v.mul(slow)
+    let heavy = std.f32.exp(-3.4 * dt)
+    for i in 0..active.words.len() {
+        let live = active.words[i]
+        if live == 0 { continue }
+        let bits = live
+        while bits != 0 {
+            let bit = std.u64.trailing_zeros(bits)
+            let slot = i*64+bit
+            drift_one(mut puffs[slot], dt, breeze, slow, light, heavy)
+            if puffs[slot].age >= puffs[slot].life {
+                live = live ^ (1u64 << bit)
+            }
+            bits = std.u64.clear_lowest(bits)
         }
-        p.p = p.p.madd(p.v, dt)
-        p.size = max(p.size + p.grow * dt * (1.0 - 0.6 * p.age / p.life), 0.004)
+        active.words[i] = live
     }
+}
+
+priv fn drift_one(mut p: Puff, dt: f32, breeze: V3, slow: f32, light: f32, heavy: f32) {
+    p.age += dt
+    if p.kind == 1.0 {
+        p.v = p.v.mul(light)
+        p.v.y -= 8.5 * dt
+    } else if p.kind == 3.0 {
+        // Fine snow stops almost at once in the air, and the heavier part of it falls.
+        p.v = breeze.add(p.v.sub(breeze).mul(heavy))
+        p.v.y -= 6.0 * dt
+    } else if p.kind == 0.0 {
+        p.v = breeze.add(p.v.sub(breeze).mul(slow))
+        p.v.y -= 1.1 * dt
+    } else {
+        p.v = p.v.mul(slow)
+    }
+    p.p = p.p.madd(p.v, dt)
+    p.size = max(p.size + p.grow * dt * (1.0 - 0.6 * p.age / p.life), 0.004)
+}
+
+test "snow visits both ends of a word and retires a slot before reuse" {
+    let a = Active { words: [0u64;18] }
+    let p = [Puff.default(); 1100]
+    for i in [0u64,63,64,1099] {
+        a.mark(i)
+        p[i].life = 0.1
+    }
+    drift_all(mut p,mut a,0.05)
+    assert a.words[0] == 1 + (1u64 << 63)
+    assert p[63].age == 0.05 && p[64].age == 0.05 && p[1099].age == 0.05
+    drift_all(mut p,mut a,0.05)
+    for w in a.words { assert w == 0 }
+    a.mark(0)
+    a.mark(0)
+    assert a.words[0] == 1
+    a.clear()
+    assert a.words[0] == 0
 }

@@ -16,10 +16,17 @@ The target is 60 frames a second on a phone. Keep resort code out of the main ru
 
 The draw counts were unchanged. In a separate local Bun test, five reads of each decompressed map took a median of 500 then 395 ms for Rusutsu and 152 then 115 ms for Hirafu. This includes the survey and shadows. It excludes fetch, gzip and drawing. The numbers are from a Mac.
 
+## Done in the third phase
+
+- Blood visits the live snow slots in order. Each pool still holds 1,100. Reused slots, expired bursts and new starts matched the old module. Trees and props keep their order too. Only props with a draw or a shadow reach the second pass. Distant trees get a test for the whole crown after the test for their square.
+- The ride skips groups of eight walls at a time. It checks each new group against the position after any collision. The page reuses the space for track and spray transfers and the empty list of events.
+- The ride agreed over 106,311 replay frames. A separate comparison of 5,400 frames on the run and both resorts matched uniforms, draw counts, instances and snow byte for byte. It included starts by houses and bursts filling all 1,100 slots.
+
+A local Bun loop compared the two builds in alternating order after warmup. With no other riders' snow, drifting and placing it took about 0.05 microseconds per step, down from 1.16. With a burst every 25 steps it took 1.15, down from 2.59. With a burst every step it stayed near 5. These times exclude rendering.
+
 ## Shorten a frame
 
-1. **Check the cost of the picture.** On a phone, compare the cost of the shadows, ground, powder and flakes at fixed detail. Try drawing consecutive skyline sectors together. Count the bytes and calls for the trail and the near patch. Check the edges of the patch after a jump and a new start.
-2. **Measure loops already in Blood.** Compare busy and empty particle pools and check the wall scan near buildings. Keep the order of collisions and random draws. Replay the same recorded rides before and after.
+On a phone, compare the cost of the shadows, ground, powder and flakes at fixed detail. Try drawing consecutive skyline sectors together. Count the bytes and calls for the trail and the near patch. Check the edges of the patch after a jump and a new start.
 
 ## Fit the phone with Safari open
 

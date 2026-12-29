@@ -83,7 +83,7 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
     g.nputs = 0
     g.nevents = 0
     for i in 0..BIRDS { g.birds[i] = Bird.default() }
-    for i in 0..PUFFS { g.puffs[i] = Puff.default() }
+    g.active.clear()
     g.others.clear()
     for i in 0..STRIPS {
         g.grove.n[i] = 0
@@ -517,7 +517,8 @@ priv fn Game.place(mut g: Game, mut inst: [f32], mut draws: [i32], org: V3, far:
     let ky = sqrt(1.0 + c.tall * c.tall)
     let counts = [0u32; 48]
     let casters = [0u32; 16]
-    // Bits 0..7 hold model * 3 + lod + 1 when visible; bit 8 marks a shadow caster.
+    // The low nine bits hold the model, detail and shadow flag. Pack only the props that have a draw.
+    let used: u64 = 0
     for slot in 0..STRIPS {
         for i in 0..g.grove.n[slot].to_u64() {
             let o = slot * PER + i
@@ -537,7 +538,10 @@ priv fn Game.place(mut g: Game, mut inst: [f32], mut draws: [i32], org: V3, far:
                 tag = tag | 256
                 casters[p.kind.to_u64()] += 1
             }
-            g.lods[o] = tag
+            if tag != 0 {
+                g.lods[used] = (o.to_u32() << 9) | tag
+                used += 1
+            }
         }
     }
     for b in g.birds {
@@ -563,26 +567,22 @@ priv fn Game.place(mut g: Game, mut inst: [f32], mut draws: [i32], org: V3, far:
         for i in 0..ALL_BINS { draws[D_COUNTS + i] = 0 }
         return
     }
-    for slot in 0..STRIPS {
-        for i in 0..g.grove.n[slot].to_u64() {
-            let o = slot * PER + i
-            let tag = g.lods[o]
-            if tag == 0 { continue }
-            let p = g.grove.all[o]
-            let q = p.p.sub(org)
-            let seed = p.yaw - floor(p.yaw)
-            // Things laid along a slope send its tilt where trees send their shake.
-            let shake = if (p.kind >= RAIL && p.kind <= LIP) || p.kind == CAT || p.kind == FENCE { p.tilt } else { p.shake }
-            if (tag & 255) != 0 {
-                let b = ((tag & 255) - 1).to_u64()
-                put_inst(mut inst, place[b], q, p.scale, p.yaw, p.glow, shake, seed)
-                place[b] += 1
-            }
-            if (tag & 256) != 0 {
-                let b = BINS + p.kind.to_u64()
-                put_inst(mut inst, place[b], q, p.scale, p.yaw, p.glow, shake, seed)
-                place[b] += 1
-            }
+    for i in 0..used {
+        let tag = g.lods[i]
+        let p = g.grove.all[(tag >> 9).to_u64()]
+        let q = p.p.sub(org)
+        let seed = p.yaw - floor(p.yaw)
+        // Things laid along a slope send its tilt where trees send their shake.
+        let shake = if (p.kind >= RAIL && p.kind <= LIP) || p.kind == CAT || p.kind == FENCE { p.tilt } else { p.shake }
+        if (tag & 255) != 0 {
+            let b = ((tag & 255) - 1).to_u64()
+            put_inst(mut inst, place[b], q, p.scale, p.yaw, p.glow, shake, seed)
+            place[b] += 1
+        }
+        if (tag & 256) != 0 {
+            let b = BINS + p.kind.to_u64()
+            put_inst(mut inst, place[b], q, p.scale, p.yaw, p.glow, shake, seed)
+            place[b] += 1
         }
     }
     for i in 0..BIRDS {
@@ -599,34 +599,38 @@ priv fn Game.place(mut g: Game, mut inst: [f32], mut draws: [i32], org: V3, far:
 }
 
 priv fn Game.place_puffs(mut g: Game, mut puffs: [f32], mut draws: [i32], org: V3) {
-    draws[D_PUFFS] = g.cam.place(g.puffs, mut puffs, org, g.r.v).to_i32()
+    draws[D_PUFFS] = g.cam.place(g.puffs, g.active, mut puffs, org, g.r.v).to_i32()
 }
 
 /// Write the snow in the air that is in front of the lens, and say how much. `v` is how fast the lens moves.
-pub fn Camera.place(c: Camera, from: [Puff], mut puffs: [f32], org: V3, v: V3) -> u64 {
+pub fn Camera.place(c: Camera, from: [Puff], active: Active, mut puffs: [f32], org: V3, v: V3) -> u64 {
     let n: u64 = 0
-    for p in from {
-        if p.age >= p.life { continue }
-        let d = p.p.sub(c.p)
-        if d.dot(c.f) < 0.15 { continue }
-        let t = p.age / p.life
-        let o = n * 12
-        let q = p.p.sub(org)
-        puffs[o] = q.x
-        puffs[o + 1] = q.y
-        puffs[o + 2] = q.z
-        puffs[o + 3] = p.size
-        puffs[o + 4] = t
-        puffs[o + 5] = p.seed
-        puffs[o + 6] = p.kind
-        puffs[o + 7] = 0.0
-        // How it moves past the lens, for the blur of the shutter.
-        let past = p.v.sub(v)
-        puffs[o + 8] = past.x
-        puffs[o + 9] = past.y
-        puffs[o + 10] = past.z
-        puffs[o + 11] = 0.0
-        n += 1
+    for i in 0..active.words.len() {
+        let bits = active.words[i]
+        while bits != 0 {
+            let p = from[i*64+std.u64.trailing_zeros(bits)]
+            bits = std.u64.clear_lowest(bits)
+            let d = p.p.sub(c.p)
+            if d.dot(c.f) < 0.15 { continue }
+            let t = p.age / p.life
+            let o = n * 12
+            let q = p.p.sub(org)
+            puffs[o] = q.x
+            puffs[o + 1] = q.y
+            puffs[o + 2] = q.z
+            puffs[o + 3] = p.size
+            puffs[o + 4] = t
+            puffs[o + 5] = p.seed
+            puffs[o + 6] = p.kind
+            puffs[o + 7] = 0.0
+            // How it moves past the lens, for the blur of the shutter.
+            let past = p.v.sub(v)
+            puffs[o + 8] = past.x
+            puffs[o + 9] = past.y
+            puffs[o + 10] = past.z
+            puffs[o + 11] = 0.0
+            n += 1
+        }
     }
     n
 }

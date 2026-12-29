@@ -252,6 +252,8 @@ export interface Replayed {
   frames: number // how many of the recording's frames it took
 }
 
+const NO_EVENTS: readonly GameEvent[] = Object.freeze([])
+
 export class Game {
   readonly e: Exports
   private readonly at = {} as Record<BufferName, number>
@@ -261,6 +263,8 @@ export class Game {
   private about = 0
   private map?: Resort
   private guest = 0 // room for what the page says about the others, and then for their snow
+  private cuts!: Floats
+  private spray!: Floats
   uni!: Floats
   picture!: Floats
   inst!: Floats
@@ -302,6 +306,10 @@ export class Game {
     const buffer = this.e.memory.buffer
     if (this.seen === buffer) return
     this.seen = buffer
+    if (this.guest) {
+      this.cuts = new Float32Array(buffer, this.guest, PIECE * PIECES)
+      this.spray = new Float32Array(buffer, this.guest + this.cuts.byteLength, OTHER_PUFFS * 12)
+    }
     const view = (name: BufferName) => new Float32Array(buffer, this.at[name], SIZES[name])
     this.uni = view('uni')
     this.picture = view('picture')
@@ -370,6 +378,7 @@ export class Game {
     this.e.blood_free(at, bytes)
     this.about = this.alloc(14 * 4)
     this.guest = this.alloc((PIECE * PIECES + OTHER_PUFFS * 12) * 4)
+    this.seen = undefined // A new staging area can fit without growing memory.
     this.setHill(r, r.start.x, r.start.z, r.start.dir)
     this.refresh()
   }
@@ -425,7 +434,7 @@ export class Game {
 
   /** Cut pieces of the others' tracks, after a frame. Returns a bit for each that was cut. The others have to wait. */
   otherTracks(pieces: ArrayLike<number>[] | Float32Array) {
-    const to = new Float32Array(this.e.memory.buffer, this.guest, PIECE * PIECES)
+    const to = this.cuts
     if (pieces instanceof Float32Array) to.set(pieces)
     else pieces.forEach((p, i) => to.set(p, i * PIECE))
     const { trail, draws } = this.at
@@ -442,14 +451,13 @@ export class Game {
 
   clouds(data: Float32Array, dt: number) {
     // This part of the staging area gets its final contents from otherPuffs later in the same step.
-    const at = this.guest + PIECE * PIECES * 4
-    new Float32Array(this.e.memory.buffer, at, OTHER_PUFFS * 12).set(data)
-    this.e.jp_clouds(this.state, at, data.length, dt)
+    this.spray.set(data)
+    this.e.jp_clouds(this.state, this.spray.byteOffset, data.length, dt)
   }
 
   /** Let one of the others throw snow. `who` and `burst` are as in game/others.blood. */
   otherSnow(who: ArrayLike<number>, dt: number, burst = 0) {
-    new Float32Array(this.e.memory.buffer, this.guest, who.length).set(who)
+    this.cuts.set(who)
     this.e.jp_other_snow(this.state, this.guest, who.length, dt, burst)
   }
 
@@ -694,9 +702,14 @@ export class Game {
 
   /** This frame's events. */
   get events() {
-    const n = this.uni[U.hud + 11],
-      out: GameEvent[] = []
-    for (let i = 0; i < n; i++) out.push([...this.uni.subarray(U.events + i * 4, U.events + i * 4 + 4)] as GameEvent)
+    const u = this.uni,
+      n = u[U.hud + 11]
+    if (!n) return NO_EVENTS
+    const out: GameEvent[] = []
+    for (let i = 0; i < n; i++) {
+      const o = U.events + i * 4
+      out.push([u[o], u[o + 1], u[o + 2], u[o + 3]])
+    }
     return out
   }
 }

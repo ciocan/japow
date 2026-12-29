@@ -16,6 +16,7 @@ pub struct Others {
     busy: u32           // 1 while they throw snow, which then goes to `puffs` here
     rng: u32
     n: u64
+    active: Active
     puffs: [Puff; 1100]
 }
 
@@ -23,7 +24,7 @@ pub fn Others.clear(mut o: Others) {
     o.busy = 0
     o.rng = 2654435769
     o.n = 0
-    for i in 0..OTHER_PUFFS { o.puffs[i] = Puff.default() }
+    o.active.clear()
 }
 
 priv fn whole(list: [f32]) -> bool {
@@ -111,8 +112,8 @@ pub fn other_snow(mut g: Game, who: [f32], dt: f32, burst: u32) {
 @export("jp_other_puffs")
 pub fn other_puffs(mut g: Game, dt: f32, mut puffs: [f32]) -> u32 {
     if puffs.len() < OTHER_PUFFS * 12 || !std.f32.is_finite(dt) { return 0 }
-    drift_all(mut g.others.puffs, clamp(dt, 0.0, 0.05))
-    g.cam.place(g.others.puffs, mut puffs, g.corner(), g.r.v).to_u32()
+    drift_all(mut g.others.puffs, mut g.others.active, clamp(dt, 0.0, 0.05))
+    g.cam.place(g.others.puffs, g.others.active, mut puffs, g.corner(), g.r.v).to_u32()
 }
 
 // Keep the order of the single-board calls, including the other riders' random draws.

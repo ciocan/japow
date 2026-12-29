@@ -95,6 +95,19 @@ describe('the lists from the resort module', () => {
     expect([...scene.counts]).toEqual([0, 1, 0, 2])
   })
 
+  test('a distant crown can reach the picture even when its trunk is outside', async () => {
+    const scene = new Scenery(await WebAssembly.instantiate(scenery), tiny)
+    const f = new Float32Array(UNI)
+    // All three share a square. The view covers x from 5 to 7, past every trunk.
+    f[U.view] = 1
+    f[U.view + 12] = -6
+    f[U.view + 15] = 1
+    scene.look(f)
+    expect(scene.trees(300, 1, true)).toBe(2)
+    expect([scene.list[0], scene.list[INST]]).toEqual([2, 3])
+    expect(scene.nearby(0, 12)).toHaveLength(21)
+  })
+
   test('a crowded square stops at the end of each buffer and the next picture starts empty', async () => {
     const n = 15_000
     const trees = {

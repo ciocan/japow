@@ -229,6 +229,7 @@ pub struct Game {
     cam: Camera
     fox: Fox
     birds: [Bird; 64]
+    active: Active
     puffs: [Puff; 1100]
     events: [f32; 48]
     lods: [u32; 3584]
