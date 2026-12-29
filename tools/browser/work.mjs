@@ -14,8 +14,7 @@ async (page) => {
     p.on('pageerror', (e) => problems.push(e.message))
     if (!timed) await p.addInitScript(() => {
       const proto = WebAssembly.Instance.prototype
-      const timed = globalThis.JAPOW_TIMING === true
-  const original = Object.getOwnPropertyDescriptor(proto, 'exports')
+      const original = Object.getOwnPropertyDescriptor(proto, 'exports')
       const cache = new WeakMap()
       Object.defineProperty(proto, 'exports', {
         ...original,

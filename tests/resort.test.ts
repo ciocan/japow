@@ -145,6 +145,16 @@ describe('the map file', () => {
       expect(map.sky).toEqual(Uint8Array.from({ length: 20 }, (_, j) => (j % 5) * 2 + Math.floor(j / 5) * 3))
     }
   })
+  test('the summit shares the survey and can be read twice from the same bytes', () => {
+    const peak = { ...tiny.far, heights: Int16Array.of(-32768, 0, 32767, -1), wood: Uint8Array.of(9, 15, 0, 3) }
+    const bytes = writeResort({ ...tiny, peak }).buffer
+    for (let i = 0; i < 2; i++) {
+      const map = readResort(bytes)
+      expect(map.peak?.heights).toEqual(peak.heights)
+      expect(map.peak?.wood).toEqual(peak.wood)
+      expect(map.peak?.heights.buffer === map.heights.buffer).toBe(true)
+    }
+  })
   test('rejects a forest with more or fewer trees than its squares', () => {
     for (const n of [2, 4]) {
       const bytes = writeResort(tiny)

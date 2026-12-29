@@ -2,6 +2,12 @@
 
 The target is 60 frames a second on a phone. Keep resort code out of the main run. See the [engine review](engine-review.md) for all parts of the game and the [Blood package review](blood-packages.md) for the GPU options.
 
+## Fit the phone with Safari open
+
+- [x] Keep the lift button clear of the jump hint. Hide the hints while the player can skip the lift.
+- [x] At 844 by 280, keep the choices, instructions and best score visible on the title. Make room for the name field below the mountain summary.
+- [x] Keep the small map and buttons clear of the rings. On very short resort screens the title teaches the gestures and the rings have no captions. The browser check needs a Playwright page with touch enabled to see the rings.
+
 ## Done in the second phase
 
 - The survey now restores both 16 bit planes, the sparse sky and all the trees in Blood. Reading a map leaves the file intact. The checked layers and trees matched the previous reader on both resorts.
@@ -14,7 +20,7 @@ The target is 60 frames a second on a phone. Keep resort code out of the main ru
 | Rusutsu              |                     306 |    73 |             139,199 |  51,883 |
 | Hirafu               |                     295 |    72 |             156,901 | 126,274 |
 
-The draw counts were unchanged. In a separate local Bun test, five reads of each decompressed map took a median of 500 then 395 ms for Rusutsu and 152 then 115 ms for Hirafu. This includes the survey and shadows. It excludes fetch, gzip and drawing. The numbers are from a Mac.
+Draw counts stayed within 0.1 per frame. In a separate local Bun test, five reads of each decompressed map took a median of 500 then 395 ms for Rusutsu and 152 then 115 ms for Hirafu. This includes the survey and shadows. It excludes fetch, gzip and drawing. The numbers are from a Mac.
 
 ## Done in the third phase
 
@@ -24,22 +30,38 @@ The draw counts were unchanged. In a separate local Bun test, five reads of each
 
 A local Bun loop compared the two builds in alternating order after warmup. With no other riders' snow, drifting and placing it took about 0.05 microseconds per step, down from 1.16. With a burst every 25 steps it took 1.15, down from 2.59. With a burst every step it stayed near 5. These times exclude rendering.
 
-## Shorten a frame
-
-On a phone, compare the cost of the shadows, ground, powder and flakes at fixed detail. The near patch still uploads 32,768 bytes per frame at full detail. Measure a smaller update against the cost of more calls. Check the edges of the patch after a jump and a new start.
-
-## Fit the phone with Safari open
-
-- [x] Keep the lift button clear of the jump hint. Hide the hints while the player can skip the lift.
-- [x] At 844 by 280, keep the choices, instructions and best score visible on the title. Make room for the name field below the mountain summary.
-- [x] Keep the small map and buttons clear of the rings. On very short resort screens the title teaches the gestures and the rings have no captions. The browser check needs a Playwright page with touch enabled to see the rings.
-
 ## Done in the fourth phase
 
 - The GLSL lives in [shaders/](../src/engine/shaders/). The map, roads and distant terrain load with the resort. Explicit variants select the patch, sky, shadows and riders. The page no longer searches the source text to change a shader.
 - Blood joins consecutive sectors of the skyline. A test compared every degree of heading with the original mask. Looking down now takes one draw for the 24 sectors. The summit has its own mesh.
 - In the same opening view, Rusutsu went from 25.4 to 16.4 draws per frame alone and from 59.5 to 50.5 with 36 named riders. Hirafu went from 24.9 to 15.9 and from 59.6 to 50.6. For one fixed frame on each mountain and one on the main run, all pixels matched the previous shaders and separate draws at 844 by 390 in Chrome. The comparison restored the wind and snow between draws.
 - The [WebGPU experiment](../tools/browser/compute.mjs) stays outside the game. It compares a sample of 4,096 trees with Blood and checks 1,100 snow samples. See the [package review](blood-packages.md).
+
+## Final checks
+
+The reader used a separate loop for the summit at Hirafu. It now uses the same Blood decoder as the larger layers. All 53,361 signed heights matched the old reader byte for byte. The map can be read twice from the same buffer.
+
+The [production check](../tools/browser/production.mjs) used a fresh browser page against the local preview. All nine views passed. The test opened each mountain, started a ride, paused and resumed with a working WebGL canvas. The main run loaded only the ride module. The local leaderboard accepted a recorded ride and rejected a false score. It kept the saved name after a reload and the game still ran with the server out of reach.
+
+Two local pages joined and left each resort. The iPhone 14 simulator ran eight views in each orientation on iOS 27.3. Safari had 390 by 699 pixels and 844 by 280 pixels with the tabs showing. A separate touch test steered, jumped, paused and resumed. These checks cover behaviour and layout. Sustained 60 frames a second on a physical phone remains unverified.
+
+### What changed on the Mac
+
+The samples below use 60 steps at full detail in Chrome, with 36 named riders at each resort. The first column of each pair is from before the batching and culling work. Times are milliseconds for the CPU step, excluding drawing. The last column is the reserved memory of the ride module, unchanged between samples. The survey, graphics buffers and page have their own memory.
+
+| Ride     | Draws before | Draws after | Median before | Median after | 99th before | 99th after | Ride MiB |
+| -------- | -----------: | ----------: | ------------: | -----------: | ----------: | ---------: | -------: |
+| Main run |         46.2 |        46.2 |           0.3 |          0.2 |         1.0 |        1.3 |    22.56 |
+| Rusutsu  |         60.2 |        50.5 |           0.8 |          0.5 |         2.2 |        1.2 |    67.13 |
+| Hirafu   |         59.8 |        50.6 |           0.8 |          0.8 |         1.8 |        1.8 |    35.75 |
+
+The ride binary shrank from 448,289 to 443,902 bytes. The separately loaded resort binary grew from 151,230 to 160,253 bytes. Those sizes are before compression.
+
+The final sample sent 35,145 buffer bytes per frame at Rusutsu and 122,686 at Hirafu. Those figures exclude the trail and patch textures. The main run's slowest step rose by 0.3 ms in this sample. Hirafu's step times stayed flat. One short sample can show a difference in work more reliably than a difference in elapsed time. The 99th percentile here is a single step.
+
+## Shorten a frame
+
+On a phone, compare the cost of the shadows, ground, powder and flakes at fixed detail. The near patch still uploads 32,768 bytes per frame at full detail. Measure a smaller update against the cost of more calls. Check the edges of the patch after a jump and a new start.
 
 ## How to compare
 

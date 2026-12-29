@@ -15,6 +15,7 @@ class Survey {
   readonly work = new Workspace()
   readonly at: number
   readonly heights: Uint16Array
+  readonly peak?: Resort['peak']
   readonly across: Int16Array
   readonly groom: Uint8Array
   readonly sky: Uint8Array
@@ -49,6 +50,7 @@ class Survey {
       result = slot(Float64Array, 3),
       height = slot(Uint16Array, n),
       across = slot(Int16Array, full ? n : 0),
+      summit = slot(Int16Array, 'wood' in trees && full?.peak ? full.peak.heights.length : 0),
       groom = slot(Uint8Array, full ? n : 0),
       sky = slot(Uint8Array, full ? n : 0),
       shade = slot(Uint8Array, n),
@@ -95,6 +97,12 @@ class Survey {
         packed = new Uint8Array(buffer, this.scratch, this.room)
       e.jp_stretch(this.heights.byteOffset, n, cols)
       e.jp_stretch(this.across.byteOffset, n, cols)
+      if (full.peak) {
+        const heights = summit()
+        heights.set(full.peak.heights)
+        e.jp_stretch(heights.byteOffset, heights.length, full.peak.cols)
+        this.peak = { ...full.peak, heights }
+      }
       packed.set(full.sky)
       e.jp_expand(this.scratch, full.sky.length, cols, this.sky.byteOffset, n, trees.tight)
       packed.set(trees.count)
@@ -254,6 +262,7 @@ export function assemble(map: Packed): Resort {
     groom,
     shade,
     sky: s.sky,
+    peak: s.peak,
     sun: s.light(),
     trees: { x: forest.subarray(0, n), z: forest.subarray(n, 2 * n), tall: forest.subarray(2 * n), kind },
   }

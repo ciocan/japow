@@ -203,16 +203,6 @@ function squeeze<T extends Uint16Array | Int16Array | Uint8Array>(v: T, cols: nu
   return out
 }
 
-/** Undo `squeeze`, in place. */
-function stretch<T extends Uint16Array | Int16Array | Uint8Array>(v: T, cols: number): T {
-  for (let o = 1; o < v.length; o++) {
-    const left = o % cols ? v[o - 1] : 0,
-      above = o >= cols ? v[o - cols] : 0
-    v[o] += left + above - (left && above ? v[o - cols - 1] : 0)
-  }
-  return v
-}
-
 /** Quarters of a metre from the edge of the map. */
 const at = (v: number, from: number) => Math.round((v - from) * PARTS)
 
@@ -332,7 +322,7 @@ export function readResort(file: ArrayBuffer): Resort {
     far: head.far.wooded
       ? { ...head.far, heights: farHeights.slice(), wood: wooded[0].slice() }
       : { ...head.far, heights: farHeights.slice() },
-    peak: head.peak && { ...head.peak, heights: stretch(wooded[1].slice(), head.peak.cols), wood: wooded[2].slice() },
+    peak: head.peak && { ...head.peak, heights: wooded[1], wood: wooded[2].slice() },
   }
   return assemble(r)
 }
