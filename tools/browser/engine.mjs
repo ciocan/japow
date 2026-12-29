@@ -65,6 +65,34 @@ async (page) => {
       await shows('riding')
       await page.waitForFunction(() => window.japow.game.hud.speed > 1)
       await check(name)
+      // Move to the first lift with a straight run into the queue. Ride the actual clock and cable.
+      const boarded = await page.evaluate(() => {
+        const {game, renderer, step, input} = window.japow
+        const {line, gauge} = game.map.lifts[0]
+        const dir = Math.atan2(line.at(-3) - line[0], line[2] - line.at(-1))
+        const x = line[0] + Math.cos(dir) * gauge / 2, z = line[2] + Math.sin(dir) * gauge / 2
+        game.startHill(x - 2 * Math.sin(dir), z + 2 * Math.cos(dir), dir)
+        renderer.hill.scenery.reset()
+        const take = input.take
+        input.take = () => {
+          const h = game.hud
+          const a = Math.atan2(x + Math.sin(dir) * 24 - h.x, h.z - z + Math.cos(dir) * 24) - h.dir
+          return {steer: Math.max(-1, Math.min(1, Math.atan2(Math.sin(a), Math.cos(a)) * 2)), hold: h.speed > 2.5 ? 2 : 0, flags: 0}
+        }
+        try {
+          for (let i = 0; i < 2400 && game.hud.chair < 0; i++) step(1 / 60)
+        } finally {
+          input.take = take
+        }
+        return game.hud.chair >= 0 && game.aboard >= 0
+      })
+      if (!boarded) problems.push(`could not board at ${name}`)
+      else {
+        await page.waitForSelector('#skip')
+        await check(name + '-chair')
+        await page.click('#skip')
+        await page.waitForFunction(() => window.japow.game.hud.chair < 0, null, {timeout: 40000})
+      }
       await page.keyboard.press('o')
       await shows('above')
       await page.keyboard.press('Tab')

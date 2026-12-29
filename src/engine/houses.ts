@@ -1,6 +1,7 @@
 // The hotels and houses around a real mountain, built up from their outlines. Colours and heights come from photos, see
 // docs/resorts/rusutsu.md.
 
+import { Workspace } from './resort-module'
 import type { House } from './resort'
 import { type Paint, Shape, SNOW, type Triple } from './shape'
 
@@ -19,31 +20,18 @@ const BRICK: Paint = [0.23, 0.13, 0.078, 0],
 
 type Flat = [number, number]
 
-/** Cut an outline into triangles, one ear at a time. */
+const roof = new Workspace()
+
+/** The triangles of a roof in the same order as the corners of its outline. */
 export function cut(p: Flat[]): [Flat, Flat, Flat][] {
-  const turn = (a: Flat, b: Flat, c: Flat) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
-  const area = p.reduce((sum, a, i) => sum + a[0] * p[(i + 1) % p.length][1] - p[(i + 1) % p.length][0] * a[1], 0),
-    left = area > 0 ? [...p] : p.toReversed(),
-    out: [Flat, Flat, Flat][] = []
-  while (left.length > 3) {
-    const n = left.length
-    let i = left.findIndex((b, k) => {
-      const a = left[(k + n - 1) % n],
-        c = left[(k + 1) % n]
-      return (
-        turn(a, b, c) > 0 &&
-        left.every(
-          (q) => q === a || q === b || q === c || !(turn(a, b, q) >= 0 && turn(b, c, q) >= 0 && turn(c, a, q) >= 0),
-        )
-      )
-    })
-    // An outline that crosses itself has no ear left at some point. Any corner will do then.
-    if (i < 0) i = 0
-    out.push([left[(i + n - 1) % n], left[i], left[(i + 1) % n]])
-    left.splice(i, 1)
-  }
-  if (left.length === 3) out.push([left[0], left[1], left[2]])
-  return out
+  if (p.length < 3) return []
+  const n = (p.length - 2) * 3,
+    start = roof.reserve(p.length * 16 + n * 4),
+    at = start + p.length * 16
+  new Float64Array(roof.buffer, start, p.length * 2).set(p.flat())
+  roof.e.jp_roof(start, p.length * 2, at, n)
+  const ix = new Uint32Array(roof.buffer, at, n)
+  return Array.from({ length: n / 3 }, (_, i) => [p[ix[i * 3]], p[ix[i * 3 + 1]], p[ix[i * 3 + 2]]])
 }
 
 /** Walls with rows of windows. The panes lie between pieces of wall instead of on it, so nothing flickers far away. */
@@ -175,7 +163,7 @@ const MOST = 60_000 // corners that one model can have
 export function town(houses: House[]): Shape[] {
   const out = [new Shape()]
   houses.forEach(({ look, floor, high, wall, p }, n) => {
-    if (out[out.length - 1].v.length / 10 > MOST - 16_000) out.push(new Shape())
+    if (out[out.length - 1].vertices > MOST - 16_000) out.push(new Shape())
     const m = out[out.length - 1],
       ring = Array.from({ length: p.length / 2 }, (_, i): Flat => [p[i * 2], p[i * 2 + 1]])
     if (look === 'tower') tower(m, ring, floor, high)

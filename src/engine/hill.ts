@@ -2,10 +2,11 @@
 // trees beyond the few that the module looks after.
 
 import { town } from './houses'
-import { Chairs, seats, still } from './lift'
+import { seats, still } from './lift'
 import { type Game, INST, U } from './module'
 import { Scenery } from './scenery'
-import resortUrl from './resort.wasm?url'
+import { resortModule, Workspace } from './resort-module'
+import type { Shape } from './shape'
 import { type Country, heightAt, type Resort } from './resort'
 import type { Renderer } from './render'
 import * as S from './shaders'
@@ -195,11 +196,6 @@ interface Part {
   count: number
 }
 
-export async function fetchScenery(signal: AbortSignal) {
-  const response = await fetch(resortUrl, { signal })
-  return WebAssembly.instantiate(await response.arrayBuffer(), {})
-}
-
 export class Hill {
   private readonly gl: WebGL2RenderingContext
   private readonly ground: WebGLVertexArrayObject
@@ -211,7 +207,7 @@ export class Hill {
   private readonly sector: number
   private readonly houses: Part[]
   private readonly buffer: WebGLBuffer
-  private readonly lifts: { chairs: Chairs; seat: number; stands: Part; ball: [number, number, number, number] }[]
+  private readonly lifts: { seat: number; stands: Part; ball: [number, number, number, number] }[]
   private readonly seats: (Part | null)[][]
   private readonly hooks: WebGLBuffer
   private readonly corner: [number, number]
@@ -220,9 +216,16 @@ export class Hill {
     private readonly r: Renderer,
     private readonly map: Resort,
     private readonly game: Game,
-    instance: WebAssembly.Instance,
   ) {
-    this.scenery = new Scenery(instance, map)
+    const { kinds, of } = seats(map.lifts)
+    // At the start of a beat every lift has the most chairs it can have.
+    const capacities = kinds.flatMap(() => [0, 0])
+    of.forEach((seat, i) => {
+      const n = game.chairs(i, 0, -1).length / 6
+      capacities[2 * seat] += n
+      if (kinds[seat][1]) capacities[2 * seat + 1] += n
+    })
+    this.scenery = new Scenery(new WebAssembly.Instance(resortModule), map, capacities)
     const gl = (this.gl = r.gl)
     if (
       !S.PATCH_VS.includes('vec2(b.w, hole.x - 0.35 + aAt.x)') ||
@@ -266,8 +269,10 @@ export class Hill {
     this.peak = this.summit()
     this.buffer = gl.createBuffer()
     this.hooks = gl.createBuffer()
-    const part = ({ v, ix }: { v: number[]; ix: number[] }) => {
-      const vao = this.object(new Float32Array(v), new Uint16Array(ix), [
+    const workshop = new Workspace()
+    const part = (shape: Shape) => {
+      const { v, ix } = shape.build(workshop)
+      const vao = this.object(v, ix, [
         [0, 3, 10, 0],
         [1, 3, 10, 3],
         [2, 4, 10, 6],
@@ -278,14 +283,12 @@ export class Hill {
       }
       return { vao, count: ix.length }
     }
-    const { kinds, of } = seats(map.lifts)
     this.seats = kinds.map((kind) => kind.map((shape) => shape && part(shape)))
     this.lifts = map.lifts.map((l, i) => {
       const n = l.line.length,
         middle = [0, 1, 2].map((a) => (l.line[a] + l.line[n - 3 + a]) / 2),
         far = Math.hypot(l.line[0] - middle[0], l.line[1] - middle[1], l.line[2] - middle[2]) + 40
       return {
-        chairs: new Chairs(l),
         seat: of[i],
         stands: part(still(l)),
         ball: [middle[0], middle[1], middle[2], far],
@@ -587,39 +590,23 @@ export class Hill {
   lift(use: Renderer['use']) {
     const gl = this.gl,
       f = this.game.uni,
-      org = [f[U.org], f[U.org + 1], f[U.org + 2]],
-      eye = [f[U.eye] + org[0], f[U.eye + 1] + org[1], f[U.eye + 2] + org[2]],
-      { chair, lift } = this.game.hud
-    // First one place for everything that stands still, and then a list for each model.
-    const list: number[] = [-org[0], -org[1], -org[2], 1, 0, 0, 0, 0],
-      draws: [Part, number, number][] = this.houses.map((h) => [h, 0, 1]),
-      open: number[][] = this.seats.map(() => []),
-      closed: number[][] = this.seats.map(() => [])
-    this.lifts.forEach(({ chairs, seat, stands, ball }, i) => {
-      if (!this.scenery.seen(ball[0] - org[0], ball[1] - org[1], ball[2] - org[2], ball[3])) return
+      { chair, lift } = this.game.hud,
+      scene = this.scenery
+    scene.buildings(f)
+    const draws: [Part, number, number][] = this.houses.map((h) => [h, 0, 1])
+    this.lifts.forEach(({ seat, stands, ball }, i) => {
+      if (!scene.seen(ball[0] - f[U.org], ball[1] - f[U.org + 1], ball[2] - f[U.org + 2], ball[3])) return
       if (stands.count) draws.push([stands, 0, 1])
-      for (const c of chairs.at(f[U.misc + 3], i === lift ? chair : -1)) {
-        const x = c.x - org[0],
-          y = c.y - org[1],
-          z = c.z - org[2]
-        // The next chair comes through where the camera is when somebody gets off, so one that is that close is left out.
-        if (!c.own && Math.hypot(c.x - eye[0], c.y - 2.7 - eye[1], c.z - eye[2]) < 4) continue
-        if (!this.scenery.seen(x, y - 2, z, 4)) continue
-        open[seat].push(x, y, z, 1, -c.dir, 0, 0, 0)
-        // The rider's own stays open, or there would be nothing to see.
-        if (!c.own) closed[seat].push(x, y, z, 1, -c.dir, 0, 0, 0)
-      }
+      scene.hang(seat, this.game.chairs(i, f[U.misc + 3], i === lift ? chair : -1))
     })
     this.seats.forEach((kind, k) =>
-      [open[k], closed[k]].forEach((places, which) => {
-        const shape = kind[which]
-        if (!shape || !places.length) return
-        draws.push([shape, list.length / 8, places.length / 8])
-        list.push(...places)
+      kind.forEach((shape, which) => {
+        const i = k * 2 + which
+        if (shape && scene.hanging[i]) draws.push([shape, scene.starts[i], scene.hanging[i]])
       }),
     )
     gl.bindBuffer(gl.ARRAY_BUFFER, this.hooks)
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(list), gl.DYNAMIC_DRAW)
+    gl.bufferData(gl.ARRAY_BUFFER, scene.hooks, gl.DYNAMIC_DRAW)
     const u = use('prop')
     gl.uniform1f(u.uFar, 1e6)
     gl.uniform1f(u.uFlap, 0)

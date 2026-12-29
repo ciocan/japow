@@ -28,6 +28,7 @@ interface Exports {
   jp_seen: (scene: number, x: number, y: number, z: number, radius: number) => number
   jp_near: (scene: number, x: number, z: number, ...buffers: number[]) => number
   jp_trees: (scene: number, reach: number, detail: number, all: number, ...buffers: number[]) => number
+  jp_hooks: (scene: number, ...buffers: number[]) => void
   jp_tiles: (scene: number, bounds: number, n: number, tiles: number, room: number) => number
 }
 
@@ -49,8 +50,12 @@ export class Scenery {
   readonly counts: Uint32Array
   readonly list: Float32Array
   readonly tiles: Float32Array
+  private readonly cable: Float32Array
+  readonly hooks: Float32Array
+  readonly hanging: Uint32Array
+  readonly starts: number[]
 
-  constructor(instance: WebAssembly.Instance, map: Resort) {
+  constructor(instance: WebAssembly.Instance, map: Resort, capacities: number[] = []) {
     const e = (this.e = instance.exports as unknown as Exports)
     e.__wasm_call_ctors?.()
     const { cols, rows, step, trees, x0, z0 } = map,
@@ -72,7 +77,16 @@ export class Scenery {
       return () => new Type(e.memory.buffer, offset, length)
     }
     this.scene = room(e.jp_scene_size())
-    const view = reserve(Float32Array, 16),
+    let places = 1 // all the buildings share the first instance
+    this.starts = capacities.map((n) => {
+      places += n
+      return places - n
+    })
+    this.starts.push(places)
+    const cable = reserve(Float32Array, Math.max(0, ...capacities) * 6),
+      hooks = reserve(Float32Array, places * INST),
+      hanging = reserve(Uint32Array, capacities.length),
+      view = reserve(Float32Array, 16),
       bounds = reserve(Float64Array, total * 2),
       first = reserve(Uint32Array, squares + 1),
       heights = reserve(Float64Array, squares),
@@ -82,6 +96,11 @@ export class Scenery {
       counts = reserve(Uint32Array, 4),
       list = reserve(Float32Array, TREES * INST),
       tiles = reserve(Float32Array, TILES * 3)
+    this.cable = cable()
+    this.hooks = hooks()
+    this.hooks.fill(0)
+    this.hooks[3] = 1
+    this.hanging = hanging()
     this.view = view()
     this.bounds = bounds()
     this.first = first()
@@ -187,6 +206,28 @@ export class Scenery {
       f[U.eye],
       f[U.eye + 1],
       f[U.eye + 2],
+    )
+  }
+
+  buildings(f: Float32Array) {
+    this.hanging.fill(0)
+    for (let i = 0; i < 3; i++) this.hooks[i] = -f[U.org + i]
+  }
+
+  hang(model: number, chairs: Float32Array) {
+    const { cable, starts, hooks, hanging } = this,
+      i = model * 2
+    cable.set(chairs)
+    this.e.jp_hooks(
+      this.scene,
+      cable.byteOffset,
+      chairs.length,
+      hooks.byteOffset + starts[i] * INST * 4,
+      (starts[i + 1] - starts[i]) * INST,
+      hooks.byteOffset + starts[i + 1] * INST * 4,
+      (starts[i + 2] - starts[i + 1]) * INST,
+      hanging.byteOffset + i * 4,
+      2,
     )
   }
 

@@ -1,0 +1,183 @@
+namespace resort
+
+// Lift and village models. Keep map coordinates in double precision until a vertex goes to WebGL.
+@derive(Copy, Default)
+pub struct Point { x: f64, y: f64, z: f64 }
+priv fn point(p: [f64], i: u64) -> Point { Point { x: p[i], y: p[i + 1], z: p[i + 2] } }
+priv fn Point.less(p: Point, q: Point) -> Point { Point { x: p.x - q.x, y: p.y - q.y, z: p.z - q.z } }
+priv fn Point.along(p: Point, d: Point, k: f64) -> Point {
+    Point { x: p.x + d.x * k, y: p.y + d.y * k, z: p.z + d.z * k }
+}
+priv fn Point.cross(p: Point, q: Point) -> Point {
+    Point { x: p.y*q.z - p.z*q.y, y: p.z*q.x - p.x*q.z, z: p.x*q.y - p.y*q.x }
+}
+priv fn Point.unit(p: Point) -> Point {
+    let n = std.f64.sqrt(p.x*p.x + p.y*p.y + p.z*p.z)
+    if n == 0.0 { return Point.default() }
+    Point { x: p.x / n, y: p.y / n, z: p.z / n }
+}
+
+@derive(Copy)
+@repr(C)
+pub struct Vertex { x: f32, y: f32, z: f32, nx: f32, ny: f32, nz: f32, paint: [f32; 4] }
+
+struct Mesh { v: Vec<Vertex>, ix: Vec<u16>, paint: [f32; 4] }
+
+priv fn Mesh.vertex(mut m: Mesh, p: Point, n: Point) {
+    m.v.push(Vertex { x: p.x.to_f32(), y: p.y.to_f32(), z: p.z.to_f32(),
+        nx: n.x.to_f32(), ny: n.y.to_f32(), nz: n.z.to_f32(), paint: m.paint })
+}
+
+priv fn Mesh.quad(mut m: Mesh, a: u64, b: u64, c: u64, d: u64) {
+    for k in [a, b, c, a, c, d] { m.ix.push(k.to_u16()) }
+}
+
+priv fn Mesh.face(mut m: Mesh, a: Point, b: Point, c: Point, d: Point) {
+    let n = b.less(a).cross(d.less(a)).unit()
+    let i = m.v.len()
+    for p in [a, b, c, d] { m.vertex(p, n) }
+    m.quad(i, i + 1, i + 2, i + 3)
+}
+
+// The three axes run half the length of the box. A post can narrow at the top.
+priv fn Mesh.box(mut m: Mesh, p: Point, x: Point, y: Point, z: Point, top: f64) {
+    let a = p.along(x, -1.0).along(y, -1.0).along(z, 1.0)
+    let b = p.along(x, 1.0).along(y, -1.0).along(z, 1.0)
+    let c = p.along(x, top).along(y, 1.0).along(z, top)
+    let d = p.along(x, -top).along(y, 1.0).along(z, top)
+    let e = p.along(x, -1.0).along(y, -1.0).along(z, -1.0)
+    let f = p.along(x, 1.0).along(y, -1.0).along(z, -1.0)
+    let g = p.along(x, top).along(y, 1.0).along(z, -top)
+    let h = p.along(x, -top).along(y, 1.0).along(z, -top)
+    m.face(a,b,c,d)
+    m.face(f,e,h,g)
+    m.face(b,f,g,c)
+    m.face(e,a,d,h)
+    m.face(d,c,g,h)
+    m.face(e,f,b,a)
+}
+
+priv fn around(i: u64, sides: u64) -> f64 { i.to_f64() / sides.to_f64() * 6.283185307179586 }
+
+priv fn Mesh.bar(mut m: Mesh, path: [f64], start: u64, n: u64, sides: u64, radius: f64) {
+    for i in 0..n {
+        let p = point(path, start + i * 3)
+        let a = if i == 0 { p } else { point(path, start + i * 3 - 3) }
+        let b = if i + 1 == n { p } else { point(path, start + i * 3 + 3) }
+        let d = b.less(a)
+        let up = if std.f64.abs(d.unit().y) > 0.9 { Point { x: 1.0, y: 0.0, z: 0.0 } }
+            else { Point { x: 0.0, y: 1.0, z: 0.0 } }
+        let across = up.cross(d)
+        let x = across.unit()
+        let y = d.cross(across).unit()
+        let first = m.v.len()
+        for k in 0..sides {
+            let t = around(k, sides)
+            let normal = Point.default().along(x, std.f64.cos(t)).along(y, std.f64.sin(t))
+            m.vertex(p.along(normal, radius), normal)
+            if i + 1 < n {
+                let j = first + (k + 1) % sides
+                m.quad(first + k, j, j + sides, first + k + sides)
+            }
+        }
+    }
+}
+
+priv fn rim(x: f64, z: f64, radius: f64, y: f64, t: f64) -> Point {
+    Point { x: x + std.f64.sin(t) * radius, y, z: z + std.f64.cos(t) * radius }
+}
+
+/// Each part starts with its shape and four numbers for its colour and material.
+@export("jp_mesh")
+pub fn mesh(plan: [f64], mut v: [Vertex], mut ix: [u16]) -> u32 {
+    let m = Mesh { v: [], ix: [], paint: [0.0; 4] }
+    let i: u64 = 0
+    while i < plan.len() {
+        let what = plan[i].to_u32()
+        for k in 0..4u64 { m.paint[k] = plan[i + 1 + k].to_f32() }
+        i += 5
+        match what {
+            0 => {
+                m.face(point(plan, i), point(plan, i + 3), point(plan, i + 6), point(plan, i + 9))
+                i += 12
+            },
+            1 => {
+                m.box(point(plan, i), point(plan, i + 3), point(plan, i + 6), point(plan, i + 9), plan[i + 12])
+                i += 13
+            },
+            2 => {
+                let n = plan[i].to_u64()
+                m.bar(plan, i + 3, n, plan[i + 1].to_u64(), plan[i + 2])
+                i += 3 + 3 * n
+            },
+            3 => {
+                let x = plan[i]
+                let z = plan[i + 1]
+                let sides = plan[i + 6].to_u64()
+                for k in 0..sides {
+                    let a = around(k, sides)
+                    let b = around(k + 1, sides)
+                    m.face(rim(x,z,plan[i + 2],plan[i + 3],a), rim(x,z,plan[i + 2],plan[i + 3],b),
+                        rim(x,z,plan[i + 4],plan[i + 5],b), rim(x,z,plan[i + 4],plan[i + 5],a))
+                }
+                i += 7
+            },
+            _ => { return 0 },
+        }
+    }
+    if m.v.len() != v.len() || m.ix.len() > ix.len() { return 0 }
+    for k in 0..m.v.len() { v[k] = m.v[k] }
+    for k in 0..m.ix.len() { ix[k] = m.ix[k] }
+    m.ix.len().to_u32()
+}
+
+priv fn turn(p: [f64], a: u32, b: u32, c: u32) -> f64 {
+    let i = a.to_u64()*2
+    let j = b.to_u64()*2
+    let k = c.to_u64()*2
+    (p[j] - p[i])*(p[k + 1] - p[i + 1]) - (p[j + 1] - p[i + 1])*(p[k] - p[i])
+}
+
+/// Cut a roof into triangles, one ear at a time. Either winding of the walls is allowed.
+@export("jp_roof")
+pub fn roof(p: [f64], mut out: [u32]) {
+    let n = p.len()/2
+    if n < 3 || out.len() < (n - 2)*3 { return }
+    let area: f64 = 0.0
+    for i in 0..n {
+        let j = ((i + 1) % n) * 2
+        area += p[i*2] * p[j + 1] - p[j] * p[i*2 + 1]
+    }
+    let left = Vec.filled(n, 0u32)
+    for i in 0..n { left[i] = if area > 0.0 { i.to_u32() } else { (n - i - 1).to_u32() } }
+    let k: u64 = 0
+    while n > 3 {
+        // A self-crossing outline may have no ear. Cut its first corner in that case.
+        let ear: u64 = 0
+        for i in 0..n {
+            let a = left[(i + n - 1) % n]
+            let b = left[i]
+            let c = left[(i + 1) % n]
+            if turn(p,a,b,c) <= 0.0 { continue }
+            let clear = true
+            for j in 0..n {
+                let q = left[j]
+                if q != a && q != b && q != c && turn(p,a,b,q) >= 0.0 && turn(p,b,c,q) >= 0.0 && turn(p,c,a,q) >= 0.0 {
+                    clear = false
+                    break
+                }
+            }
+            if clear {
+                ear = i
+                break
+            }
+        }
+        out[k] = left[(ear + n - 1) % n]
+        out[k + 1] = left[ear]
+        out[k + 2] = left[(ear + 1) % n]
+        k += 3
+        n -= 1
+        for i in ear..n { left[i] = left[i + 1] }
+    }
+    for i in 0..3u64 { out[k + i] = left[i] }
+}

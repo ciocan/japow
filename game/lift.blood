@@ -260,3 +260,64 @@ pub fn Game.chair(g: Game) -> f32 {
     let at = g.lift.at
     at.to_f32() + min(g.lift.all[at].gone(g.lift.ride) / g.lift.all[at].long(), 0.9999)
 }
+
+/// Where to draw the chair. Use the same cable and clock as the board, also at the slow ends.
+priv fn Cable.hang(l: Cable, mut out: [f32], i: u64, along: f32, back: bool, t: f32, own: bool) {
+    let (p, _) = l.place(along)
+    let on = l.on()
+    if back { p = p.madd(v3(-on.z, 0.0, on.x), -l.gauge) }
+    out[i] = p.x
+    out[i + 1] = p.y
+    out[i + 2] = p.z
+    out[i + 3] = std.f32.atan2(on.x, -on.z) + if back { 3.14159265 } else { 0.0 }
+    out[i + 4] = t
+    out[i + 5] = if own { 1.0 } else { 0.0 }
+}
+
+/// Six floats per chair. On a two-way lift the other side belongs to the return journey.
+@export("jp_chairs")
+pub fn chairs(g: Game, which: u32, clock: f32, ride: f32, both: u32, mut out: [f32]) -> u32 {
+    let k = which.to_u64()
+    if k >= g.lift.count || g.lift.all[k].n == 0 { return 0 }
+    let l = g.lift.all[k]
+    let t = l.beat(clock)
+    let end = l.takes()
+    let target = ride * l.long()
+    let best: f32 = 1.5
+    let i: u64 = 0
+    while t < end && i + 6 <= out.len() {
+        let s = l.gone(t)
+        if ride >= 0.0 { best = min(best, abs(s - target)) }
+        l.hang(mut out, i, s, false, t, false)
+        i += 6
+        if both != 0 && i + 6 <= out.len() {
+            l.hang(mut out, i, l.long() - s, true, t, false)
+            i += 6
+        }
+        t += l.every
+    }
+    if best < 1.5 {
+        let j: u64 = 0
+        while j < i {
+            if abs(l.gone(out[j + 4]) - target) <= best + 0.01 { out[j + 5] = 1.0 }
+            j += if both != 0 { 12u64 } else { 6u64 }
+        }
+    }
+    i.to_u32()
+}
+
+/// Somebody else's chair can wait at the top for news that they got off.
+@export("jp_riding")
+pub fn riding(g: Game, which: u32, t: f32, more: f32, mut out: [f32]) -> u32 {
+    let k = which.to_u64()
+    if k >= g.lift.count || g.lift.all[k].n == 0 || out.len() < 6 { return 0 }
+    let l = g.lift.all[k]
+    let end = l.takes() - OFF_M / l.creep
+    if t < 0.0 || t > end + more || !std.f32.is_finite(t) { return 0 }
+    l.hang(mut out, 0, l.gone(min(t, end)), false, t, false)
+    out[4] = l.drop()
+    1
+}
+
+@export("jp_aboard")
+pub fn aboard(g: Game) -> f32 { g.lift.ride }

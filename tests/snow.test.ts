@@ -51,7 +51,7 @@ function play(
   spray = 10,
 ) {
   const g = other.ride,
-    others = new Others(resort),
+    others = new Others(resort, g),
     snow = new Snow(g, resort)
   others.frame(
     {
@@ -246,7 +246,7 @@ test.skipIf(!made)('a line can be followed two minutes later, and not after that
   const r = record(11, top.x, top.z, top.dir, (t) => [Math.sin(t * 2) * 0.8]),
     far = resort.lifts[0].line,
     g = other.ride,
-    others = new Others(resort),
+    others = new Others(resort, g),
     snow = new Snow(g, resort)
   /** How much of the line shows around its middle, for a player who comes there. */
   const shows = (now: number) => {
@@ -287,7 +287,7 @@ test.skipIf(!made)('a line can be followed two minutes later, and not after that
 test.skipIf(!made)('nonsense from other pages never spoils the snow', () => {
   const roll = dice(77),
     g = other.ride,
-    others = new Others(resort),
+    others = new Others(resort, g),
     snow = new Snow(g, resort)
   other.put(top.x, top.z, top.dir)
   let now = START

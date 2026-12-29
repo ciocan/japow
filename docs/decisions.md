@@ -211,3 +211,4 @@ The messages are in [the protocol](../live/PROTOCOL.md).
 - **Move the engine into Blood in steps.** Radu asked to start the move and smoke test it. Claude chose the camera, trees and ground on real mountains first. The page still prepares the map and sends the lists to WebGL.
 - **Load `resort.wasm` only on a real mountain.** Claude. The main run and the server that checks recordings have no use for those lists. The ride still gets nearby trees in the same order, because a different order can change a collision.
 - **Read the buffer sizes and offsets from Blood at build time.** Claude. A test checks the copy that the page uses, even on a machine without Blood.
+- **One cable for the rider and the picture.** Claude. `game/lift.blood` places every chair. Blood builds the meshes from the same shapes as before. The browser measures the letters on signs because it has the fonts.

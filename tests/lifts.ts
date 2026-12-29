@@ -1,10 +1,9 @@
 // What every lift of a real mountain has to do.
 
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { Chairs } from '../src/engine/lift'
 import { U } from '../src/engine/module'
 import { heightAt } from '../src/engine/resort'
-import { toward, turn, type Mountain } from './hill'
+import { chairs, toward, turn, type Mountain } from './hill'
 
 setDefaultTimeout(60_000)
 
@@ -66,7 +65,7 @@ export const testLifts = ({ made, resort, ride, put, go }: Mountain, rides: Ride
 
     test('takes as long as the real one and leaves the rider ready to go', () => {
       expect(board()).toBe(true)
-      const chairs = new Chairs(lift!)
+      const index = resort.lifts.indexOf(lift!)
       let secs = 0,
         high = 0
       while (ride.hud.chair >= 0 && secs < 1000) {
@@ -74,7 +73,7 @@ export const testLifts = ({ made, resort, ride, put, go }: Mountain, rides: Ride
         if (h.chair > 0.1 && h.chair < 0.9) high = Math.max(high, h.speed)
         // The page draws the chairs from the clock, and the rider has to be sitting on one of them.
         if (h.chair >= 0) {
-          const near = chairs.at(ride.uni[U.misc + 3], h.chair).filter((c) => c.own)
+          const near = chairs(ride, index, ride.uni[U.misc + 3], h.chair).filter((c) => c.own)
           expect(near.length).toBe(1)
           expect(Math.hypot(near[0].x - h.x, near[0].z - h.z)).toBeLessThan(0.2)
         }

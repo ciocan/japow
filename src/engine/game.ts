@@ -150,17 +150,17 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     together: Together | null = null
   if (mode === 'resort') {
     // Only this mode needs the map and what draws it, so nobody else downloads them.
-    const [{ Hill, fetchScenery }, { fetchResort }, { Overview }, { Minimap }, { Together }] = await Promise.all([
+    const [{ Hill }, { fetchResort }, { Overview }, { Minimap }, { Together }] = await Promise.all([
       import('./hill'),
       import('./resort'),
       import('./overview'),
       import('./minimap'),
       import('./together'),
     ])
-    const [map, { instance }] = await Promise.all([fetchResort(resort, signal, host.onPart), fetchScenery(signal)])
+    const map = await fetchResort(resort, signal, host.onPart)
     if (signal.aborted) return null
     game.loadHill(map)
-    renderer.hill = new Hill(renderer, map, game, instance)
+    renderer.hill = new Hill(renderer, map, game)
     overview = new Overview(view, game, map, find('names'), (from) => (from ? drop(from) : above(false)))
     minimap = new Minimap(find('minimap') as HTMLCanvasElement, map)
     together = new Together(resort, game, map, renderer, renderer.hill, overview, find('tags'), host.onNote)

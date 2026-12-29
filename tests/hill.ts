@@ -49,3 +49,12 @@ export const toward =
     const off = turn(Math.atan2(x - h.x, h.z - z) - h.dir)
     return [Math.max(-1, Math.min(1, off * 2)), h.speed > 2.5]
   }
+
+/** Unpack the same chair instances as the renderer, before the next call reuses their memory. */
+export function chairs(game: Mountain['ride'], which: number, clock: number, ride: number) {
+  const list = game.chairs(which, clock, ride)
+  return Array.from({ length: list.length / 6 }, (_, i) => {
+    const [x, y, z, dir, t, own] = list.subarray(i * 6, i * 6 + 6)
+    return { x, y, z, dir, t, own: !!own }
+  })
+}

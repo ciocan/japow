@@ -2,6 +2,8 @@
 // The map is not in git, so these skip themselves on a machine that has not made it with tools/resort/bake.ts.
 
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { Workspace } from '../src/engine/resort-module'
+import { Shape, SNOW } from '../src/engine/shape'
 import { Scenery } from '../src/engine/scenery'
 import { INST, PER, STRIPS, U, UNI } from '../src/engine/module'
 import { cut } from '../src/engine/houses'
@@ -145,6 +147,31 @@ describe('the shadow of a tree', () => {
     expect(alone[at(50, 34)]).toBe(255)
     expect(alone[at(30, 34)]).toBe(255)
   })
+})
+
+test('a post, a bent cable and a rim have the right corners, normals and triangles', () => {
+  const shape = new Shape()
+  shape.box([0, 2, 0], [1, 0, 0], [0, 2, 0], [0, 0, 1], SNOW, 0.5)
+  shape.bar(
+    [
+      [0, 0, 0],
+      [0, 1, 0],
+      [1, 2, 0],
+    ],
+    0.25,
+    SNOW,
+    4,
+  )
+  shape.hoop([2, 0, 1], 1, 0, 0.7, 1, SNOW, 8)
+  const { v, ix } = shape.build(new Workspace())
+  expect(v.length).toBe((24 + 12 + 32) * 10)
+  expect(ix.length).toBe((6 + 8 + 8) * 6)
+  expect([...v.subarray(20, 23)]).toEqual([0.5, 4, 0.5])
+  expect(Math.max(...ix)).toBe(v.length / 10 - 1)
+  for (let i = 0; i < v.length; i += 10) {
+    expect(Math.hypot(v[i + 3], v[i + 4], v[i + 5])).toBeCloseTo(1, 5)
+    expect(v[i + 9]).toBe(1)
+  }
 })
 
 test('an outline is cut into triangles that cover it once', () => {

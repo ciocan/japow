@@ -1,0 +1,49 @@
+namespace resort
+
+/// The first instance stands for all the buildings. Each model gets two lists, one for the seats
+/// and another for the hoods. The player's own stays open so the camera can see through.
+@export("jp_hooks")
+pub fn hooks(s: Scene, chairs: [f32], mut seats: [f32], mut covers: [f32], mut counts: [u32]) {
+    let n = counts[0].to_u64()
+    let m = counts[1].to_u64()
+    for i in 0..chairs.len() / 6 {
+        let j = i * 6
+        let x = chairs[j].to_f64()
+        let y = chairs[j + 1].to_f64()
+        let z = chairs[j + 2].to_f64()
+        let own = chairs[j + 5] > 0.0
+        let dx = x - s.ex
+        let dy = y - 2.7 - s.ey
+        let dz = z - s.ez
+        // At the top the next chair goes straight through the camera.
+        if !own && dx * dx + dy * dy + dz * dz < 16.0 { continue }
+        if seen(s, x - s.ox, y - 2.0 - s.oy, z - s.oz, 4.0) == 0 { continue }
+        let o = n * 8
+        seats[o] = (x - s.ox).to_f32()
+        seats[o + 1] = (y - s.oy).to_f32()
+        seats[o + 2] = (z - s.oz).to_f32()
+        seats[o + 3] = 1.0
+        seats[o + 4] = -chairs[j + 3]
+        seats[o + 5] = 0.0
+        seats[o + 6] = 0.0
+        seats[o + 7] = 0.0
+        n += 1
+        if !own && covers.len() != 0 {
+            for k in 0..8u64 { covers[m * 8 + k] = seats[o + k] }
+            m += 1
+        }
+    }
+    counts[0] = n.to_u32()
+    counts[1] = m.to_u32()
+}
+
+test "only the player's own chair stays open" {
+    let s = Scene { x0: 0.0, z0: 0.0, width: 0.0, depth: 0.0, planes: [Plane.default(); 4],
+        ox: 0.0, oy: 0.0, oz: 0.0, ex: 0.0, ey: 0.0, ez: 0.0, planted: false, x: 0.0, z: 0.0 }
+    let counts = [0u32; 2]
+    let seats = [0.0f32; 16]
+    let covers = [0.0f32; 16]
+    let cable = [0.0f32, 3.0, 0.0, 0.0, 0.0, 1.0, 10.0, 3.0, 0.0, 0.1, 0.0, 0.0, 0.0, 3.0, 0.0, 0.0, 0.0, 0.0]
+    hooks(s, cable, mut seats, mut covers, mut counts)
+    assert counts[0] == 2 && counts[1] == 1 && covers[0] == 10.0
+}

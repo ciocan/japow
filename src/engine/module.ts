@@ -35,6 +35,9 @@ interface Exports {
   jp_hill: (state: number, ...layers: number[]) => number
   jp_hill_trees: (state: number, list: number, n: number) => void
   jp_hill_lift: (state: number, which: number, line: number, n: number, about: number, m: number) => void
+  jp_chairs: (state: number, which: number, clock: number, ride: number, both: number, at: number, n: number) => number
+  jp_aboard: (state: number) => number
+  jp_riding: (state: number, which: number, t: number, more: number, at: number, n: number) => number
   jp_hill_skip: (state: number) => void
   jp_hill_clock: (state: number, to: number, jump: number) => void
   jp_hill_walls: (state: number, list: number, n: number) => void
@@ -274,6 +277,23 @@ export class Game {
     // A real mountain has no strips to build, so their buffer is free for the trees.
     this.stage.set(trees)
     this.e.jp_hill_trees(this.state, this.at.stage, trees.length)
+  }
+
+  /** The next call that uses the strip buffer replaces this list. Each chair has x, y, z, direction, time and ownership. */
+  chairs(which: number, clock: number, ride: number) {
+    const both = this.map!.lifts[which].way === 'up'
+    const n = this.e.jp_chairs(this.state, which, clock, ride, +both, this.at.stage, this.stage.length)
+    return this.stage.subarray(0, n)
+  }
+
+  get aboard() {
+    return this.e.jp_aboard(this.state)
+  }
+
+  riding(which: number, t: number, more = 0) {
+    if (!this.e.jp_riding(this.state, which, t, more, this.at.stage, this.stage.length)) return null
+    const [x, y, z, dir, drop] = this.stage
+    return { x, y, z, dir, drop }
   }
 
   /** Leave out the rest of a ride on the lift. */

@@ -4,7 +4,6 @@
 import { Crowd } from './crowd'
 import type { Hill } from './hill'
 import { ownJacket, JACKETS } from './jackets'
-import { Chairs } from './lift'
 import { Live, type Note } from './live'
 import { U, type Game } from './module'
 import { shownName } from './name'
@@ -34,7 +33,6 @@ export class Together {
   private readonly tags: Tags
   private readonly snow: Snow
   private readonly crowd: Crowd
-  private readonly chairs: Chairs[]
   private readonly online: boolean
   private jump = true // the lifts' clock may, because nobody saw the last picture
   private moved = true // the player was put somewhere else
@@ -53,8 +51,7 @@ export class Together {
   ) {
     const jacket = ownJacket(),
       url = address(resort)
-    this.others = new Others(map)
-    this.chairs = map.lifts.map((l) => new Chairs(l))
+    this.others = new Others(map, game)
     this.tags = new Tags(tags, this.others, map)
     this.online = url !== null
     this.live = new Live(url ?? '', jacket, shownName(), {
@@ -110,8 +107,8 @@ export class Together {
   private mine() {
     const { chair, lift } = this.game.hud
     if (chair < 0) return null
-    const own = this.chairs[lift]?.at(this.game.uni[U.misc + 3], chair).find((c) => c.own)
-    return own ? { lift, t: own.t } : null
+    const t = this.game.aboard
+    return t >= 0 ? { lift, t } : null
   }
 
   /** After it, `ms` later than the last one. `riding` is off for a frame that nobody rode. */

@@ -1,9 +1,8 @@
 // The lifts run by one clock on every page, so that people see each other on the same chairs.
 
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { Chairs } from '../src/engine/lift'
 import { LIFT_DAY, U } from '../src/engine/module'
-import { mountain, rusutsu, toward, type Mountain } from './hill'
+import { chairs, mountain, rusutsu, toward, type Mountain } from './hill'
 import { dice } from './ride'
 
 setDefaultTimeout(60_000)
@@ -67,9 +66,9 @@ describe.each(sites)('the lifts of %s', (name, one, count) => {
         m.go(1 / 60, () => [0])
       }
     expect(apart(clockOf(one), ((NOW + 40_000) % LIFT_DAY) / 1000)).toBeLessThan(0.02)
-    for (const lift of one.resort.lifts) {
-      const a = new Chairs(lift).at(clockOf(one), -1),
-        b = new Chairs(lift).at(clockOf(two), -1)
+    for (const which of one.resort.lifts.keys()) {
+      const a = chairs(one.ride, which, clockOf(one), -1),
+        b = chairs(two.ride, which, clockOf(two), -1)
       expect(a.length).toBe(b.length)
       a.forEach((c, i) => expect(Math.hypot(c.x - b[i].x, c.y - b[i].y, c.z - b[i].z)).toBeLessThan(0.05))
     }
@@ -92,7 +91,7 @@ describe.each(sites)('the lifts of %s', (name, one, count) => {
       expect(h.lift).toBe(which)
       // At most half the way to the next chair, and what one frame moves.
       expect(Math.hypot(h.x - before.x, h.z - before.z)).toBeLessThan((every * full) / 2 + 0.2)
-      const own = new Chairs(resort.lifts[which]).at(clockOf(one), h.chair).filter((c) => c.own)
+      const own = chairs(ride, which, clockOf(one), h.chair).filter((c) => c.own)
       expect(own.length).toBe(1)
       expect(Math.hypot(own[0].x - h.x, own[0].z - h.z)).toBeLessThan(0.2)
     }

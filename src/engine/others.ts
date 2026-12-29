@@ -2,8 +2,8 @@
 // so everybody is shown a little in the past, where there is always a pose on either side to blend between.
 // live/PROTOCOL.md says how far back that has to be. crowd.ts draws them.
 
-import { Chairs, drop, places } from './lift'
-import { LIFT_DAY } from './module'
+import { places } from './lift'
+import { type Game, LIFT_DAY } from './module'
 import { mix, PARTS, POSE_BYTES, real, turn, unpack } from './pose'
 import { CABIN, heightAt, type Resort } from './resort'
 import { MOVED, whole, type Message } from './wire'
@@ -142,11 +142,10 @@ export class Others {
   readonly all = new Map<number, Other>()
   /** The moment on the screen for somebody without a delay, by the server's clock. */
   time = 0
-  private readonly chairs: Chairs[]
-
-  constructor(private readonly map: Resort) {
-    this.chairs = map.lifts.map((l) => new Chairs(l))
-  }
+  constructor(
+    private readonly map: Resort,
+    private readonly game: Game,
+  ) {}
 
   /** Somebody came, left or moved. `now` is the server's time. */
   frame(m: Frame, now: number) {
@@ -163,7 +162,7 @@ export class Others {
     }
     for (const c of m.chairs) {
       const r = this.all.get(c.id)
-      if (!r || !this.chairs[c.lift]) continue
+      if (!r || !this.map.lifts[c.lift]) continue
       // On the same chair they may only have moved over.
       const from = r.ride?.lift === c.lift ? r.ride.from : r.poses.length ? at : 0
       r.ride = { lift: c.lift, seat: c.seat, departed: whole(c.departed, now), from }
@@ -257,7 +256,7 @@ export class Others {
   private seat(r: Other, clock: number, own: boolean, i: number) {
     const ride = r.ride!,
       { seat } = this.map.lifts[ride.lift],
-      chair = this.chairs[ride.lift].riding(this.ridden(ride, clock), TOP_S),
+      chair = this.game.riding(ride.lift, this.ridden(ride, clock), TOP_S),
       place = places(seat, own)[i]
     r.seated = true
     r.inside = seat === CABIN && !own
@@ -274,7 +273,7 @@ export class Others {
     r.at[0] = chair.x + c * right + s * ahead
     r.at[2] = chair.z + s * right - c * ahead
     // Inside a station the board slides along the floor.
-    r.at[1] = Math.max(chair.y - drop(seat), heightAt(this.map, r.at[0], r.at[2]))
+    r.at[1] = Math.max(chair.y - chair.drop, heightAt(this.map, r.at[0], r.at[2]))
     turn(SITTING, chair.dir + turned, r.parts)
     if (k >= 1) return
     for (let a = 0; a < 3; a++) r.at[a] = last.at[a] + (r.at[a] - last.at[a]) * k

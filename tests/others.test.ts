@@ -1,13 +1,13 @@
 // The other riders as this page shows them, with a clock and messages that are made up.
 
 import { describe, expect, test } from 'bun:test'
-import { Chairs, places } from '../src/engine/lift'
+import { places } from '../src/engine/lift'
 import { LIFT_DAY } from '../src/engine/module'
 import { along, Others, SITTING } from '../src/engine/others'
 import { BONES, pack, PARTS, stand } from '../src/engine/pose'
 import { CABIN, PAIR, QUAD, SINGLE, SIX } from '../src/engine/resort'
 import { low, MOVED, type Message, type Moved } from '../src/engine/wire'
-import { resort, made } from './hill'
+import { chairs, resort, made, ride as game } from './hill'
 import { dice } from './ride'
 
 type Frame = Extract<Message, { type: 'frame' }>
@@ -50,7 +50,7 @@ function ride(
   late: (n: number) => number,
   each: (r: { x: number; y: number; z: number; t: number; delay: number; shown: boolean }, now: number) => void,
 ) {
-  const o = new Others(resort),
+  const o = new Others(resort, game),
     mail: { at: number; m: Frame }[] = []
   for (let n = 0; n * 200 < seconds * 1000; n++) {
     // Two poses every 200 ms, the older one 100 ms old when they leave, and then the way to here.
@@ -134,7 +134,7 @@ describe.skipIf(!made)('somebody who carves', () => {
 
 /** Two poses with a second between them, and where the rider is shown on the way. */
 function between(to: number[], flags: number) {
-  const o = new Others(resort),
+  const o = new Others(resort, game),
     seen: number[] = []
   o.frame(frame(START, { new: [come()], moves: [moved(0, [0, 0, 0])] }), START)
   o.step(START, 16, 10, null)
@@ -162,7 +162,7 @@ describe.skipIf(!made)('from one place to the next', () => {
 })
 
 test.skipIf(!made)('they stay where they are when nothing comes any more, and go when the server says so', () => {
-  const o = new Others(resort)
+  const o = new Others(resort, game)
   o.frame(frame(START, { new: [come()], moves: [moved(100, [1, 2, 3]), moved(0, [2, 2, 3])] }), START)
   for (let ms = 0; ms < 60_000; ms += 100) o.step(START + ms, 100, 10, null)
   const r = o.all.get(7)!
@@ -172,7 +172,7 @@ test.skipIf(!made)('they stay where they are when nothing comes any more, and go
 })
 
 test.skipIf(!made)('random poses, places and times never put a broken number into the picture', () => {
-  const o = new Others(resort),
+  const o = new Others(resort, game),
     bones = new Float32Array(BONES),
     roll = dice(8)
   let now = START,
@@ -213,13 +213,12 @@ describe.skipIf(!made)('on a lift', () => {
     { every, seat } = made ? resort.lifts[which] : { every: 6, seat: 0 },
     // A chair that left a minute ago. The lifts' day began ten seconds before START.
     departed = START - 10_000 - every * 1000 * 8,
-    up = (START - departed) / 1000,
-    chairs = made ? new Chairs(resort.lifts[which]) : null!
+    up = (START - departed) / 1000
   const sits = (id: number, at: number) => ({ id, lift: which, seat: at, departed: low(departed) })
 
   test('they sit on the chair that the page draws, also after days', () => {
     for (const days of [0, 1, 700]) {
-      const o = new Others(resort),
+      const o = new Others(resort, game),
         now = START + days * LIFT_DAY
       o.frame(
         frame(now, { new: [come()], chairs: [{ ...sits(7, 0), departed: low(departed + days * LIFT_DAY) }] }),
@@ -229,16 +228,16 @@ describe.skipIf(!made)('on a lift', () => {
       const shown = clock(now) - 0.4
       o.step(now, 16, shown, null)
       const r = o.all.get(7)!,
-        on = chairs.riding(up - 0.4)!
+        on = game.riding(which, up - 0.4)!
       expect([r.here, r.seated]).toEqual([true, true])
       expect(Math.hypot(r.at[0] - on.x, r.at[2] - on.z)).toBeLessThan(0.3)
       expect(on.y - r.at[1]).toBeCloseTo(3.74, 1)
-      expect(chairs.at(shown, -1).some((c) => Math.hypot(c.x - on.x, c.z - on.z) < 0.01)).toBe(true)
+      expect(chairs(game, which, shown, -1).some((c) => Math.hypot(c.x - on.x, c.z - on.z) < 0.01)).toBe(true)
     }
   })
 
   test('each has a place, and nobody sits in a place that the chair does not have', () => {
-    const o = new Others(resort),
+    const o = new Others(resort, game),
       n = places(seat, false).length
     o.frame(
       frame(START, {
@@ -256,18 +255,18 @@ describe.skipIf(!made)('on a lift', () => {
   })
 
   test('the others leave the middle of the chair to the player', () => {
-    const o = new Others(resort)
+    const o = new Others(resort, game)
     // The server gave the player the first place, so the others have the next ones.
     o.frame(frame(START, { new: [come(1), come(2), come(3)], chairs: [sits(1, 1), sits(2, 2), sits(3, 3)] }), START)
     o.step(START, 16, clock(START), { lift: which, t: up })
-    const on = chairs.riding(up)!,
+    const on = game.riding(which, up)!,
       there = [...o.all.values()].filter((r) => r.here)
     expect(there.length).toBe(2)
     for (const r of there) expect(Math.hypot(r.at[0] - on.x, r.at[2] - on.z)).toBeGreaterThan(0.6)
   })
 
   test('they are gone after the top until there is news, and a pose says that they got off', () => {
-    const o = new Others(resort)
+    const o = new Others(resort, game)
     o.frame(frame(START, { new: [come()], chairs: [sits(7, 0)] }), START)
     let now = START
     const run = (seconds: number) => {
@@ -284,7 +283,7 @@ describe.skipIf(!made)('on a lift', () => {
   })
 
   test('they stand at the lift until they sit down, and go on from the top without a gap', () => {
-    const o = new Others(resort),
+    const o = new Others(resort, game),
       line = resort.lifts[which].line,
       left = START - 10_000 + 6 * every * 1000 // a chair that sets off in a moment
     let now = left + 5000
