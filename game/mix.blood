@@ -1,0 +1,202 @@
+namespace japow
+
+// Eleven continuous controls, then room for up to eleven sounds at the great gate.
+// Each sound has a voice, rate (Hz for a string), gain, time, pan and send to the room.
+pub const LAYERS: u64 = 11
+pub const SOUNDS: u64 = 77
+pub const CUE: u64 = 6
+
+@derive(Default)
+@repr(C)
+pub struct Music {
+    next: f64
+    step: u64
+    note: i32
+    zone: u64
+    birds: i32
+    lull: f64
+}
+
+@export("jp_music_size")
+pub fn music_size() -> u32 { std.mem.size_of<Music>().to_u32() }
+
+@export("jp_listen")
+pub fn listen(mut m: Music, time: f64) {
+    m = Music { next: time+0.3, note: 7, lull: 1.0, ..Music.default() }
+}
+
+priv fn cue(mut out: [f64], i: u64, voice: u32, rate: f64, gain: f64, at: f64, pan: f64, room: f64) {
+    let o = LAYERS + i*CUE
+    out[o] = voice.to_f64()
+    out[o+1] = rate
+    out[o+2] = gain
+    out[o+3] = at
+    out[o+4] = pan
+    out[o+5] = room
+}
+
+// Scale degrees from D for each zone, in semitones.
+priv fn string_note(m: Music, mut out: [f64], i: u64, degree: i32, gain: f64, at: f64, pan: f64) {
+    let scale: [i32; 5] = match m.zone {
+        0 | 6 => [0,2,5,7,9],
+        1 | 5 => [0,2,4,7,9],
+        2 => [0,1,5,7,8],
+        3 => [0,2,3,7,8],
+        7 => [0,1,5,7,10],
+        _ => [0,3,5,7,10],
+    }
+    let semitones = scale[(degree%5).to_u64()] + 12*(degree/5)
+    let hz = 73.415*std.f64.exp(semitones.to_f64()*(0.6931471805599453/12.0))
+    cue(mut out,i,KOTO,hz,gain,at,pan,0.5)
+}
+
+@export("jp_layers")
+pub fn layers(mut m: Music, f: [f32], time: f64, mut out: [f64]) -> u32 {
+    let riding = f[U_HUD] == 1.0
+    let flock = f[U_HUD+2].to_i32()
+    let go = std.num.min(f[U_HUD+4].to_f64()/25.0, 1.2)
+    let air = f[U_HUD+7] > 0.0
+    let edge = std.num.min(std.f64.abs(f[U_HUD+8].to_f64()),1.0)
+    let steel = f[U_HUD+21] > 0.0
+    let firm = f[U_HUD+24].to_f64()
+    let wear = f[U_HUD+30].to_f64()
+    let loose = f[U_HUD+31].to_f64()
+    let on: f64 = if air || steel { 0.0 } else { 1.0 }
+    out[0] = 0.05 + 0.3*go*go + if air { 0.1 } else { 0.0 }
+    out[1] = 300.0 + 620.0*go + if air { 260.0 } else { 0.0 }
+    out[2] = on*(0.05+0.32*go)*(1.0-0.45*firm)*if f[U_HUD+9] > 0.0 { 1.6 } else { 1.0 }
+    out[3] = 380.0 + 900.0*go + 900.0*edge
+    out[4] = on*go*edge*edge*(0.26+0.12*firm)
+    out[5] = 1900.0 + 1500.0*go
+    // Pressed snow is quiet under a flat board and rasps under an edge.
+    out[6] = if steel { 0.55 } else { on*firm*go*edge*edge*0.1 }
+    out[7] = if steel { 1500.0+900.0*go } else { 4200.0 }
+    out[8] = on*std.num.max(wear*wear*0.75,loose*1.1)
+    out[9] = 1700.0-900.0*loose
+    out[10] = 13.0+15.0*wear
+    let leaving = if riding { std.num.clamp(m.birds-flock,0,4) } else { 0 }
+    for i in 0..leaving.to_u64() {
+        let j = i.to_f64()
+        cue(mut out,i,CHIRP,0.8-j*0.05,0.2,time+0.06+j*0.09,j*0.4-0.6,0.2)
+    }
+    m.birds = flock
+    m.zone = f[U_HUD+5].to_u64()
+    m.lull = if riding { 0.75 + std.num.min(flock,12).to_f64()*0.03 } else { 0.5 }
+    if time > m.next+1.0 { m.next = time+0.05 }
+    leaving.to_u32()
+}
+
+@export("jp_next_beat")
+pub fn next_beat(m: Music) -> f64 { m.next }
+
+// The browser supplies the dice for music. The ride has its own sequence and must never spend a roll on sound.
+@export("jp_beat")
+pub fn beat(mut m: Music, mut out: [f64], play: f64, leap: f64, gain: f64, offset: f64, extra: f64) -> u32 {
+    let beats = [0.34f64,0.36,0.42,0.38,0.44,0.27,0.32,0.46,0.33]
+    let length = beats[m.zone]
+    let i = m.step%16
+    let bar = (m.step/16)%4
+    let busy = [0.62f64,0.75,0.42,0.2]
+    let bass = [3i32,2,4,3]
+    let n: u64 = 0
+    if i%8 == 0 {
+        string_note(m,mut out,n,if i == 0 { 0 } else { bass[bar] },0.3*m.lull+0.05,m.next,-0.3)
+        n += 1
+    }
+    let chance = if i%2 == 0 { 0.9f64 } else { 0.45 }
+    if play < busy[bar]*m.lull*chance {
+        m.note += if leap < 0.42 { 1 } else if leap < 0.84 { -1 } else if leap < 0.92 { 3 } else { -3 }
+        if m.note > 15 || m.note < 6 { m.note = 10 }
+        string_note(m,mut out,n,m.note,0.2+gain*0.12,m.next+offset*0.012,0.25)
+        n += 1
+        if extra < 0.12 {
+            string_note(m,mut out,n,m.note+2,0.12,m.next+length*0.33,0.3)
+            n += 1
+        }
+    }
+    m.next += length*if i%2 == 0 { 1.06 } else { 0.94 }
+    m.step += 1
+    n.to_u32()
+}
+
+@export("jp_cues")
+pub fn cues(m: Music, code: f32, a: f64, b: f64, time: f64, pitch: f64, pan: f64, mut out: [f64]) -> u32 {
+    let r = 0.94 + pitch*0.12
+    if code == POP {
+        cue(mut out,0,THUMP,1.9*r,0.25,0.0,0.0,0.2)
+    } else if code == LAND {
+        if a <= 0.05 { return 0 }
+        cue(mut out,0,THUMP,1.15-0.4*a,0.25+0.75*a,0.0,0.0,0.2)
+    } else if code == TRICK {
+        for i in 0..5u64 {
+            string_note(m,mut out,i,7+i.to_i32()*2,0.26,time+i.to_f64()*0.055,0.2-i.to_f64()*0.1)
+        }
+        return 5
+    } else if code == TWEET {
+        cue(mut out,0,CHIRP,0.9+0.035*a,0.3,0.0,pan-0.5,0.35)
+    } else if code == GATE {
+        string_note(m,mut out,0,5+((std.f64.abs(b).to_i32()-1)%10),0.3,time,0.0)
+        if b%10.0 == 0.0 {
+            cue(mut out,1,BELL,1.0,0.42,0.0,0.0,0.7)
+            return 2
+        }
+    } else if code == CRASH {
+        cue(mut out,0,THUMP,0.72,1.0,0.0,0.0,0.2)
+        let n = std.num.clamp(a,0.0,4.0).to_u64()
+        for i in 0..n {
+            let j = i.to_f64()
+            cue(mut out,i+1,CHIRP,1.15+j*0.07,0.24,time+0.12+j*0.11,j*0.4-0.6,0.2)
+        }
+        return n.to_u32()+1
+    } else if code == BRUSH {
+        cue(mut out,0,THUMP,1.5*r,0.4,0.0,0.0,0.2)
+    } else if code == FOX_IN {
+        cue(mut out,0,YIP,1.0,0.3,0.0,0.0,0.7)
+        cue(mut out,1,YIP,1.1,0.34,time+0.26,0.0,0.7)
+        return 2
+    } else if code == FOX_JOY {
+        cue(mut out,0,YIP,1.2,0.35,0.0,0.0,0.6)
+        cue(mut out,1,BELL,1.5,0.35,0.0,0.0,0.7)
+        return 2
+    } else if code == GRIND {
+        cue(mut out,0,BELL,1.9,0.22,0.0,0.0,0.4)
+        for i in 0..4u64 {
+            string_note(m,mut out,i+1,8+i.to_i32()*2,0.24,time+i.to_f64()*0.05,0.2)
+        }
+        return 5
+    } else if code == CARVE {
+        let n = std.num.min(a,11.0).to_i32()
+        string_note(m,mut out,0,6+n,0.3,time,if a%2.0 != 0.0 { 0.35 } else { -0.35 })
+        if std.f64.abs(b) > 1.16 {
+            string_note(m,mut out,1,8+n,0.2,time+0.07,0.0)
+            return 2
+        }
+    } else if code == BUTTER {
+        for i in 0..3u64 {
+            string_note(m,mut out,i,10+(i%2+i).to_i32(),0.24,time+i.to_f64()*0.07,0.1)
+        }
+        return 3
+    } else if code == SKID {
+        cue(mut out,0,THUMP,1.3*r,0.4,0.0,0.0,0.2)
+    } else if code == SAVE {
+        string_note(m,mut out,0,7,0.32,time,-0.2)
+        string_note(m,mut out,1,12,0.32,time+0.09,0.2)
+        return 2
+    } else if code == GREAT {
+        for i in 0..3u64 {
+            let j = i.to_f64()
+            cue(mut out,i,BELL,1.0+0.5*j,0.5-j*0.1,time+j*0.22,0.0,0.9)
+        }
+        for i in 0..8u64 {
+            string_note(m,mut out,i+3,5+i.to_i32(),0.3,time+0.1+i.to_f64()*0.07,i.to_f64()*0.12-0.4)
+        }
+        return 11
+    } else if code == FIN {
+        let notes = [9i32,7,5,4,0]
+        for i in 0..5u64 {
+            string_note(m,mut out,i,notes[i],0.3,time+0.5+i.to_f64()*0.24,0.0)
+        }
+        return 5
+    } else { return 0 }
+    1
+}

@@ -19,6 +19,17 @@ export const TICK = 10000
 export const LOCK = 127
 export const UNI = 904
 export const DRAWS = 448
+export const LAYERS = 11
+export const SOUNDS = 77
+export const CUE = 6
+export const KOTO = 0
+export const CHIRP = 1
+export const THUMP = 3
+export const BELL = 2
+export const YIP = 5
+export const HISS = 4
+export const PICTURE = 288
+export const BODY_TEXELS = 1024
 export const INST = 8
 export const INST_MAX = 3600
 export const PATCH_FLOATS = 8192
@@ -66,4 +77,20 @@ export const D = {
   puffs: 194,
   fox: 195,
   rects: 196,
+} as const
+
+export const PIC = {
+  self: 0,
+  rider: 12,
+  cam: 16,
+  rush: 19,
+  blur: 22,
+  glow: 23,
+  flakes: 24,
+  lens: 25,
+  count: 26,
+  shadow: 27,
+  close: 28,
+  solid: 29,
+  batches: 32,
 } as const

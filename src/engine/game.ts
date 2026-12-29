@@ -196,7 +196,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
       }
     }
     renderer.freshTrail = true
-    renderer.lastEye = null
+    renderer.freshEye = true
     ended = false
     fresh()
   }
@@ -358,7 +358,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     hill.scenery.reset()
     together?.put()
     renderer.freshTrail = true
-    renderer.lastEye = null
+    renderer.freshEye = true
     // One frame puts the rider on the snow and the camera behind them.
     step(1 / 60)
     // Drawing the ride once brings the shadows along. The view from above covers it before anybody sees it.
@@ -441,7 +441,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     hud.frame(h, dt)
     pads.frame(input)
     if (h.mode === RIDING) test?.frame(h, dt)
-    sound.frame(h)
+    sound.frame()
     if (h.mode === OVER && h.clock > 0.75 && !ended) {
       ended = true
       shown = performance.now()

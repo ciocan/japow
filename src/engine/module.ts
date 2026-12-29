@@ -6,6 +6,7 @@ import {
   INST_MAX,
   OTHER_PUFFS,
   PATCH_FLOATS,
+  PICTURE,
   PIECE,
   PRACTICE,
   PUFFS,
@@ -44,6 +45,44 @@ interface Exports {
   jp_buzz: (t: number, dt: number, wear: number, mode: number) => number
   jp_settle: (t: number) => void
   jp_level: (t: number, ms: number, current: number, levels: number) => number
+  jp_drift_size: () => number
+  jp_picture: (
+    m: number,
+    f: number,
+    n: number,
+    d: number,
+    size: number,
+    dt: number,
+    cut: number,
+    flakes: number,
+    out: number,
+    room: number,
+  ) => void
+  jp_music_size: () => number
+  jp_listen: (m: number, time: number) => void
+  jp_layers: (m: number, f: number, n: number, time: number, out: number, room: number) => number
+  jp_next_beat: (m: number) => number
+  jp_beat: (
+    m: number,
+    out: number,
+    n: number,
+    chance: number,
+    leap: number,
+    gain: number,
+    offset: number,
+    extra: number,
+  ) => number
+  jp_cues: (
+    m: number,
+    code: number,
+    a: number,
+    b: number,
+    time: number,
+    pitch: number,
+    pan: number,
+    out: number,
+    n: number,
+  ) => number
   jp_state_size: () => number
   jp_start: (state: number, seed: number, mode: number) => void
   jp_guide: (state: number) => number
@@ -125,6 +164,7 @@ const SIZES = {
   patch: PATCH_FLOATS,
   trail: TRAIL_N * TRAIL_N * 2,
   stage: STRIP_FLOATS * 2,
+  picture: PICTURE,
 }
 
 export async function load(source: BufferSource | Response | Promise<Response>) {
@@ -161,6 +201,7 @@ export class Game {
   private map?: Resort
   private guest = 0 // room for what the page says about the others, and then for their snow
   uni!: Floats
+  picture!: Floats
   inst!: Floats
   puffs!: Floats
   patch!: Floats
@@ -202,6 +243,7 @@ export class Game {
     this.seen = buffer
     const view = (name: BufferName) => new Float32Array(buffer, this.at[name], SIZES[name])
     this.uni = view('uni')
+    this.picture = view('picture')
     this.inst = view('inst')
     this.puffs = view('puffs')
     this.patch = view('patch')

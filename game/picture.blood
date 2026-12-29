@@ -1,0 +1,121 @@
+namespace japow
+
+// A picture has the rider's shadow, the camera in falling snow and up to 64 batches of models.
+// The page passes this straight to WebGL. All counts and offsets fit exactly in a float.
+pub const PICTURE: u64 = 288
+pub const BODY_TEXELS: u64 = 1024
+const PIC_SELF: u64 = 0
+const PIC_RIDER: u64 = 12
+const PIC_CAM: u64 = 16
+const PIC_RUSH: u64 = 19
+const PIC_BLUR: u64 = 22
+const PIC_GLOW: u64 = 23
+const PIC_FLAKES: u64 = 24
+const PIC_LENS: u64 = 25
+const PIC_COUNT: u64 = 26
+const PIC_SHADOW: u64 = 27
+const PIC_CLOSE: u64 = 28
+const PIC_SOLID: u64 = 29
+const PIC_BATCHES: u64 = 32
+
+@repr(C)
+pub struct Drift {
+    eye: [f64; 3]
+    blow: [f64; 3]
+    rush: [f64; 3]
+}
+
+@export("jp_drift_size")
+pub fn drift_size() -> u32 { std.mem.size_of<Drift>().to_u32() }
+
+// Aim from the sun at the chest in whole texels, so the edges of the shadow stay still.
+priv fn aim_shadow(f: [f32], mut out: [f32]) {
+    let x = f[U_SKY].to_f64()
+    let y = f[U_SKY+1].to_f64()
+    let z = f[U_SKY+2].to_f64()
+    let l = std.f64.sqrt(x*x+z*z)
+    if l == 0.0 { l = 1.0 }
+    let across = [z/l, 0.0, -x/l]
+    let up = [y*across[2], z*across[0]-x*across[2], -y*across[0]]
+    let at = [0.0f64; 3]
+    for i in 0..3u64 {
+        let b = U_RIDER + 12 + i*4
+        at[i] = f[b+3].to_f64() + f[b+1].to_f64()*0.95
+    }
+    let span: f64 = 3.2
+    let step = span/BODY_TEXELS.to_f64()
+    for i in 0..2u64 {
+        let axis = if i == 0 { across } else { up }
+        let mid = std.f64.floor((axis[0]*at[0]+axis[1]*at[1]+axis[2]*at[2])/step + 0.5)*step
+        for j in 0..3u64 { out[PIC_SELF+i*4+j] = (axis[j]/span).to_f32() }
+        out[PIC_SELF+i*4+3] = (0.5-mid/span).to_f32()
+    }
+    // Depth grows away from the sun, to the ground far below a jump.
+    out[PIC_SELF+8] = (-x/60.0).to_f32()
+    out[PIC_SELF+9] = (-y/60.0).to_f32()
+    out[PIC_SELF+10] = (-z/60.0).to_f32()
+    out[PIC_SELF+11] = ((x*at[0]+y*at[1]+z*at[2]+2.5)/60.0).to_f32()
+}
+
+priv fn snowfall(mut m: Drift, f: [f32], dt: f64, cut: u32, mut out: [f32]) {
+    let box = [18.0f64, 12.0, 18.0]
+    let wind = [1.1f64, -1.5, 0.6]
+    for i in 0..3u64 {
+        let at = f[U_ORG+i].to_f64() + f[U_EYE+i].to_f64()
+        let speed = if cut != 0 { 0.0 } else { (at-m.eye[i])/std.num.max(dt,0.004) }
+        m.eye[i] = at
+        m.blow[i] += wind[i]*dt
+        m.rush[i] += ((wind[i]-std.num.clamp(speed,-45.0,45.0))*0.011-m.rush[i])*0.3
+        let c = (at-m.blow[i])/box[i]
+        out[PIC_CAM+i] = (c-std.f64.floor(c)).to_f32()
+        out[PIC_RUSH+i] = m.rush[i].to_f32()
+    }
+}
+
+// The shadow pass takes the middle model. Close trees dissolve around the camera.
+// Rails, boxes, lips, piste bashers and fences lie along the slope.
+priv fn batch(mut out: [f32], pos: u64, model: u64, first: i32, n: i32) -> u64 {
+    if n == 0 { return pos }
+    let kind = (model/3).to_u32()
+    out[pos] = model.to_f32()
+    out[pos+1] = first.to_f32()
+    out[pos+2] = n.to_f32()
+    out[pos+3] = if kind == BIRD { 1.0 }
+        else if kind == RAIL || kind == BOX || kind == LIP || kind == CAT || kind == FENCE { 2.0 }
+        else { 0.0 }
+    pos+4
+}
+
+@export("jp_picture")
+pub fn picture(mut m: Drift, f: [f32], d: [i32], dt: f64, cut: u32, flakes: f64, mut out: [f32]) {
+    aim_shadow(f,mut out)
+    snowfall(mut m,f,dt,cut,mut out)
+    let air = f[U_HUD+7]
+    for i in 0..3u64 { out[PIC_RIDER+i] = f[U_RIDER+192+i*4+3] }
+    out[PIC_RIDER+3] = air
+    out[PIC_BLUR] = (0.007 + 0.014*std.num.min(air.to_f64(),2.0)).to_f32()
+    out[PIC_GLOW] = f[U_SKY+3]*0.1
+    out[PIC_FLAKES] = std.f64.floor((160.0+1500.0*f[U_SKY+11].to_f64())*flakes+0.5).to_f32()
+    out[PIC_LENS] = if f[U_MISC].to_f64() > 0.02 { 1.0 } else { 0.0 }
+    let first: i32 = 0
+    for i in 0..BINS { first += d[D_COUNTS+i] }
+    let pos = PIC_BATCHES
+    for kind in 0..KINDS {
+        let n = d[D_SHADOW+kind]
+        pos = batch(mut out, pos, kind*3+1, first, n)
+        first += n
+    }
+    out[PIC_COUNT] = first.to_f32()
+    out[PIC_SHADOW] = pos.to_f32()
+    for pass in 0..2u64 {
+        first = 0
+        for i in 0..BINS {
+            let n = d[D_COUNTS+i]
+            let kind = (i/3).to_u32()
+            let close = i%3 == 0 && kind != BIRD && kind != RAIL && kind != BOX && kind != LIP
+            if close == (pass == 0) { pos = batch(mut out, pos, i, first, n) }
+            first += n
+        }
+        out[PIC_CLOSE+pass] = pos.to_f32()
+    }
+}
