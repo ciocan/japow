@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { shortcut } from '../engine/menu'
 import { SMALL } from './small-button'
 
 interface Props {
@@ -32,7 +33,14 @@ export function Modal({ id, title, onClose, children }: Props) {
       className={`panel pointer-events-auto! size-full max-h-none max-w-none animate-rise justify-center bg-ai-deep/95 text-white not-open:hidden ${id === 'board' ? 'gap-3 short:gap-2' : 'gap-5 short:gap-3'}`}
     >
       {children}
-      <button ref={back} id="close" type="button" onClick={() => panel.current?.close()} className={SMALL}>
+      <button
+        ref={back}
+        id="close"
+        {...shortcut('Escape')}
+        type="button"
+        onClick={() => panel.current?.close()}
+        className={SMALL}
+      >
         Back
       </button>
     </dialog>

@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
+import { shortcut } from '../engine/menu'
 
 export const LINK = 'focus-ring font-black text-shu-deep underline decoration-2 underline-offset-3'
 
@@ -29,7 +30,13 @@ export function Away({ to, children, ...rest }: { to: string; id?: string; class
 /** The way to the game. Without `exact`, a link to / would count as the current page everywhere. */
 export function Game({ id, className, children }: { id: string; className: string; children: ReactNode }) {
   return (
-    <Link id={id} to="/" activeOptions={{ exact: true }} className={className}>
+    <Link
+      id={id}
+      {...shortcut(id === 'back' ? 'Escape' : 'Enter')}
+      to="/"
+      activeOptions={{ exact: true }}
+      className={className}
+    >
       {children}
     </Link>
   )

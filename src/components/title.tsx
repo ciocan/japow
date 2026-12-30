@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { lazy, Suspense, useState, type ReactNode, type Ref } from 'react'
+import { shortcut } from '../engine/menu'
 import { RAIL_LINE } from '../engine/module'
 import { OPENINGS, type Setup, type Mode } from '../engine/mode'
 import { dayName, type Records } from '../engine/records'
@@ -49,7 +50,7 @@ const CHOICE = `${SMALL} min-w-[158px] text-center max-[350px]:min-w-0 max-[350p
 function Daily({ records, day, onDaily }: Pick<Props, 'records' | 'day' | 'onDaily'>) {
   const ridden = records.day === day && records.dayBest > 0
   return (
-    <button id="daily" type="button" onClick={onDaily} className={CHOICE}>
+    <button id="daily" {...shortcut('D')} type="button" onClick={onDaily} className={CHOICE}>
       Daily mountain
       <span className={UNDER}>
         {ridden ? `Best ${records.dayBest.toLocaleString('en')}` : day ? dayName(day) : '\u00a0'}
@@ -75,6 +76,7 @@ export function Title({ logo, mode, records, day, onGo, onDaily, onOpening, onFi
       {(mode === 'play' || mode === 'practice') && (
         <a
           id="practice-link"
+          {...shortcut(mode === 'play' ? 'P' : 'Escape')}
           href={mode === 'play' ? '/?practice' : '/'}
           className={`focus-ring pointer-events-auto absolute top-[calc(var(--top)-4px)] flex h-12 touch-manipulation items-center px-1.5 text-[17px] font-black text-white ink-[4.5px] ${mode === 'play' ? 'left-[calc(var(--side)+88px)] max-[365px]:left-[calc(var(--side)+42px)]' : 'left-[calc(var(--side)-6px)]'}`}
         >
@@ -83,6 +85,7 @@ export function Title({ logo, mode, records, day, onGo, onDaily, onOpening, onFi
       )}
       <Link
         id="about-link"
+        {...shortcut('A')}
         to="/about"
         className="focus-ring pointer-events-auto absolute top-[calc(var(--top)-4px)] right-[calc(var(--side)+42px)] group-data-fills/app:right-[calc(var(--side)+90px)] flex h-12 touch-manipulation items-center px-1.5 text-[17px] font-black text-white ink-[4.5px]"
       >
@@ -126,6 +129,7 @@ export function Title({ logo, mode, records, day, onGo, onDaily, onOpening, onFi
               <span className="sr-only">Where to start</span>
               <select
                 id="opening"
+                {...shortcut('O')}
                 className={`${SMALL} h-[54px] w-[164px] appearance-none pr-8 pl-2 text-center max-[350px]:w-[150px] max-[350px]:text-[16px]`}
                 value={opening}
                 onChange={(e) => select(e.currentTarget.selectedIndex)}
@@ -163,7 +167,7 @@ export function Title({ logo, mode, records, day, onGo, onDaily, onOpening, onFi
         {mode === 'play' && (
           <div className="flex items-stretch gap-3">
             <Daily records={records} day={day} onDaily={onDaily} />
-            <Link id="real" to="/resorts" className={CHOICE}>
+            <Link id="real" {...shortcut('R')} to="/resorts" className={CHOICE}>
               Real resorts
               <span className={UNDER}>Rusutsu and Hirafu</span>
             </Link>

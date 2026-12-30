@@ -183,6 +183,106 @@
   display: none;
 }
 
+/* Keys sit outside the words. A finger needs all the space for the label. */
+@layer base {
+  [data-key],
+  :has(> #nick) {
+    position: relative;
+  }
+}
+[data-key]::after,
+:has(> #opening, > #nick)::after {
+  content: attr(data-key) / '';
+  pointer-events: none;
+  position: absolute;
+  top: -5px;
+  right: -3px;
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 19px;
+  padding-inline: 4px;
+  border: 1px solid #fff9;
+  border-radius: 6px;
+  background: var(--color-ai);
+  color: white;
+  font: 900 13px/1 var(--font-text);
+  box-shadow: 0 2px 0 rgb(15 34 80 / 30%);
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+}
+label:has(> #opening)::after {
+  content: 'O' / '';
+}
+:has(> #nick)::after {
+  content: 'N' / '';
+  right: auto;
+  left: -4px;
+}
+:has(> #nick:focus)::after {
+  display: none;
+}
+:is(#practice-link, #about-link, #top, #sound, #full, :where([data-screen='over']) #leave)::after {
+  top: calc(50% + 13px);
+  right: 50%;
+  translate: 50% 0;
+}
+#cancel-setup::after {
+  top: -3px;
+  right: -9px;
+}
+:is(#play, #again, #drop, #go, #resume, #use-setup, [id^='ride-'])[data-key]::after {
+  top: 55%;
+  right: 8px;
+  padding-inline: 3px;
+  font-size: 12px;
+  translate: 0 -50%;
+  border-color: #fffc;
+  background: rgb(92 18 12 / 36%);
+  box-shadow: 0 1px 0 #fffa;
+}
+:is(#back, #about a:not(#play), #first > a, #app > a)[data-key]::after {
+  position: static;
+  display: inline-grid;
+  vertical-align: middle;
+  margin-left: 8px;
+}
+#app[data-held] #again::after,
+#app[data-screen='riding'] #sound::after {
+  display: none;
+}
+@media (max-height: 340px) and (orientation: landscape) {
+  #app #about-link::after {
+    top: 50%;
+    right: 100%;
+    translate: 0 -50%;
+  }
+}
+@media (max-height: 340px), (orientation: portrait) {
+  #app :is(#sound, #full)::after {
+    top: 0;
+    right: -5px;
+    translate: none;
+    min-width: 17px;
+    height: 17px;
+    padding-inline: 2px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 780px), (max-height: 520px) {
+  #go::after {
+    content: '↵' / '';
+    right: 7px;
+    font: bold 16px/1 sans-serif;
+  }
+}
+@media (pointer: coarse) {
+  body:not(:has(#app[data-keys], :is(#resorts, #about) :focus-visible))
+    :is([data-key], :has(> #opening, > #nick))::after {
+    display: none !important;
+  }
+}
+
 /* The title follows the view from the side. The rider passes to the
    right of centre. On a phone, keep the hints to their left. */
 #title {

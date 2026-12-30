@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { shortcut } from '../engine/menu'
 import { placed, standing, type Place } from '../engine/board'
 import type { Rank } from '../engine/game'
 import { keepName, lastName } from '../engine/name'
@@ -35,7 +36,7 @@ function Share({ of: e }: { of: Ending }) {
     }
   }
   return (
-    <button id="share" type="button" onClick={() => void send()} className={SMALL}>
+    <button id="share" {...shortcut('S')} type="button" onClick={() => void send()} className={SMALL}>
       {said}
     </button>
   )
@@ -75,6 +76,7 @@ function Sign({ place, onSign }: { place: Place; onSign: Props['onSign'] }) {
       <div className="mt-2.5 flex gap-2 short:mt-1.5">
         <input
           id="nick"
+          {...shortcut('N')}
           type="text"
           name="nickname"
           aria-label="Nickname"
@@ -172,7 +174,7 @@ export function EndingView({ ending: e, rank, onAgain, onOther, onSign }: Props)
             Ride again
           </BigButton>
           <div className="flex gap-3">
-            <button id="other" type="button" onClick={onOther} className={SMALL}>
+            <button id="other" {...shortcut('D')} type="button" onClick={onOther} className={SMALL}>
               {e.day ? 'New mountain' : 'Daily mountain'}
             </button>
             <Share of={e} />

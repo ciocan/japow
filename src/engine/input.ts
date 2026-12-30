@@ -2,6 +2,7 @@
 // air: touch to jump, flick to flip or spin, keep it down to grab. Keys do the same.
 
 import type { Device } from './board'
+import { reserved } from './menu'
 import { BACK, FRONT, GRAB, JUMP, SPIN_LEFT, SPIN_RIGHT, STOP, type Game } from './module'
 
 type Key = 'left' | 'right' | 'up' | 'down' | 'grab'
@@ -38,15 +39,6 @@ export function button(key: string, separate = true) {
   const k = KEYS[key]
   return k ? BUTTONS[k] : undefined
 }
-
-/** Leave form controls, open dialogs and browser shortcuts to the browser. */
-export const reserved = (e: KeyboardEvent) =>
-  e.defaultPrevented ||
-  e.isComposing ||
-  e.ctrlKey ||
-  e.metaKey ||
-  e.altKey ||
-  (e.target instanceof Element && !!e.target.closest('input, select, textarea, [contenteditable], dialog'))
 
 /** The readout draws the thumbs at their current positions and marks where they started. */
 interface Thumb {

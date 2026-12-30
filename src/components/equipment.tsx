@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { shortcut } from '../engine/menu'
 import type { Setup } from '../engine/mode'
 import { SMALL } from './small-button'
 
@@ -117,6 +118,7 @@ export default function Equipment({ onFit, active }: Props) {
     <>
       <button
         id="setup"
+        {...shortcut('E')}
         type="button"
         className={`${SMALL} flex w-[142px] items-center justify-center gap-2 px-2! py-1! max-[350px]:w-[128px] max-[350px]:gap-1`}
         aria-haspopup="dialog"
@@ -149,8 +151,6 @@ export default function Equipment({ onFit, active }: Props) {
         id="equipment"
         ref={panel}
         aria-labelledby="setup-title"
-        onKeyDown={(e) => e.stopPropagation()}
-        onKeyUp={(e) => e.stopPropagation()}
         className="pointer-events-auto m-auto size-full max-h-none max-w-none touch-manipulation overflow-y-auto bg-ai-deep/98 text-white backdrop:bg-ai/50"
       >
         <div className="mx-auto flex min-h-full max-w-[500px] flex-col items-center justify-center gap-[clamp(14px,4vh,40px)] px-(--side) pt-(--top) pb-(--bottom) short:max-w-[1000px] short:flex-row short:gap-[4vw]">
@@ -159,6 +159,7 @@ export default function Equipment({ onFit, active }: Props) {
               <button
                 type="button"
                 id="cancel-setup"
+                {...shortcut('Escape')}
                 aria-label="Cancel"
                 className="focus-ring absolute -left-2 flex size-12 cursor-pointer touch-manipulation items-center justify-center"
                 onClick={() => panel.current?.close()}
@@ -221,6 +222,7 @@ export default function Equipment({ onFit, active }: Props) {
             ))}
             <button
               id="use-setup"
+              {...shortcut('U')}
               type="button"
               onClick={apply}
               className="focus-ring mt-4 h-[56px] w-full cursor-pointer touch-manipulation rounded-2xl bg-shu font-pop text-[20px] font-normal text-white shadow-[0_5px_0_#891b10] active:translate-y-1 active:shadow-none short:mt-2 short:h-12"

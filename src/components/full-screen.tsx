@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { reserved } from '../engine/input'
+import { reserved } from '../engine/menu'
 import { Modal } from './modal'
 
 /** How this browser fills the whole screen: 'now', or only from an 'icon' on the home screen. Null when it cannot, or

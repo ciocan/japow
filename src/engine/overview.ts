@@ -4,7 +4,7 @@
 // keyboard that is Enter, for the name chosen with Tab and the arrows or for the ring in the middle.
 
 import { find } from './hud'
-import { reserved } from './input'
+import { reserved } from './menu'
 import { survey } from './survey'
 import { Workspace } from './resort-module'
 import { type Game, U } from './module'

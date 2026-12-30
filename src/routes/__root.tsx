@@ -1,5 +1,6 @@
 import { createRootRoute, HeadContent, Link, Scripts } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
+import { menu, shortcut } from '../engine/menu'
 import pop from '../fonts/mochiy-pop-one.woff2?url'
 import { ABOUT, AUTHOR, CARD, PUBLISHED } from '../site'
 import styles from '../styles.css?url'
@@ -52,12 +53,19 @@ export const Route = createRootRoute({
   shellComponent: Shell,
   notFoundComponent: () => (
     <p>
-      There is nothing on this slope. <Link to="/">Go to the game</Link>
+      There is nothing on this slope.{' '}
+      <Link to="/" {...shortcut('Escape')}>
+        Go to the game
+      </Link>
     </p>
   ),
 })
 
 function Shell({ children }: { children: ReactNode }) {
+  useEffect(() => {
+    document.addEventListener('keydown', menu)
+    return () => document.removeEventListener('keydown', menu)
+  }, [])
   return (
     <html lang="en">
       <head>

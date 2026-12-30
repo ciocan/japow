@@ -1,9 +1,10 @@
 import { Link } from '@tanstack/react-router'
+import { shortcut } from '../engine/menu'
 import { PLACES, type Place } from '../resorts'
 import { BIG } from './big-button'
 import { Away, Back, LINK, PAGE } from './links'
 
-function Card({ place: { name, where, about, facts, picture, shows, to } }: { place: Place }) {
+function Card({ place: { name, where, about, facts, picture, shows, to }, number }: { place: Place; number: number }) {
   const id = name.toLowerCase().replaceAll(' ', '-'),
     look = (
       <img src={picture} alt={shows} width={1280} height={720} className="block aspect-video w-full object-cover" />
@@ -39,7 +40,7 @@ function Card({ place: { name, where, about, facts, picture, shows, to } }: { pl
         </dl>
         <p className="mt-auto text-center">
           {to ? (
-            <Link id={`ride-${id}`} to={to} className={`${BIG} inline-block`}>
+            <Link id={`ride-${id}`} to={to} {...shortcut(String(number))} className={`${BIG} inline-block`}>
               Ride {name}
             </Link>
           ) : (
@@ -68,8 +69,8 @@ export function Resorts() {
           </p>
         </header>
         <div className="mt-14 grid items-stretch gap-x-9 gap-y-16 md:grid-cols-2">
-          {PLACES.map((p) => (
-            <Card key={p.name} place={p} />
+          {PLACES.map((p, index) => (
+            <Card number={index + 1} key={p.name} place={p} />
           ))}
         </div>
         <section aria-labelledby="maps" className="mt-16 max-w-[620px] text-[15px]">

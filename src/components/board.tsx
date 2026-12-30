@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { shortcut } from '../engine/menu'
 import { TOP, type Boards, type Device, type Entry } from '../engine/board'
 import { dayName } from '../engine/records'
 import { Modal } from './modal'
@@ -11,6 +12,7 @@ export function BoardButton({ onOpen }: { onOpen: () => void }) {
   return (
     <button
       id="top"
+      {...shortcut('T')}
       aria-haspopup="dialog"
       type="button"
       onClick={onOpen}
@@ -65,6 +67,7 @@ export function BoardView({ boards, mine, lost, onClose }: Props) {
       id={id}
       type="button"
       role="tab"
+      {...shortcut(all ? '2' : '1')}
       aria-selected={on}
       aria-controls="scores"
       tabIndex={on ? 0 : -1}

@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { memo, useState } from 'react'
+import { shortcut } from '../engine/menu'
 import type { Note } from '../engine/live'
 import type { Size } from '../engine/minimap'
 import { keepName, lastName } from '../engine/name'
@@ -55,6 +56,7 @@ export function Leave() {
   return (
     <Link
       to="/resorts"
+      {...shortcut('Escape')}
       className="focus-ring pointer-events-auto absolute top-[calc(var(--top)-4px)] left-[calc(var(--side)-6px)] flex h-12 touch-manipulation items-center pr-2 text-[17px] font-black text-white ink-[4.5px]"
     >
       <Arrow className={EDGE} />
@@ -101,6 +103,7 @@ function Nick({ note, onName }: { note: Note; onName: () => void }) {
     >
       <input
         id="nick"
+        {...shortcut('N')}
         type="text"
         name="nickname"
         aria-label="Your name for the others on the mountain"

@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
+import { shortcut } from '../engine/menu'
 import { TOP } from '../engine/board'
 import { BIG } from './big-button'
 import { Away, Back, Game, LINK, PAGE } from './links'
@@ -80,8 +81,12 @@ export function About() {
         <Part id="ride" title="How to ride">
           <p>Every mode uses the same controls. Pause with P or Esc to see them while you ride.</p>
           <p>
-            Use Tab to move through a menu and Shift+Tab to go back. The arrows change an option. Enter chooses it. Esc
-            closes a dialog.
+            At the title, press Enter to drop in. P opens Practice, A opens About, R opens Real resorts, T shows the top
+            10 and D starts the daily mountain. Choose a resort with 1 or 2. Esc goes back or closes a dialog.
+          </p>
+          <p>
+            Tab and Shift+Tab move through a menu. Arrows change an option and Enter chooses it. In Practice, press O to
+            choose where to start or E for board setup. U saves the setup. Shortcuts stay off while you type a name.
           </p>
           <table className="w-full border-t-2 border-ai/15 text-left align-top text-[16px] leading-normal">
             <thead className="sr-only">
@@ -143,7 +148,7 @@ export function About() {
         <Part id="real" title="Real resorts">
           <p>
             You can also ride a mountain that exists. The ground, the forest and the lifts of{' '}
-            <Link to="/resorts" className={LINK}>
+            <Link to="/resorts" {...shortcut('R')} className={LINK}>
               real resorts
             </Link>{' '}
             come from survey data. There are no points there and a fall ends nothing.

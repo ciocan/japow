@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { Fragment } from 'react'
+import { shortcut } from '../engine/menu'
 import type { Attempt } from '../engine/game'
 import { FALL } from '../engine/module'
 import { FALLS } from '../engine/records'
@@ -171,21 +172,18 @@ export function Paused({
           Keep riding
         </BigButton>
         {real ? (
-          <Link id="leave" to="/resorts" aria-keyshortcuts="H" className={SMALL}>
+          <Link id="leave" to="/resorts" {...shortcut('H')} className={SMALL}>
             All resorts
           </Link>
         ) : (
           <div className="flex gap-3">
             {onRetry && (
-              <button id="retry" type="button" onClick={onRetry} className={SMALL}>
+              <button id="retry" {...shortcut('R')} type="button" onClick={onRetry} className={SMALL}>
                 Start over
               </button>
             )}
-            <button id="leave" type="button" aria-keyshortcuts="H" onClick={onHome} className={SMALL}>
+            <button id="leave" type="button" {...shortcut('H')} onClick={onHome} className={SMALL}>
               Home
-              <span className="ml-2 opacity-60 group-data-touched/app:hidden pointer-coarse:hidden group-data-keys/app:inline!">
-                H
-              </span>
             </button>
           </div>
         )}
