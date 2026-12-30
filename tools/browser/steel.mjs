@@ -1,0 +1,117 @@
+// Reach the feature with normal steering. Check the approach
+// and the pipe or box from beside the running surface on a bend.
+async (page) => {
+  const { writeFile, mkdir } = await import('node:fs/promises')
+  const problems = [],
+    checked = [],
+    report = []
+  page.on('pageerror', (e) => problems.push(e.message))
+  await mkdir('tools/shots', { recursive: true })
+  await page.addInitScript(() => {
+    window.requestAnimationFrame = () => 1
+  })
+  await page.goto('http://localhost:4173/?old')
+  await page.waitForFunction(() => window.japow, null, { polling: 100, timeout: 15000 })
+  const sizes = [
+    [390, 844],
+    [844, 390],
+    [1440, 900],
+  ]
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height })
+    const frames = await page.evaluate(async () => {
+      const { aim } = await import('/tools/browser/studio.js')
+      const { PRACTICE, LOCK, TICK, D } = await import('/src/engine/module.ts')
+      const { game: g, renderer: r, U } = window.japow
+      const { gl, canvas } = r
+      r.level = 0
+      r.resize()
+      const build = (n) => {
+        const k = g.build(n)
+        if (k >= 0) r.strip(k, g.stage)
+        return k
+      }
+      const seen = new Set(),
+        shots = []
+      const save = (label, scale, tilt, index) => {
+        r.freshTrail = r.freshEye = true
+        r.draw(g, 0)
+        if (!g.uni.every(Number.isFinite) || gl.isContextLost() || gl.getError()) throw Error('invalid frame ' + label)
+        const png = canvas.toDataURL()
+        const pixels = () => {
+          const p = new Uint8Array(canvas.width * canvas.height * 4)
+          gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, p)
+          return p
+        }
+        const shown = pixels()
+        // Check the view against one with just this instance gone.
+        const at = index * 8 + 3,
+          saved = g.inst[at]
+        g.inst[at] = 0
+        try {
+          r.draw(g, 0)
+        } finally {
+          g.inst[at] = saved
+        }
+        const bare = pixels()
+        let visible = 0
+        for (let i = 0; i < shown.length; i += 4)
+          if (
+            Math.abs(shown[i] - bare[i]) + Math.abs(shown[i + 1] - bare[i + 1]) + Math.abs(shown[i + 2] - bare[i + 2]) >
+            12
+          )
+            visible++
+        if (visible < canvas.width * canvas.height * 0.001)
+          throw Error('missing ' + label + ' on ' + canvas.width + ' ' + visible)
+        shots.push({ label, scale, tilt, at: g.hud.metres, visible, png })
+      }
+      g.start(30868, PRACTICE)
+      for (let j = 0; build(64) !== -2; j++) if (j > 5000) throw Error('no start')
+      const dt = Math.round(TICK / 60) / TICK
+      for (let t = 0; t < 17000 && seen.size < 2; t++) {
+        const push = t ? Math.round(g.guide() * LOCK) / LOCK : 0
+        build(3)
+        build(3)
+        g.frame(dt, push, 0, 0, r.aspect, r.quality.far, r.quality.detail)
+        const h = g.hud
+        if (h.zone !== 5) continue
+        let first = 0
+        for (let i = 0; i < 27; i++) first += g.draws[D.counts + i]
+        for (let k = 9; k <= 10; k++) {
+          const last = first + [0, 1, 2].reduce((n, i) => n + g.draws[D.counts + 3 * k + i], 0)
+          for (let index = first; index < last && !seen.has(k); index++) {
+            const [x, y, z, scale, yaw, , tilt] = g.inst.subarray(index * 8, index * 8 + 8)
+            const along = -g.uni[U.org + 2] - z - h.world
+            if (along < 6 || along > 9 || scale < 1.005) continue
+            const label = k === 9 ? 'pipe' : 'box'
+            const f = -Math.sin(yaw),
+              q = -Math.cos(yaw)
+            const pos = (m, side, height) => [
+              x + f * m - q * side,
+              y + 0.5 * scale - tilt * m + height,
+              z + q * m + f * side,
+            ]
+            const copy = g.uni.slice()
+            aim(g, U, pos(-3, 0.78, 1.28), pos(1.0, 0, 0), r.aspect < 1 ? 0.8 : 0.45, r.aspect)
+            save(label + '-in', scale, tilt, index)
+            aim(g, U, pos(-0.9, 2.6, 1.4), pos(1.95, 0, 0), r.aspect < 1 ? 1.22 : 0.51, r.aspect)
+            save(label + '-side', scale, tilt, index)
+            g.uni.set(copy)
+            seen.add(k)
+          }
+          first = last
+        }
+      }
+      if (seen.size !== 2) throw Error('unseen on bend: ' + [...seen])
+      return shots
+    })
+    for (const { png, label, ...metrics } of frames) {
+      const name = 'steel-' + label + '-' + width + 'x' + height
+      await writeFile('tools/shots/' + name + '.png', Buffer.from(png.split(',')[1], 'base64'))
+      report.push({ name, ...metrics })
+      checked.push(name)
+    }
+  }
+  await writeFile('steel.json', JSON.stringify(report, null, 2))
+  return { checked, problems }
+}

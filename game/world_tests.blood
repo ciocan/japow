@@ -123,3 +123,35 @@ test "rails sit clear above the snow, on the park line, with a jump between them
     }
     assert rails >= 12 && jumps >= 8
 }
+
+// The prop shader tilts the mesh, then scales its height and length
+// together. The running base must see the same surface on each bend.
+test "the drawn tops of pipes and boxes follow the contact line at both ends" {
+    let g = Grove { n: [0; 32], key: [0; 32], all: [Prop.default(); 3584] }
+    let pipes: u32 = 0
+    let boxes: u32 = 0
+    for seed in [7i32, 219, -2147, -2398, RAIL_SEED] {
+        for k in 0i32..280 {
+            g.sow(seed, k)
+            let slot = ring(k)
+            for i in 0..g.n[slot].to_u64() {
+                let p = g.all[slot * PER + i]
+                if p.kind != RAIL && p.kind != BOX { continue }
+                if p.kind == RAIL { pipes += 1 } else { boxes += 1 }
+                let near = p.p.madd(UP, RAIL_UP * p.scale)
+                let far = near.add(v3(-sin(p.yaw), -p.tilt, -cos(p.yaw)).mul(RAIL_M * p.scale))
+                let found = false
+                for ramp in kicks_at(seed, p.s) {
+                    if ramp.jib == 0 { continue }
+                    let (a,b) = rail_line(seed, ramp)
+                    if abs(a.x - p.p.x) > 0.01 { continue }
+                    assert near.sub(a).len() < 0.001
+                    assert far.sub(b).len() < 0.001
+                    found = true
+                }
+                assert found
+            }
+        }
+    }
+    assert pipes > 10 && boxes > 0
+}

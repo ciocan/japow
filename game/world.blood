@@ -632,7 +632,9 @@ pub fn Grove.sow(mut g: Grove, seed: i32, k: i32) {
         if b.jib > 0 {
             let (p, q) = rail_line(seed, b)
             let flat = sqrt((q.x - p.x) * (q.x - p.x) + (q.z - p.z) * (q.z - p.z))
-            lay(mut g, k, if b.jib == 1 { RAIL } else { BOX }, p.madd(UP, -RAIL_UP), flat / RAIL_M,
+            // The curve stretches the whole model. Keep the top on the contact line.
+            let scale = flat / RAIL_M
+            lay(mut g, k, if b.jib == 1 { RAIL } else { BOX }, p.madd(UP, -RAIL_UP * scale), scale,
                 std.f32.atan2(p.x - q.x, p.z - q.z), (p.y - q.y) / flat)
         } else {
             if mid.park > 0.4 || on_run(seed) {

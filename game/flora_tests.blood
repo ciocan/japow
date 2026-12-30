@@ -20,6 +20,23 @@ test "every prop is a sound mesh within its triangle budget" {
     }
 }
 
+test "the crown and side strips sit flush with the sliding surface" {
+    for kind in [RAIL, BOX] {
+        for lod in 0..3u32 {
+            let m = prop_mesh(kind, lod)
+            let top: f32 = 0.0
+            let tips: u32 = 0
+            for i in 0..m.count().to_u64() {
+                let v = i * FLOATS
+                let y = m.v[v+1]
+                top = max(top, y)
+                if abs(y - RAIL_UP) < 0.0001 && (abs(m.v[v+2]) < 0.0001 || abs(m.v[v+2] + RAIL_M) < 0.0001) { tips += 1 }
+            }
+            assert abs(top - RAIL_UP) < 0.0001 && tips >= 2
+        }
+    }
+}
+
 test "trees get much cheaper with distance" {
     for kind in [FIR, BIRCH, GHOST] {
         let near = prop_mesh(kind, 0).ix.len() / 3

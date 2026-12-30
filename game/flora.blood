@@ -500,7 +500,7 @@ priv fn fun_box() -> Mesh {
     }
     m.slab(v3(0.0, 0.05, -4.5), v3(0.27, 0.42, 4.46), CEDAR.mul(2.6), MATTE)
     for x in [-0.30f32, 0.30] {
-        m.tube([v3(x, RAIL_UP - 0.02, 0.0), v3(x, RAIL_UP - 0.02, -9.0)], [0.028, 0.028], 6, STEEL, GLOSS, false)
+        m.tube([v3(x, RAIL_UP - 0.028, 0.0), v3(x, RAIL_UP - 0.028, -9.0)], [0.028, 0.028], 6, STEEL, GLOSS, false)
         m.drift([v3(x * 1.25, -0.10, 0.0), v3(x * 1.25, -0.10, -2.4), v3(x * 1.25, -0.10, -4.8), v3(x * 1.25, -0.10, -9.0)], 0.30, 0.24)
     }
     m
