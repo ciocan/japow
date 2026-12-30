@@ -229,9 +229,10 @@ priv fn Game.posture(g: Game) -> Pose {
     let (turned, flips) = flipping(r)
     let back_flip: f32 = if r.flip_to > 0.0 { flips } else { 0.0 }
     let front_flip: f32 = if r.flip_to < 0.0 { flips } else { 0.0 }
-    let grab = r.grab * loft
+    let grab = y.clasp * loft
     // On a Japan, fold both legs back and go round the front knee.
     let japan = if g.training && r.grab_kind == 5 { ramp(0.25,0.95,grab) } else { 0.0 }
+    let hook = if r.grab_kind >= 1 && r.grab_kind <= 4 { ramp(0.20,0.94,grab) } else { 0.0 }
     let suspended = g.training && r.air > 0.0 && r.grind == 0.0 && r.tumble <= 0.0
     let counter = if suspended { g.flight.waist } else { 0.0 }
     let heel_grab = r.grab_kind == 3 || r.grab_kind == 4
@@ -265,6 +266,14 @@ priv fn Game.posture(g: Game) -> Pose {
     // In duck stance the hips and shoulders stay near the line of the board, a little open to the nose.
     let ahead = 0.24 * open - 0.12 * r.lean + (if suspended { 0.26 * counter } else { -0.16 * y.hips })
     let pelvis = twist(frame_y(spine, m.z), ahead + 0.35 * y.wind)
+    if hook > 0.0 {
+        // Make room between the knees on the toe edge. A hand on the
+        // heel edge has to go around the outside of the back of the leg.
+        let seat = if heel_grab { v3(-0.015*reach,0.374,-0.16) } else { v3(0.0,0.396,-0.134) }
+        let base = if heel_grab { nod(m,0.04) } else { nod(m,0.22) }
+        hips = hips.mix(b.o.add(m.apply(seat)),hook)
+        pelvis = pelvis.blend(twist(base,0.08*reach),hook)
+    }
     if japan > 0.0 {
         hips = hips.mix(b.o.add(m.apply(v3(0.095,0.37,-0.175))),japan)
         pelvis = pelvis.blend(twist(frame_y(m.y.madd(m.z,0.43),m.z),0.50),japan)
@@ -306,6 +315,8 @@ priv fn Game.posture(g: Game) -> Pose {
         // Knees go out over the toes. On the toe edge the back one drives in toward the front.
         let rear = sgn != lead
         let out = 0.46 - (if rear { 0.42 * toe * deep } else { 0.10 * toe * deep }) + 0.10 * heel - 0.20 * grab
+        if heel_grab && sgn == reach { out = mix(out,0.25,hook) }
+        if r.grab_kind == 1 || r.grab_kind == 2 { out = mix(out,0.84,ramp(0.06,0.68,grab)) }
         if i == 0 { out = mix(out,0.014,japan) }
         knee[i] = joint(hip[i], ankle[i], THIGH, SHIN, m.z.madd(m.x, sgn * out).madd(m.y, 0.12))
     }
@@ -327,6 +338,11 @@ priv fn Game.posture(g: Game) -> Pose {
         + 0.05 * shake
     if grab > 0.0 { turn = mix(turn, reach * (if heel_grab { 0.32 } else { -0.66 }), grab) }
     let chest = twist(frame_y(chest_up, m.z), turn + counter)
+    if hook > 0.0 {
+        let over = if heel_grab { v3(1.25*reach,1.0,-0.16) } else { v3(0.47*reach,1.0,1.01) }
+        let yaw: f32 = if heel_grab { 0.27 } else { -0.78 }
+        chest = chest.blend(twist(frame_y(m.apply(over),m.z),yaw*reach),hook)
+    }
     if japan > 0.0 {
         chest = chest.blend(twist(frame_y(m.y.madd(m.x,1.20).madd(m.z,1.07),m.z),-0.25),japan)
     }
@@ -463,8 +479,8 @@ priv fn grip_at(kind: u32, hand: u64) -> (bool, V3) {
     match kind {
         1 => (!front, v3(-0.03, 0.096, 0.147)),         // indy: back hand, toe edge, between the feet
         2 => (front, v3(0.08, 0.096, 0.147)),           // mute: front hand, toe edge
-        3 => (!front, v3(-0.08, 0.096, -0.147)),        // stalefish: back hand round behind the back knee
-        4 => (front, v3(0.07, 0.096, -0.147)),          // melon, and with the back arched a method
+        3 => (!front, v3(-0.118, 0.096, -0.147)),        // stalefish: back hand round behind the back knee
+        4 => (front, v3(0.118, 0.096, -0.147)),          // melon, and with the back arched a method
         _ => (front, v3(0.16, 0.096, 0.147)),           // japan: front hand by the front toes, back arched
     }
 }
@@ -474,9 +490,44 @@ priv fn Game.palm_at(g: Game, l: Lay, shoulder: V3) -> V3 {
     g.off_snow(l, shoulder.add(if l.toe { l.dir(0.26, 0.0, 0.20) } else { l.dir(0.34, 0.0, -0.02) }), 0.045)
 }
 
+/// Guide the sleeve around the shin. The wrist spring alone can cut through a leg.
+/// Work in the board's frame so the same path holds through a spin or a flip.
+priv fn Game.unhook(g: Game, hand: V3, at: V3, sgn: f32, clasp: f32) -> V3 {
+    let w = hand
+    if g.training && g.r.grab_kind == 5 {
+        let around = ramp(0.94, 0.40, clasp)
+        let separate = if g.hold == 1.0 { ramp(0.035, 0.48, clasp) } else { ramp(0.001, 0.02, clasp) }
+        let room = separate * ramp(1.29, 0.53, w.y)
+        w.x = mix(w.x, max(w.x, at.x + 0.27 * around), room)
+        w.z = mix(w.z, max(w.z, at.z + 0.29 * around), room)
+        if g.hold != 1.0 {
+            let high = at.y + 0.51 * ramp(0.72, 0.09, clasp) + 0.16 * ramp(0.28, 0.10, g.r.eta) * ramp(0.62, 0.21, clasp)
+            w.y = mix(w.y, max(w.y, high), separate)
+        }
+    } else if g.r.grab_kind <= 4 {
+        let through = ramp(0.975, 0.725, clasp)
+        let high = if at.z < 0.0 { ramp(1.10, 0.72, w.y) } else { ramp(1.31, 0.96, w.y) }
+        let separate = if g.hold == 0.0 { ramp(0.001, 0.084, clasp) } else { ramp(0.015, 0.54, clasp) }
+        let room = separate * high
+        if at.z < 0.0 {
+            w.x = mix(w.x, sgn * max(sgn * w.x, abs(at.x) + 0.27 * through), room)
+            w.z = mix(w.z, min(w.z, at.z - 0.29 * through), room)
+        } else {
+            w.x = mix(w.x, at.x, room * through)
+            w.z = mix(w.z, max(w.z, at.z + 0.36 * through), room)
+        }
+        if g.hold == 0.0 {
+            let high = at.y + 0.69 * ramp(0.72, 0.15, clasp)
+            w.y = mix(w.y, max(w.y, high), room)
+        }
+    }
+    w
+}
+
 /// Put the arms on a pose whose wrists are where they should end up.
 priv fn Game.arms(g: Game, mut p: Pose) {
     let r = g.r
+    r.grab = g.body.clasp
     let b = Stance { m: p.m, o: p.o, path: v3(sin(r.dir), 0.0, -cos(r.dir)) }
     let l = lay_of(r, b, g.body.link)
     for i in 0..2u64 {
@@ -495,19 +546,8 @@ priv fn Game.arms(g: Game, mut p: Pose) {
             if own {
                 // The arm spring can still pull through the base on release. Unhook the fingers before lifting.
                 let side: f32 = if at.z < 0.0 { -1.0 } else { 1.0 }
-                let w = p.m.of(p.wrist[i].sub(p.o))
-                if g.training && r.grab_kind == 5 {
-                    let around = ramp(0.94,0.40,r.grab)
-                    let separate = if g.hold == 1.0 { ramp(0.035,0.48,r.grab) } else { ramp(0.001,0.02,r.grab) }
-                    let room = separate * ramp(1.29,0.53,w.y)
-                    w.x = mix(w.x,max(w.x,at.x + 0.27*around),room)
-                    w.z = mix(w.z,max(w.z,at.z + 0.29*around),room)
-                    if g.hold != 1.0 {
-                        let high = at.y + 0.51*ramp(0.72,0.09,r.grab)
-                        w.y = mix(w.y,max(w.y,high),separate)
-                    }
-                    p.wrist[i] = p.o.add(p.m.apply(w))
-                }
+                let w = g.unhook(p.m.of(p.wrist[i].sub(p.o)), at, sgn, r.grab)
+                if r.grab_kind <= 4 || g.training { p.wrist[i] = p.o.add(p.m.apply(w)) }
                 let open = 1.0 - ramp(0.74, 0.97, r.grab)
                 let clear = ramp(0.26, 0.60, r.grab)
                 let rise = max(0.0, at.y + 0.120 * ramp(0.91, 0.54, r.grab) - w.y)
@@ -523,6 +563,14 @@ priv fn Game.arms(g: Game, mut p: Pose) {
         if far > most { p.wrist[i] = shoulder.madd(arm, most / far) } else if far < 0.16 { p.wrist[i] = shoulder.madd(arm.norm(), 0.16) }
         // Elbows hang down, out and a little back. One raised behind the back points up.
         let pole = p.chest.x.mul(sgn * 0.75).madd(p.chest.z, -0.55).madd(p.chest.y, -0.55)
+        if r.grab_kind >= 1 && r.grab_kind <= 4 && r.grab > 0.0 {
+            let (own, at) = grip_at(r.grab_kind, i)
+            if own {
+                let bend = if at.z < 0.0 { v3(0.68*sgn,0.01,-1.0) } else { v3(-0.72*sgn,0.03,1.0) }
+                let entry = ramp(0.05,0.34,r.grab)
+                pole = pole.mix(p.m.apply(bend),entry)
+            }
+        }
         if g.training && r.grab_kind == 5 && i == 0 {
             pole = pole.mix(p.m.x.mul(1.25).madd(p.m.y,0.06).add(p.m.z),ramp(0.01,0.44,r.grab))
         }
@@ -544,7 +592,9 @@ priv fn Game.arms(g: Game, mut p: Pose) {
             let (own, at) = grip_at(r.grab_kind, i)
             if own {
                 let inside = if at.z < 0.0 { p.m.z } else { p.m.z.mul(-1.0) }
-                free = free.blend(frame_y(p.m.y.mul(-1.0), inside), ramp(0.10, 0.80, r.grab))
+                // Set the palm before the wrist comes in under the edge.
+                let turn = if r.grab_kind == 5 { ramp(0.10,0.80,r.grab) } else { ramp(0.03,0.60,r.grab) }
+                free = free.blend(frame_y(p.m.y.mul(-1.0), inside),turn)
             }
         }
         p.hand[i] = free
@@ -591,17 +641,18 @@ priv fn Game.meant(g: Game) -> Pose {
     for i in 0..2u64 {
         let sgn: f32 = if i == 0 { 1.0 } else { -1.0 }
         // A hand that holds the board or leans on the snow stays where it is.
-        let own = if g.r.grab > 0.0 { let (o, _) = grip_at(g.r.grab_kind, i); o } else { false }
-        let firm = max(if own { ramp(0.55, 0.95, g.r.grab) } else { 0.0 }, if (sgn == l.lead) != l.toe { ramp(0.6, 1.0, l.k) } else { 0.0 })
+        let own = if g.body.clasp > 0.0 { let (o, _) = grip_at(g.r.grab_kind, i); o } else { false }
+        let firm = max(if own { ramp(0.55, 0.95, g.body.clasp) } else { 0.0 }, if (sgn == l.lead) != l.toe { ramp(0.6, 1.0, l.k) } else { 0.0 })
         // The free arm already has its own spring in flight. A second
         // one would still swing the wrong way through a quick reversal.
         if g.training && g.r.air > 0.0 && g.r.tumble <= 0.0 {
-            let open = if own { ramp(0.35,0.0,g.r.grab) } else { 1.0 }
+            let open = if own { ramp(0.35,0.0,g.body.clasp) } else { 1.0 }
             let slow = ramp(2.5,0.0,abs(g.r.spin_v)+abs(g.r.flip_v))
             let up = ramp(0.04,0.20,g.r.air)*ramp(0.01,0.10,g.r.eta)
             firm = max(firm,slow*up*open)
         }
-        if own && g.training && g.r.grab_kind == 5 { firm = ramp(0.04,0.57,g.r.grab) }
+        if own && (g.r.grab_kind == 3 || g.r.grab_kind == 4) { firm = max(firm,ramp(0.12,0.85,g.body.clasp)) }
+        if own && g.training && g.r.grab_kind == 5 { firm = ramp(0.04,0.57,g.body.clasp) }
         p.wrist[i] = g.r.p.add(g.body.hand[i]).mix(p.wrist[i], firm)
     }
     g.arms(mut p)
@@ -659,6 +710,13 @@ pub fn Game.settle(mut g: Game, dt: f32) {
     let round = if on { 0.0 } else { clamp((r.spin_to - (r.spin - r.shift)) * 0.34, -0.70, 0.70) * ramp(0.02, 0.10, left) - (if g.training { 0.0 } else { r.shift * 0.75 }) }
     if r.pressed > 0.0 { round = clamp(r.spin_v * -0.07, -0.45, 0.45) }
     y.wind += (-round - y.wind) * ease(12.0, dt)
+
+    // The leg fold and the reach both move the wrist toward the board.
+    // A direct reach to the toes takes about 0.27 s. Allow 0.29 s to
+    // go behind the back or around the knee and 0.20 s to let go.
+    let rate: f32 = if r.grab_kind == 1 || r.grab_kind == 2 { 3.66 } else { 3.45 }
+    let close = min(r.grab, y.clasp + rate * dt)
+    y.clasp = if g.hold == 0.0 && r.air > 0.0 { max(close, y.clasp - 4.9 * dt) } else { close }
 
     // What each grab does with the board: a poke is the board turned with the front leg straightened.
     let style = r.grab * ramp(0.15, 0.55, r.held)

@@ -109,7 +109,7 @@ function jump(flick: number, hand: number, side: number, halfTurn = false, relea
       for (const [code, , b] of game.events) if (code === E.trick) kind = ((b % 10) + 10) % 10
       break
     }
-    if (p.air > 0.15) frames.push(grip(hand, side))
+    if (p.air > 0.15) frames.push({ ...grip(hand, side), ...room(hand) })
   }
   return { kind, frames }
 }
@@ -138,6 +138,7 @@ const cases = [
 for (const [name, flick, hand, side, expected] of cases) {
   test(name + ' holds the edge between thumb and fingers and releases before landing', () => {
     const { kind, frames } = jump(flick, hand, side, expected === 4)
+    expect(Math.min(...frames.map((f) => f.space))).toBeGreaterThan(0.095)
     expect(kind).toBe(expected)
     const held = frames.filter((f) => f.gap < 0.008 && f.below > 0 && f.above > 0)
     // The sample spacing in the baked gloves is 8 mm. Allow half of that for the soft part of a glove.
@@ -147,6 +148,7 @@ for (const [name, flick, hand, side, expected] of cases) {
   })
   test(name + ' also clears the base when the legs extend during a late hold', () => {
     const { kind, frames } = jump(flick, hand, side, expected === 4, 1.1)
+    expect(Math.min(...frames.map((f) => f.space))).toBeGreaterThan(0.095)
     expect(kind).toBe(expected)
     expect(frames.some((f) => f.below > 0 && f.above > 0)).toBe(true)
     expect(Math.max(...frames.map((f) => f.overlap))).toBeLessThan(0.004)
@@ -182,36 +184,43 @@ test('the gauntlet stays inside the sleeve when the wrist bends', () => {
 })
 
 // The cuff follows two bones. Check the finished sleeve and glove against
-// the two capsules under the front trouser leg, including on the way out.
-const sleeve: number[] = []
+// the two capsules on each leg, including on the way out.
+const sleeves: number[][] = [[], []]
 for (let i = 0; i < skin.verts * RIDER_FLOATS; i += RIDER_FLOATS) {
   const bone = skin.v[i + 10]
-  if (bone === 14 || bone === 3 || bone === 4) sleeve.push(i)
+  if (bone === 14 || bone === 3 || bone === 4) sleeves[0].push(i)
+  if (bone === 15 || bone === 5 || bone === 6) sleeves[1].push(i)
 }
-function frontRoom() {
+function square(x: number, y: number, z: number, at: number[], to: number[]) {
+  const dx = to[0] - at[0],
+    dy = to[1] - at[1],
+    dz = to[2] - at[2]
+  x -= at[0]
+  y -= at[1]
+  z -= at[2]
+  const d = clamp((x * dx + y * dy + z * dz) / (dx * dx + dy * dy + dz * dz), 0, 1)
+  return (x - d * dx) ** 2 + (y - d * dy) ** 2 + (z - d * dz) ** 2
+}
+
+function room(hand: number) {
+  const side = hand ? -1 : 1,
+    shift = hand * 2
   const u = game.uni,
     v = skin.v
   function joint(bone: number, x: number, y: number, z: number) {
     const n = U.rider + 12 * bone
     return [0, 4, 8].map((k) => x * u[n + k] + y * u[n + k + 1] + z * u[n + k + 2] + u[n + k + 3])
   }
-  const knee = joint(8, 0.2419, 0.4842, 0.1571),
-    hip = joint(7, 0.09, 0.843, 0),
-    ankle = joint(8, 0.26, 0.133, -0.02)
-  const elbow = joint(4, 0.401, 1.131, 0.015),
-    wrist = joint(14, 0.532, 0.974, 0.178)
-  function square(x: number, y: number, z: number, to: number[]) {
-    const dx = to[0] - knee[0],
-      dy = to[1] - knee[1],
-      dz = to[2] - knee[2]
-    x -= knee[0]
-    y -= knee[1]
-    z -= knee[2]
-    const d = clamp((x * dx + y * dy + z * dz) / (dx * dx + dy * dy + dz * dz), 0, 1)
-    return (x - d * dx) ** 2 + (y - d * dy) ** 2 + (z - d * dz) ** 2
-  }
+  const knee = joint(8 + shift, side * 0.2419, 0.4842, 0.1571),
+    hip = joint(7 + shift, side * 0.09, 0.843, 0),
+    ankle = joint(8 + shift, side * 0.26, 0.133, -0.02)
+  const otherKnee = joint(10 - shift, -side * 0.2419, 0.4842, 0.1571),
+    otherHip = joint(9 - shift, -side * 0.09, 0.843, 0),
+    otherAnkle = joint(10 - shift, -side * 0.26, 0.133, -0.02)
+  const elbow = joint(4 + shift, side * 0.401, 1.131, 0.015),
+    wrist = joint(14 + hand, side * 0.532, 0.974, 0.178)
   let near = 2
-  for (const i of sleeve) {
+  for (const i of sleeves[hand]) {
     let x = 0,
       y = 0,
       z = 0
@@ -223,12 +232,18 @@ function frontRoom() {
       y += (v[i] * u[n + 4] + v[i + 1] * u[n + 5] + v[i + 2] * u[n + 6] + u[n + 7]) * f
       z += (v[i] * u[n + 8] + v[i + 1] * u[n + 9] + v[i + 2] * u[n + 10] + u[n + 11]) * f
     }
-    near = Math.min(near, square(x, y, z, ankle), square(x, y, z, hip))
+    near = Math.min(
+      near,
+      square(x, y, z, knee, ankle),
+      square(x, y, z, knee, hip),
+      square(x, y, z, otherKnee, otherAnkle),
+      square(x, y, z, otherKnee, otherHip),
+    )
   }
-  // In the board frame the front elbow passes outside the knee and the wrist comes back inside it.
+  // Compare the elbow with the knee on the same side, along the deck.
   const along = (p: number[]) =>
     [0, 1, 2].reduce((d, axis) => d + (p[axis] - knee[axis]) * u[U.rider + 12 * 16 + axis * 4], 0)
-  return { space: Math.sqrt(near), around: along(elbow), inside: along(ankle) - along(wrist) }
+  return { space: Math.sqrt(near), around: side * along(elbow), inside: side * (along(ankle) - along(wrist)) }
 }
 
 // The trial ride has to earn the grab through contact. A hold without
@@ -243,16 +258,17 @@ function reach(
   tiny = false,
   upward = Infinity,
   hz = 240,
+  seed = 4242,
 ) {
   const swipe = Number.isFinite(upward)
-  start(game, 4242, TRAINING + RUN + (swipe ? RIDING : PRACTICE))
+  start(game, seed, TRAINING + RUN + (swipe ? RIDING : PRACTICE))
   tape.reset()
   let kind = 0,
     held = 0
   const frames = []
-  for (let i = 0; i < 14 * hz; i++) {
+  for (let i = 0; i < 15 * hz; i++) {
     const h = game.hud,
-      alt = !tiny && i < hz * 10
+      alt = !tiny && h.metres <= 131
     const flag =
       (i === Math.round((688 * hz) / 240) && (half || tiny) ? JUMP + (half ? SPIN_LEFT : 0) : 0) |
       (i === Math.round((2406 * hz) / 240) && !tiny ? turn : 0)
@@ -274,7 +290,7 @@ function reach(
       const m = game.motion(),
         now = m[M.held],
         name = m[M.grip_kind]
-      const arm = name === 5 ? frontRoom() : { space: Infinity, around: 0, inside: 0 }
+      const arm = name !== 0 ? room(hand) : { space: Infinity, around: 0, inside: 0 }
       frames.push({ paid: now > held, name, ...arm, ...p })
       held = now
     } else if (frames.length) {
@@ -302,6 +318,8 @@ for (const [name, flick, hand, side, expected] of cases) {
       [0.97, 1.1, false],
     ] as const) {
       const { kind, frames } = reach(flick, hand, side, expected === 4, from, release)
+      expect(Math.min(...frames.map((f) => f.space))).toBeGreaterThan(0.095)
+      if (intended && side === 1) expect(Math.max(...frames.filter((f) => f.paid).map((f) => f.around))).toBeLessThan(0)
       const held = frames.filter((f) => f.gap < 0.008 && f.above && f.below)
       expect(Math.max(...frames.map((f) => f.overlap))).toBeLessThan(0.004)
       // Check every step. At 120 Hz a release can occur between two pictures.
@@ -356,5 +374,25 @@ test('a command to let go ends a Japan even if a frame spans several steps', () 
       expect(frames.every((f) => !f.paid || (f.above && f.below && f.gap < 0.008))).toBe(true)
       expect(game.hud.skid).toBe(0)
     }
+  }
+})
+
+test('the front glove misses both knees as the legs extend on the shorter landing', () => {
+  const { kind, frames } = reach(0, 0, 1, false, 0.15, 1.1, false, 0.21, 144, 3359)
+  expect(kind).toBe(5)
+  expect(frames.length / 144).toBeLessThan(1.3)
+  expect(Math.min(...frames.map((f) => f.space))).toBeGreaterThan(0.095)
+})
+
+test('a late Stalefish and an early Mute release clear both legs through the spin', () => {
+  for (const [turn, hand, side, from, to] of [
+    [SPIN_LEFT, 0, 1, 0, 0.5608],
+    [SPIN_RIGHT, 1, -1, 0.69, 1.178],
+    [SPIN_RIGHT, 1, -1, 0.86, 1.47],
+  ]) {
+    const { frames } = reach(turn, hand, side, false, from, to)
+    expect(frames.some((f) => f.name === (turn === SPIN_LEFT ? 2 : 3))).toBe(true)
+    expect(Math.min(...frames.map((f) => f.space))).toBeGreaterThan(0.095)
+    expect(Math.max(...frames.map((f) => f.overlap))).toBeLessThan(0.004)
   }
 })
