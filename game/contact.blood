@@ -16,6 +16,7 @@ pub struct Contact {
 }
 
 @derive(Copy)
+@repr(C)
 pub struct Pressure {
     at: [f32; 4]
     front: f32

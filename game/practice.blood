@@ -1,0 +1,165 @@
+namespace japow
+
+// Entering a rail, a chair or a fall ends the current contact.
+pub fn Game.drop_edge(mut g: Game) {
+    g.dyn.unload()
+    g.dyn.normal = 0.0
+    g.dyn.knees = 0.0
+    g.dyn.roll = 0.0
+    g.dyn.roll_v = 0.0
+    g.dyn.drift = 0.0
+    g.dyn.lateral = 0.0
+    g.dyn.grip = 0.0
+    g.dyn.demand = 0.0
+    g.dyn.radius = 0.0
+    g.pressure = Pressure.none()
+}
+
+// The ankles change edges before the body reaches the other side.
+priv fn Game.incline(mut g: Game, mut r: Rider, speed: f32, dt: f32) -> f32 {
+    let high = r.groom * sat((speed - 9.0) / 6.0)
+    let limit = min(mix(1.04, 1.30, high), std.f32.atan(speed*speed / (GRIP*G)))
+    let deepest = limit * (1.0 - 0.75 * r.press)
+    let want = if r.air == 0.0 { g.steer*deepest } else { 0.0 }
+    let (lean, rate) = follow_angle(r.lean, r.lean_v, want, 10.0, dt)
+    r.lean = lean
+    r.lean_v = rate
+    let to = want * mix(1.18, 0.94, sat(abs(want)/1.25)) * (1.0 - 0.38*r.loose)
+    let (roll, spin) = follow_angle(g.dyn.roll, g.dyn.roll_v, to, 17.0, dt)
+    g.dyn.roll = roll
+    g.dyn.roll_v = spin
+    deepest
+}
+
+// With the controls released the rider can use the edge to follow the
+// valley. This still needs grip and cannot deflect a jump in the air.
+priv fn Game.guide(g: Game, r: Rider, spot: Spot, heading: f32, speed: f32) -> f32 {
+    let easy = 1.0 - sat(2.7 * abs(g.steer))
+    if g.hill() {
+        let steep = sat(sqrt(spot.dx * spot.dx + spot.dz * spot.dz) * 9.0 - 0.3)
+        let (home, pull) = g.lift.homing(r.p, way_down(spot.dx,spot.dz),steep)
+        return wrap_angle(home-heading) * 1.1 * pull * easy * speed * (1.0-r.press)
+    }
+    let home = std.f32.atan(valley_turn(-r.p.z))
+    let far = sat((abs(spot.u) - 26.0) / 7.0)
+    let inward = home - sign(spot.u) * 0.64 * far
+    wrap_angle(inward-heading) * mix(1.1*easy, 2.4, far) * speed
+}
+
+priv fn Game.rolling(mut g: Game, mut r: Rider, patch: Contact, spot: Spot, v: V3, dt: f32) -> V3 {
+    let n = patch.normal
+    let t = v.madd(n,-v.dot(n))
+    let speed = t.len()
+    let heading = if speed > 0.2 { std.f32.atan2(t.x,-t.z) } else { r.dir }
+    let guide = g.guide(r,spot,heading,speed)
+    let p = patch.pressure(g.dyn.normal,balance_along(r),r.groom)
+    g.pressure = p
+    g.dyn.arc(p,r,speed,guide,dt)
+    let weight = g.dyn.normal
+    let trench = mix(0.0014 + 0.030 * min(g.dyn.compression,0.42),0.0040,r.groom)
+    let across = sin(r.spin) * sin(r.spin) * (1.0-r.press)
+    let skid = 0.48 * abs(sin(g.dyn.drift)) + 0.70 * r.loose + 0.42 * across
+    let plough = trench * speed * speed * sat(weight/G)
+    let drag = (0.03 + skid) * weight + plough + 0.045 * r.press * speed
+    let brake = if g.hill() && g.hold > 1.5 { BRAKE * sat(r.press*1.4) * sat(weight/G) } else { 0.0 }
+    let after = g.dyn.glide(v,n,drag,brake,dt)
+    let along = after.madd(n,-after.dot(n))
+    if along.len() > 0.2 {
+        // Undo the projection onto the tangent in Ground.contact. On a
+        // bank the horizontal bearing of the track is not the board yaw.
+        let track = rotate(along,n,-g.dyn.drift)
+        let flat = track.madd(n,-track.y/n.y)
+        let aim = std.f32.atan2(flat.x,-flat.z)
+        r.dir += wrap_angle(aim - r.dir)
+    } else if g.hill() {
+        r.dir += g.steer * 2.2 * dt
+    }
+    // Step on a flat approach to a lift. A stopped board stays stopped
+    // under the brake. Count this as work against the snow.
+    if g.hill() && speed < 2.2 && brake == 0.0 && g.hold < 1.5 && weight > 0.0 {
+        let kick = 3.0 * (1.0 - speed / 2.2) * dt
+        g.dyn.work += kick * (after.dot(patch.path) + 0.5*kick)
+        after = after.madd(patch.path,kick)
+    }
+    after
+}
+
+// A tap starts an extension. Only a loaded edge can finish it.
+priv fn Game.spring_up(mut g: Game, mut r: Rider, n: V3, dt: f32) {
+    if g.jump > 0.0 && r.kick <= 0.0 && r.since >= 0.0 && g.dyn.normal > 0.0 {
+        r.kick = KICK
+        r.crouch = r.squat
+        g.jump = 0.0
+        r.squat_v = min(r.squat_v,0.0)-5.0
+    }
+    if r.kick <= 0.0 { return }
+    r.kick = max(0.0,r.kick-dt)
+    if r.kick > 0.0 || g.dyn.normal <= 0.0 { return }
+    let vn = r.v.dot(n)
+    let speed = if g.run() { 2.3 + 0.5 * sat(r.crouch) } else { 3.9 + 1.5 * sat(r.crouch) + 1.1 * r.press }
+    let impulse = max(0.0,speed - max(vn,0.0))
+    g.dyn.work += impulse * (vn + 0.5*impulse)
+    r.v = r.v.madd(n,impulse)
+    r.off = 1.0
+    r.since = -0.12
+    r.squat_v -= 3.0
+    g.tell(POP,0.0,0.0,0.0)
+    g.burst(r.p,v3(r.v.x*0.5,0.5,r.v.z*0.5),if r.groom > 0.5 { 4 } else { 9 },1.6,0.24)
+}
+
+pub fn Game.practice_step(mut g: Game, mut r: Rider, spot: Spot, dt: f32, mut px: [f32]) -> bool {
+    r.safe = max(r.safe-dt,0.0)
+    g.jump = max(g.jump-dt,0.0)
+    r.groom += (spot.groom-r.groom) * ease(9.0,dt)
+    let speed = r.v.len()
+    let deepest = g.incline(mut r,speed,dt)
+    let patch = g.ground.contact(g.seed,r,spot,g.dyn.roll)
+    let n = patch.normal
+    let depth = patch.depth(spot.h-r.p.y,r.groom)
+    let v = g.dyn.begin(r.v,if g.hill() { HILL_WIND } else { WIND },dt)
+    let vn = v.dot(n)
+    if depth < 0.0 || (r.since < 0.0 && vn > 0.0) {
+        g.dyn.unload()
+        g.pressure = Pressure.none()
+        r.kick = 0.0
+        if r.air == 0.0 { g.leave(mut r) }
+        r.air += dt
+        r.off += dt
+        r.push += (0.0 - r.push) * ease(12.0,dt)
+        r.sink = 0.0
+        g.fly_body(mut r,g.steer,dt)
+        travel(mut r,v,v,dt)
+        return false
+    }
+    if r.air > 0.0 {
+        g.land(mut r,max(0.0,-vn),mut px)
+        if r.tumble > 0.0 {
+            g.drop_edge()
+            return false
+        }
+    }
+    // A bank can load the legs as fast as a landing without ever letting
+    // the board leave the snow. Absorb the inward part on either approach.
+    let legs = g.dyn.absorb(vn)
+    r.off = 0.0
+    r.since += dt
+    let rest = travel_at_rest(r.groom,speed,g.dyn.roll)
+    let j = g.dyn.support(depth,vn+legs,rest,dt)
+    // The impact arrests the board first. The knees take the load over
+    // a tenth of a second, whatever the number of steps in the frame.
+    g.dyn.knees += legs
+    let folded = g.dyn.knees * ease(10.0,dt)
+    g.dyn.knees -= folded
+    r.push += (g.dyn.normal + folded/dt - r.push) * ease(30.0,dt)
+    r.sink += (max(0.0,spot.h-r.p.y)-r.sink) * ease(25.0,dt)
+    if g.lab() && g.live() { g.wear_edge(mut r,g.steer,deepest,dt) }
+    if r.tumble > 0.0 {
+        g.drop_edge()
+        return false
+    }
+    let after = g.rolling(mut r,patch,spot,v.madd(n,j+legs),dt)
+    travel(mut r,v,after,dt)
+    g.ground_body(mut r,g.steer,min(abs(r.lean),1.0),r.v.dot(patch.path),dt)
+    g.spring_up(mut r,n,dt)
+    true
+}

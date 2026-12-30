@@ -4,6 +4,7 @@ namespace japow
 // middle. Carry their mean velocity through space before the other half of g.
 // Each line of the energy account measures work per kg, in m²/s².
 @derive(Copy, Default)
+@repr(C)
 pub struct Dynamics {
     roll: f32             // edge angle, independent of body inclination
     roll_v: f32
@@ -20,6 +21,8 @@ pub struct Dynamics {
     snow: f32
     brake: f32
     impact: f32
+    brush: f32
+    knees: f32           // normal speed still being absorbed by the pose
     work: f32
 }
 

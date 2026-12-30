@@ -47,6 +47,22 @@ const header = [
   'flock',
   'score',
 ]
+// Rounding one height sample at 2 km costs up to 0.002 J/kg. Allow ten
+// times that for both endpoints and the running single precision sums.
+function account(p: Float32Array) {
+  return (
+    p[M.kinetic] +
+    p[M.potential] +
+    p[M.stored] +
+    p[M.wind] +
+    p[M.snow] +
+    p[M.damper] +
+    p[M.brake] +
+    p[M.impact] +
+    p[M.brush] -
+    p[M.work]
+  )
+}
 const names = new Set<string>()
 const totals = []
 for (const line of lines) {
@@ -71,7 +87,11 @@ for (const line of lines) {
       maxSlip = 0,
       patchError = 0,
       momentError = 0,
-      light = 0
+      light = 0,
+      largestChange = 0,
+      errorAt = 0,
+      balance = 0,
+      valid = 0
     for (let i = 0; i < data.length; i += MOVE) {
       const dt = data.readUInt16LE(i) / TICK,
         steer = data.readInt8(i + 2) / LOCK,
@@ -130,6 +150,18 @@ for (const line of lines) {
         max = Math.max(max, p[M.push])
         maxSlip = Math.max(maxSlip, Math.abs(p[M.slip]))
       }
+      if (training && h.tumble <= 0 && !h.grind) {
+        assert(p[M.terrain] - p[M.y] < 0.8, name + ' reached the old hard stop at ' + i / MOVE)
+      }
+      if (training && last && !h.grind && h.tumble <= 0 && !last[M.grind] && last[M.tumble] <= 0) {
+        const error = account(p) - account(last)
+        if (Math.abs(error) > largestChange) {
+          largestChange = Math.abs(error)
+          errorAt = i / MOVE
+        }
+        balance += error
+        valid++
+      }
       peak = Math.max(peak, p[M.speed])
       last = p
     }
@@ -138,6 +170,10 @@ for (const line of lines) {
       patchError < 0.001 && momentError < 0.001,
       'Unbalanced support on ' + name + ' ' + patchError + ' ' + momentError,
     )
+    if (training) {
+      assert(largestChange < 0.02, name + ' unaccounted work at ' + errorAt + ' of ' + largestChange + ' J/kg')
+      assert(negative === 0, name + ' negative support')
+    }
     totals.push({
       name,
       training,
@@ -154,6 +190,10 @@ for (const line of lines) {
       patchError,
       momentError,
       light,
+      largestChange,
+      errorAt,
+      balance,
+      valid,
     })
   }
 }

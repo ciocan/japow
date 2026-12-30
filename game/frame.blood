@@ -52,6 +52,8 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
     if (mode & RESORT) != 0 { g.seed = HILL_SEED }
     g.mode = mode & 7
     g.training = (mode & TRAINING) != 0
+    g.dyn = Dynamics.default()
+    g.pressure = Pressure.none()
     g.time = 0.0
     g.clock = 0.0
     g.steer = 0.0
@@ -103,6 +105,16 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
     let x = valley(s) + flow(g.seed, s)
     let y = row_at(g.seed, s).height(flow(g.seed, s)) - 0.15
     g.r = Rider { p: v3(x, y, -s), v: v3(0.0, -2.5, -7.0), up: UP, squat: 0.4, safe: 2.0, pace: CRUISE, ..Rider.default() }
+    if g.training {
+        let spot = g.ground.spot(g.seed,x,-s)
+        let n = v3(-spot.dx,1.0,-spot.dz).norm()
+        g.r.groom = spot.groom
+        g.r.up = n
+        g.r.v = g.r.v.madd(n,-g.r.v.dot(n))
+        let rest = travel_at_rest(spot.groom,g.r.v.len(),0.0)
+        g.r.p.y = spot.h - rest
+        g.dyn.stored = 0.5 * G * rest * n.y * n.y
+    }
     g.start = s
     g.old = g.r.p
     g.body = Body.fresh(g.r)
@@ -303,7 +315,7 @@ priv fn Game.advance(mut g: Game, mut px: [f32], dt: f32, steer: f32, hold: f32,
     let around = zone_at(g.seed, -g.r.p.z)
     g.park = around.park
     g.piste = around.piste
-    let n = std.f32.ceil(time / STEP - 0.01).to_u32()
+    let n = if g.training { step_count(time, g.r.v.len()) } else { std.f32.ceil(time / STEP - 0.01).to_u32() }
     let h = time / n.to_f32()
     for _ in 0..n {
         g.ride(mut px, h)

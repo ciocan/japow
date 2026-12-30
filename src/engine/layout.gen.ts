@@ -8,7 +8,7 @@ export const COURSE = 16
 export const RUN = 32
 export const RESORT = 64
 export const TRAINING = 128
-export const MOTION = 42
+export const MOTION = 60
 export const MOVE = 4
 export const DAY_S = 84
 export const JUMP = 1
@@ -169,4 +169,22 @@ export const M = {
   rise_front: 39,
   rise_rear: 40,
   rise_tail: 41,
+  roll: 42,
+  drift: 43,
+  demand: 44,
+  grip: 45,
+  cut: 46,
+  lateral: 47,
+  compression: 48,
+  stored: 49,
+  damper: 50,
+  wind: 51,
+  snow: 52,
+  brake: 53,
+  impact: 54,
+  work: 55,
+  tumble: 56,
+  grind: 57,
+  brush: 58,
+  knees: 59,
 } as const
