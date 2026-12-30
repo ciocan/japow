@@ -226,12 +226,15 @@ export class Scenery {
     for (let i = 0; i < 3; i++) this.hooks[i] = -f[U.org + i]
   }
 
-  hang(model: number, chairs: Float32Array) {
+  hang(model: number, chairs: Float32Array, f: Float32Array) {
     const { cable, starts, hooks, hanging } = this,
       i = model * 2
     cable.set(chairs)
     this.e.jp_hooks(
       this.scene,
+      f[U.shade],
+      f[U.shade + 1],
+      f[U.shade + 2],
       cable.byteOffset,
       chairs.length,
       hooks.byteOffset + starts[i] * INST * 4,

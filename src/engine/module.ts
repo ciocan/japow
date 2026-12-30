@@ -362,7 +362,7 @@ export class Game {
       )
       return [at, layer.length]
     })
-    r.lifts.forEach(({ line, gap, gauge, leave, full, creep, every, stay, seat, sheds: [, top], door }, i) => {
+    r.lifts.forEach(({ line, gap, gauge, leave, full, creep, every, stay, seat, sheds: [bottom, top], door }, i) => {
       const enclosed = top.kind !== 'bare' && top.kind !== 'roof'
       const about = [
           gap,
@@ -379,6 +379,9 @@ export class Game {
           top.wide,
           door,
           Number(enclosed),
+          bottom.x,
+          bottom.z,
+          bottom.long,
         ],
         bytes = about.length * 8 + line.byteLength,
         at = this.alloc(bytes),

@@ -1,0 +1,184 @@
+// The same ride with the rider lit in white. Read its depth before
+// and after removing the station, cable, chair and trees.
+// Keep the browser controls in the frame that the player sees.
+async (page) => {
+  const { writeFile, mkdir } = await import('node:fs/promises')
+  const problems = [],
+    checked = [],
+    rows = []
+  await mkdir('tools/shots', { recursive: true })
+  page.on('pageerror', (e) => problems.push(e.message))
+  const sizes = [
+    [844, 280],
+    [390, 844],
+    [844, 390],
+    [390, 699],
+    [1440, 900],
+  ]
+  for (const name of ['rusutsu', 'hirafu']) {
+    await page.setViewportSize({ width: sizes[0][0], height: sizes[0][1] })
+    await page.goto('http://localhost:4173/' + name)
+    await page.waitForSelector('#app[data-screen="above"]', { timeout: 40000 })
+    await page.click('#drop')
+    await page.waitForSelector('#app[data-screen="riding"]', { timeout: 20000 })
+    await page.keyboard.press('p')
+    await page.waitForSelector('#app[data-screen="paused"]')
+    const count = await page.evaluate(async () => {
+      await document.fonts.ready
+      const { renderer: r, game: g, show } = window.japow
+      const { riderFs, riderVs } = await import('/src/engine/rider.ts')
+      const body = riderFs(false).split('  // Cloth is never flat')[0]
+      r.add({ occupied: [riderVs(false), body + 'o=vec4(1.,piece==0 ? 1.:0.,piece==2 ? 1.:0.,1.);}'] })
+      show('riding')
+      return g.map.lifts.length
+    })
+    await page.waitForSelector('#app[data-screen="riding"]')
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height })
+      const dims = width + 'x' + height
+      await page.evaluate(async () => {
+        const { renderer: r } = window.japow
+        const { gl, canvas } = r
+        const { masks } = await import('/tools/browser/studio.js')
+        r.level = 0
+        r.resize()
+        const { width: w, height: h } = canvas
+        const ids = masks(r)
+        const data = new Uint8Array(4 * w * h)
+        const frame = (g, phase) => {
+          // Start each view with an empty trail and no camera blur.
+          r.freshTrail = r.freshEye = true
+          r.draw(g, 1 / 60)
+          const measure = (remove) => {
+            gl.enable(gl.DEPTH_TEST)
+            gl.disable(gl.BLEND)
+            gl.depthMask(true)
+            gl.depthFunc(gl.LEQUAL)
+            ids.begin()
+            if (remove) gl.clear(gl.DEPTH_BUFFER_BIT)
+            r.drawRider('occupied', g)
+            ids.end()
+            gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data)
+            let count = 0,
+              body = 0,
+              head = 0,
+              hit = 0
+            let x0 = innerWidth,
+              x1 = 0,
+              y0 = innerHeight,
+              y1 = 0
+            const skip = document.querySelector('#skip').getBoundingClientRect()
+            for (let i = 0; i < data.length; i += 4) {
+              if (data[i] < 128) continue
+              count++
+              if (data[i + 1] > 127) body++
+              if (data[i + 2] > 127) head++
+              const index = i / 4
+              const x = (((index % w) + 0.5) * innerWidth) / w,
+                y = ((h - 0.5 - Math.floor(index / w)) * innerHeight) / h
+              x0 = Math.min(x, x0)
+              x1 = Math.max(x, x1)
+              y0 = Math.min(y, y0)
+              y1 = Math.max(y, y1)
+              if (skip.width > 0 && x > skip.left - 3 && x < skip.right + 3 && y > skip.top - 3 && y < skip.bottom + 6)
+                hit++
+            }
+            return { count, body, head, hit, x0, x1, y0, y1 }
+          }
+          const seen = measure(false),
+            full = measure(true)
+          gl.depthFunc(gl.LESS)
+          r.draw(g, 0)
+          if (gl.getError() || gl.isContextLost() || !g.uni.every(Number.isFinite)) throw Error('bad frame')
+          const button = document.querySelector('#skip').getBoundingClientRect()
+          return {
+            phase,
+            seen,
+            full,
+            button: [button.x, button.y, button.width, button.height],
+            chair: g.hud.chair,
+            canSkip: g.canSkip(),
+          }
+        }
+        window.captureStation = frame
+      })
+      for (let id = 0; id < count; id++) {
+        await page.evaluate((id) => {
+          const { game: g, renderer: r, step, input, together } = window.japow
+          // Hold the common clock at the same origin for both
+          // mountains. The lift keeps running between pictures.
+          together.before = () => {}
+          const { line, gauge } = g.map.lifts[id]
+          const a = Math.atan2(line.at(-3) - line[0], line[2] - line.at(-1))
+          const x = line[0] + (Math.cos(a) * gauge) / 2,
+            z = line[2] + (Math.sin(a) * gauge) / 2
+          g.startHill(x - 2 * Math.sin(a), z + 2 * Math.cos(a), a)
+          g.setLifts(0, true)
+          r.hill.scenery.reset()
+          const take = input.take
+          const walk = () => {
+            const h = g.hud
+            const d = Math.atan2(x + 24 * Math.sin(a) - h.x, h.z - z + 24 * Math.cos(a)) - h.dir
+            return {
+              steer: Math.max(-1, Math.min(1, Math.atan2(Math.sin(d), Math.cos(d)) * 2)),
+              hold: h.speed > 2.5 ? 2 : 0,
+              flags: 0,
+            }
+          }
+          window.moveChair = (phase) => {
+            const entering = phase === 'board'
+            input.take = entering ? walk : () => ({ steer: 0, hold: 0, flags: 0 })
+            const ride = () => {
+              g.fillHill()
+              const { steer, hold, flags } = input.take()
+              g.frame(1 / 60, steer, hold, flags, r.aspect, r.quality.far, r.quality.detail)
+            }
+            try {
+              if (entering) {
+                for (let i = 0; i < 2400 && (i === 0 || g.hud.chair < 0); i++) ride()
+                if (g.hud.lift !== id) throw Error('wrong lift ' + id)
+              } else if (phase === 'off') {
+                for (let i = 0; i < 2400 && g.hud.chair >= 0; i++) ride()
+                if (g.hud.chair >= 0) throw Error('still on chair')
+              } else {
+                if (phase === 'top') g.skipLift()
+                // Wait for the view to settle after each thumb reversal.
+                const n = { sit: 100, climb: 920, high: 1799, left: 359, right: 359, forward: 359, top: 15, away: 120 }[
+                  phase
+                ]
+                const side = phase === 'left' ? -1 : phase === 'right' ? 1 : 0
+                input.take = () => ({ steer: side, hold: 0, flags: 0 })
+                for (let i = 0; i < n; i++) ride()
+              }
+              step(1 / 60)
+              return window.captureStation(g, phase)
+            } finally {
+              input.take = take
+            }
+          }
+        }, id)
+        for (const phase of ['board', 'sit', 'climb', 'high', 'left', 'right', 'forward', 'top', 'off', 'away']) {
+          const label = 'boarding-' + name + '-' + id + '-' + phase + '-' + dims
+          const { seen, full, button, chair, canSkip } = await page.evaluate((phase) => window.moveChair(phase), phase)
+          const share = seen.count / Math.max(1, full.count)
+          // The frame and seat can hide part of a boot or jacket.
+          // Hold a tighter limit for the helmet.
+          if (full.count < 64 || share < 0.7) problems.push([label, 'blocked', share])
+          if (!full.head || seen.head < 0.8 * full.head)
+            problems.push([label, 'helmet', seen.head / Math.max(1, full.head)])
+          if (full.hit > 0) problems.push([label, 'button', full.hit])
+          if (canSkip !== button[2] > 0) problems.push([label, 'control', button[2]])
+          if (full.x0 < 2 || full.x1 > width - 2 || full.y0 < 2 || full.y1 > height - 2)
+            problems.push([label, 'cropped'])
+          if (id === 0 || id === 5 || share < 0.7 || full.hit > 0 || seen.head < 0.8 * full.head)
+            await page.screenshot({ path: 'tools/shots/' + label + '.png' })
+          rows.push({ label, name, id, phase, width, height, seen, full, button, chair, share })
+          checked.push(label)
+        }
+      }
+      console.log(name, dims, checked.length, problems.length)
+      await writeFile('boarding.json', JSON.stringify({ rows, problems }) + '\n')
+    }
+  }
+  return { checked, problems }
+}

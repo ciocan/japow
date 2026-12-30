@@ -263,7 +263,7 @@ export class Hill {
     this.lifts.forEach(({ seat, stands }, i) => {
       if (!scene.visible[i]) return
       if (stands.count) draws.push([stands, 0, 1])
-      scene.hang(seat, this.game.chairs(i, f[U.misc + 3], i === lift ? chair : -1))
+      scene.hang(seat, this.game.chairs(i, f[U.misc + 3], i === lift ? chair : -1), f)
     })
     // Seat and hood ranges are in ascending order. Closing each gap cannot overwrite a later range.
     let used = 1

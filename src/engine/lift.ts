@@ -420,52 +420,64 @@ function cover(m: Shape, { x, z, floor, long }: Shed, on: number[], right: numbe
 /** One chair, hanging from the cable at 0 and facing north. `W` is half its width. */
 function chair(W: number) {
   const m = new Shape()
-  // The hanger is one bent tube that comes down behind the seat.
+  // The hanger bends down behind the seat.
   m.bar(
     [
       [0, 0.1, 0],
       [0, -0.75, 0.05],
       [0, -1.35, 0.42],
-      [0, -1.75, 0.62],
+      [0, -1.78, 0.62],
     ],
     0.05,
     FRAME,
     6,
   )
   m.box([0, 0.02, 0], [0.07, 0, 0], [0, 0.12, 0], [0, 0, 0.28], STEEL)
+  // One bent tube runs across the back and under the cushions.
+  const side = W + 0.024
   m.bar(
     [
-      [-W, -1.8, 0.62],
-      [W, -1.8, 0.62],
+      [-side + 0.13, -1.78, 0.62],
+      [side - 0.13, -1.78, 0.62],
     ],
-    0.045,
+    0.032,
     FRAME,
     6,
   )
   for (const s of [-1, 1]) {
+    const x = s * side
     m.bar(
       [
-        [s * W, -1.8, 0.62],
-        [s * W, -2.7, 0.6],
-        [s * W, -3.42, 0.42],
-        [s * W, -3.45, -0.22],
+        [s * (side - 0.13), -1.78, 0.62],
+        [s * (side - 0.04), -1.82, 0.62],
+        [x, -1.91, 0.62],
+        [x, -2.72, 0.595],
+        [x, -3.36, 0.47],
+        [x, -3.448, 0.4],
+        [x, -3.455, 0.01],
       ],
-      0.04,
+      0.025,
       FRAME,
       6,
     )
     m.bar(
       [
-        [s * W, -2.95, 0.5],
-        [s * W, -2.95, -0.1],
+        [x, -2.95, 0.55],
+        [x, -2.95, -0.035],
+        [x, -3.02, -0.065],
+        [x, -3.455, 0.01],
       ],
-      0.03,
+      0.016,
       FRAME,
       5,
     )
   }
-  m.box([0, -3.42, 0.1], [W - 0.03, 0, 0], [0, 0.06, 0], [0, 0.02, -0.27], SEAT)
-  m.box([0, -3.14, 0.42], [W - 0.03, 0, 0], [0, 0.2, 0.05], [0, 0, 0.035], SEAT)
+  m.box([0, -3.458, 0.04], [side, 0, 0], [0, 0.016, 0], [0, 0, 0.02], FRAME)
+  // A low cushion and a separate pad for the small of the back.
+  // Leave the opening between them. The shin passes the front lip.
+  m.box([0, -3.418, 0.214], [W - 0.03, 0, 0], [0, 0.037, 0], [0, 0.006, -0.204], SEAT)
+  m.box([0, -3.124, 0.479], [W - 0.03, 0, 0], [0, 0.045, 0.011], [0, 0, 0.028], SEAT)
+  m.box([0, -3.12, 0.51], [W, 0, 0], [0, 0.025, 0.005], [0, 0, 0.018], STEEL)
   return m
 }
 
@@ -549,7 +561,13 @@ function frame({ W, L, corner }: (typeof CABINS)['red']) {
     )
   m.box([0, -3.06, 0], [W * 0.92, 0, 0], [0, 0.05, 0], [0, 0, L * 0.92], DARK)
   for (const a of [-1, 1]) {
-    m.box([0, -2.62, a * (L - 0.24)], [W - 0.08, 0, 0], [0, 0.05, 0], [0, 0, 0.22], SEAT)
+    // The benches are the same distance apart in all three cabins.
+    m.box([0, -2.62, a * 0.665], [W - 0.08, 0, 0], [0, 0.033, 0], [0, 0, 0.216], SEAT)
+    m.box([0, -2.344, a * 0.885], [W - 0.08, 0, 0], [0, 0.017, a * 0.003], [0, 0, 0.017], FRAME)
+    for (const b of [-1, 1]) {
+      m.box([b * (W - 0.21), -2.646, a * 0.848], [0.023, 0, 0], [0, 0.37, a * 0.04], [0, 0, 0.023], FRAME)
+      m.box([b * (W - 0.21), -2.706, a * 0.659], [0.02, 0, 0], [0, 0.025, 0], [0, 0, 0.17], STEEL)
+    }
     for (const b of [-1, 1])
       m.bar(
         [
@@ -557,7 +575,7 @@ function frame({ W, L, corner }: (typeof CABINS)['red']) {
           [a * W, -1.9, b * L],
           [a * W * 0.96, -3.05, b * L * 0.96],
         ],
-        0.055,
+        0.034,
         corner,
         5,
       )

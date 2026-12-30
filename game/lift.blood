@@ -16,6 +16,7 @@ const AWAY_M: f32 = 45.0            // and how far from it the board finds its o
 const CATCH_UP: f32 = 0.08          // how much faster or slower the lifts run while their clock is put right
 const PAIR: u32 = 1
 const CABIN: u32 = 2
+const SINGLE: u32 = 4
 
 /// One lift, as the map describes it.
 @repr(C)
@@ -30,6 +31,7 @@ pub struct Cable {
     stay: f32           // seconds that a chair creeps at each end
     beyond: f32         // metres that the top station reaches past the end of the cable
     half: f32           // and half its width
+    station: f32        // how far the longer of the stations reaches along the cable
     seat: u32
     line: [V3; 512]
 }
@@ -91,7 +93,7 @@ priv fn Cable.drop(l: Cable) -> f32 { if l.seat == CABIN { CABIN_CM / 100.0 } el
 pub fn hill_lift(mut g: Game, which: u32, line: [f32], about: [f64]) {
     let n = min_u64(line.len() / 3, CABLE_N)
     let k = which.to_u64()
-    if k >= LIFTS || n < 20 || about.len() < 14 { return }
+    if k >= LIFTS || n < 20 || about.len() < 17 { return }
     for i in 0..n { g.lift.all[k].line[i] = v3(line[i * 3], line[i * 3 + 1], line[i * 3 + 2]) }
     g.lift.all[k].n = n
     g.lift.all[k].gap = about[0].to_f32()
@@ -108,6 +110,8 @@ pub fn hill_lift(mut g: Game, which: u32, line: [f32], about: [f64]) {
     let z = line[last+2].to_f64()
     let way = std.f64.atan2(x-line[0].to_f64(), line[2].to_f64()-z)
     let beyond = (about[8]-x)*std.f64.sin(way)-(about[9]-z)*std.f64.cos(way)+about[10]*0.5
+    let from = (about[14] - line[0].to_f64()) * std.f64.sin(way) - (about[15] - line[2].to_f64()) * std.f64.cos(way)
+    g.lift.all[k].station = max((from + about[16] * 0.5).to_f32(), (about[10] - beyond).to_f32())
     g.lift.all[k].beyond = if about[12] != 0.0 { -1000.0 } else { beyond.to_f32() }
     g.lift.all[k].half = if about[13] != 0.0 { (about[11]*0.5).to_f32() } else { 4.0 }
     if k + 1 > g.lift.count { g.lift.count = k + 1 }
@@ -184,10 +188,24 @@ priv fn Game.waits(g: Game, r: Rider) -> u64 {
 }
 
 // Look in from outside the cable, away from towers and returning
-// chairs. Leave 5 m for the camera beyond the longest station (47 m).
+// chairs. Leave 6 m for the camera beyond the station at either end.
+// Give the rider three seconds at line speed before panning.
 priv fn Cable.view_from(l: Cable, gone: f32, steer: f32) -> f32 {
-    let open = ramp(53.0, 73.0, min(gone, l.long() - gone))
-    -sign(l.gauge) * mix(0.55, 1.94, open) + steer * mix(0.12, 1.60, open)
+    let start = max(l.in_m() + 3.0 * l.full, l.station + 6.0)
+    let open = ramp(start, start + 20.0, min(gone, l.long() - gone))
+    // On a narrow chair the post is closer to the helmet.
+    let rear = if l.seat == SINGLE { 0.21 } else if l.seat == PAIR { 0.35 } else { 0.55 }
+    // Keep the lens on the near side of the front cabin post.
+    let arc = if l.seat == CABIN && steer * l.gauge < 0.0 { 0.31 } else { 1.60 }
+    -sign(l.gauge) * mix(rear, 1.94, open) + steer * mix(0.12, arc, open)
+}
+
+// The hip is 15.8 cm above the top of the cushion. It stays there
+// even where the platform lifts the board a little.
+pub fn Lift.bench(l: Lift) -> V3 {
+    let (p, _) = l.all[l.at].place(l.all[l.at].gone(l.ride))
+    let floor = p.y - l.all[l.at].drop()
+    v3(p.x, floor + (if l.all[l.at].seat == CABIN { 0.608 } else { 0.538 }), p.z)
 }
 
 /// Let the camera follow the rider on and off the bench.
@@ -266,10 +284,11 @@ pub fn Game.take_lift(mut g: Game, mut r: Rider, dt: f32) -> bool {
     r.up = r.up.mix(UP, ease(6.0, dt)).norm()
     r.lean += (0.0 - r.lean) * ease(6.0, dt)
     r.lean_v = 0.0
-    // Sitting, they look out over the front of the chair with the board across it.
-    r.spin += (-1.25 - r.spin) * ease(3.0, dt)
+    // The pose turns the board across the chair and back in
+    // time for the exit. Stay ready to ride straight ahead.
+    r.spin += (0.0 - r.spin) * ease(3.0, dt)
     r.spin_v = 0.0
-    r.squat += (0.92 - r.squat) * ease(5.0, dt)
+    r.squat += (0.32 - r.squat) * ease(5.0, dt)
     r.squat_v = 0.0
     r.air = 0.0
     r.since = 1.0
