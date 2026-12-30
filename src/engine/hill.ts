@@ -258,7 +258,7 @@ export class Hill {
   seat() {
     this.kit = 0
     const g = this.game
-    if (g.liftPosition < 0) return
+    if (!g.onFoot) return
     this.passenger.set(g.uni.subarray(U.rider, U.rider + this.passenger.length))
     this.kit = g.onBench(this.passenger)
   }

@@ -30,6 +30,7 @@ pub struct Cable {
     every: f32          // seconds between chairs
     stay: f32           // seconds that a chair creeps at each end
     beyond: f32         // metres that the top station reaches past the end of the cable
+    exit_side: f32      // direction from the car to the platform
     half: f32           // and half its width
     station: f32        // how far the longer of the stations reaches along the cable
     seat: u32
@@ -47,13 +48,14 @@ pub struct Lift {
     look: f32           // how far the rider has turned to look around
     off: f32            // seconds since the rider got off, 0 when they have not
     coasting: bool      // got off and has yet to steer, brake or jump
+    queue: Queue
     all: [Cable; 24]
 }
 
 /// Seconds since the last chair set off. Adding up small steps loses a little each time, so everything about a lift comes
 /// from the one clock. Two clocks would lose different amounts, and the rider would slide off the chair.
 priv fn Cable.beat(l: Cable, clock: f32) -> f32 { clock - floor(clock / l.every) * l.every }
-priv fn Cable.long(l: Cable) -> f32 { (l.n - 1).to_f32() * l.gap }
+pub fn Cable.long(l: Cable) -> f32 { (l.n - 1).to_f32() * l.gap }
 /// Metres that a chair takes to reach full speed.
 priv fn Cable.in_m(l: Cable) -> f32 { l.stay * l.creep + GATHER_S * (l.creep + l.full) * 0.5 }
 /// Seconds from one end to the other.
@@ -70,13 +72,13 @@ priv fn Cable.gone(l: Cable, t: f32) -> f32 {
 }
 
 /// The way the lift runs, level.
-priv fn Cable.on(l: Cable) -> V3 {
+pub fn Cable.on(l: Cable) -> V3 {
     let flat = l.line[l.n - 1].sub(l.line[0])
     v3(flat.x, 0.0, flat.z).norm()
 }
 
 /// The up-going cable at a distance from its bottom end, and the way it runs there.
-priv fn Cable.place(l: Cable, s: f32) -> (V3, V3) {
+pub fn Cable.place(l: Cable, s: f32) -> (V3, V3) {
     let f = clamp(s / l.gap, 0.0, (l.n - 1).to_f32() - 0.001)
     let i = f.to_u64()
     let a = l.line[i]
@@ -112,12 +114,14 @@ pub fn hill_lift(mut g: Game, which: u32, line: [f32], about: [f64]) {
     let beyond = (about[8]-x)*std.f64.sin(way)-(about[9]-z)*std.f64.cos(way)+about[10]*0.5
     let from = (about[14] - line[0].to_f64()) * std.f64.sin(way) - (about[15] - line[2].to_f64()) * std.f64.cos(way)
     g.lift.all[k].station = max((from + about[16] * 0.5).to_f32(), (about[10] - beyond).to_f32())
+    g.lift.all[k].exit_side = if about[12] != 0.0 { about[12].to_f32() } else { sign(g.lift.all[k].gauge) }
     g.lift.all[k].beyond = if about[12] != 0.0 { -1000.0 } else { beyond.to_f32() }
     g.lift.all[k].half = if about[13] != 0.0 { (about[11]*0.5).to_f32() } else { 4.0 }
     if k + 1 > g.lift.count { g.lift.count = k + 1 }
     g.lift.ride = -1.0
     g.lift.off = 0.0
     g.lift.coasting = false
+    g.lift.queue = Queue.default()
 }
 
 /// Set the lifts by a clock that every page shares, in seconds of their day. A small difference goes away while they run,
@@ -181,7 +185,7 @@ priv fn Game.waits(g: Game, r: Rider) -> u64 {
         let (at_, _) = g.lift.all[k].place(BOARD_M)
         let on = g.lift.all[k].on()
         let off = v3(r.p.x - at_.x, 0.0, r.p.z - at_.z)
-        if abs(off.dot(on)) > 2.6 || abs(off.dot(v3(-on.z, 0.0, on.x))) > 2.2 { continue }
+        if off.dot(on) < -7.5 || off.dot(on) > 0.55 || abs(off.dot(v3(-on.z, 0.0, on.x))) > 2.65 { continue }
         if sin(r.dir) * on.x - cos(r.dir) * on.z >= 0.5 { return k }
     }
     LIFTS
@@ -213,6 +217,21 @@ pub fn Lift.bench(l: Lift) -> V3 {
     v3(p.x, floor + (if l.all[l.at].seat == CABIN { 0.608 } else { 0.538 }), p.z)
 }
 
+// Face the line from inside the nearest support as the rider looks
+// for a free seat. Ease back to the chair as it leaves the stripe.
+pub fn Lift.lane(l: Lift, p: V3) -> (f32, f32) {
+    if l.queue.time == 0.0 || l.off > 0.0 { return (0.0, 0.0) }
+    let elapsed = l.ride - BOARD_M / l.all[l.at].creep
+    if elapsed >= 1.65 { return (0.0, 0.0) }
+    let on = l.all[l.at].on()
+    let (at_, _) = l.all[l.at].place(BOARD_M)
+    let side = sign(l.all[l.at].gauge)
+    let across = p.sub(at_).dot(v3(-on.z, 0.0, on.x)) * side
+    let low: f32 = if l.all[l.at].seat == SINGLE { -0.14 } else if l.queue.cabin { 0.24 } else { -0.38 }
+    let yaw = std.f32.atan2(on.x, -on.z) + side * clamp((across - 1.42) / 3.96, low, 0.38)
+    (ramp(1.65, 0.0, elapsed), yaw)
+}
+
 /// Let the camera follow the rider on and off the bench.
 pub fn Lift.seated(l: Lift) -> f32 {
     if l.ride < 0.0 || l.count == 0 { return 0.0 }
@@ -236,38 +255,30 @@ pub fn Game.take_lift(mut g: Game, mut r: Rider, dt: f32) -> bool {
             let away = (r.p.x - c.x) * (r.p.x - c.x) + (r.p.z - c.z) * (r.p.z - c.z)
             g.lift.off = if away < AWAY_M * AWAY_M && g.lift.off < 60.0 { g.lift.off + dt } else { 0.0 }
         }
+        if g.lift.off > 0.0 && g.clear_ramp(mut r, dt) { return true }
         // The way down from a gondola can cross another queue.
         // Never put someone on a second lift just by getting off.
         if g.lift.coasting {
             if g.steer == 0.0 && g.hold == 0.0 && g.jump <= 0.0 { return false }
             g.lift.coasting = false
         }
+        if g.lift.off > 0.0 && g.lift.queue.time > 0.0 { return false }
         if r.tumble > 0.0 || r.air > 0.0 { return false }
-        let k = g.waits(r)
+        let k = if g.lift.queue.time > 0.0 { g.lift.at } else { g.waits(r) }
         if k == LIFTS { return false }
+        g.lift.at = k
+        g.lift.off = 0.0
         let (at_, _) = g.lift.all[k].place(BOARD_M)
         let on = g.lift.all[k].on()
-        let off = v3(r.p.x - at_.x, 0.0, r.p.z - at_.z)
-        let ahead = off.dot(on)
-        let aside = off.dot(v3(-on.z, 0.0, on.x))
-        // Stand there until the next chair comes round.
-        // Slide the last two metres at a walking pace. Pulling
-        // all the way in at once used to drag the camera at 10 m/s.
-        let hold = min(ease(6.0, dt), 2.45 * dt / max(0.01, sqrt(ahead * ahead + aside * aside)))
-        r.p.x -= on.x * ahead * hold - on.z * aside * hold
-        r.p.z -= on.z * ahead * hold + on.x * aside * hold
-        r.p.y = g.ground.height(g.seed, r.p.x, r.p.z)
-        r.v = V3.default()
-        r.dir += wrap_angle(std.f32.atan2(on.x, -on.z) - r.dir) * hold
-        r.lean += (0.0 - r.lean) * hold
-        r.spin += (0.0 - r.spin) * hold
-        r.stopping = false
-        r.press_v = 0.0
-        r.press = 0.0
-        r.pressed = 0.0
-        // A chair is here when one that left the end of the cable a while ago has come this far.
         let came = BOARD_M / g.lift.all[k].creep
-        if g.lift.all[k].beat(g.lift.clock - came) < g.lift.all[k].beat(was - came) && abs(ahead) < 0.5 && abs(aside) < 0.5 {
+        let since = g.lift.all[k].beat(g.lift.clock - came)
+        let until = g.lift.all[k].every - since
+        let ready = if g.lift.all[k].seat == CABIN {
+            g.walk_in(mut r, on, at_, until, dt)
+        } else { g.skate(mut r, on, at_, until, dt) }
+        // Missing the seat is cheaper than being pulled onto it from metres away.
+        if ready && since < g.lift.all[k].beat(was - came) {
+            if !g.lift.queue.cabin { g.lift.queue.reach = 1.0 }
             let beat = g.lift.all[k].beat(g.lift.clock)
             g.lift.beats = floor((came - beat) / g.lift.all[k].every + 0.5)
             g.lift.ride = beat + g.lift.beats * g.lift.all[k].every
@@ -281,6 +292,13 @@ pub fn Game.take_lift(mut g: Game, mut r: Rider, dt: f32) -> bool {
     if beat < g.lift.all[at].beat(was) { g.lift.beats += 1.0 }
     g.lift.ride = beat + g.lift.beats * g.lift.all[at].every
     let gone = g.lift.all[at].gone(g.lift.ride)
+    if !g.lift.queue.cabin {
+        g.lift.queue.reach = ramp(0.70, 0.16, g.lift.ride - BOARD_M / g.lift.all[at].creep)
+    } else {
+        g.lift.queue.pace *= 1.0 - ease(8.0, dt)
+        g.lift.queue.angle *= 1.0 - ease(6.0, dt)
+        g.lift.queue.speed *= 1.0 - ease(6.0, dt)
+    }
     let (p, way) = g.lift.all[at].place(gone)
     let quick = (g.lift.all[at].gone(g.lift.ride + 0.05) - gone) * 20.0
     let floor_y = g.ground.height(g.seed, p.x, p.z)
@@ -310,6 +328,9 @@ pub fn Game.take_lift(mut g: Game, mut r: Rider, dt: f32) -> bool {
         g.lift.ride = -1.0
         g.lift.off = dt
         g.lift.coasting = true
+        g.lift.queue.reach = 0.0
+        g.lift.queue.stopped = 1.0
+        g.lift.queue.speed = 0.0
         r.p.y = floor_y
         // Step out of a gondola at walking speed, ready to turn
         // through a side door. A chair pushes the board straight on.
@@ -332,7 +353,16 @@ pub fn Lift.homing(l: Lift, p: V3, down: f32, steep: f32) -> (f32, f32) {
     let off = v3(p.x - end.x, 0.0, p.z - end.z)
     let aside = off.dot(v3(-on.z, 0.0, on.x)) * (if turn < 0.0 { -1.0 } else { 1.0 })
     if aside > l.all[l.at].half + ROOM_M { return (l.all[l.at].leave, 1.0) }
-    if off.dot(on) < l.all[l.at].beyond + ROOM_M { return (way, 1.0) }
+    let along = off.dot(on)
+    if along < l.all[l.at].beyond + ROOM_M {
+        // A long hall has a gate ahead. Clear the last car before
+        // aiming between the posts. At a short platform keep to the side.
+        if l.all[l.at].seat == CABIN && l.all[l.at].beyond > ROOM_M {
+            let from_lane = off.dot(v3(-on.z, 0.0, on.x)) - l.all[l.at].gauge * 0.5
+            return (way - ramp(-1.0, 3.0, along) * clamp(from_lane * 0.22, -0.46, 0.46), 1.0)
+        }
+        return (way, 1.0)
+    }
     (way + clamp(turn, -1.65, 1.65), 1.0)
 }
 

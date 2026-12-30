@@ -15,8 +15,9 @@ pub fn hooks(s: Scene, px: f64, py: f64, pz: f64, chairs: [f32], mut seats: [f32
         let dx = x - s.ex
         let dy = y - 2.7 - s.ey
         let dz = z - s.ez
-        // At the top the next chair goes straight through the camera.
-        if !own && dx * dx + dy * dy + dz * dz < 16.0 { continue }
+        // Let the rider see the arriving seat before they sit.
+        // Leave out only a chair crossing the lens at either end.
+        if !own && dx * dx + dy * dy + dz * dz < 6.25 { continue }
         if seen(s, x - s.ox, y - 2.0 - s.oy, z - s.oz, 4.0) == 0 { continue }
         let o = n * 8
         seats[o] = (x - s.ox).to_f32()
@@ -40,6 +41,17 @@ pub fn hooks(s: Scene, px: f64, py: f64, pz: f64, chairs: [f32], mut seats: [f32
     }
     counts[0] = n.to_u32()
     counts[1] = m.to_u32()
+}
+
+test "the chair behind the rider is still there before they sit" {
+    let s = Scene { x0: 0.0, z0: 0.0, width: 0.0, depth: 0.0, planes: [Plane.default(); 4],
+        ox: 0.0, oy: 0.0, oz: 0.0, ex: 0.0, ey: 2.1, ez: 4.1, planted: false, x: 0.0, z: 0.0 }
+    let counts = [0u32; 2]
+    let seats = [0.0f32; 16]
+    let covers = [0.0f32; 16]
+    let cable = [0.0f32, 3.74, 0.85, 0.0, 0.0, 0.0, 0.0, 3.74, 3.6, 0.0, 0.0, 0.0]
+    hooks(s, 0.0, 0.82, 0.0, cable, mut seats, mut covers, mut counts)
+    assert counts[0] == 1 && counts[1] == 0 && seats[2] == 0.85
 }
 
 test "the player's own chair stays open" {

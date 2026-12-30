@@ -170,7 +170,15 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
         heading = clamp(r.dir, line - margin, line + margin)
         yaw = clamp(yaw, line - margin, line + margin)
     }
+    let lane: f32 = 0.0
+    if g.hill() {
+        let (amount, direction) = g.lift.lane(r.p)
+        lane = amount
+        yaw += wrap_angle(direction - yaw) * lane
+        heading += wrap_angle(direction - heading) * lane
+    }
     let far = (if aspect < 1.0 { 5.1 } else { 4.6 }) + 0.7 * quick + min(r.air, 1.0) * 1.0 + c.orbit * 0.4 - 0.5 * show - (if g.mode == OVER { 0.7 } else { 0.0 })
+    far -= 0.65 * lane
     let want = v3(-sin(yaw) * far, 0.0, cos(yaw) * far)
     // Move over one shoulder as the board rises through the landing line.
     if g.run() && g.mode == RIDING && r.air > 0.0 {
@@ -191,6 +199,7 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
     let heavy = 0.20 * sat(abs(r.lean) - 0.4) * (if r.air > 0.0 { 0.0 } else { 1.0 })
     let lift = mix(2.15 - 0.45 * show - heavy, 1.15, c.orbit) + 0.45 * rail + 1.32 * rise
     let high = max(mix(ground + lift, c.y + lift + 2.1 * (1.0 - c.orbit) + 0.3, 0.45), ground + 0.95)
+    high -= 0.92 * lane
     let ridge = if g.run() && g.live() { g.sight(v3(p.x, high, p.z)) } else { 0.0 }
     c.ridge += (ridge - c.ridge) * glide(snap, dt, if ridge > c.ridge { 8.0 } else { 3.2 })
     high += c.ridge
@@ -219,6 +228,7 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
         look = look.madd(across, -0.84 * far * c.tall * aspect * ramp(1.0, 1.5, aspect))
     }
     look.y -= 2.15 * rail + 1.80 * rise + 0.4 * c.ridge
+    if lane > 0.0 { look = look.mix(v3(0.0, 0.87, 0.0), lane) }
     if chair > 0.0 { look = look.mix(v3(0.0, 0.60, 0.0), ramp(0.0, 0.74, chair)) }
     c.aim = c.aim.mix(look, glide(snap, dt, if g.mode == OVER { 3.2 } else { 6.5 }))
     let aim = c.aim
@@ -267,11 +277,11 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
     let before = c.f
     c.f = c.f.mix(eye.sub(p).norm(), glide(cut, dt, 28.0)).norm()
     if g.mode != TITLE {
-        if chair > 0.0 {
+        if chair > 0.0 || (g.hill() && g.lift.queue.cabin) {
             let cabin = g.lift.all[g.lift.at].seat == CABIN
             let bench = frame_z(v3(sin(r.dir), 0.0, -cos(r.dir)), UP)
             let (deck, board) = g.lift_board(pose.m, pose.o, pose.hips, bench, cabin, 0.0, ramp(0.0, 0.40, chair), true)
-            c.f = c.compose(pose, rail, aspect, deck, board)
+            c.f = c.compose(pose, 1.0, aspect, deck, board)
         } else { c.f = c.compose(pose, rail, aspect, pose.m, pose.o) }
     }
     if !cut {

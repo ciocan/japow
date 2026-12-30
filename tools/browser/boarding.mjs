@@ -102,10 +102,12 @@ async (page) => {
         }
         window.captureStation = frame
       })
-      for (const shared of [false, true])
+      for (const trip of ['ride', 'shared', 'queue'])
         for (let id = 0; id < count; id++) {
+          const shared = trip === 'shared',
+            queue = trip === 'queue'
           await page.evaluate(
-            ({ id, shared }) => {
+            async ({ id, shared, queue }) => {
               const { game: g, renderer: r, step, input, together } = window.japow
               // Hold the common clock at the same origin for both
               // mountains. The lift keeps running between pictures.
@@ -113,12 +115,25 @@ async (page) => {
               const { others } = together
               together.after = () => {}
               others.clear()
-              const { line, gauge } = g.map.lifts[id]
+              const lift = g.map.lifts[id]
+              const { line, gauge } = lift
               const a = Math.atan2(line.at(-3) - line[0], line[2] - line.at(-1))
               const x = line[0] + (Math.cos(a) * gauge) / 2,
                 z = line[2] + (Math.sin(a) * gauge) / 2
-              g.startHill(x - 2 * Math.sin(a), z + 2 * Math.cos(a), a)
-              g.setLifts(0, true)
+              if (queue) {
+                // Pick the exact starting place used by the labels on the map.
+                const { lineup } = await import('/src/engine/resort.ts')
+                const start = lineup(
+                  g.map,
+                  g.map.names.find((p) => p.lift && p.text === lift.name),
+                )
+                g.startHill(start.x, start.z, start.dir)
+                // A carrier passes the stripe just as the rear boot comes free.
+                g.setLifts(1000 * (12 / lift.creep - 1.23), true)
+              } else {
+                g.startHill(x - 2 * Math.sin(a), z + 2 * Math.cos(a), a)
+                g.setLifts(0, true)
+              }
               r.hill.scenery.reset()
               const take = input.take
               const walk = () => {
@@ -131,6 +146,9 @@ async (page) => {
                   flags: brake ? 32 : 0,
                 }
               }
+              let frame = 0,
+                aboard = -1,
+                off = -1
               window.moveChair = (phase) => {
                 const entering = phase === 'board'
                 input.take = entering ? walk : () => ({ steer: 0, hold: 0, flags: 0 })
@@ -138,9 +156,43 @@ async (page) => {
                   g.fillHill()
                   const { steer, hold, flags } = input.take()
                   g.frame(1 / 60, steer, hold, flags, r.aspect, r.quality.far, r.quality.detail)
+                  frame++
+                  if (queue) {
+                    if (aboard < 0 && g.hud.chair >= 0) aboard = frame
+                    if (aboard >= 0 && off < 0 && g.hud.chair < 0) off = frame
+                  }
                 }
                 try {
-                  if (entering) {
+                  if (queue) {
+                    const cabin = lift.seat === 2
+                    const before = cabin
+                      ? { reach: 32, open: 49, stride: 77, push: 119, cross: 189, line: 305 }
+                      : { reach: 32, open: 49, stride: 87, push: 108, cross: 187, line: 282 }
+                    const after = cabin
+                      ? { exit: 2, coast: 48, foot: 133, buckle: 224, ready: 340 }
+                      : { exit: 2, coast: 48, foot: 129, buckle: 205, ready: 321 }
+                    if (phase in before) {
+                      while (frame < before[phase] - 1) ride()
+                    } else if (phase === 'look' || phase === 'seat') {
+                      const lead = phase === 'look' ? (cabin ? 46 : 20) : 0
+                      while (frame < 60 * lift.every + 74 - lead) ride()
+                    } else if (phase === 'sit') {
+                      while (aboard < 0 && frame < 1800) ride()
+                      if (g.hud.lift !== id) throw Error('wrong seat ' + id)
+                      for (let i = 0; i < 69; i++) ride()
+                    } else if (phase === 'rise' || phase === 'stand') {
+                      if (phase === 'rise') g.skipLift()
+                      const left = phase === 'rise' ? 1.6 : 0.55
+                      const length = lift.gap * (line.length / 3 - 1)
+                      const mark = 1 - (6 + lift.creep * left) / length
+                      while (g.hud.chair >= 0 && g.hud.chair < mark && frame < 6000) ride()
+                      if (g.hud.chair < mark) throw Error('missed exit ' + id)
+                    } else {
+                      while (g.hud.chair >= 0 && frame < 6000) ride()
+                      if (off < 0) throw Error('still on chair ' + id)
+                      while (frame < off + after[phase]) ride()
+                    }
+                  } else if (entering) {
                     for (let i = 0; i < 2400 && (i === 0 || g.hud.chair < 0); i++) ride()
                     if (g.hud.lift !== id) throw Error('wrong lift ' + id)
                   } else if (phase === 'off') {
@@ -164,6 +216,7 @@ async (page) => {
                     for (let i = 0; i < n; i++) ride()
                   }
                   step(1 / 60)
+                  frame++
                   if (shared) {
                     const left = 840000,
                       now = left + g.aboard * 1000
@@ -194,11 +247,32 @@ async (page) => {
                 }
               }
             },
-            { id, shared },
+            { id, shared, queue },
           )
-          for (const phase of ['board', 'sit', 'climb', 'high', 'left', 'right', 'forward', 'top', 'off', 'away']) {
+          const views = queue
+            ? [
+                'reach',
+                'open',
+                'stride',
+                'push',
+                'cross',
+                'line',
+                'look',
+                'seat',
+                'sit',
+                'rise',
+                'stand',
+                'exit',
+                'coast',
+                'foot',
+                'buckle',
+                'ready',
+              ]
+            : ['board', 'sit', 'climb', 'high', 'left', 'right', 'forward', 'top', 'off', 'away']
+          for (const phase of views) {
             if (shared && phase === 'top') break
-            const label = 'boarding-' + (shared ? 'full-' : '') + name + '-' + id + '-' + phase + '-' + dims
+            const label =
+              'boarding-' + (shared ? 'full-' : queue ? 'queue-' : '') + name + '-' + id + '-' + phase + '-' + dims
             const { seen, full, button, chair, canSkip } = await page.evaluate(
               (phase) => window.moveChair(phase),
               phase,

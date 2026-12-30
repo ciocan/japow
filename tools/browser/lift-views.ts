@@ -10,7 +10,7 @@ const dressed = new Float32Array(RIDER_BONES * 12)
 function margin(g: Game) {
   const u = g.uni
   dressed.set(u.subarray(U.rider, U.rider + dressed.length))
-  if (g.liftPosition >= 0) g.onBench(dressed)
+  if (g.onFoot) g.onBench(dressed)
   let room = 1
   for (const [bone, x, y, z] of [
     [2, 0, 1.708, -0.01],

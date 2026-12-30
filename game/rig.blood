@@ -651,7 +651,7 @@ priv fn Game.unhook(g: Game, hand: V3, at: V3, sgn: f32, clasp: f32) -> V3 {
 }
 
 /// Put the arms on a pose whose wrists are where they should end up.
-priv fn Game.arms(g: Game, mut p: Pose, seated: f32 = 0.0) {
+pub fn Game.arms(g: Game, mut p: Pose, seated: f32 = 0.0) {
     let r = g.r
     r.grab = g.body.clasp
     let b = Stance { m: p.m, o: p.o, path: v3(sin(r.dir), 0.0, -cos(r.dir)) }
@@ -803,6 +803,7 @@ pub fn Game.figure(g: Game, draw: bool = false) -> Pose {
         g.clear_legs(mut p,mut c,0.0)
     }
     if g.contact { g.balance_pose(mut p) }
+    if draw && g.hill() && g.lift.queue.time > 0.0 { g.queue_pose(mut p) }
     if sitting > 0.0 { g.sit(mut p, sitting) }
     p
 }
@@ -1085,7 +1086,14 @@ pub fn Game.lift_board(g: Game, m: M3, o: V3, hips: V3, bench: M3, cabin: bool, 
     if cabin {
         // Lay the boards flat under each facing bench, one per shelf.
         let shelf: f32 = if right < -0.1 { 0.10 } else if right > 0.1 { 0.20 } else { 0.0 }
-        centre = o.mix(hips.madd(bench.x, right).madd(UP, shelf - 0.584), k)
+        let rack = hips.madd(bench.x, right).madd(UP, shelf - 0.584)
+        if own && g.lift.queue.cabin && k < 1.0 {
+            let frame = if k > 0.0 { twist(bench, -PI * 0.5) } else { m }
+            let (carry, raised) = g.lift.queue.upright(frame, o)
+            deck = carry.blend(bench, k)
+            centre = raised.mix(rack, k)
+            centre.y = max(centre.y, o.y + 0.823 * abs(deck.x.y))
+        } else { centre = o.mix(rack, k) }
     }
     (deck, centre)
 }
@@ -1096,16 +1104,17 @@ pub fn Game.lift_board(g: Game, m: M3, o: V3, hips: V3, bench: M3, cabin: bool, 
 @export("jp_lift_kit")
 pub fn lift_kit(g: Game, guest: u32, facing: f32, right: f32, sit: f32, mut bones: [f32]) -> u32 {
     if bones.len() < RIDER_BONES * 12 { return 0 }
+    let queue = guest == 0 && g.lift.queue.loose() > 0.0
     let cabin = guest == 2
     let dir = facing
     let k = sit
     if guest == 0 {
-        if g.lift.ride < 0.0 || g.lift.count == 0 { return 0 }
+        if (!queue && g.lift.ride < 0.0) || g.lift.count == 0 { return 0 }
         cabin = g.lift.all[g.lift.at].seat == CABIN
         dir = g.r.dir
         k = ramp(0.0, 0.40, g.lift.seated())
     }
-    if k <= 0.001 { return 0 }
+    if k <= 0.001 && !queue { return 0 }
     let ahead = v3(sin(dir), 0.0, -cos(dir))
     let bench = frame_z(ahead, UP)
     let pelvis = from_bone(bones, 0)
@@ -1122,7 +1131,18 @@ pub fn lift_kit(g: Game, guest: u32, facing: f32, right: f32, sit: f32, mut bone
             let at = hips.madd(bench.x, 0.133 * sgn).madd(ahead, if cabin { 0.438 } else { 0.486 })
             let down: f32 = if cabin { 0.614 } else { 0.493 }
             boot = m.blend(twist(bench, -0.17 * sgn), k)
-            sole = o.madd(m.x, STANCE * sgn).mix(at.madd(UP, -down), k)
+            let start = o.madd(m.x, STANCE * sgn)
+            if cabin && queue && k < 1.0 {
+                let frame = if k > 0.0 { twist(bench, -PI * 0.5) } else { m }
+                let (free, loose) = g.lift.queue.walking(frame, o, sgn)
+                boot = free.blend(twist(bench, -0.17 * sgn), k)
+                start = loose
+            } else if j == 1 && queue && k < 1.0 {
+                let (free, loose) = g.back_foot(m, o)
+                boot = free.blend(twist(bench, -0.17 * sgn), k)
+                start = loose
+            }
+            sole = start.mix(at.madd(UP, -down), k)
         }
         let ankle = sole.add(twist(boot, DUCK * sgn).apply(v3(0.0, ANKLE.y, ANKLE.z)))
         let hip = hips.add(pelvis.apply(v3(HIP.x * sgn, HIP.y - PELVIS.y, 0.0)))
@@ -1132,7 +1152,7 @@ pub fn lift_kit(g: Game, guest: u32, facing: f32, right: f32, sit: f32, mut bone
         put_leg(mut bones, 0, j.to_f32(), sgn, hip, joint(hip, ankle, THIGH, SHIN, pole), ankle, boot, sole, V3.default())
     }
     for j in 0..3u64 { put_bone(mut bones, i + j * 12, deck, V3.default(), centre) }
-    if cabin { 2 } else { 1 }
+    if cabin && (k > 0.001 || (queue && g.lift.queue.front() > 0.0)) { 2 } else { 1 }
 }
 
 /// Write the rider's bones at `o`, relative to `org`.

@@ -95,6 +95,22 @@ export interface Name {
   from: Start // the top of the piste, or the place to wait for the lift
 }
 
+/** The survey gives the loading stripe. Start a few pushes
+ *  behind it, clear of the chairs passing on the rope. */
+export function lineup(map: Resort, place: Name): Start {
+  const { from } = place
+  if (!place.lift) return from
+  const lift = map.lifts.find((l) => l.name === place.text)
+  if (!lift) return from
+  const { x, z, dir } = from,
+    out = (lift.seat === CABIN ? 1.96 : Math.min(2.4, 5.32 - Math.abs(lift.gauge) / 2)) * Math.sign(lift.gauge)
+  return {
+    x: x - 4.65 * Math.sin(dir) + out * Math.cos(dir),
+    z: z + 4.65 * Math.cos(dir) + out * Math.sin(dir),
+    dir,
+  }
+}
+
 export interface House {
   look: 'tower' | 'hotel' | 'lodge' | 'plain'
   floor: number

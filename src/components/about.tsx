@@ -157,6 +157,11 @@ export function About() {
             Press O to see the mountain from above. Press Tab, then Up or Down to pick a run or a lift. Enter takes you
             there. To choose another spot, move the ring with W, A, S and D and press Enter. Esc goes back to your ride.
           </p>
+          <p>
+            To catch a lift, pick its name or ride slowly into the queue facing the way the lift goes. Let the rider
+            free the back boot and skate to the line. For a gondola the rider takes the board off and walks in. Enter
+            skips the climb. At the top, wait for the rider to clear the ramp and strap in.
+          </p>
         </Part>
 
         <Part id="leaderboard" title="The leaderboard">

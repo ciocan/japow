@@ -118,7 +118,10 @@ priv fn Game.rolling(mut g: Game, mut r: Rider, patch: Contact, spot: Spot, v: V
         let track = rotate(along,n,-g.dyn.drift)
         let flat = track.madd(n,-track.y/n.y)
         let aim = std.f32.atan2(flat.x,-flat.z)
-        r.dir += wrap_angle(aim - r.dir)
+        // The fall line can be across the exit. At walking speed
+        // the board turns towards the track a step at a time.
+        let turn = wrap_angle(aim - r.dir)
+        r.dir += if g.hill() && g.lift.off > 0.0 && speed < 1.0 { clamp(turn, -3.0 * dt, 3.0 * dt) } else { turn }
     } else if g.hill() {
         r.dir += g.steer * 2.2 * dt
     }

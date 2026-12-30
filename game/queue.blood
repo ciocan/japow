@@ -1,0 +1,371 @@
+namespace japow
+
+// A rider turns into the loading lane, bends down to undo a binding
+// and skates to the stripe. The stroke moves the board. The loose
+// boot stays where it landed for the first part of that stroke.
+@derive(Copy, Default)
+@repr(C)
+pub struct Queue {
+    time: f32             // seconds in the lane, zero away from it
+    drive: f32            // distance since the last push, in metres
+    speed: f32            // along the loading lane
+    foot: V3              // where the free boot last met the snow
+    reach: f32            // from waiting at the stripe to catching the backrest
+    pushing: bool         // the previous seat has cleared the lane
+    clear: f32            // distance down the ramp since standing
+    fit: f32              // time putting the boot back in
+    cabin: bool           // walk with both boots free
+    boarding: bool        // crossing the threshold of the moving cabin
+    pace: f32             // how far the body has settled into a stride
+    angle: f32            // turn towards the open door, in radians
+    walk: V3              // horizontal direction of the last step
+    stopped: f32          // seconds with the board at the stripe
+}
+
+const UNBUCKLE_S: f32 = 1.15
+const STRIDE_M: f32 = 1.28
+
+pub fn Queue.loose(q: Queue) -> f32 {
+    let fasten = if q.cabin { ramp(1.86, 1.52, q.fit) } else { ramp(0.65, 0.28, q.fit) }
+    ramp(0.52, 0.84, q.time) * fasten
+}
+
+pub fn Queue.bend(q: Queue) -> f32 {
+    if q.cabin {
+        return ramp(0.0, 0.48, q.time) * ramp(2.14, 1.45, q.time) + ramp(0.12, 0.86, q.fit) * ramp(2.36, 1.96, q.fit)
+    }
+    ramp(0.0, 0.48, q.time) * ramp(1.05, 0.69, q.time) + ramp(0.08, 0.53, q.fit) * ramp(1.16, 0.75, q.fit)
+}
+
+// Release the back boot first, then the front one. Pick the board
+// up by the edge. At the top put it down and reverse those steps.
+pub fn Queue.front(q: Queue) -> f32 { ramp(1.08, 1.42, q.time) * ramp(1.26, 0.92, q.fit) }
+pub fn Queue.carry(q: Queue) -> f32 { ramp(1.49, 2.38, q.time) * ramp(0.90, 0.05, q.fit) }
+pub fn Queue.phase(q: Queue) -> f32 { q.drive / STRIDE_M }
+
+// The board stays still until the hand clears the binding. Turn the
+// front knee towards the line before pushing past the trailing boot.
+pub fn Game.skate(mut g: Game, mut r: Rider, on: V3, target: V3, clock: f32, dt: f32) -> bool {
+    let q = g.lift.queue
+    let to = v3(target.x - r.p.x, 0.0, target.z - r.p.z)
+    let d = to.len()
+    let along = if d > 0.001 { to.mul(1.0 / d) } else { on }
+    if q.time == 0.0 {
+        q.speed = max(0.0, r.v.dot(along))
+        q.foot = r.p
+    }
+    let under_way = q.pushing
+    q.time += dt
+    // Wait outside the path until there is time to push, glide
+    // and turn the head. Some ropes only give six seconds.
+    let side = abs(to.dot(v3(-on.z, 0.0, on.x)))
+    let ready = q.time >= UNBUCKLE_S
+    // The next carrier must be behind the rider when the board
+    // crosses its path. A detachable chair creeps more slowly here.
+    let gap = (to.dot(on) + 1.02) / g.lift.all[g.lift.at].creep
+    let time = max(1.08 + 0.56 * d, gap)
+    if ready && (side < 1.8 || clock >= min(g.lift.all[g.lift.at].every - 0.16, time)) { q.pushing = true }
+    let step = q.phase()
+    // A firm push through the sole, then a short glide and a gentle
+    // drag as the front binding reaches the loading stripe.
+    let push = if step < 0.42 { 4.8 * (1.0 - step / 0.55) } else { 0.0 }
+    let drag = 0.24 + 0.20 * q.speed * q.speed
+    let accel = if !q.pushing { -7.0 } else { push - drag }
+    let speed = min(sqrt(6.0 * d), max(0.0, q.speed + dt * accel))
+    let travel = min((speed + q.speed) * 0.5 * dt, d)
+    q.speed = speed
+    if q.pushing {
+        if !under_way || q.drive + travel >= STRIDE_M {
+            q.foot = r.p
+            if q.drive + travel >= STRIDE_M { q.drive -= STRIDE_M }
+        }
+        q.drive += travel
+    }
+    if d < 0.006 { r.p = target } else { r.p = r.p.madd(along, travel) }
+    r.v = if d < 0.006 { V3.default() } else { along.mul(speed) }
+    let to_line = std.f32.atan2(on.x, -on.z)
+    let steering = ramp(0.0, 1.3, d) * ramp(0.0, 0.65, q.time)
+    let turn = clamp(wrap_angle(std.f32.atan2(along.x, -along.z) - to_line), -0.64, 0.64)
+    g.line_up(mut r, q, to_line + turn * steering, dt)
+    if d < 0.03 && q.pushing { q.stopped += dt }
+    q.reach = ramp(0.0, 0.36, q.stopped) * ramp(1.1, 0.18, clock)
+    g.lift.queue = q
+    q.stopped > 0.32
+}
+
+priv fn Game.line_up(g: Game, mut r: Rider, q: Queue, aim: f32, dt: f32) {
+    r.p.y = g.ground.height(g.seed, r.p.x, r.p.z)
+    r.dir += wrap_angle(aim - r.dir) * ease(6.5, dt)
+    r.up = r.up.mix(UP, ease(6.0, dt)).norm()
+    r.lean *= 1.0 - ease(6.0, dt)
+    r.lean_v = 0.0
+    r.spin += wrap_angle(-r.spin) * ease(9.0, dt)
+    r.spin_v = 0.0
+    r.stopping = false
+    r.press_v = 0.0
+    r.press = 0.0
+    r.pressed = 0.0
+    // The survey can still say powder on the levelled loading lane.
+    r.groom = 1.0
+    r.push = G
+    r.sink = 0.0
+    r.air = 0.0
+    r.since = 1.0
+    r.hand = 0.0
+    r.laid = 0.0
+    r.squat += (0.25 + 0.68 * q.bend() - r.squat) * ease(12.0, dt)
+    r.squat_v = 0.0
+}
+
+// A boot on the ground stays on the ground for half a stride.
+// The speed here is relative to the platform, not the cable.
+priv fn Queue.step(mut q: Queue, mut r: Rider, p: V3, dt: f32) {
+    let delta = v3(p.x - r.p.x, 0.0, p.z - r.p.z)
+    let travel = delta.len()
+    q.speed = travel / dt
+    q.pace += (ramp(0.0, 0.82, q.speed) - q.pace) * ease(12.0, dt)
+    let yaw: f32 = if q.speed > 0.14 && q.carry() > 0.92 {
+        clamp(wrap_angle(std.f32.atan2(delta.x, -delta.z) - r.dir), -1.42, 1.42)
+    } else { 0.0 }
+    q.angle += (yaw - q.angle) * ease(5.4, dt)
+    if travel > 0.0001 {
+        q.walk = q.walk.mix(delta.mul(1.0 / travel), ease(14.0, dt)).norm()
+        q.drive += travel
+        if q.drive >= STRIDE_M { q.drive -= STRIDE_M }
+    }
+    r.v = delta.mul(1.0 / dt)
+    r.p = p
+}
+
+// A gondola never stops. Walk up the platform beside the cars,
+// match a door as it passes, then step across the gap.
+const AT_DOOR: f32 = 1.52        // seconds from the first step to the middle of the car
+const AISLE: f32 = 1.92          // metres from the cable to the queue
+
+pub fn Game.walk_in(mut g: Game, mut r: Rider, on: V3, target: V3, clock: f32, dt: f32) -> bool {
+    let q = g.lift.queue
+    let l = g.lift.all[g.lift.at]
+    let out = v3(-on.z, 0.0, on.x).mul(sign(l.gauge))
+    let wait = target.madd(on, -AT_DOOR * l.creep).madd(out, AISLE)
+    let to = v3(wait.x - r.p.x, 0.0, wait.z - r.p.z)
+    let d = to.len()
+    if q.time == 0.0 {
+        q.cabin = true
+        q.walk = on
+        q.speed = max(0.0, r.v.dot(on))
+    }
+    q.time += dt
+    if q.stopped > 0.12 && clock <= AT_DOOR && clock > AT_DOOR - 0.10 { q.boarding = true }
+    let p = r.p
+    if q.boarding {
+        let left = if clock > AT_DOOR { 0.0 } else { clock }
+        p = target.madd(on, -left * l.creep).madd(out, AISLE * ramp(0.0, AT_DOOR, left))
+    } else if q.time < 2.40 {
+        let coast = max(0.0, q.speed - 7.0 * dt)
+        p = p.madd(on, coast * dt)
+    } else if d > 0.0001 {
+        let speed = min(min(1.48, q.speed + 3.8 * dt), sqrt(6.0 * d))
+        p = p.madd(to, min(1.0, speed * dt / d))
+    }
+    if d < 0.02 && q.time > 2.42 { q.stopped += dt }
+    q.step(mut r, p, dt)
+    g.line_up(mut r, q, std.f32.atan2(on.x, -on.z), dt)
+    g.lift.queue = q
+    q.boarding
+}
+
+// Keep pace with the departing door for the first two steps.
+// Only put the board down once the next car can pass.
+priv fn Game.walk_out(mut g: Game, mut r: Rider, dt: f32) {
+    let q = g.lift.queue
+    let l = g.lift.all[g.lift.at]
+    let on = l.on()
+    let out = v3(-on.z, 0.0, on.x).mul(l.exit_side)
+    let (at_, _) = l.place(l.long() - OFF_M)
+    let t = g.lift.off
+    // With a door towards the middle of the hall leave room
+    // between the board and the supports for the wheel.
+    let width: f32 = if l.exit_side * l.gauge < 0.0 { 1.71 } else { 2.06 }
+    let across = width * ramp(0.0, AT_DOOR, t)
+    let p = at_.madd(on, l.creep * min(2.0, t)).madd(out, across)
+    q.step(mut r, p, dt)
+    if t >= 2.38 { q.fit += dt }
+    g.line_up(mut r, q, std.f32.atan2(on.x, -on.z), dt)
+    g.lift.queue = if q.fit < 2.42 { q } else { Queue.default() }
+}
+
+// The chair pushes the flat board off the stripe. The loose boot
+// stays just ahead of its binding until the rider clears the ramp.
+// Keep steering. Drag the boot to a stop before fastening the strap.
+pub fn Game.clear_ramp(mut g: Game, mut r: Rider, dt: f32) -> bool {
+    let q = g.lift.queue
+    if q.time == 0.0 { return false }
+    if g.lift.off <= 0.0 || r.tumble > 0.0 {
+        g.lift.queue = Queue.default()
+        return false
+    }
+    if q.cabin {
+        g.walk_out(mut r, dt)
+        return true
+    }
+    // A one-footed rider cannot load a press or pop off the ramp.
+    g.cancel_pop(mut r)
+    if !g.braking { g.hold = 0.0 }
+    let speed = sqrt(r.v.x * r.v.x + r.v.z * r.v.z)
+    q.clear += speed * dt
+    if q.clear >= 6.5 || q.fit > 0.0 || g.lift.off > 5.0 {
+        if q.fit == 0.0 && speed > 0.18 {
+            r.v = r.v.mul(max(0.0, 1.0 - 5.2 * dt / speed))
+        } else {
+            q.fit += dt
+            // Keep the board at rest in its groove, even in deep snow.
+            r.v = V3.default()
+            r.squat += (0.25 + 0.68 * q.bend() - r.squat) * ease(12.0, dt)
+            r.squat_v = 0.0
+            r.stopping = false
+            r.press_v = 0.0
+            r.press = 0.0
+            r.pressed = 0.0
+            r.spin += wrap_angle(-r.spin) * ease(9.0, dt)
+            r.spin_v = 0.0
+        }
+    }
+    g.lift.queue = if q.fit < 1.22 { q } else { Queue.default() }
+    q.fit > 0.0
+}
+
+@export("jp_on_foot")
+pub fn on_foot(g: Game) -> u32 {
+    if g.lift.count > 0 && (g.lift.ride >= 0.0 || g.lift.queue.loose() > 0.0) { 1 } else { 0 }
+}
+
+// The regular pose is also the wire pose. Fit the loose boot to
+// the rendered copy, so the two legs and the shadow get one stroke.
+pub fn Game.back_foot(g: Game, m: M3, o: V3) -> (M3, V3) {
+    let q = g.lift.queue
+    let path = m.x
+    let side = m.z
+    let phase = q.phase()
+    let lift = ramp(0.35, 0.54, phase) * ramp(0.92, 0.69, phase)
+    let drive = ramp(0.38, 0.90, phase)
+    let diff = q.foot.sub(g.r.p)
+    diff.y = 0.0
+    let down = q.loose()
+    let stop = ramp(0.0, 0.34, q.stopped)
+    let weight = ramp(0.86, 1.15, q.time)
+    let reach = o.madd(path, 0.135).madd(side, 0.277)
+    let step = reach.add(diff.mul(1.0 - drive)).madd(UP, 0.105 * lift - BOARD_UP)
+    let rest = o.madd(path, -0.076).madd(UP, 0.007)
+    let from = o.madd(path, -STANCE)
+    let ground = from.madd(side, 0.270).madd(UP, -BOARD_UP).mix(step, weight)
+    let toe = 0.076 * sin(PI * down) + 0.105 * sin(PI * stop)
+    let sole = from.mix(ground, down).mix(rest, stop).madd(UP, toe)
+    if q.fit > 0.0 {
+        sole = from.mix(rest, down).madd(UP, 0.094 * sin(PI * down))
+    }
+    (twist(m, (0.57 + 0.12 * lift) * down * (1.0 - stop)), sole)
+}
+
+// The toes turn down the lane as the board comes up. Spend half
+// the stride on a planted sole. Lift the other clear of the snow.
+priv fn Queue.forward(q: Queue, m: M3) -> M3 { twist(m, PI * 0.5 - q.angle) }
+
+pub fn Queue.walking(q: Queue, m: M3, o: V3, sgn: f32) -> (M3, V3) {
+    let loose = if sgn > 0.0 { q.front() } else { q.loose() }
+    let carry = q.carry()
+    let ahead = q.forward(m)
+    let step = q.pace
+    let phase = q.phase() + if sgn > 0.0 { 0.5 } else { 0.0 }
+    phase -= floor(phase)
+    let swing = ramp(0.50, 1.0, phase)
+    let high = sin(PI * swing)
+    let stride = STRIDE_M * step * (0.25 - phase + swing)
+    let from = o.madd(m.x, STANCE * sgn)
+    let shift = from.madd(m.z, 0.29).madd(UP, -BOARD_UP)
+    let to = o.madd(ahead.x, 0.115 * sgn).madd(UP, -BOARD_UP + 0.094 * step * high).madd(q.walk, stride)
+    let sole = from.mix(shift, loose).madd(UP, 0.087 * sin(PI * loose))
+    let foot = m.blend(twist(ahead, -0.16 * sgn), carry)
+    (foot, sole.mix(to, carry).madd(UP, 0.05 * sin(PI * carry)))
+}
+
+// Stand the board on end by the front hand. Lift the centre
+// with the angle, so the tail cannot go through the floor.
+pub fn Queue.upright(q: Queue, m: M3, o: V3) -> (M3, V3) {
+    let t = q.carry()
+    let face = q.forward(m)
+    let up = M3 { x: UP, y: face.x.mul(-1.0), z: face.z }
+    let board = m.blend(up, t)
+    let p = o.madd(face.x, 0.338 * t).madd(face.z, 0.086 * t)
+    (board, p.madd(UP, 0.835 * abs(board.x.y) + 0.044 * t))
+}
+
+// Shift weight over the front binding. Reach for the ankle strap
+// before moving the boot. Look back for the oncoming seat.
+pub fn Game.queue_pose(g: Game, mut p: Pose) {
+    let q = g.lift.queue
+    let k = ramp(0.0, 0.42, q.time) * (if q.cabin { ramp(2.40, 1.98, q.fit) } else { ramp(1.21, 0.78, q.fit) })
+    let low = q.bend()
+    let look = q.reach
+    let away = ramp(0.0, 0.55, g.lift.off) * ramp(1.0, 0.0, q.fit)
+    let drive = if q.cabin { q.pace } else { ramp(0.0, 0.86, q.speed) * q.loose() }
+    let step = cos(TAU * q.phase()) * drive
+    let m = p.m
+    let height = 0.836 - 0.04 * away - 0.268 * low - 0.037 * drive - 0.022 * step - 0.085 * look
+    let pos = v3(0.088 + 0.045 * away + 0.05 * drive - 0.168 * low, height, -0.035 - 0.13 * low + 0.08 * drive)
+    let hips = p.o.add(m.apply(pos))
+    let open = 0.45 + 0.17 * drive + 0.12 * away - 0.68 * low - 0.78 * look
+    let pelvis = nod(twist(m, open * 0.66), 0.17 + low * 0.52)
+    let chest = tilt(nod(twist(m, open), 0.20 + 0.12 * drive + low * 1.10), 0.40 * low - 0.06 * step)
+    let head = nod(twist(m, 1.22 - 1.75 * low - 2.48 * look), 0.12 + 0.96 * low + 0.14 * look)
+    let load: f32 = 0.0
+    let carry: f32 = 0.0
+    if q.cabin {
+        load = ramp(0.71, 1.06, q.time) * ramp(1.65, 1.26, q.fit)
+        carry = q.carry()
+        let weight = q.loose()
+        let raised = v3(0.0, 0.843 - 0.037 * drive - 0.016 * drive * cos(2.0 * TAU * q.phase()), 0.0)
+        let down = v3(0.165 * load, 0.53, 0.23 * weight - 0.13)
+        hips = p.o.add(m.apply(pos.mix(down, load).mix(raised, carry)))
+        let walking = q.forward(m)
+        pelvis = pelvis.blend(nod(twist(m, 0.16), 0.50), load).blend(nod(walking, 0.11), carry)
+        chest = chest.blend(tilt(nod(twist(m, 0.32), 1.25), -0.28), load).blend(nod(walking, 0.12), carry)
+        head = head.blend(nod(twist(m, 0.50), 1.09), load).blend(nod(walking, 0.065), carry)
+    }
+    p.hips = p.hips.mix(hips, k)
+    p.pelvis = p.pelvis.blend(pelvis, k)
+    p.chest = p.chest.blend(chest, k)
+    p.waist = p.pelvis.blend(p.chest, 0.45)
+    p.belly = p.hips.madd(p.pelvis.y, BELLY.y - PELVIS.y)
+    p.ribs = p.belly.madd(p.waist.y, CHEST.y - BELLY.y)
+    p.neck = p.ribs.add(p.chest.apply(v3(0.0, NECK.y - CHEST.y, NECK.z)))
+    p.head = p.head.blend(head, k)
+    for i in 0..2u64 {
+        let sgn: f32 = if i == 0 { 1.0 } else { -1.0 }
+        p.hip[i] = p.hips.add(p.pelvis.apply(v3(HIP.x * sgn, HIP.y - PELVIS.y, 0.0)))
+        let pole = m.z.madd(m.x, sgn * 0.40 + 0.34 * drive)
+        if q.cabin { pole = pole.mix(q.forward(m).z, carry) }
+        p.knee[i] = joint(p.hip[i], p.ankle[i], THIGH, SHIN, p.knee[i].side.mix(pole, k))
+        let arm = v3(0.32 * sgn + 0.145 * step * sgn, 0.041 + 0.06 * step * sgn, 0.15 - sgn * 0.16 * drive)
+        let hand = p.hips.add(m.apply(arm))
+        if i == 1 {
+            hand = hand.mix(p.o.add(m.apply(v3(-0.334, 0.225, 0.103))), low)
+            hand = hand.mix(p.o.add(m.apply(v3(-0.444, 0.825, 0.160))), look)
+        } else {
+            hand = hand.mix(p.o.add(m.apply(v3(0.328, 0.490, 0.308))), low)
+        }
+        if q.cabin {
+            let frame = q.forward(m)
+            if i == 0 {
+                let (_, centre) = q.upright(m, p.o)
+                hand = hand.mix(p.o.add(m.apply(v3(0.308, 0.216, 0.136))), load)
+                let grip = centre.madd(UP, 0.07).madd(frame.x, -0.062).madd(frame.z, 0.113)
+                hand = hand.mix(grip, carry)
+            } else {
+                hand = hand.mix(p.o.add(m.apply(v3(-0.25, 0.45, 0.273))), load)
+                hand = hand.mix(p.hips.add(frame.apply(v3(-0.31, 0.02, 0.116 + 0.20 * step))), carry)
+            }
+        }
+        p.wrist[i] = p.wrist[i].mix(hand, k)
+    }
+    g.arms(mut p)
+}

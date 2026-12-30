@@ -8,7 +8,7 @@ import { reserved } from './menu'
 import { survey } from './survey'
 import { Workspace } from './resort-module'
 import { type Game, U } from './module'
-import { heightAt, landing, pointAt, type Resort, type Start } from './resort'
+import { heightAt, landing, lineup, pointAt, type Resort, type Start } from './resort'
 
 /** A camera that looks at a point. Metres on the map, and `yaw` is the way it looks: 0 north, and more to the right. */
 export interface Orbit {
@@ -149,7 +149,9 @@ export class Overview {
     this.you = label('You', 0, 0, 0, PIN)
     this.labels = [
       this.you,
-      ...map.names.map((n) => label(n.text, n.x, heightAt(map, n.x, n.z) + (n.lift ? 14 : 4), n.z, LABEL, n.from)),
+      ...map.names.map((n) =>
+        label(n.text, n.x, heightAt(map, n.x, n.z) + (n.lift ? 14 : 4), n.z, LABEL, lineup(map, n)),
+      ),
     ]
     this.ring = document.createElement('div')
     this.ring.className = RING

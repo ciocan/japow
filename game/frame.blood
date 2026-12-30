@@ -146,6 +146,7 @@ priv fn Game.start_on_hill(mut g: Game) {
     g.lift.ride = -1.0
     g.lift.off = 0.0
     g.lift.coasting = false
+    g.lift.queue = Queue.default()
     g.old = g.r.p
     g.body = Body.fresh(g.r)
     g.cam = Camera { tall: 0.6, ..Camera.default() }

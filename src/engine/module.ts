@@ -162,6 +162,7 @@ interface Exports {
   jp_hill_trees: (state: number, list: number, n: number) => void
   jp_hill_lift: (state: number, which: number, line: number, n: number, about: number, m: number) => void
   jp_chairs: (state: number, which: number, clock: number, ride: number, both: number, at: number, n: number) => number
+  jp_on_foot: (state: number) => number
   jp_lift_kit: (state: number, guest: number, dir: number, right: number, sit: number, to: number, n: number) => number
   jp_aboard: (state: number) => number
   jp_riding: (state: number, which: number, t: number, more: number, at: number, n: number) => number
@@ -441,6 +442,10 @@ export class Game {
     const kit = this.e.jp_lift_kit(this.state, guest, dir, right, sit, stage.byteOffset, bones.length)
     if (kit) bones.set(stage.subarray(0, bones.length))
     return kit
+  }
+
+  get onFoot() {
+    return !!this.e.jp_on_foot(this.state)
   }
 
   get aboard() {
