@@ -2,6 +2,8 @@
 
 The ordinary run keeps its own rules. A local ride adds `TRAINING` and uses `RIDING` for fences, wear and falls. The test harness can use `PRACTICE` for a long descent with recovery. Neither training path produces a leaderboard recording.
 
+The page asks for no ticket in practice. Blood discards the recording from the first step. The judge rejects every practice flag, even one used alone. Raw thumb positions have no rules attached. If someone copies them, the server can only replay the ordinary ride on the assigned mountain. `tests/board.test.ts` copies the inputs from the practice rail to a local daily mountain and checks the score on both lists.
+
 ## Read the trace
 
 Run `bun tools/browser/lines.ts /tmp/original.wasm` with the original build, then `bun tools/browser/forces.ts`. Each CSV in `tools/shots/lines/standard/` has a companion under `practice/` with the same controls. `forces.json` identifies both builds and the frames to inspect. Use the same input time for a replay and the same feature and entry speed to compare a changed line. After the paths diverge, a frame number alone does not match the terrain.

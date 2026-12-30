@@ -3,7 +3,8 @@
 import { Database } from 'bun:sqlite'
 import { afterEach, expect, setDefaultTimeout, spyOn, test } from 'bun:test'
 import { ordinal, placeOn, standing, type Boards } from '../src/engine/board'
-import { OVER, RIDING, RUN } from '../src/engine/module'
+import { POWDER_BOARD } from '../src/engine/mode'
+import { FORWARD_STANCE, OVER, RAIL_LINE, RIDING, RIGHT_FOOT, RUN, TRAINING } from '../src/engine/module'
 import { nickname } from '../src/engine/nickname'
 import { pack, Recorder } from '../src/engine/recording'
 import { dailySeed } from '../src/engine/records'
@@ -121,6 +122,46 @@ test('a made-up score is worth what the moves earn', async () => {
   expect(await finish(all.server, { ...run, shown: 9_999_999 })).toEqual({ place: { today: null, ever: 1 } })
   await name(all.server, run.ticket, 'Cheat')
   expect((await boards(all.server, '')).ever[0].score).toBe(shown)
+  expect(warn).toHaveBeenCalledTimes(1)
+})
+
+test('copying the thumbs from practice can earn only the ordinary daily score', async () => {
+  const { server, clock } = await setUp()
+  const day = '2026-12-26',
+    seed = dailySeed(page, day)
+  const { next } = await begin(server, null)
+  const { stamped } = await begin(server, next)
+  // Start on the practice rail and ride straight to the end of the pipe.
+  // Independently copy what the thumbs did. The page has no recording to send.
+  const tape = new Recorder(page),
+    thumbs = new Recorder(page)
+  const mode = RIDING + RUN + TRAINING + RAIL_LINE + RIGHT_FOOT + FORWARD_STANCE + POWDER_BOARD
+  start(page, seed, mode)
+  let steel = false
+  for (let i = 0; i < 600; i++) {
+    const turn = i > 260 ? 1 : 0
+    thumbs.take(1 / 60, turn, 0, 0)
+    page.prepare()
+    page.frame(1 / 60, turn, 0, 0, 0.46, 300, 1, tape.at)
+    if (page.hud.grind > 0) steel = true
+  }
+  expect(steel).toBe(true)
+  expect(page.hud.mode).toBe(OVER)
+  expect(tape.moves).toBeNull()
+  const shown = Math.floor(page.hud.score)
+  const moves = thumbs.moves!
+  expect(judge.replay(seed, mode, moves)).toMatchObject({ ended: false, score: 0, frames: 0 })
+  const ranked = judge.replay(seed, RIDING + RUN, moves)
+  expect(ranked.ended).toBe(true)
+  expect(Math.floor(ranked.score)).not.toBe(shown)
+  clock.now += 10500
+  const run: Run = { ticket: stamped!, day, shown, device: 'mobile', build: 'now', packed: await pack(page, moves) }
+  expect(await finish(server, run)).toEqual({ place: { today: 1, ever: 1 } })
+  await name(server, run.ticket, 'Birch')
+  const lists = await boards(server, day)
+  for (const list of [lists.today, lists.ever]) {
+    expect(list.map((e) => e.score)).toEqual([Math.floor(ranked.score)])
+  }
   expect(warn).toHaveBeenCalledTimes(1)
 })
 

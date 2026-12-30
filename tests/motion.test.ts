@@ -1,6 +1,23 @@
 // Practice is local. The scoreboard only gets an ordinary run, including after a retry.
 import { expect, test } from 'bun:test'
-import { JUMP, M, MOTION, OVER, PRACTICE, RIDING, RUN, TRAINING } from '../src/engine/module'
+import {
+  BANK_LINE,
+  DIRECTIONAL_FLEX,
+  FORWARD_STANCE,
+  POWDER_NOSE,
+  RAIL_LINE,
+  RIGHT_FOOT,
+  SET_BACK,
+  TAPERED_TAIL,
+  JUMP,
+  M,
+  MOTION,
+  OVER,
+  PRACTICE,
+  RIDING,
+  RUN,
+  TRAINING,
+} from '../src/engine/module'
 import { Recorder } from '../src/engine/recording'
 import { loadGame, start } from './ride'
 
@@ -45,14 +62,25 @@ test('a practice run cannot become a leaderboard recording on the way in or out'
   if (!moves) throw Error('Missing ranked recording')
   expect(game.replay(seed, RUN + RIDING, moves)).toMatchObject({ ended: true, frames: moves.length / 4, score, how })
   // Give the same valid recording to the local path immediately afterwards. No stale score.
-  expect(game.replay(seed, TRAINING + RUN + RIDING, moves)).toEqual({
-    ended: false,
-    frames: 0,
-    score: 0,
-    how: 0,
-    flock: 0,
-    metres: 0,
-  })
+  for (const flag of [
+    TRAINING,
+    BANK_LINE,
+    RAIL_LINE,
+    FORWARD_STANCE,
+    RIGHT_FOOT,
+    POWDER_NOSE,
+    TAPERED_TAIL,
+    SET_BACK,
+    DIRECTIONAL_FLEX,
+  ])
+    expect(game.replay(seed, flag + RUN + RIDING, moves)).toEqual({
+      ended: false,
+      frames: 0,
+      score: 0,
+      how: 0,
+      flock: 0,
+      metres: 0,
+    })
 })
 
 test('the force readout agrees with the rider and leaves the next frame alone', () => {
