@@ -4,8 +4,6 @@ uniform float uBlur;
 uniform sampler2D uTrail;
 uniform vec4 uRider;     // xyz, height above the snow
 
-vec2 bump(vec2 uv) { return texture(uSnow, uv).xy - 0.5; }
-
 uniform vec4 uShade[6];  // balls standing in for the rider: xyz, radius
 
 // How much of the sky the rider's body leaves open above a point.
@@ -29,13 +27,17 @@ vec3 shadeSnow(vec3 p, vec3 n, float baked, float ao, float glow, float churn, f
   vec2 w = p.xz;
   // Wind crust close up, broad drifts further off. Both tile every 32 m or less, as the origin does.
   float close = exp(-dist * 0.055);
-  vec2 d = bump(w / 16.0) * 0.70 + bump(w / 4.0 + 0.37) * 0.72 * close;
-  d += bump(w / 1.0) * (0.42 + churn * 1.1) * exp(-dist * 0.12);
+  vec4 bank = texture(uSnow, w / 16.0);
+  vec4 ripple = texture(uSnow, w / 4.0 + 0.37);
+  vec4 flake = texture(uSnow, w);
+  vec2 d = (bank.xy - 0.5) * 0.70 + (ripple.xy - 0.5) * (0.72 * close);
+  d += (flake.xy - 0.5) * (0.42 + churn * 1.1) * exp(-dist * 0.12);
   float whole = groom * (1.0 - smoothstep(0.10, 0.45, churn));
   vec2 crust = d;
   d *= 1.0 - 0.80 * groom * (1.0 - 0.6 * smoothstep(0.1, 0.6, churn));
   n = normalize(n + vec3(d.x, 0.0, d.y));
-  float tint = 1.0;
+  float grain = (ripple.b - 0.45) * 0.26 + (flake.b - 0.45) * 0.17 + (ripple.a - 0.50) * 0.048;
+  float tint = 1.0 + grain * (0.55 + 0.45 * close);
   if (whole > 0.01) {
     // Corduroy: a comb of ridges close up, which melts into the broad stripes of each machine pass.
     const float PITCH = 0.055, PASS = 5.2;
@@ -44,9 +46,9 @@ vec3 shadeSnow(vec3 p, vec3 n, float baked, float ao, float glow, float churn, f
     float lane = u / PASS + 0.5, side = mod(floor(lane), 2.0) * 2.0 - 1.0;
     float seam = abs(fract(lane) - 0.5) * 2.0;
     float ridge = u / PITCH * 6.2832;
-    n = normalize(n + vec3(cos(ridge) * (0.26 + 0.16 * texture(uVapour, w * 0.09).r) * comb, 0.0, side * 0.045 * whole)
+    n = normalize(n + vec3(cos(ridge) * (0.26 + 0.16 * texture(uVapour, w * (3.0 / 32.0)).r) * comb, 0.0, side * 0.045 * whole)
       + vec3(sign(fract(lane) - 0.5) * smoothstep(0.955, 0.985, seam) * 0.30 * whole, 0.0, 0.0));
-    tint = 1.0 + (0.055 * side - 0.035) * whole - 0.10 * comb * (0.5 - 0.5 * sin(ridge));
+    tint += (0.055 * side - 0.035) * whole - 0.10 * comb * (0.5 - 0.5 * sin(ridge));
   }
 
   float nl = dot(n, sunDir.xyz);
@@ -88,13 +90,18 @@ vec3 shadeSnow(vec3 p, vec3 n, float baked, float ao, float glow, float churn, f
     c *= mix(vec3(1.0), vec3(0.08, 0.36, 0.76), ink * clamp(0.77 + crust.y - 0.53 * churn, 0.04, 0.98));
   }
 
-  // Ice crystals. Two layers of noise slide past each other as the eye moves, so grains wink.
+  // A crystal stays in the crust. How brightly it reflects the sun
+  // depends on the angle. The mip chain averages grains smaller than a pixel.
+  vec2 uvIce = w * 0.5, dxIce = dFdx(uvIce), dyIce = dFdy(uvIce);
   if (dist < 34.0) {
-    float grain = exp2(floor(log2(max(dist, 2.0)) - 1.0));
-    vec2 uv = w / (2.0 * grain);
-    float a = texture(uSnow, uv).a * texture(uSnow, uv + v.xz * 0.05 + 0.21).a;
-    float wink = smoothstep(0.60, 0.84, a) * (1.0 - smoothstep(18.0, 34.0, dist));
-    c += wink * (sunCol.rgb * s * 3.4 + vec3(1.0, 0.5, 0.18) * abs(glow) * sunDir.w * 1.5 + zenith.rgb * 0.7 + horizon.rgb * 0.5 * sunDir.w);
+    vec4 ice = textureGrad(uSnow, uvIce, dxIce, dyIce);
+    float facets = smoothstep(0.71, 0.965, ice.a) * smoothstep(0.37, 0.74, ripple.a);
+    vec3 h = v + sunDir.xyz;
+    vec3 halfway = h * inversesqrt(max(dot(h, h), 1e-6));
+    float side = dot(normalize(n + vec3(ice.x - 0.5, 0.0, ice.y - 0.5) * 2.0), halfway);
+    float flash = smoothstep(0.60, 0.99, side);
+    float wink = facets * (0.16 + flash) * (1.0 - smoothstep(14.0, 34.0, dist));
+    c += wink * (sunCol.rgb * s * (0.50 - 0.33 * sunDir.w) + abs(glow) * sunDir.w * 0.60 + zenith.rgb * 0.055);
   }
   return withFog(c, p);
 }

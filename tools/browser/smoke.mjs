@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const tasks = process.argv.slice(2)
-const dev = ['study', 'powder', 'wake', 'approach', 'welcome', 'clear', 'sight', 'steel', 'setup', 'contact', 'deck', 'bindings', 'rails', 'hands', 'banks', 'practice', 'brake', 'stance', 'crowd', 'outfit', 'gear', 'look', 'engine', 'pose', 'run', 'work', 'together', 'about', 'long', 'compute', 'gpu', 'play', 'edge', 'course', 'resort', 'tour']
+const dev = ['lighting', 'crystals', 'study', 'powder', 'wake', 'approach', 'welcome', 'clear', 'sight', 'steel', 'setup', 'contact', 'deck', 'bindings', 'rails', 'hands', 'banks', 'practice', 'brake', 'stance', 'crowd', 'outfit', 'gear', 'look', 'engine', 'pose', 'run', 'work', 'together', 'about', 'long', 'compute', 'gpu', 'play', 'edge', 'course', 'resort', 'tour']
 const preview = ['production', 'board']
 const built = tasks.some((task) => preview.includes(task))
 const choices = built ? preview : dev
@@ -103,7 +103,7 @@ async function inspect(name, result) {
     return result
   }
   assert.deepEqual(result.problems, [], name + ' reported a problem')
-  const count = { study: 5, powder: 420, wake: 38, approach: 240, welcome: 448, clear: 230, sight: 440, steel: 36, setup: 16, contact: 27, deck: 12, bindings: 173, rails: 18, hands: 33, banks: 30, practice: 31, brake: 20, stance: 261, crowd: 54, outfit: 50, gear: 11, look: 18, engine: 45, together: 4, production: 9 }[name]
+  const count = { lighting: 20, crystals: 15, study: 5, powder: 420, wake: 38, approach: 240, welcome: 448, clear: 230, sight: 440, steel: 36, setup: 16, contact: 27, deck: 12, bindings: 173, rails: 18, hands: 33, banks: 30, practice: 31, brake: 20, stance: 261, crowd: 54, outfit: 50, gear: 11, look: 18, engine: 45, together: 4, production: 9 }[name]
   if (count) {
     assert.equal(result.checked.length, count)
     assert.equal(new Set(result.checked).size, count)
