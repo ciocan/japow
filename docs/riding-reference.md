@@ -40,6 +40,17 @@ Toeside and edge-change knees are my readings from a graph of one frontside turn
 
 ## Japanese styles
 
+### What to look for in the linked turns
+
+Radu pointed to the [duck lesson](https://www.youtube.com/shorts/kCKRg9C8apQ), the [discussion and its films](https://carversconnection.com/community/videos/japanese-style-carving/) and the [five elements][YK9]. I sampled the public films and stepped through the edge changes below. The times are positions in the edits. Camera roll, loose trousers and changes of speed in the edit rule out reading exact joint angles or forces from them.
+
+- **Feet and knees.** In the first five seconds of the duck lesson the inside hand brushes, lifts and returns. Watch the triangle drawn at 0:07 and the demonstration at 0:30 to 0:50. As the legs fold, the knees come inside the boot centres. The rear knee comes further toward the middle. Leave space between the legs. The marker on the film is a cue for the shape.
+- **Two edges.** In [the opening film from 1:20](https://www.youtube.com/watch?v=JiyfWLDrad8&t=80s) the hips come close to the heel edge at 1:22. At 1:23.7 the legs reach out and the inside forearm is close to the snow. At 1:24.7 the board is under the rider and the chest is over the front leg. Repeat at 1:25 to 1:29. Compare the direction of the chest with that of the shins. The head stays up to see the exit.
+- **Forward bindings.** In [these turns at 1:14 to 1:18](https://www.youtube.com/watch?v=vVvSLKxENr4&t=74s) the rider folds low between two long reaches. The film lists 42 and 39 degrees. [This run at 0:39 to 0:42](https://www.youtube.com/watch?v=QckWG8sWzsQ&t=39s) lists 27 and 9 degrees with 52 cm between the bindings, the forward setup in practice. The outside arm balances the turn while the inside hand releases as the rider rises. Compare [36 and 27 degrees at 3:21](https://www.youtube.com/watch?v=KDsUBcdK84M&t=201s).
+- **Timing.** In [the front view at 0:53 to 0:56](https://www.youtube.com/watch?v=hG2rmCVMTDw&t=53s) the rider rises between arcs. At [1:04 to 1:08 in another run](https://www.youtube.com/watch?v=fR0-HDRdC_A&t=64s) the glove comes clear before the legs finish extending. The rider then folds into the next edge. Keep room for a taller link as well as a low one.
+
+The other replies give useful comparisons. Watch the [long reach across the hill at 0:26](https://www.youtube.com/watch?v=r_Th69p3hXA&t=26s), the [rotation drill](https://www.youtube.com/watch?v=OLc6zmiG8wY&t=59s), [the turn into a trick](https://www.youtube.com/watch?v=kdBcAGaG7Jk&t=37s) and [the race line through the gates](https://www.youtube.com/watch?v=-CBhTw21ryA&t=35s). The [Korean forward carving series](https://www.youtube.com/playlist?list=PLN_OEEJuPrzwRPk2JBb7tqcVF72jvXJup) breaks out [angulation](https://www.youtube.com/watch?v=GqkhS8Merdg&t=448s), [folding at the hips](https://www.youtube.com/watch?v=GdrU04lbIG4&t=222s), [rebound](https://www.youtube.com/watch?v=MzA3Z89Lwa0&t=469s) and [looking into the turn](https://www.youtube.com/watch?v=Csdz8tldc-g&t=144s). Keep those drills separate from the duck example. One [members-only video](https://www.youtube.com/watch?v=g2wdifxJ6pI) was unavailable.
+
 ### Duck-stance technical carving
 
 ミラトリ means mirror carving and trick: deep carves that look the same regular and switch, plus tricks [MT]. Its stance is given as +15/-15 [MTx], though another coach calls a rear angle past -12 too hard for carving [KO]. In duck the pelvis can face about 19 toward the nose, against 46 in a forward stance [YK11].
