@@ -6,6 +6,25 @@ uniform vec4 uRider;     // xyz, height above the snow
 
 uniform vec4 uShade[6];  // balls standing in for the rider: xyz, radius
 
+// The steel edge sits against the snow and the tips curve up.
+// Use the same three planes as the imprint. Leave a thin penumbra
+// outside the steel and let the sky back in under the tips.
+float underDeck(vec3 p) {
+  vec3 d = p-uRider.xyz;
+  if (deck[1].w <= 0.0 || dot(d.xz,d.xz)>0.91) return 1.0;
+  float x = dot(deck[0].xy,d.xz);
+  float z = abs(dot(deck[0].zw,d.xz));
+  vec3 end = x>0.0 ? deck[2].xyz : deck[3].xyz;
+  vec3 plane = mix(deck[1].xyz,end,smoothstep(0.22,0.74,abs(x)));
+  float tip = max(0.0,abs(x)-0.555);
+  float gap = max(0.0,dot(plane,vec3(d.xz,1.0))+tip*tip-d.y);
+  float side = z-0.123-0.046*x*x;
+  float edge = max(side,abs(x)-0.751);
+  float soft = 0.037+0.38*gap;
+  float roof = 1.0-smoothstep(-soft,soft,edge);
+  return 1.0-0.61*deck[1].w*roof*(1.0-smoothstep(0.0,0.143,gap));
+}
+
 // How much of the sky the rider's body leaves open above a point.
 float underBody(vec3 p, vec3 n) {
   vec2 q = p.xz - uShade[0].xz;
@@ -16,7 +35,7 @@ float underBody(vec3 p, vec3 n) {
     float r2 = uShade[i].w * uShade[i].w, l2 = max(dot(d, d), r2);
     dark += max(dot(n, d), 0.0) * r2 / (l2 * sqrt(l2) + 1e-5);
   }
-  return 1.0 - 0.88 * min(dark * 1.3, 1.0);
+  return underDeck(p) * (1.0 - 0.88 * min(dark * 1.3, 1.0));
 }
 
 // groom: how pressed the snow is. u: metres across the slope. Ridges run down it.
@@ -70,12 +89,15 @@ vec3 shadeSnow(vec3 p, vec3 n, float baked, float ao, float glow, float churn, f
   vec3 sun = sunCol.rgb * lit * s;
   vec3 bleed = sunCol.rgb * vec3(0.007, 0.011, 0.025) * (1.0 - s * 0.86) * smoothstep(-0.4, 0.4, nl);
   float below = uRider.w > 0.0 ? exp(-dot(w - uRider.xz, w - uRider.xz) * 2.4) * smoothstep(0.1, 1.0, uRider.w) * 0.5 : 0.0;
-  vec3 c = (sun + (dome(n) + bleed) * ao) * vec3(0.85, 0.88, 0.91) * (1.0 - below) * tint;
+  // The cut, the comb and the pockets under the rider darken in
+  // lamplight too. A negative value belongs to a white floodlight.
+  vec3 lamp = glow > 0.0 ? vec3(1.0, 0.36, 0.08) * (0.03 + 0.48 * sunDir.w) * glow
+                         : vec3(1.0, 0.93, 0.82) * -1.6 * sunDir.w * glow;
+  lamp *= (0.75 + 0.35 * n.y) * ao;
+  vec3 c = (sun + (dome(n) + bleed) * ao + lamp) * vec3(0.85, 0.88, 0.91) * (1.0 - below) * tint;
   // Low sun shines through crests.
   float through = max(dot(-v, sunDir.xyz), 0.0);
   c += sunCol.rgb * s * through * through * through * (0.035 + 0.105 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0));
-  // Lanterns glow orange. Floodlights are baked as negative values and are close to white.
-  c += (glow > 0.0 ? vec3(1.0, 0.36, 0.08) * (0.03 + 0.48 * sunDir.w) * glow : vec3(1.0, 0.93, 0.82) * -1.6 * sunDir.w * glow) * (0.75 + 0.35 * n.y);
 
   // Two short strokes of blue dye either side of the ramp. Fade them
   // where the board has dug up the snow. Keep the edges soft over a rise.
