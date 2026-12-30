@@ -131,6 +131,14 @@ pub fn Trail.groove(mut t: Trail, mut px: [f32], a: V3, b: V3, half: f32, deep: 
     let z0 = floor((min(a.z, b.z) - reach) / TEXEL).to_i32()
     let z1 = floor((max(a.z, b.z) + reach) / TEXEL).to_i32() + 1
     if x1 - x0 > 320 || z1 - z0 > 320 { return }
+    // A landing just inside the window can throw snow beyond it.
+    // Clip in world space before wrapping into the texture.
+    let radius = TRAIL_N / 2
+    x0 = std.num.max(x0,t.cx-radius)
+    x1 = std.num.min(x1,t.cx+radius)
+    z0 = std.num.max(z0,t.cz-radius)
+    z1 = std.num.min(z1,t.cz+radius)
+    if x0 >= x1 || z0 >= z1 { return }
     let dx = b.x - a.x
     let dz = b.z - a.z
     let l2 = dx * dx + dz * dz
