@@ -1,6 +1,6 @@
 // The triangles of the running surface after all three board bones have
 // moved. Query the actual edge and camber where they touch the rail.
-import { RIDER_FLOATS, U, type Game } from '../src/engine/module'
+import { M, RIDER_FLOATS, TRAIL_N, U, type Game } from '../src/engine/module'
 
 export function baseOf(game: Game) {
   const skin = game.body(0)
@@ -41,3 +41,43 @@ export function baseOf(game: Game) {
     },
   }
 }
+
+/** Height of the drawn snow at a point: the lattice under the board plus the cut track. */
+export function snowAt(g: Game, x: number, z: number, tracks: boolean) {
+  const [, , rz] = g.uni.subarray(U.patch, U.patch + 3),
+    P = g.patch
+  const gy = Math.min(Math.max((rz - z) * 2, 0), 30.99),
+    j = Math.floor(gy),
+    fy = gy - j
+  const at = (r: number, c: number, k: number) => P[(r * 32 + c) * 4 + k]
+  const x0 = at(32 + j, 0, 2) * (1 - fy) + at(33 + j, 0, 2) * fy
+  const gx = Math.min(Math.max((x - x0) * 2, 0), 30.99),
+    i = Math.floor(gx),
+    fx = gx - i
+  const row = (r: number) => at(r, i, 0) * (1 - fx) + at(r, i + 1, 0) * fx
+  let h = row(j) * (1 - fy) + row(j + 1) * fy
+  if (tracks) {
+    const u = (x * TRAIL_N) / 32 - 0.5,
+      v = (z * TRAIL_N) / 32 - 0.5,
+      a = Math.floor(u),
+      b = Math.floor(v),
+      p = u - a,
+      q = v - b
+    const t = (m: number, n: number) => g.trail[((n & (TRAIL_N - 1)) * TRAIL_N + (m & (TRAIL_N - 1))) * 2]
+    h += (t(a, b) * (1 - p) + t(a + 1, b) * p) * (1 - q) + (t(a, b + 1) * (1 - p) + t(a + 1, b + 1) * p) * q
+  }
+  return h
+}
+
+// Include every loss to the snow and air, and subtract work by the rider.
+export const account = (p: Float32Array) =>
+  0.5 * (p[M.vx] ** 2 + p[M.vy] ** 2 + p[M.vz] ** 2) +
+  9.81 * p[M.y] +
+  p[M.stored] +
+  p[M.wind] +
+  p[M.snow] +
+  p[M.damper] +
+  p[M.brake] +
+  p[M.impact] +
+  p[M.brush] -
+  p[M.work]

@@ -8,7 +8,7 @@ pub fn Game.load_board(mut g: Game) {
     g.r.groom = spot.groom
     g.r.up = n
     g.r.v = g.r.v.madd(n,-g.r.v.dot(n))
-    let rest = travel_at_rest(spot.groom,g.r.v.len(),0.0)
+    let rest = g.r.yield_under(g.r.v.len(),0.0)
     g.r.p.y = spot.h - rest
     if g.hill() {
         let patch = g.ground.contact(g.seed,g.r,spot,0.0)
@@ -190,7 +190,7 @@ pub fn Game.practice_step(mut g: Game, mut r: Rider, spot: Spot, dt: f32, mut px
     let legs = g.dyn.absorb(vn)
     r.off = 0.0
     r.since += dt
-    let rest = travel_at_rest(r.groom,speed,g.dyn.roll)
+    let rest = r.yield_under(speed,g.dyn.roll)
     let carried = g.dyn.climb(v,n,depth,rest,dt)
     let j = g.dyn.support(depth,vn+legs,rest,dt)
     // The impact arrests the board first. The knees take the load over

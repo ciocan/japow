@@ -1,0 +1,29 @@
+namespace japow
+
+test "only the leading end adds lift and only when moving in soft snow" {
+    let high = setup_for(TRAINING | RUN | RIDING | POWDER_NOSE)
+    assert high.shovel > 0.005 && high.shovel < 0.009
+    assert setup_for(RUN | RIDING | POWDER_NOSE).shovel == 0.0
+    assert setup_for(TRAINING | RESORT | RUN | POWDER_NOSE).shovel == 0.0
+    for side in [0u32, RIGHT_FOOT] {
+        let board = setup_for(TRAINING | RUN | RIDING | POWDER_NOSE | side)
+        assert board.shovel == high.shovel
+        for direction in [0.0f32, 0.5*PI, PI] {
+            for firm in [0.0f32, 0.5, 1.0] {
+                for roll in [0.0f32, 0.36, -0.75, 0.5*PI] {
+                    for speed in [0.0f32, 1.0, 5.0, 10.0, 20.0, 35.0, 60.0] {
+                        let r = Rider { setup: board, groom: firm, spin: direction, ..Rider.default() }
+                        let soft = travel_at_rest(firm, speed, roll)
+                        let depth = r.yield_under(speed,roll)
+                        assert depth > 0.0 && depth <= soft
+                        assert depth >= soft * 0.77999
+                        if speed == 0.0 || firm == 1.0 || direction >= 0.5*PI || roll == 0.5*PI {
+                            assert depth == soft
+                        } else { assert depth < soft }
+                        assert abs(depth - r.yield_under(speed,-roll)) < 0.00001
+                    }
+                }
+            }
+        }
+    }
+}

@@ -14,9 +14,9 @@ import {
   OVER,
   RIDER_BONES,
   RIDER_FLOATS,
-  TRAIL_N,
   U,
 } from '../src/engine/module'
+import { snowAt } from './deck'
 import { turnMove } from './flat'
 import { loadGame, quantile, seedOf, start } from './ride'
 
@@ -58,33 +58,6 @@ const POINTS = Array.from({ length: Math.floor(skin.verts / 4) }, (_, i) => {
   return { at, bones, w, part: PARTS[bones[w.indexOf(Math.max(...w))]] }
 })
 
-/** Height of the drawn snow at a point: the lattice under the board plus the cut track. */
-function snow(x: number, z: number, tracks: boolean) {
-  const [, , rz] = g.uni.subarray(U.patch, U.patch + 3),
-    P = g.patch
-  const gy = Math.min(Math.max((rz - z) * 2, 0), 30.99),
-    j = Math.floor(gy),
-    fy = gy - j
-  const at = (r: number, c: number, k: number) => P[(r * 32 + c) * 4 + k]
-  const x0 = at(32 + j, 0, 2) * (1 - fy) + at(33 + j, 0, 2) * fy
-  const gx = Math.min(Math.max((x - x0) * 2, 0), 30.99),
-    i = Math.floor(gx),
-    fx = gx - i
-  const row = (r: number) => at(r, i, 0) * (1 - fx) + at(r, i + 1, 0) * fx
-  let h = row(j) * (1 - fy) + row(j + 1) * fy
-  if (tracks) {
-    const u = (x * TRAIL_N) / 32 - 0.5,
-      v = (z * TRAIL_N) / 32 - 0.5,
-      a = Math.floor(u),
-      b = Math.floor(v),
-      p = u - a,
-      q = v - b
-    const t = (m: number, n: number) => g.trail[((n & (TRAIL_N - 1)) * TRAIL_N + (m & (TRAIL_N - 1))) * 2]
-    h += (t(a, b) * (1 - p) + t(a + 1, b) * p) * (1 - q) + (t(a, b + 1) * (1 - p) + t(a + 1, b + 1) * p) * q
-  }
-  return h
-}
-
 /** The lowest gap to the snow for each part, in metres. Negative is below the surface. */
 function gaps() {
   const B = g.uni.subarray(U.rider, U.rider + RIDER_BONES * 12),
@@ -100,7 +73,7 @@ function gaps() {
       y += w[k] * (B[b + 4] * at[0] + B[b + 5] * at[1] + B[b + 6] * at[2] + B[b + 7])
       z += w[k] * (B[b + 8] * at[0] + B[b + 9] * at[1] + B[b + 10] * at[2] + B[b + 11])
     }
-    const d = y - snow(x, z, false)
+    const d = y - snowAt(g, x, z, false)
     if (!(d > out[part])) out[part] = d
     if (part === 'board') {
       const end = at[0] > 0 ? 'nose' : 'tail'

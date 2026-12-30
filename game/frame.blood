@@ -259,7 +259,7 @@ const MOVE: u64 = 4
 @export("jp_replay")
 pub fn replay(mut g: Game, mut px: [f32], mut stage: [f32], seed: u32, mode: u32, moves: [u8], mut out: [f32]) -> u32 {
     if px.len() < (TRAIL_N * TRAIL_N * 2).to_u64() || stage.len() < STRIP_FLOATS * 2 || out.len() < 5 { return 0 }
-    if (mode & (TRAINING | BANK_LINE | RAIL_LINE | FORWARD_STANCE | RIGHT_FOOT)) != 0 {
+    if (mode & (TRAINING | BANK_LINE | RAIL_LINE | FORWARD_STANCE | RIGHT_FOOT | POWDER_NOSE)) != 0 {
         for i in 0..5u64 { out[i] = 0.0 }
         return 0
     }

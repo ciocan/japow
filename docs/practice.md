@@ -23,6 +23,18 @@ The ankle follows the binding. Turn the rear knee in and open the hips a little.
 
 The soft pad bends at its new position. Check each quarter of the pad against the top sheet, then take the lower hull of each boot against the actual edge. On a plane the steel must get to the maximum roll of 1.222 radians before a toe or heel touches down. Check how far the snow yields in a separate test.
 
+## Directional board
+
+Change one thing at a time. Keep the 157 cm length, 52 cm between the boots, 251 mm waist, binding angles, edge limit and inputs. Measure the mesh at rest and over the snow in play. The [Gentemstick XY 157](https://gentemstick.com/products/26-27-xy-157) is a scale reference. [Jones](https://www.jonessnowboards.com/pages/how-to-understand-snowboard-width-waist-width-flex-and-sidecut) explains the roles of the two ends. Japow has its own outline.
+
+- `POWDER_NOSE` widens the nose from 301 to 320 mm and adds 21 mm of rise. Only change the part beyond the 55.5 cm running contact. The length of steel cutting a firm piste stays the same.
+
+Measure the change in area facing the oncoming snow by summing the height change times the mean width between successive ribs. Do this once per setup. In powder use half the density times the square of the speed along the board, multiplied by that extra area, as an estimate of the change in support. Tip the board and use the cosine of the roll twice, once for the exposed area and once for the upward share. Cap the change at 22% of the weight. Apply it to the spring travel and account for the work of stiffening in the same way as leaving powder.
+
+Use 75 kg with equipment and 80 kg/m³ as game settings. [Judson and Doesken](https://climate.colostate.edu/pdfs/Judson_Doesken_DensityFreshFallenSnow_BAMS.pdf) report a range for fresh snow in the US Rockies. [Research on ski and snowboard lift](https://pubmed.ncbi.nlm.nih.gov/16775556/) describes contributions from compressed grains and trapped air. The game uses one effective spring. It does not resolve pore pressure or measure the snow on a particular mountain.
+
+Run `bun tools/browser/boards.ts` for the matched inputs. Each pair follows a deep edge or releases into a glide. Compare at the same tick while both boards are loaded in powder. The 30 Hz input eases off earlier to meet the shoulder. Keep outcomes in the CSV, including when a rider goes straight into a tree. Check speed and energy separately from the height of the leading end. A tip can come out on a glide and go under again during a slash.
+
 ## Board and snow
 
 Measure at the ends of the running length, 55.5 cm from the waist, and under the binding centres, 26 cm to either side. Read the actual height field under the edge. For each cross section, a short spring can push up. Solve for heave and pitch so that the four forces sum to the support and give the requested moment about the waist. Drop a spring that would have to pull and solve again. The desired centre stays between the feet so two stations suffice. The boot loads give the same total and moment. The checks allow 0.001 m/s² and 0.001 m²/s² for rounding, under one part in 9,000 of gravity and its moment at one metre.

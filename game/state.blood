@@ -24,17 +24,26 @@ pub const RAIL_LINE: u32 = 512
 pub const FORWARD_STANCE: u32 = 1024
 /// Ride right foot first on the same board.
 pub const RIGHT_FOOT: u32 = 2048
+/// A wider and higher nose beyond the front contact point.
+pub const POWDER_NOSE: u32 = 4096
 
 @derive(Copy, Default)
 @repr(C)
 pub struct Setup {
     forward: bool
     right: bool
+    wide: bool
+    shovel: f32  // change in projected area at the nose in square metres
 }
 
 pub fn setup_for(mode: u32) -> Setup {
     if (mode & TRAINING) == 0 || (mode & RUN) == 0 || (mode & RESORT) != 0 { return Setup.default() }
-    Setup { forward: (mode & FORWARD_STANCE) != 0, right: (mode & RIGHT_FOOT) != 0 }
+    let s = Setup.default()
+    s.forward = (mode & FORWARD_STANCE) != 0
+    s.right = (mode & RIGHT_FOOT) != 0
+    s.wide = (mode & POWDER_NOSE) != 0
+    if s.wide { s.shovel = s.projected() - Setup.default().projected() }
+    s
 }
 
 // What ended a run.

@@ -23,11 +23,11 @@ async (page) => {
     await page.setViewportSize({ width, height })
     const seen = new Set()
     const tag = width + 'x' + height
-    for (const name of ['duck', 'forward', 'right', 'right-forward', 'reset']) {
+    for (const name of ['duck', 'forward', 'right', 'right-forward', 'stock', 'nose', 'reset']) {
       const { shots, changes, bytes } = await page.evaluate(
         async ({ name, close, moves, hz }) => {
           const { aim } = await import('/tools/browser/studio.js')
-          const { M, RUN, PRACTICE, TRAINING, FORWARD_STANCE, RIGHT_FOOT, JUMP, SPIN_LEFT } =
+          const { M, RUN, PRACTICE, TRAINING, FORWARD_STANCE, RIGHT_FOOT, POWDER_NOSE, RIDING, JUMP, SPIN_LEFT } =
             await import('/src/engine/module.ts')
           const { game: g, renderer: r, U } = window.japow
           const { gl, canvas } = r
@@ -37,7 +37,15 @@ async (page) => {
           r.resize()
           const right = name.startsWith('right'),
             forward = name.endsWith('forward')
-          const mode = RUN + PRACTICE + TRAINING + (forward ? FORWARD_STANCE : 0) + (right ? RIGHT_FOOT : 0)
+          const powder = name === 'stock' || name === 'nose'
+          const setup = name === 'nose' ? POWDER_NOSE : 0
+          const mode =
+            RUN +
+            (powder ? RIDING : PRACTICE) +
+            TRAINING +
+            setup +
+            (forward ? FORWARD_STANCE : 0) +
+            (right ? RIGHT_FOOT : 0)
           r.equip(mode)
           const tail = g.fit(stock, mode)
           gl.bindBuffer(gl.ARRAY_BUFFER, r.riderV)
@@ -48,7 +56,7 @@ async (page) => {
             if (data[i] !== stock[i]) changes++
             if (data[i] !== (i >= at ? tail[i - at] : stock[i])) throw Error('wrong equipment at ' + i)
           }
-          if ((right || forward) !== changes > 0) throw Error('unchanged setup or failed reset')
+          if ((right || forward || setup !== 0) !== changes > 0) throw Error('unchanged setup or failed reset')
           if (name === 'reset') return { shots: {}, changes, bytes: tail.byteLength }
           const shots = {}
           const build = (n) => {
@@ -84,6 +92,29 @@ async (page) => {
             if (!r.calls || !r.tris || gl.isContextLost() || gl.getError()) throw Error('could not draw ' + label)
             shots[label] = canvas.toDataURL()
             u.set(base)
+          }
+          if (powder) {
+            const { Recorder } = await import('/src/engine/recording.ts')
+            const tape = new Recorder(g)
+            for (const back of [false, true]) {
+              g.start(7717, mode)
+              tape.reset()
+              for (let k = 0; build(64) !== -2; k++) if (k > 5000) throw Error('Unfinished mountain')
+              for (let i = 0; i <= 536; i++) {
+                build(6)
+                const steer = i < 154 || i > 476 ? 0 : Math.floor((i - 154) / 63) % 2 === 0 ? 0.92 : -0.92
+                g.frame(1 / 60, steer, 0, back && i === 72 ? JUMP | SPIN_LEFT : 0, r.aspect, 330, 1, tape.at)
+                if (i === 159 && !back && close) {
+                  frame('profile', [0.578, 0.052, 0], [0.87, 0.12, 0.87], 0.33)
+                  frame('plan', [0.075, 0.23, 0], [0.3, 1.93, 1.06], 0.62)
+                }
+              }
+              if (tape.moves || g.hud.groom > 0.32 || g.hud.tumble || g.hud.air || Math.cos(g.hud.spin) < 0 !== back)
+                throw Error('wrong powder line')
+              frame(back ? 'reverse' : 'glide')
+              if (close) frame(back ? 'trail' : 'leading', [0.62, 0.02, 0], [0.71, 0.32, 1.25], 0.55)
+            }
+            return { shots, changes, bytes: tail.byteLength }
           }
           ride(154)
           frame('flat')

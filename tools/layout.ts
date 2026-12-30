@@ -54,6 +54,7 @@ export function layout() {
     'RAIL_LINE',
     'FORWARD_STANCE',
     'RIGHT_FOOT',
+    'POWDER_NOSE',
     'MOTION',
     'MOVE',
     'DAY_S',

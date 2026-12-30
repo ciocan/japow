@@ -3,6 +3,8 @@ import { expect, test } from 'bun:test'
 import { E, FALL, JUMP, LAB, M, SPIN_LEFT, OVER, PRACTICE, RIDING, RUN, TRAINING } from '../src/engine/module'
 import { clamp, loadGame, quantile, seedOf, start } from './ride'
 
+import { account } from './deck'
+
 const game = await loadGame()
 
 function tick(steer: number, dt = 1 / 60) {
@@ -71,18 +73,6 @@ for (const reaction of ['save', 'hold', 'yank']) {
     }
   })
 }
-
-const account = (p: Float32Array) =>
-  0.5 * (p[M.vx] ** 2 + p[M.vy] ** 2 + p[M.vz] ** 2) +
-  9.81 * p[M.y] +
-  p[M.stored] +
-  p[M.wind] +
-  p[M.snow] +
-  p[M.damper] +
-  p[M.brake] +
-  p[M.impact] +
-  p[M.brush] -
-  p[M.work]
 
 // Flat approach to the first feature. Use actual velocities, including their
 // vertical components, and the acceleration after the grip and radius limits.

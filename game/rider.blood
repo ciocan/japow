@@ -473,8 +473,7 @@ priv fn Skin.snowboard(mut s: Skin) {
         let first = (s.v.len() / RIDER_FLOATS).to_u32()
         for i in 0..RIBS {
             // Closer together toward the ends, where it curves.
-            let t = i.to_f32() / (RIBS - 1).to_f32() * 2.0 - 1.0
-            let x = BOARD_LONG * (t * 1.35 - t * t * t * 0.35)
+            let x = rib_at(i)
             let half = max(board_half(x), 0.0005)
             let y = board_rise(x)
             let run = (board_half(min(x + 0.004, BOARD_LONG)) - board_half(max(x - 0.004, -BOARD_LONG))) / 0.008
@@ -501,8 +500,7 @@ priv fn Skin.snowboard(mut s: Skin) {
         let out: f32 = if side == 0 { 1.0 } else { -1.0 }
         let first = (s.v.len() / RIDER_FLOATS).to_u32()
         for i in 0..RIBS {
-            let t = i.to_f32() / (RIBS - 1).to_f32() * 2.0 - 1.0
-            let x = BOARD_LONG * (t * 1.35 - t * t * t * 0.35)
+            let x = rib_at(i)
             let half = max(board_half(x), 0.0005)
             let y = board_rise(x)
             let thick = mix(0.0115, 0.0050, ramp(0.40, 0.76, abs(x)))
@@ -558,7 +556,10 @@ pub fn fit_gear(mode: u32, mut v: [f32]) -> u32 {
         let j = i - RIDER_FLOATS
         if v[j + 6] < 4.0 { break }
         i = j
-        if setup.right && v[j + 6] == 5.0 {
+        if setup.wide && v[j + 6] == P_BOARD && v[j] > END_RUN {
+            setup.shape(mut v,j)
+        }
+        if setup.right && v[j + 6] == P_BOARD {
             // Rotate the stock board within the rider. Exchange the end
             // bones and tell the shader which way to read its four faces.
             v[j] = -v[j]

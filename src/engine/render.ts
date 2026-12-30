@@ -8,6 +8,7 @@ import * as S from './shaders'
 import {
   FORWARD_STANCE,
   RIGHT_FOOT,
+  POWDER_NOSE,
   STRIP_FLOATS,
   INST,
   INST_MAX,
@@ -274,7 +275,7 @@ export class Renderer {
 
   /** The index buffer and all other clothing are shared between setups. */
   equip(mode: number) {
-    const changed = mode & (FORWARD_STANCE | RIGHT_FOOT)
+    const changed = mode & (FORWARD_STANCE | RIGHT_FOOT | POWDER_NOSE)
     if (this.fitted === changed) return
     const v = this.game.fit(this.body.v, mode),
       gl = this.gl
