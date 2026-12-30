@@ -230,7 +230,7 @@ pub fn hill_fill(mut g: Game, heights: [u16], across: [i16], groom: [u8], sun: [
     let done = g.ground.follow_hill(Map { heights, across, groom, sun, sky }, g.r.p.x, g.r.p.z)
     if first {
         // Nobody knew how high the ground was until now.
-        g.r.p.y = g.ground.hill_height(g.r.p.x, g.r.p.z)
+        if g.training { g.load_board() } else { g.r.p.y = g.ground.hill_height(g.r.p.x, g.r.p.z) }
         g.old = g.r.p
         g.body = Body.fresh(g.r)
         g.cam.y = g.r.p.y

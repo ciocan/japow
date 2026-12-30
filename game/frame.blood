@@ -107,16 +107,7 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
     let x = valley(s) + flow(g.seed, s)
     let y = row_at(g.seed, s).height(flow(g.seed, s)) - 0.15
     g.r = Rider { p: v3(x, y, -s), v: v3(0.0, -2.5, -7.0), up: UP, squat: 0.4, safe: 2.0, pace: CRUISE, ..Rider.default() }
-    if g.training {
-        let spot = g.ground.spot(g.seed,x,-s)
-        let n = v3(-spot.dx,1.0,-spot.dz).norm()
-        g.r.groom = spot.groom
-        g.r.up = n
-        g.r.v = g.r.v.madd(n,-g.r.v.dot(n))
-        let rest = travel_at_rest(spot.groom,g.r.v.len(),0.0)
-        g.r.p.y = spot.h - rest
-        g.dyn.stored = 0.5 * G * rest * n.y * n.y
-    }
+    if g.training { g.load_board() }
     g.start = s
     g.old = g.r.p
     g.body = Body.fresh(g.r)

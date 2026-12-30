@@ -1,5 +1,22 @@
 namespace japow
 
+// A survey arrives after the rider has been placed. Load the springs
+// as soon as the ground exists, before deciding whether this is a jump.
+pub fn Game.load_board(mut g: Game) {
+    let spot = g.ground.spot(g.seed,g.r.p.x,g.r.p.z)
+    let n = v3(-spot.dx,1.0,-spot.dz).norm()
+    g.r.groom = spot.groom
+    g.r.up = n
+    g.r.v = g.r.v.madd(n,-g.r.v.dot(n))
+    let rest = travel_at_rest(spot.groom,g.r.v.len(),0.0)
+    g.r.p.y = spot.h - rest
+    if g.hill() {
+        let patch = g.ground.contact(g.seed,g.r,spot,0.0)
+        g.r.p.y += patch.depth(0.0,spot.groom) / n.y
+    }
+    g.dyn.stored = 0.5 * G * rest * n.y * n.y
+}
+
 // Entering a rail, a chair or a fall ends the current contact.
 pub fn Game.drop_edge(mut g: Game) {
     g.dyn.unload()

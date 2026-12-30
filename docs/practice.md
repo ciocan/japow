@@ -82,3 +82,9 @@ On each survey find six sustained approaches on pressed snow inclined 21 to 30 d
 Choose Side bank on the practice title. Stay in the middle to pass it by. Start right about six metres in to climb the bank. As the first bird comes up, change edges. Let the board run back toward the opening. The upper snow is softer. The flags trace its edge. Every route meets the same gate at 56 m. There is no extra multiplier.
 
 The bank blends into the piste at both ends. Its rise across the slope is 4.15 m over 10.4 m. These are design dimensions. For a run down it, `rise` is the difference between the snow under the board and the middle of the piste at that moment. Entry speed is measured at 19 m. Count time more than 25 cm above the middle separately from time actually travelling uphill. Measure the return direction at 38 m and the offset at the gate. See the four CSVs and `poses.json` in `tools/shots/joints`. The inputs include each rounded frame time in seconds.
+
+### On the surveys
+
+Use the baked 2 m grids. Look for an open approach and a continuous rise to one side over 12 m across and 18 m down. Reject a single steep step. The two profiles in `tests/side-bank.ts` fit with room for a low and high return and a straight line. The one at Rusutsu rises to the left, the one at Hirafu to the right. Neither map is changed. These measurements describe the game. A winter bank may differ from the survey.
+
+Start at rest 37 m above the middle of the profile. Ride into it with the same steering controller for all three lines. Record the speed 11 m before the middle and the return direction 11 m after it. Check the offset at 25 m and clearance from the nearest trunk all the way through. On the high line at 60 Hz the board rises 2.50 m above the centre at Rusutsu and 2.87 m at Hirafu. Only at Hirafu is it actually travelling uphill, for 0.45 s. The straight line and both turns keep contact at 60 and 120 Hz. The separate wider approach at Rusutsu hits a tree.
