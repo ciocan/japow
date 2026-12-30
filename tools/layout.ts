@@ -50,6 +50,7 @@ export function layout() {
     'RUN',
     'RESORT',
     'TRAINING',
+    'CONTACT',
     'BANK_LINE',
     'RAIL_LINE',
     'FORWARD_STANCE',

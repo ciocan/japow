@@ -148,7 +148,7 @@ priv fn Game.spring_up(mut g: Game, mut r: Rider, n: V3, dt: f32) {
     g.burst(r.p,v3(r.v.x*0.5,0.5,r.v.z*0.5),if r.groom > 0.5 { 4 } else { 9 },1.6,0.24)
 }
 
-pub fn Game.practice_step(mut g: Game, mut r: Rider, spot: Spot, dt: f32, mut px: [f32]) -> bool {
+pub fn Game.contact_step(mut g: Game, mut r: Rider, spot: Spot, dt: f32, mut px: [f32]) -> bool {
     r.safe = max(r.safe-dt,0.0)
     g.jump = max(g.jump-dt,0.0)
     r.groom += (spot.groom-r.groom) * ease(9.0,dt)

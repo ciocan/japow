@@ -87,7 +87,7 @@ pub fn Game.go_limp(mut g: Game, was: V3, how: u32) {
     let p = g.figure()
     // The last balancing shift happens after the joint springs.
     // Start the fall from the hips the player actually saw.
-    if g.training && r.grind > 0.0 { g.body.limbs.held.hips = p.m.of(p.hips.sub(p.o)) }
+    if g.contact && r.grind > 0.0 { g.body.limbs.held.hips = p.m.of(p.hips.sub(p.o)) }
     let at = points_of(p)
     let path = v3(sin(r.dir), 0.0, -cos(r.dir))
     let side = path.cross(r.up)
@@ -109,7 +109,7 @@ pub fn Game.go_limp(mut g: Game, was: V3, how: u32) {
             let over = p.m.z.mul(r.flip_v)
             let round = r.up.mul(-r.spin_v)
             v = was.mul(mix(0.45, 1.0, high)).add(over.add(round).cross(arm).mul(0.8)).madd(UP, 0.3)
-        } else if g.training && r.grind > 0.0 {
+        } else if g.contact && r.grind > 0.0 {
             // The feet run off the side with most of their speed.
             // The upper body tips the other way over the pipe.
             let toward = sign(r.p.sub(r.rail_a).dot(side))
@@ -121,7 +121,7 @@ pub fn Game.go_limp(mut g: Game, was: V3, how: u32) {
         g.body.doll[i] = at[i]
         g.body.was[i] = at[i].madd(v, -STEP)
     }
-    if g.training { g.dyn.last_fall_step = STEP }
+    if g.contact { g.dyn.last_fall_step = STEP }
     g.body.limp = 1.0
 }
 
@@ -183,7 +183,7 @@ pub fn Game.tumble_on(mut g: Game, dt: f32) {
     let r = g.r
     if r.tumble <= 0.0 {
         // Back on the feet, or never off them.
-        g.body.limp = max(g.body.limp - dt * (if g.training { 1.35 } else { 2.8 }), 0.0)
+        g.body.limp = max(g.body.limp - dt * (if g.contact { 1.35 } else { 2.8 }), 0.0)
         if g.body.limp > 0.0 {
             for i in 0..POINTS {
                 let step = r.v.mul(dt)
@@ -197,8 +197,8 @@ pub fn Game.tumble_on(mut g: Game, dt: f32) {
     let y = g.body
     // Practice divides a frame by distance as well as time. Read the
     // old displacement with the step which produced it, even on impact.
-    let was = if g.training && g.dyn.last_fall_step > 0.0 { g.dyn.last_fall_step } else { dt }
-    if g.training { g.dyn.last_fall_step = dt }
+    let was = if g.contact && g.dyn.last_fall_step > 0.0 { g.dyn.last_fall_step } else { dt }
+    if g.contact { g.dyn.last_fall_step = dt }
     // The body as a whole goes where the ride goes.
     let mid = V3.default()
     let going = V3.default()
@@ -250,7 +250,7 @@ pub fn Game.tumble_on(mut g: Game, dt: f32) {
             y.was[i] = v3(y.was[i].x + v.x * hold, y.was[i].y + min(v.y, 0.0) * 0.30, y.was[i].z + v.z * hold)
         }
         for c in 0..4u32 { g.rest_corner(mut y, if c < 2 { 0.66 } else { -0.66 }, if c % 2 == 0 { 0.125 } else { -0.125 }) }
-        if g.training && r.jib > 0 {
+        if g.contact && r.jib > 0 {
             // A corner still on the steel can lift the whole body.
             // Move the previous points too so no speed comes from it.
             let (o, m) = fallen_board(y.doll, r.setup)
@@ -288,7 +288,7 @@ pub fn Game.flop(g: Game, mut p: Pose) {
     p.o = p.o.mix(o, t)
     // Rise from the last pose. Turning from the same fallen board
     // every step can reverse a half turn as the rider changes edge.
-    if g.training && g.r.tumble <= 0.0 { return }
+    if g.contact && g.r.tumble <= 0.0 { return }
     p.m = p.m.blend(m, t)
     p.pelvis = p.pelvis.blend(pelvis, t)
     p.chest = p.chest.blend(chest, t)

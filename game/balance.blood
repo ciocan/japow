@@ -74,7 +74,7 @@ pub fn Game.clear_legs(g: Game, mut p: Pose, mut c: Clearance, dt: f32) {
         let inn = path.cross(r.up).mul(sign(r.lean))
         toe = p.m.z.dot(inn)>0.0
         if toe {
-            let edge = if g.training { min(abs(r.lean),abs(g.dyn.roll)) } else { abs(r.lean) }
+            let edge = if g.contact { min(abs(r.lean),abs(g.dyn.roll)) } else { abs(r.lean) }
             let far = (0.12 + 0.034*r.laid) * ramp(0.65,1.05,edge)*r.groom
             want = p.m.of(inn.mul(far))
         }
@@ -111,7 +111,7 @@ pub fn Game.clear_legs(g: Game, mut p: Pose, mut c: Clearance, dt: f32) {
             p.knee[i] = joint(p.hip[i],p.ankle[i],THIGH,SHIN,side)
         }
     }
-    if g.training && p.carve && r.air <= 0.0 && r.grind <= 0.0 && r.press <= 0.0 && r.tumble <= 0.0 && r.loose <= 0.0 && r.groom > 0.0 {
+    if g.contact && p.carve && r.air <= 0.0 && r.grind <= 0.0 && r.press <= 0.0 && r.tumble <= 0.0 && r.loose <= 0.0 && r.groom > 0.0 {
         // Keep the rear boot from folding when the board rolls
         // through flat before the shoulders have come round. Wait
         // for the trousers to clear the snow before measuring the

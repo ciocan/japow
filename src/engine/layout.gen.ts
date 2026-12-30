@@ -8,6 +8,7 @@ export const COURSE = 16
 export const RUN = 32
 export const RESORT = 64
 export const TRAINING = 128
+export const CONTACT = 65536
 export const BANK_LINE = 256
 export const RAIL_LINE = 512
 export const FORWARD_STANCE = 1024

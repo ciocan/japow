@@ -180,6 +180,7 @@ Tests that need long rides use `PRACTICE` mode, where fences do not stop the rid
 - `tests/run.test.ts` rides the course of the game itself, with powder and jumps. It fails if a flip thrown in time does not land, if a late one does, or if the safe line ever needs a jump.
 - `tests/records.test.ts` checks the best scores, the daily mountain, the words on the end screen and that the coach says one thing at a time.
 - `tests/sound.test.ts` compares the valley reverb with its original envelope at three sample rates.
+- `tests/season.test.ts` puts the same board on the same line in Practice and on the new leaderboard. The judge must read the same score, distance, flock and fall. It refuses practice starts and board setups.
 - `tests/replay.test.ts` plays 32 runs the way the page does, by thumb and by keys at four frame rates. It fails if riding a recording again gives another score.
 - `tests/passengers.test.ts` checks the boots, boards and room on a shared lift. `tests/lift-kit.test.ts` checks which boots and bindings each model draws.
 - `tests/platform.test.ts` measures the step onto and off each lift, the bends at the ends, the clearance of each side and the height of the wheels on every tower. It checks a transfer after the gondola and a ride past the same queue.

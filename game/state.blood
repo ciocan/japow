@@ -14,7 +14,9 @@ pub const LAB: u32 = 8
 pub const COURSE: u32 = 16
 /// And for step 3, the whole run: eight chunks in waves, with jumps.
 pub const RUN: u32 = 32
-/// Local practice with its own physics. RIDING still has fences and falls. PRACTICE can collect long traces.
+/// Two ends of the board share the load. The judge and page use this for every new run.
+pub const CONTACT: u32 = 65536
+/// Local practice. RIDING still has fences and falls. PRACTICE can collect long traces.
 pub const TRAINING: u32 = 128
 /// An opening for riding a side bank. Only changes a practice run.
 pub const BANK_LINE: u32 = 256
@@ -269,7 +271,8 @@ pub struct Game {
     seed: i32
     rng: u32
     mode: u32
-    training: bool
+    contact: bool       // load the two ends of the board separately
+    unranked: bool      // still round inputs, but leave no recording
     dyn: Dynamics
     flight: Flight
     pressure: Pressure
@@ -277,7 +280,7 @@ pub struct Game {
     clock: f32          // seconds in this mode
     steer: f32          // -1..1 from the player
     hold: f32           // 1 while a finger or key is down
-    reach: bool         // upward reach in the air in practice
+    reach: bool         // upward reach in the air
     jump: f32           // seconds a jump request stays live
     flick: f32          // -1 or 1 while a flip is requested
     whirl: f32          // the same for a spin, 1 to the right
@@ -397,8 +400,8 @@ pub const COMBO_S: f32 = 4.0
 /// Bank a trick. Tricks landed close together build a combo, and the park pays double.
 pub fn Game.trick(mut g: Game, base: f32) -> f32 {
     if !g.live() || g.hill() { return 0.0 }
-    // Practice uses the flock, like a run. Only the old mountain stacks combos.
-    if g.training && g.run() { return g.earn(base) }
+    // Runs and practice both use the flock. Only the old mountain stacks combos.
+    if g.contact && g.run() { return g.earn(base) }
     g.combo += 1.0
     g.combo_t = COMBO_S
     g.earn(base * (1.0 + 0.25 * min(g.combo - 1.0, 8.0)) * (1.0 + g.park))

@@ -1,6 +1,6 @@
 # Riding in practice
 
-The ordinary run keeps its own rules. A local ride adds `TRAINING` and uses `RIDING` for fences, wear and falls. The test harness can use `PRACTICE` for a long descent with recovery. Neither training path produces a leaderboard recording.
+The second season adds `CONTACT` to the ordinary run. The two ends of the board take the same load and the hands must reach the same grab on the page and in the judge. Replays without that flag still use the first season. A local ride adds `TRAINING` and uses `RIDING` for fences, wear and falls. The test harness can use `PRACTICE` for a long descent with recovery. Neither training path produces a leaderboard recording.
 
 The page asks for no ticket in practice. Blood discards the recording from the first step. The judge rejects every practice flag, even one used alone. Raw thumb positions have no rules attached. If someone copies them, the server can only replay the ordinary ride on the assigned mountain. `tests/board.test.ts` copies the inputs from the practice rail to a local daily mountain and checks the score on both lists.
 

@@ -32,13 +32,13 @@ pub fn Game.ride(mut g: Game, mut px: [f32], dt: f32) {
     if g.combo_t == 0.0 { g.combo = 0.0 }
     r.clear = max(r.clear - dt, 0.0)
     // A missed landing still has to release the last airborne pose.
-    if g.training && g.dyn.settle > 0.0 {
+    if g.contact && g.dyn.settle > 0.0 {
         g.dyn.settle *= std.f32.exp(-10.0*dt)
         if g.dyn.settle < 0.001 { g.dyn.settle = 0.0 }
     }
-    if g.training && r.tumble > 0.0 { g.drop_edge() }
+    if g.contact && r.tumble > 0.0 { g.drop_edge() }
     if r.grind > 0.0 {
-        if g.training { g.slide_rail(mut r, dt) } else { g.slide(mut r, dt) }
+        if g.contact { g.slide_rail(mut r, dt) } else { g.slide(mut r, dt) }
         g.r = r
         g.old = r.p
         g.cut = SnowCut.default()
@@ -46,7 +46,7 @@ pub fn Game.ride(mut g: Game, mut px: [f32], dt: f32) {
         return
     }
     if g.hill() && g.take_lift(mut r, dt) {
-        if g.training { g.drop_edge() }
+        if g.contact { g.drop_edge() }
         g.r = r
         g.old = r.p
         g.cut = SnowCut.default()
@@ -63,8 +63,8 @@ pub fn Game.ride(mut g: Game, mut px: [f32], dt: f32) {
     let touching = r.p.y < spot.h + 0.05
     if g.live() && r.tumble <= 0.0 { g.fell = sqrt(r.v.x * r.v.x + r.v.z * r.v.z) }
 
-    if g.training && r.tumble <= 0.0 {
-        let on = g.practice_step(mut r, spot, dt, mut px)
+    if g.contact && r.tumble <= 0.0 {
+        let on = g.contact_step(mut r, spot, dt, mut px)
         if r.tumble > 0.0 { r.p = r.p.madd(r.v,dt) }
         g.finish_step(mut r, spot, climb, on, r.groom * g.piste, dt, mut px)
         return
@@ -201,13 +201,13 @@ pub fn Game.ride(mut g: Game, mut px: [f32], dt: f32) {
 
 pub fn Game.ground_body(mut g: Game, mut r: Rider, want: f32, edge: f32, vf: f32, dt: f32) {
     let pressing = g.hold > 1.5 && r.tumble <= 0.0 && r.since > 0.12
-    if pressing && g.training && g.run() {
+    if pressing && g.contact && g.run() {
         let nose = g.hold > 2.5
         // Ease the lifted end down before pivoting on the other binding.
         if r.press < 0.01 { r.nose_load = nose }
         if r.skid>0.0 || r.nose_load != nose || g.dyn.normal <= 0.0 { pressing = false }
     }
-    if g.training && g.run() { r.pivot(pressing,dt) }
+    if g.contact && g.run() { r.pivot(pressing,dt) }
     else { r.press += ((if pressing { 1.0 } else { 0.0 }) - r.press) * ease(11.0, dt) }
     if pressing {
         // Weight over one foot. Slide the thumb to butter it round.
@@ -219,7 +219,7 @@ pub fn Game.ground_body(mut g: Game, mut r: Rider, want: f32, edge: f32, vf: f32
             r.spin += r.spin_v * dt
         } else {
             // Find the pivot before turning the board on it.
-            let turn = if g.training && g.run() { ramp(0.3,0.9,r.press) } else { 1.0 }
+            let turn = if g.contact && g.run() { ramp(0.3,0.9,r.press) } else { 1.0 }
             r.spin_v += (want * 6.4 * turn - r.spin_v) * ease(8.0, dt)
             r.spin += r.spin_v * dt
             r.twirl += r.spin_v * dt
@@ -450,11 +450,11 @@ priv fn Game.pop(mut g: Game, mut r: Rider, climb: f32, snow: f32, dt: f32) {
 /// Cut the board's track into the snow.
 priv fn Game.carve(mut g: Game, n: V3, mut px: [f32]) {
     let r = g.r
-    let edge = if g.training { g.dyn.roll } else { r.lean }
+    let edge = if g.contact { g.dyn.roll } else { r.lean }
     let down = r.air == 0.0 && r.grind == 0.0 && r.tumble <= 0.0
     // The original ride stores the vertical component of the reaction.
-    let support = if !down { 0.0 } else if g.training { g.dyn.normal } else { r.push/n.y }
-    let cut = r.cut(n, edge, support, g.pressure.centre, g.training && g.run())
+    let support = if !down { 0.0 } else if g.contact { g.dyn.normal } else { r.push/n.y }
+    let cut = r.cut(n, edge, support, g.pressure.centre, g.contact && g.run())
     g.cut = cut
     if cut.weight > 0.0 {
         let d = cut.at.sub(g.old)
@@ -603,8 +603,8 @@ priv fn Game.link(mut g: Game, mut r: Rider, dt: f32) {
 /// Score a press or butter as the board comes back down.
 priv fn Game.end_press(mut g: Game, mut r: Rider) {
     let half = floor(abs(r.twirl) / PI + 0.35)
-    let jump = g.training && g.run() && (g.jump > 0.0 || r.kick > 0.0 || r.since < 0.0)
-    if g.training && g.run() && abs(r.twirl)>CROOKED {
+    let jump = g.contact && g.run() && (g.jump > 0.0 || r.kick > 0.0 || r.since < 0.0)
+    if g.contact && g.run() && abs(r.twirl)>CROOKED {
         if !jump { g.finish_butter(mut r) }
     } else if !g.hill() && (half >= 1.0 || (!jump && r.pressed > 0.7)) {
         let got = g.trick(half * 65.0 + min(r.pressed, 4.0) * 45.0)
@@ -629,7 +629,7 @@ priv fn Game.meet_rails(mut g: Game, mut r: Rider, dt: f32) {
     for k in kicks_at(g.seed, s) {
         if k.jib == 0 || s < k.s - 0.6 || s > k.s + RAIL_M + 0.4 { continue }
         let (a, b) = rail_line(g.seed, k)
-        if g.training {
+        if g.contact {
             if g.try_rail(mut r, k.jib, a, b) { return }
             continue
         }
@@ -940,7 +940,7 @@ pub fn Game.meet(mut g: Game) {
             if (p.kind == FIR || p.kind == BIRCH) && dist < skirt && rise < 3.5 {
                 g.grove.all[o].met = 1
                 g.grove.all[o].shake = 1.0
-                if g.training { g.dyn.brush += 0.5 * (1.0 - 0.97*0.97) * r.v.dot(r.v) }
+                if g.contact { g.dyn.brush += 0.5 * (1.0 - 0.97*0.97) * r.v.dot(r.v) }
                 r.v = r.v.mul(0.97)
                 g.shed(p)
                 g.dust = max(g.dust, 0.45)

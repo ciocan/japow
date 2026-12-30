@@ -57,11 +57,12 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
     g.rng = seed | 1
     if (mode & RESORT) != 0 { g.seed = HILL_SEED }
     g.mode = mode & 7
-    g.training = (mode & TRAINING) != 0
+    g.contact = (mode & (TRAINING | CONTACT)) != 0
+    g.unranked = g.contact && mode != (RIDING | RUN | CONTACT)
     g.judging = false
     g.split_pose = false
-    if g.training && g.run() && (mode & BANK_LINE) != 0 { g.seed = BANK_SEED }
-    if g.training && g.run() && (mode & RAIL_LINE) != 0 { g.seed = RAIL_SEED }
+    if g.contact && g.run() && (mode & BANK_LINE) != 0 { g.seed = BANK_SEED }
+    if g.contact && g.run() && (mode & RAIL_LINE) != 0 { g.seed = RAIL_SEED }
     g.dyn = Dynamics.default()
     g.flight = Flight.default()
     g.pressure = Pressure.none()
@@ -113,7 +114,7 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
         g.start_on_hill()
         return
     }
-    g.ground.reset(g.seed, 0, g.training && g.run())
+    g.ground.reset(g.seed, 0, g.contact && g.run())
 
     let s = if g.course() { COURSE_S } else { 42.0 }
     // Start ten centimetres outside the line. The approach bends to the left.
@@ -122,7 +123,7 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
     let y = row_at(g.seed, s).height(lane) - 0.15
     g.r = Rider { setup: setup_for(mode), p: v3(x, y, -s), v: v3(0.0, -2.5, -7.0), up: UP, squat: 0.4, safe: 2.0, pace: CRUISE, ..Rider.default() }
     g.dyn.fore = -g.r.setup.setback
-    if g.training { g.load_board() }
+    if g.contact { g.load_board() }
     g.start = s
     g.old = g.r.p
     g.body = Body.fresh(g.r)
@@ -225,7 +226,7 @@ pub fn initial(mut g: Game, mut stage: [f32]) -> i32 {
 }
 
 /// Advance by `dt` seconds and describe the picture. `flags`: 1 jump, 2 backflip, 4 front flip.
-/// `hold`: 1 while a thumb is down, 2 while it is pulled back to press the tail, 3 to load the nose in practice.
+/// `hold`: 1 while a thumb is down, 2 while it is pulled back to press the tail, 3 to load the nose.
 /// `far` is the draw distance for props in metres and `detail` scales where models simplify.
 @export("jp_frame")
 pub fn frame(
@@ -257,7 +258,7 @@ pub fn step(
     mut g: Game, mut px: [f32], dt: f64, steer: f64, hold: u32, flags: u32, aspect: f32, far: f32, detail: f32,
     mut uni: [f32], mut inst: [f32], mut puffs: [f32], mut patch: [f32], mut draws: [i32], mut r: Recording,
 ) {
-    if g.training {
+    if g.unranked {
         // Keep the same input rounding. No part of this run belongs on the leaderboard.
         write_move(mut r.rounded, dt, steer, hold, flags)
         r.frames = MAX_FRAMES + 1
@@ -278,11 +279,14 @@ const MOVE: u64 = 4
 @export("jp_replay")
 pub fn replay(mut g: Game, mut px: [f32], mut stage: [f32], seed: u32, mode: u32, moves: [u8], mut out: [f32]) -> u32 {
     if px.len() < (TRAIL_N * TRAIL_N * 2).to_u64() || stage.len() < STRIP_FLOATS * 2 || out.len() < 5 { return 0 }
-    if (mode & (TRAINING | BANK_LINE | RAIL_LINE | FORWARD_STANCE | RIGHT_FOOT | POWDER_NOSE | TAPERED_TAIL | SET_BACK | DIRECTIONAL_FLEX)) != 0 {
+    if ((mode & CONTACT) != 0 && mode != (RIDING | RUN | CONTACT)) ||
+        (mode & (TRAINING | BANK_LINE | RAIL_LINE | FORWARD_STANCE | RIGHT_FOOT | POWDER_NOSE | TAPERED_TAIL | SET_BACK | DIRECTIONAL_FLEX)) != 0 {
         for i in 0..5u64 { out[i] = 0.0 }
         return 0
     }
     start(mut g, seed, mode)
+    // The wrist has to reach the board to score a grab. That test
+    // needs the same pose as the picture, even without the camera.
     g.judging = true
     for _ in 0..4000u32 { if initial(mut g, mut stage) == -2 { break } }
     let n = moves.len() / MOVE
@@ -314,8 +318,8 @@ priv fn Game.advance(mut g: Game, mut px: [f32], dt: f32, steer: f32, hold: f32,
     g.time += time
     g.clock += time
     // The greybox has no presses, and only the run has the air.
-    g.hold = if g.lab() && (!g.run() || (!g.training && hold > 1.5)) { 0.0 } else { hold }
-    g.reach = g.training && g.run() && g.r.air > 0.0 && g.hold == 1.0 && (flags & GRAB) != 0
+    g.hold = if g.lab() && (!g.run() || (!g.contact && hold > 1.5)) { 0.0 } else { hold }
+    g.reach = g.contact && g.run() && g.r.air > 0.0 && g.hold == 1.0 && (flags & GRAB) != 0
     g.steer = if g.live() { clamp(steer, -1.0, 1.0) } else if g.mode == TITLE { g.autopilot() } else { 0.0 }
     // A flick can come a moment before the board is off the snow, so it waits.
     g.fresh = max(g.fresh - time, 0.0)
@@ -338,7 +342,7 @@ priv fn Game.advance(mut g: Game, mut px: [f32], dt: f32, steer: f32, hold: f32,
     let around = zone_at(g.seed, -g.r.p.z)
     g.park = around.park
     g.piste = around.piste
-    let n = if g.training { step_count(time, g.r.v.len()) } else { std.f32.ceil(time / STEP - 0.01).to_u32() }
+    let n = if g.contact { step_count(time, g.r.v.len()) } else { std.f32.ceil(time / STEP - 0.01).to_u32() }
     let h = time / n.to_f32()
     for _ in 0..n {
         g.ride(mut px, h)

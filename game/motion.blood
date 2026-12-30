@@ -108,7 +108,7 @@ pub fn motion(g: Game, mut out: [f32]) {
     let board = g.stance()
     let pose = g.figure(true)
     let centre = pose.mass(V3.default())
-    if g.training {
+    if g.contact {
         board.m = r.setup.feet(pose.m)
         board.o = pose.o
     }
@@ -116,8 +116,8 @@ pub fn motion(g: Game, mut out: [f32]) {
     let patch = g.ground.contact(g.seed, r, spot, roll)
     // The original ride stores the vertical component of the reaction.
     let engaged = r.air == 0.0 && r.grind == 0.0 && r.tumble <= 0.0
-    let support = if !engaged { 0.0 } else if g.training { g.dyn.normal } else { max(0.0,r.push/n.y) }
-    let pressure = if !engaged { Pressure.none() } else if g.training { g.pressure } else { patch.pressure(support,balance_along(r),r.groom) }
+    let support = if !engaged { 0.0 } else if g.contact { g.dyn.normal } else { max(0.0,r.push/n.y) }
+    let pressure = if !engaged { Pressure.none() } else if g.contact { g.pressure } else { patch.pressure(support,balance_along(r),r.groom) }
     out[M_X] = r.p.x
     out[M_Y] = r.p.y
     out[M_Z] = r.p.z
