@@ -28,6 +28,45 @@ test "only the leading end adds lift and only when moving in soft snow" {
     }
 }
 
+test "setback shifts the load without moving the snow at either end" {
+    let board = setup_for(TRAINING | RUN | SET_BACK)
+    assert board.setback == 0.018
+    assert setup_for(RUN | SET_BACK).setback == 0.0
+    assert setup_for(TRAINING | RUN | RESORT | SET_BACK).setback == 0.0
+    let x = stations(board.setback)
+    assert abs(x[1]-0.242) < 0.000001 && abs(x[2]+0.278) < 0.000001
+    assert abs(x[0]-x[1]-board.arm(1.0)) < 0.000001
+    assert abs(x[2]-x[3]-board.arm(-1.0)) < 0.000001
+    let c = Contact { x, ..Contact.flat() }
+    let flat = c.pressure(G,-board.setback,0.0)
+    assert flat.at[0]<flat.at[3] && abs(flat.front-flat.rear)<0.00001
+    assert board.trim(0.0,0.0)==0.0 && board.trim(0.20,1.0)==0.0
+    assert board.trim(0.12,0.0)>0.004 && board.trim(0.12,0.0)<0.008
+    let rise = [-0.32f32,-0.038,0.0,0.060,0.21]
+    for i in 0..625u64 {
+        c.high = [rise[i%5],rise[i/5%5],rise[i/25%5],rise[i/125]]
+        for seat in [-0.30f32,-0.23,-0.06,0.0,0.06,0.23,0.30] {
+            for force in [0.2f32,9.81,31.0] {
+                for firm in [0.0f32,1.0] {
+                    let p = c.pressure(force,seat-board.setback,firm)
+                    let moment: f32 = 0.0
+                    let total: f32 = 0.0
+                    for j in 0..4u64 {
+                        assert p.at[j] >= 0.0
+                        moment += p.at[j]*x[j]
+                        total += p.at[j]
+                    }
+                    assert abs(total-force)<0.001
+                    assert abs(moment-(clamp(seat,-STANCE,STANCE)-board.setback)*force)<0.001
+                    assert p.front >= 0.0 && p.rear >= 0.0
+                    assert abs(p.front*x[1]+p.rear*x[2]-moment)<0.001
+                    assert p.over(sign(seat),0.70)==(abs(seat)>=0.70*STANCE)
+                }
+            }
+        }
+    }
+}
+
 test "a smaller kick lowers the tail only when it leads the way" {
     let both = setup_for(TRAINING | RUN | RIDING | POWDER_NOSE | TAPERED_TAIL)
     assert both.kick < -0.001 && both.kick > -0.004

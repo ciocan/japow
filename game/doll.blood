@@ -122,13 +122,14 @@ pub fn Game.go_limp(mut g: Game, was: V3, how: u32) {
     g.body.limp = 1.0
 }
 
-/// The board is longer than the feet are apart. Keep one corner of it on top of the snow, `a` metres toward the nose
+/// The board is longer than the feet are apart. Keep one corner of it on top of the snow, `along` metres toward the nose
 /// and `b` toward the toe edge, by moving the feet that hold it.
-priv fn Game.rest_corner(g: Game, mut y: Body, a: f32, b: f32) {
+priv fn Game.rest_corner(g: Game, mut y: Body, along: f32, b: f32) {
     let feet = y.doll[ANK_A].mix(y.doll[ANK_B], 0.5)
     let nose = y.doll[ANK_A].sub(y.doll[ANK_B]).norm()
     let toe = y.doll[TOES].sub(feet)
     toe = toe.madd(nose, -toe.dot(nose)).norm()
+    let a = along - g.r.setup.mid()
     let p = feet.madd(nose, a).madd(toe, b).madd(toe.cross(nose), -ANKLE.y)
     let deep = g.ground.height(g.seed, p.x, p.z) - mix(0.12, -0.022, g.r.groom) - p.y
     if deep <= 0.0 { return }
@@ -266,7 +267,7 @@ pub fn Game.flop(g: Game, mut p: Pose) {
     let toe = d[TOES].sub(feet)
     toe = toe.madd(nose, -toe.dot(nose)).norm()
     let m = M3 { x: nose, y: toe.cross(nose), z: toe }
-    p.o = p.o.mix(feet.madd(m.y, -ANKLE.y).madd(m.z, -ANKLE.z), t)
+    p.o = p.o.mix(feet.madd(m.x, -g.r.setup.mid()).madd(m.y, -ANKLE.y).madd(m.z, -ANKLE.z), t)
     // Rise from the last pose. Turning from the same fallen board
     // every step can reverse a half turn as the rider changes edge.
     if g.training && g.r.tumble <= 0.0 { return }

@@ -51,6 +51,8 @@ void main() {
   vBend = min(4.0 * w.x * w.y, 1.0) * clamp(length(uBones[b.x].xyz - uBones[b.y].xyz) + length(uBones[b.x + 1].xyz - uBones[b.y + 1].xyz) - 0.3, 0.0, 1.6);
   vQ = aPos; vM = aNorm; vH = aHow;
 #if !defined(DEPTH)
+  // Paint the boot from its centre, including when both feet sit aft.
+  if (aHow.x == 4.0) vQ.x -= aHow.w - step(0.5, aHow.w);
   // Paint, wear and snow belong to the same face whichever boot leads.
   if (aHow.x == 5.0 && aHow.w >= 4.0) {
     vQ.xz = -vQ.xz;

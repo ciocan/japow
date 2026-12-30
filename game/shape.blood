@@ -74,3 +74,16 @@ pub fn Rider.yield_under(r: Rider, speed: f32, roll: f32) -> f32 {
     let share = 0.5 * 80.0 * area * along * along / (75.0 * G)
     rest * (1.0 - (1.0 - r.groom)*clamp(share,-0.22,0.22))
 }
+
+// Distance from a binding to the contact point beyond it.
+pub fn Setup.arm(s: Setup, side: f32) -> f32 { END_RUN - STANCE + side * s.setback }
+
+// With the same load on both boots the tail sinks further. On yielding
+// snow the extra pitch is the shift of the load relative to the springs
+// times their travel, divided by their second moment about their mean.
+pub fn Setup.trim(s: Setup, depth: f32, firm: f32) -> f32 {
+    if s.setback == 0.0 || firm >= 1.0 { return 0.0 }
+    let outer = 2.0 * mix(0.27, 0.14, firm)
+    let spread = outer * END_RUN * END_RUN + (1.0-outer) * (STANCE*STANCE + outer*s.setback*s.setback)
+    (1.0-firm) * outer*s.setback*clamp(depth,0.0,0.32) / spread
+}

@@ -62,15 +62,15 @@ test "loading either boot bends the matching end of the deck" {
     let a = Dynamics { normal: G, ..Dynamics.default() }
     let b = a
     for _ in 0..60u32 {
-        a.flex(c.pressure(G, 0.20, 1.0), STEP)
-        b.flex(c.pressure(G,-0.20, 1.0), STEP)
+        a.flex(c.pressure(G, 0.20, 1.0), STEP, Setup.default())
+        b.flex(c.pressure(G,-0.20, 1.0), STEP, Setup.default())
     }
     assert abs(a.fore + b.fore)<0.00001
     assert a.fore>0.199 && a.tip>a.tail
     assert abs(a.tip-b.tail)<0.00001
     assert abs(b.tip-a.tail)<0.00001
     a.normal=0.0
-    for _ in 0..60u32 { a.flex(Pressure.none(),STEP) }
+    for _ in 0..60u32 { a.flex(Pressure.none(),STEP, Setup.default()) }
     assert abs(a.fore)<0.001 && abs(a.tip-a.tail)<0.00001
 }
 

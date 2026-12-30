@@ -5,6 +5,11 @@
 import { expect, setDefaultTimeout, test } from 'bun:test'
 import {
   JUMP,
+  POWDER_NOSE,
+  TAPERED_TAIL,
+  SET_BACK,
+  RIGHT_FOOT,
+  FORWARD_STANCE,
   M,
   PRACTICE,
   RUN,
@@ -49,20 +54,28 @@ const PARTS = [
   'chest',
 ]
 /** Every fourth point of the rider is plenty: its place, its three bones, their weights and the part it belongs to. */
-const POINTS = Array.from({ length: Math.floor(skin.verts / 4) }, (_, i) => {
-  const o = i * 4 * RIDER_FLOATS,
-    [wa, wb] = skin.v.subarray(o + 13, o + 15)
-  const at = [...skin.v.subarray(o, o + 3)],
-    bones = [...skin.v.subarray(o + 10, o + 13)],
-    w = [wa, wb, 1 - wa - wb]
-  return { at, bones, w, part: PARTS[bones[w.indexOf(Math.max(...w))]] }
-})
+function sampleSkin(flags: number) {
+  const v = skin.v.slice()
+  if (flags) {
+    const gear = g.fit(skin.v, TRAINING + RUN + RIDING + flags)
+    v.set(gear, v.length - gear.length)
+  }
+  return Array.from({ length: Math.floor(skin.verts / 4) }, (_, i) => {
+    const o = i * 4 * RIDER_FLOATS,
+      [wa, wb] = v.subarray(o + 13, o + 15)
+    const at = [...v.subarray(o, o + 3)],
+      bones = [...v.subarray(o + 10, o + 13)],
+      w = [wa, wb, 1 - wa - wb]
+    return { at, bones, w, part: PARTS[bones[w.indexOf(Math.max(...w))]] }
+  })
+}
+const POINTS = sampleSkin(0)
 
 /** The lowest gap to the snow for each part, in metres. Negative is below the surface. */
-function gaps() {
+function gaps(points = POINTS) {
   const B = g.uni.subarray(U.rider, U.rider + RIDER_BONES * 12),
     out: Record<string, number> = {}
-  for (const { at, bones, w, part } of POINTS) {
+  for (const { at, bones, w, part } of points) {
     let x = 0,
       y = 0,
       z = 0
@@ -311,82 +324,87 @@ for (const switched of [false, true])
 
 // The press goes over a binding. The opposite boot and the snow beyond
 // it must both unload. Check the rendered halves of the bent board too.
-for (const nose of [false, true])
-  test('practice can press the ' + (nose ? 'nose' : 'tail') + ' on either lead foot', () => {
-    const sign = nose ? 1 : -1,
-      loaded: number[] = [],
-      lifted: number[] = [],
-      centre: number[] = [],
-      lean: number[] = [],
-      support: number[] = []
-    let light = 0,
-      vacant = 0,
-      over = 0
-    for (const switchIn of [false, true]) {
-      for (const hz of [30, 60, 120, 144, 240]) {
-        start(g, 4242, TRAINING + RUN + RIDING)
-        for (let i = 0; i < hz * 4; i++) {
-          const t = i / hz
-          g.build(6)
-          g.frame(
-            1 / hz,
-            0,
-            t >= 2 && t < 3.35 ? (nose ? 3 : 2) : 0,
-            switchIn && i === hz ? JUMP | SPIN_LEFT : 0,
-            0.46,
-            320,
-            1,
-          )
-          if (t < 2.6 || t > 3.32 || i % Math.max(1, Math.round(hz / 18))) continue
-          const h = g.hud,
-            m = g.motion()
-          if (h.press < 0.99 || h.air > 0 || h.how || Math.cos(h.spin) < 0 !== switchIn) vacant++
-          const side = gaps()
-          // Project the whole pose onto the tangent along the board.
-          const x = Math.sin(m[M.heading]),
-            z = -Math.cos(m[M.heading])
-          const axis = [x, -(x * m[M.nx] + z * m[M.nz]) / m[M.ny], z]
-          const along =
-            (axis.reduce((s, n, k) => s + n * (m[M.com_x + k] - m[M.x + k]), 0) * Math.cos(h.spin)) /
-            Math.hypot(...axis)
-          over = Math.max(over, Math.abs(along - m[M.centre]))
-          loaded.push(nose ? side.nose : side.tail)
-          lifted.push(nose ? side.tail : side.nose)
-          centre.push(sign * m[M.centre])
-          lean.push(sign * m[M.fore])
-          support.push(m[M.normal])
-          light = Math.max(
-            light,
-            m[nose ? M.boot_rear : M.boot_front],
-            m[nose ? M.load_tail : M.load_nose] + m[nose ? M.load_rear : M.load_front],
-          )
+const aft = POWDER_NOSE + TAPERED_TAIL + SET_BACK
+for (const flags of [0, aft, aft + RIGHT_FOOT + FORWARD_STANCE])
+  for (const nose of [false, true])
+    test('practice can press the ' + (nose ? 'nose' : 'tail') + ' in both directions ' + flags, () => {
+      const points = flags ? sampleSkin(flags) : POINTS,
+        setback = flags & SET_BACK ? 0.018 : 0
+      const sign = nose ? 1 : -1,
+        loaded: number[] = [],
+        lifted: number[] = [],
+        centre: number[] = [],
+        lean: number[] = [],
+        support: number[] = []
+      let light = 0,
+        vacant = 0,
+        over = 0
+      for (const switchIn of [false, true]) {
+        for (const hz of [30, 60, 120, 144, 240]) {
+          start(g, 4242, TRAINING + RUN + RIDING + flags)
+          for (let i = 0; i < hz * 4; i++) {
+            const t = i / hz
+            g.build(6)
+            g.frame(
+              1 / hz,
+              0,
+              t >= 2 && t < 3.35 ? (nose ? 3 : 2) : 0,
+              switchIn && i === hz ? JUMP | SPIN_LEFT : 0,
+              0.46,
+              320,
+              1,
+            )
+            if (t < 2.6 || t > 3.32 || i % Math.max(1, Math.round(hz / 18))) continue
+            const h = g.hud,
+              m = g.motion()
+            if (h.press < 0.99 || h.air > 0 || h.how || Math.cos(h.spin) < 0 !== switchIn) vacant++
+            const side = gaps(points)
+            // Project the whole pose onto the tangent along the board.
+            const x = Math.sin(m[M.heading]),
+              z = -Math.cos(m[M.heading])
+            const axis = [x, -(x * m[M.nx] + z * m[M.nz]) / m[M.ny], z]
+            const along =
+              (axis.reduce((s, n, k) => s + n * (m[M.com_x + k] - m[M.x + k]), 0) * Math.cos(h.spin)) /
+              Math.hypot(...axis)
+            over = Math.max(over, Math.abs(along - m[M.centre]))
+            const left = nose !== !!(flags & RIGHT_FOOT)
+            loaded.push(left ? side.nose : side.tail)
+            lifted.push(left ? side.tail : side.nose)
+            centre.push(sign * (m[M.centre] + setback))
+            lean.push(sign * (m[M.fore] + setback))
+            support.push(m[M.normal])
+            light = Math.max(
+              light,
+              m[nose ? M.boot_rear : M.boot_front],
+              m[nose ? M.load_tail : M.load_nose] + m[nose ? M.load_rear : M.load_front],
+            )
+          }
+          expect(g.hud.press).toBeLessThan(0.01)
         }
-        expect(g.hud.press).toBeLessThan(0.01)
       }
-    }
-    console.log('press', nose, {
-      n: loaded.length,
-      vacant,
-      light,
-      over,
-      loaded: [Math.min(...loaded), quantile(loaded), Math.max(...loaded)],
-      lifted: Math.min(...lifted),
-      centre: Math.min(...centre),
-      lean: Math.min(...lean),
+      console.log('press', nose, {
+        n: loaded.length,
+        vacant,
+        light,
+        over,
+        loaded: [Math.min(...loaded), quantile(loaded), Math.max(...loaded)],
+        lifted: Math.min(...lifted),
+        centre: Math.min(...centre),
+        lean: Math.min(...lean),
+      })
+      expect(vacant).toBe(0)
+      expect(loaded.length).toBeGreaterThan(100)
+      expect(Math.min(...support)).toBeGreaterThan(8)
+      expect(light).toBeLessThan(0.1)
+      // Within a fifth of the width of the plate.
+      expect(over).toBeLessThan(0.02)
+      expect(Math.min(...centre)).toBeGreaterThan(0.25)
+      expect(Math.min(...lean)).toBeGreaterThan(0.24)
+      expect(Math.max(...loaded)).toBeLessThan(0.002)
+      expect(Math.min(...loaded)).toBeGreaterThan(-0.04)
+      // 26 cm to the middle of the stance and 0.30 radians at full load.
+      expect(Math.min(...lifted)).toBeGreaterThan(0.04)
     })
-    expect(vacant).toBe(0)
-    expect(loaded.length).toBeGreaterThan(100)
-    expect(Math.min(...support)).toBeGreaterThan(8)
-    expect(light).toBeLessThan(0.1)
-    // Within a fifth of the width of the plate.
-    expect(over).toBeLessThan(0.02)
-    expect(Math.min(...centre)).toBeGreaterThan(0.25)
-    expect(Math.min(...lean)).toBeGreaterThan(0.24)
-    expect(Math.max(...loaded)).toBeLessThan(0.002)
-    expect(Math.min(...loaded)).toBeGreaterThan(-0.04)
-    // 26 cm to the waist and 0.30 radians at full load.
-    expect(Math.min(...lifted)).toBeGreaterThan(0.04)
-  })
 
 // The loaded end cannot hover when a butter is broadside to the slope.
 test('the pivot stays on the snow with the weight over the foot through a butter', () => {

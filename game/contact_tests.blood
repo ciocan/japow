@@ -6,7 +6,7 @@ priv fn balanced(p: Pressure, total: f32, centre: f32) {
     for i in 0..4u64 {
         assert p.at[i] >= 0.0
         push += p.at[i]
-        moment += p.at[i] * STATIONS[i]
+        moment += p.at[i] * stations(0.0)[i]
     }
     assert abs(p.front + p.rear - total) < 0.0001
     assert abs(push - total) < 0.001
@@ -49,7 +49,7 @@ test "the support and its moment survive hollows, lips, traverses and presses on
 test "a slope through the patch does not change the pressure and switching feet mirrors the loads" {
     let a = Contact { high: [0.010,0.0,-0.004,-0.023], ..Contact.flat() }
     let b = Contact.flat()
-    for i in 0..4u64 { b.high[3-i] = a.high[i] + 0.16 - 0.32 * STATIONS[i] }
+    for i in 0..4u64 { b.high[3-i] = a.high[i] + 0.16 - 0.32 * a.x[i] }
     for x in [-0.215f32,0.0,0.095,0.217] {
         let p = a.pressure(11.0,x,0.86)
         let q = b.pressure(11.0,-x,0.86)

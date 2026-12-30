@@ -454,7 +454,7 @@ priv fn Game.carve(mut g: Game, mut px: [f32]) {
     let mark = r.p.madd(side, mark_out(edge, r.groom))
     if g.training && g.run() && r.press > 0.0 {
         let angle = r.dir + r.spin
-        mark = mark.madd(v3(sin(angle),0.0,-cos(angle)),r.loaded_end()*STANCE*r.press)
+        mark = mark.madd(v3(sin(angle),0.0,-cos(angle)),(r.loaded_end()*STANCE-r.setup.setback)*r.press)
     }
     if r.air == 0.0 {
         g.trail.board(mut px, g.old, mark, edge, r.groom, r.sink, r.press, r.spin, r.loose)

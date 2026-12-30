@@ -526,6 +526,9 @@ priv fn Skin.snowboard(mut s: Skin) {
 // the left foot and +z toward the toes. A switch turn changes neither.
 pub fn Setup.front(s: Setup) -> f32 { if s.right { -1.0 } else { 1.0 } }
 
+// Midpoint of the bindings in the rider's frame.
+pub fn Setup.mid(s: Setup) -> f32 { -s.front() * s.setback }
+
 pub fn Setup.feet(s: Setup, m: M3) -> M3 {
     if s.right { M3 { x: m.x.mul(-1.0), y: m.y, z: m.z.mul(-1.0) } } else { m }
 }
@@ -539,7 +542,7 @@ pub fn Setup.angle(s: Setup, side: f32) -> f32 {
 
 pub fn Setup.ankle(s: Setup, o: V3, m: M3, side: f32) -> V3 {
     let foot = twist(m, s.angle(side))
-    o.madd(m.x, STANCE * side).add(foot.apply(v3(0.0, ANKLE.y, ANKLE.z)))
+    o.madd(m.x, STANCE * side + s.mid()).add(foot.apply(v3(0.0, ANKLE.y, ANKLE.z)))
 }
 
 // The last two pieces of the model are the boots and the board. Work
@@ -569,7 +572,7 @@ pub fn fit_gear(mode: u32, mut v: [f32]) -> u32 {
             v[j + 9] += 4.0
             v[j + 11] = board_hold(v[j]).bone[1]
         }
-        if v[j + 6] != 4.0 || !setup.forward { continue }
+        if v[j + 6] != 4.0 || (!setup.forward && setup.setback == 0.0) { continue }
         let back = v[j] < 0.0
         let side: f32 = if back { -1.0 } else { 1.0 }
         let seat = STANCE * side
@@ -577,7 +580,7 @@ pub fn fit_gear(mode: u32, mut v: [f32]) -> u32 {
         let p = m.apply(v3(v[j] - seat, v[j + 1], v[j + 2]))
         let n = m.apply(v3(v[j + 3], v[j + 4], v[j + 5]))
         // The soft pad still bends on the camber under its new position.
-        let x = p.x + seat
+        let x = p.x + seat + setup.mid()
         let flat = p.y <= board_rise(v[j]) + 0.00001
         let pad = (1.0 - ramp(0.005, 0.032, p.y)) * board_hold(x).w[1]
         v[j] = x
@@ -587,6 +590,7 @@ pub fn fit_gear(mode: u32, mut v: [f32]) -> u32 {
         v[j + 4] = n.y
         v[j + 5] = n.z
         v[j + 8] = setup.angle(side) - DUCK * side
+        v[j + 9] += setup.mid()
         v[j + 13] = 1.0 - pad
         v[j + 14] = pad
     }

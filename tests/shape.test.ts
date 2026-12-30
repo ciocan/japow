@@ -1,5 +1,14 @@
 import { expect, test } from 'bun:test'
-import { POWDER_NOSE, TAPERED_TAIL, FORWARD_STANCE, RIGHT_FOOT, RIDING, RUN, RIDER_FLOATS } from '../src/engine/module'
+import {
+  POWDER_NOSE,
+  TAPERED_TAIL,
+  SET_BACK,
+  FORWARD_STANCE,
+  RIGHT_FOOT,
+  RIDING,
+  RUN,
+  RIDER_FLOATS,
+} from '../src/engine/module'
 import { quantile } from './ride'
 import { cross, fitted, game, stock } from './shoulder'
 
@@ -123,5 +132,42 @@ for (const back of [false, true])
         expect(b.nose).toBe(a.nose)
         expect(b.depth).toBe(a.depth)
       }
+    }
+  })
+
+test('setback shifts both boots and their paint. All deck vertices stay put', () => {
+  expect(game.replay(4242, SET_BACK + RUN + RIDING, new Uint8Array([0, 0, 0, 1])).frames).toBe(0)
+  for (const s of [0, FORWARD_STANCE, RIGHT_FOOT, RIGHT_FOOT + FORWARD_STANCE]) {
+    const flag = POWDER_NOSE + TAPERED_TAIL + s
+    const a = fitted(flag),
+      b = fitted(flag + SET_BACK)
+    let diff = 0,
+      moved = 0
+    const dx = (s & RIGHT_FOOT ? 1 : -1) * 0.018
+    for (let i = 0; i < a.length; i += RIDER_FLOATS) {
+      if (a[i + 6] === 4) {
+        diff = Math.max(
+          diff,
+          Math.abs(b[i] - a[i] - dx),
+          Math.abs(b[i + 9] - a[i + 9] - dx),
+          Math.abs(b[i + 2] - a[i + 2]),
+        )
+        moved++
+      } else for (let j = 0; j < RIDER_FLOATS; j++) diff = Math.max(diff, Math.abs(a[i + j] - b[i + j]))
+    }
+    expect(diff).toBeLessThan(0.000001)
+    expect(moved).toBeGreaterThan(4000)
+  }
+})
+for (const back of [false, true])
+  test('the load moves toward the same tail ' + (back ? 'in switch' : 'pointing downhill'), () => {
+    for (const s of [0, RIGHT_FOOT + FORWARD_STANCE]) {
+      const flag = POWDER_NOSE + TAPERED_TAIL + s
+      const a = powder(cross(flag, back), back),
+        b = powder(cross(flag + SET_BACK, back), back)
+      console.log('setback', back, s, a, b)
+      expect(b.balance - a.balance).toBeCloseTo(-0.018, 3)
+      expect(b.nose).toBeGreaterThan(a.nose)
+      expect(b.tail).toBeLessThan(a.tail)
     }
   })

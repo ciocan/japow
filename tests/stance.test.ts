@@ -10,6 +10,7 @@ import {
   PRACTICE,
   TRAINING,
   RIDING,
+  SET_BACK,
   RIGHT_FOOT,
   RUN,
   U,
@@ -134,7 +135,14 @@ function ride(flag: number) {
       const s = j === 0 ? 1 : -1
       const a = flag & FORWARD_STANCE ? first * (s === first ? 27 : 9) * rad : 0.26 * s
       const [x, y, z] = fromBoard(bone(8 + 2 * j, 0.26 * s, 0.133, -0.02))
-      offset = Math.max(offset, Math.hypot(x - 0.26 * s + 0.02 * Math.sin(a), y - 0.133, z + 0.02 * Math.cos(a)))
+      offset = Math.max(
+        offset,
+        Math.hypot(
+          x - 0.26 * s + (flag & SET_BACK ? 0.018 * first : 0) + 0.02 * Math.sin(a),
+          y - 0.133,
+          z + 0.02 * Math.cos(a),
+        ),
+      )
     }
     if (i < 30 || Math.abs(h.lean) > 0.25) continue
     const origin = bone(0, 0, 0, 0),
@@ -234,7 +242,12 @@ for (const lead of [0, RIGHT_FOOT])
 
 // At top speed the ankle spring asks for up to 1.30 * 0.94 radians.
 // No part of the boot should touch a hard plane before the steel.
-for (const flag of [0, FORWARD_STANCE, RIGHT_FOOT, RIGHT_FOOT + FORWARD_STANCE])
+const stances = [0, FORWARD_STANCE, RIGHT_FOOT, RIGHT_FOOT + FORWARD_STANCE]
+for (const flag of stances)
+  test('ankles stay on the bindings 18 mm aft ' + flag, () => {
+    ride(flag + SET_BACK)
+  })
+for (const flag of [...stances, ...stances.map((f) => f + SET_BACK)])
   test('the toes and heels clear the firm edge ' + flag, () => {
     const v = measure(run + flag),
       deck: number[][] = []

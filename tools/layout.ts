@@ -56,6 +56,7 @@ export function layout() {
     'RIGHT_FOOT',
     'POWDER_NOSE',
     'TAPERED_TAIL',
+    'SET_BACK',
     'MOTION',
     'MOVE',
     'DAY_S',

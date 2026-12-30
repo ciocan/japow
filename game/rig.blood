@@ -127,6 +127,11 @@ pub fn Game.stance(g: Game) -> Stance {
         up = rotate(up, toe, float * front)
         o = tail.madd(nose, 0.40 * front)
     }
+    if loaded && r.setup.setback > 0.0 {
+        let trim = r.setup.trim(g.dyn.yield_at_rest,r.groom) * y.down * (1.0-r.press)
+        nose = rotate(nose,toe,trim)
+        up = rotate(up,toe,trim)
+    }
     let a = r.flip - r.rolls
     if a != 0.0 {
         // Flips turn about the hips. Start from where the board is now, so a tiny angle is a tiny change.
@@ -138,7 +143,7 @@ pub fn Game.stance(g: Game) -> Stance {
         // Bend the loaded end back into the plane of the snow.
         // The middle and end bones blend between 22 and 74 cm.
         // The low point falls 12 cm beyond the binding in a full press.
-        let foot = r.loaded_end() * (if loaded { STANCE + 0.12 } else { 0.28 })
+        let foot = r.loaded_end() * (if loaded { STANCE + 0.12 } else { 0.28 }) - r.setup.setback
         let pivot = o.madd(nose, foot)
         let base: f32 = if loaded { BOARD_UP } else { 0.02 }
         pivot = pivot.madd(r.up, -r.press * (pivot.sub(r.p).dot(r.up) - EDGE * sin(abs(over)) - base))
@@ -268,7 +273,7 @@ priv fn Game.posture(g: Game) -> Pose {
     let across = -0.030 - 0.115 * low * (1.0 - 0.6 * loft) + 0.120 * toe * deep - 0.085 * heel * deep - (if heel_grab { 0.066 } else { 0.0 }) * grab
     // Weight moves toward the nose to start a turn and settles back as it ends. Powder is ridden off the back foot.
     let press = if g.hill() { 0.0 } else { r.press }
-    let fore = lead * (0.045 * ramp(0.7, 0.2, deep) * sat(abs(y.lead) * 1.5) * y.down - 0.075 * soft + 0.02) + r.loaded_end() * first * 0.20 * press
+    let fore = lead * (0.045 * ramp(0.7, 0.2, deep) * sat(abs(y.lead) * 1.5) * y.down - 0.075 * soft + 0.02) + r.loaded_end() * first * 0.20 * press + r.setup.mid()
     if g.training && r.tumble <= 0.0 {
         // Keep the seat between the bindings as the board passes
         // through a right angle. Either end can become the leading one.
@@ -504,11 +509,11 @@ priv fn Setup.grip_at(s: Setup, kind: u32, hand: u64) -> (bool, V3) {
     let front = (hand == 0) != s.right
     let first = s.front()
     match kind {
-        1 => (!front, v3(-0.03 * first, 0.096, 0.147)),         // indy: back hand, toe edge, between the feet
-        2 => (front, v3(0.08 * first, 0.096, 0.147)),           // mute: front hand, toe edge
-        3 => (!front, v3(-0.118 * first, 0.096, -0.147)),        // stalefish: back hand round behind the back knee
-        4 => (front, v3(0.118 * first, 0.096, -0.147)),          // melon, and with the back arched a method
-        _ => (front, v3(0.16 * first, 0.096, 0.147)),           // japan: front hand by the front toes, back arched
+        1 => (!front, v3(-0.03 * first + s.mid(), 0.096, 0.147)),         // indy: back hand, toe edge, between the feet
+        2 => (front, v3(0.08 * first + s.mid(), 0.096, 0.147)),           // mute: front hand, toe edge
+        3 => (!front, v3(-0.118 * first + s.mid(), 0.096, -0.147)),        // stalefish: back hand round behind the back knee
+        4 => (front, v3(0.118 * first + s.mid(), 0.096, -0.147)),          // melon, and with the back arched a method
+        _ => (front, v3(0.16 * first + s.mid(), 0.096, 0.147)),           // japan: front hand by the front toes, back arched
     }
 }
 
@@ -894,7 +899,8 @@ pub fn Game.pose_rider(g: Game, mut out: [f32], o: u64, org: V3) {
     let load = if r.air > 0.0 { -0.012 } else { clamp((r.push - G_REST) * 0.0028, -0.01, 0.10) + 0.040 * sat(abs(r.lean)) }
     let front: f32 = if p.m.x.dot(v3(sin(r.dir), 0.0, -cos(r.dir))) < 0.0 { -1.0 } else { 1.0 }
     let float = 0.07 * (1.0 - r.groom) * y.down
-    let hinge = 0.26
+    let left = STANCE + r.setup.mid()
+    let right = -STANCE + r.setup.mid()
     // A brake lays the whole edge down. A press bends only the loaded end.
     let press = if g.hill() { 0.0 } else { r.press }
     let up_front = load + (if front > 0.0 { float } else { 0.0 }) + (if r.nose_load != r.setup.right { PRESS_BEND } else { -0.05 }) * press
@@ -907,8 +913,8 @@ pub fn Game.pose_rider(g: Game, mut out: [f32], o: u64, org: V3) {
         up_back += if r.setup.right { g.dyn.tip } else { g.dyn.tail }
     }
     put_bone(mut out, bone_at(o, B_BOARD), p.m, V3.default(), p.o.sub(org))
-    put_bone(mut out, bone_at(o, B_BOARD + 1.0), tilt(p.m, up_front), v3(hinge, 0.0, 0.0), p.o.madd(p.m.x, hinge).sub(org))
-    put_bone(mut out, bone_at(o, B_BOARD + 2.0), tilt(p.m, -up_back), v3(-hinge, 0.0, 0.0), p.o.madd(p.m.x, -hinge).sub(org))
+    put_bone(mut out, bone_at(o, B_BOARD + 1.0), tilt(p.m, up_front), v3(left, 0.0, 0.0), p.o.madd(p.m.x, left).sub(org))
+    put_bone(mut out, bone_at(o, B_BOARD + 2.0), tilt(p.m, -up_back), v3(right, 0.0, 0.0), p.o.madd(p.m.x, right).sub(org))
 }
 
 const G_REST: f32 = 9.81

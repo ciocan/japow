@@ -143,8 +143,8 @@ pub fn motion(g: Game, mut out: [f32]) {
     out[M_KINETIC] = 0.5 * r.v.dot(r.v)
     out[M_POTENTIAL] = G * r.p.y
     out[M_NOSE] = g.clearance(board,0.555)
-    out[M_FRONT] = g.clearance(board,0.26)
-    out[M_REAR] = g.clearance(board,-0.26)
+    out[M_FRONT] = g.clearance(board,STANCE-r.setup.setback)
+    out[M_REAR] = g.clearance(board,-STANCE-r.setup.setback)
     out[M_TAIL] = g.clearance(board,-0.555)
     out[M_PITCH] = patch.pitch
     out[M_BEND] = patch.bend

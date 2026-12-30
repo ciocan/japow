@@ -10,6 +10,7 @@ import {
   RIGHT_FOOT,
   POWDER_NOSE,
   TAPERED_TAIL,
+  SET_BACK,
   STRIP_FLOATS,
   INST,
   INST_MAX,
@@ -276,7 +277,7 @@ export class Renderer {
 
   /** The index buffer and all other clothing are shared between setups. */
   equip(mode: number) {
-    const changed = mode & (FORWARD_STANCE | RIGHT_FOOT | POWDER_NOSE | TAPERED_TAIL)
+    const changed = mode & (FORWARD_STANCE | RIGHT_FOOT | POWDER_NOSE | TAPERED_TAIL | SET_BACK)
     if (this.fitted === changed) return
     const v = this.game.fit(this.body.v, mode),
       gl = this.gl

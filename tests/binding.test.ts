@@ -1,7 +1,7 @@
 // The deck has camber at rest and bends under a press. Measure the actual
 // triangles by cross section against the bottom of each binding in both poses.
 import { expect, test } from 'bun:test'
-import { FORWARD_STANCE, RIGHT_FOOT, RIDER_FLOATS, RUN, TRAINING } from '../src/engine/module'
+import { FORWARD_STANCE, RIGHT_FOOT, SET_BACK, RIDER_FLOATS, RUN, TRAINING } from '../src/engine/module'
 import { simplify } from '../src/engine/simple'
 import { loadGame } from './ride'
 
@@ -15,37 +15,41 @@ for (let i = 0; i < stock.length; i += RIDER_FLOATS) {
   if (stock[i + 6] === 5 && stock[i + 9] === 1) ribs.set(stock[i], i)
 }
 
-function at(v: Float32Array, i: number, angle: number) {
+function at(v: Float32Array, i: number, angle: number, mid: number) {
   // The hinges stay at the centres of the bindings. The plate can flex with the deck.
   const x = Math.abs(v[i]),
     y = v[i + 1]
+  const hinge = 0.26 + mid * (v[i] < 0 ? -1 : 1)
   let weight = 0
   const a = v[i + 13],
     b = v[i + 14]
   for (let j = 0; j < 3; j++) if (v[i + 10 + j] === 17 || v[i + 10 + j] === 18) weight += [a, b, 1 - a - b][j]
   return [
-    x + weight * ((Math.cos(angle) - 1) * (x - 0.26) - Math.sin(angle) * y),
-    y + weight * (Math.sin(angle) * (x - 0.26) + (Math.cos(angle) - 1) * y),
+    x + weight * ((Math.cos(angle) - 1) * (x - hinge) - Math.sin(angle) * y),
+    y + weight * (Math.sin(angle) * (x - hinge) + (Math.cos(angle) - 1) * y),
+    hinge,
   ]
 }
 
-for (const flags of [0, FORWARD_STANCE, RIGHT_FOOT, RIGHT_FOOT + FORWARD_STANCE])
+const setups = [0, FORWARD_STANCE, RIGHT_FOOT, RIGHT_FOOT + FORWARD_STANCE]
+for (const flags of [...setups, ...setups.map((s) => s + SET_BACK)])
   for (const angle of [0, -0.062, 0.21, 0.51])
     test('the footbeds meet the deck at ' + angle + ' rad with setup ' + flags, () => {
       const v = stock.slice(),
         kit = game.fit(stock, RUN + TRAINING + flags)
       v.set(kit, v.length - kit.length)
+      const mid = flags & SET_BACK ? (flags & RIGHT_FOOT ? 0.018 : -0.018) : 0
       const ends = [1, -1].map((side) =>
         [...ribs.values()]
           .filter((i) => v[i] * side >= 0)
-          .map((i) => at(v, i, angle))
+          .map((i) => at(v, i, angle, mid))
           .sort((a, b) => a[0] - b[0]),
       )
       expect(Math.min(...ends.map((d) => d.length))).toBeGreaterThan(20)
       const contact = [new Set<number>(), new Set<number>()]
       let through = 0
       for (const i of boot) {
-        const [x, y] = at(v, i, angle)
+        const [x, y, hinge] = at(v, i, angle, mid)
         const deck = ends[v[i] < 0 ? 1 : 0]
         const j = deck.findIndex(([a]) => a >= x)
         const [a, u] = deck[j - 1],
@@ -53,8 +57,8 @@ for (const flags of [0, FORWARD_STANCE, RIGHT_FOOT, RIGHT_FOOT + FORWARD_STANCE]
         const height = y - u - ((w - u) * (x - a)) / (b - a)
         through = Math.max(through, -height)
         // Each binding needs support across the width of the plate and from heel to toe.
-        if (Math.abs(height) < 0.001 && Math.abs(x - 0.26) > 0.012 && Math.abs(v[i + 2]) > 0.033) {
-          contact[v[i] < 0 ? 1 : 0].add((x > 0.26 ? 1 : 0) + (v[i + 2] > 0 ? 2 : 0))
+        if (Math.abs(height) < 0.001 && Math.abs(x - hinge) > 0.012 && Math.abs(v[i + 2]) > 0.033) {
+          contact[v[i] < 0 ? 1 : 0].add((x > hinge ? 1 : 0) + (v[i + 2] > 0 ? 2 : 0))
         }
       }
       expect(through).toBeLessThan(0.001)

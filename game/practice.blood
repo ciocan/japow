@@ -33,7 +33,7 @@ pub fn Game.drop_edge(mut g: Game) {
     g.flight = Flight.default()
     g.dyn.normal = 0.0
     g.dyn.knees = 0.0
-    g.dyn.fore = 0.0
+    g.dyn.fore = -g.r.setup.setback
     g.dyn.tip = 0.0
     g.dyn.tail = 0.0
     g.dyn.roll = 0.0
@@ -90,7 +90,7 @@ priv fn Game.rolling(mut g: Game, mut r: Rider, patch: Contact, spot: Spot, v: V
     let base = if g.run() && r.press > 0.001 { patch.pressed(r) } else { patch }
     let p = base.pressure(g.dyn.normal,if g.hill() && g.hold > 1.5 { 0.0 } else { balance_along(r) },r.groom)
     g.pressure = p
-    g.dyn.flex(p,dt)
+    g.dyn.flex(p,dt,r.setup)
     if g.run() { g.dyn.preload(p,r) }
     g.dyn.arc(p,r,speed,guide,dt)
     let weight = g.dyn.normal
@@ -125,7 +125,7 @@ priv fn Game.rolling(mut g: Game, mut r: Rider, patch: Contact, spot: Spot, v: V
 // A tap starts an extension. Only a loaded edge can finish it.
 priv fn Game.spring_up(mut g: Game, mut r: Rider, n: V3, dt: f32) {
     if g.jump > 0.0 && r.kick <= 0.0 && r.since >= 0.0 && g.dyn.normal > 0.0 {
-        g.dyn.spring_end = if g.dyn.coiled > 0.0 && g.pressure.centre*r.loaded_end() >= 0.85*STANCE { r.loaded_end() } else { 0.0 }
+        g.dyn.spring_end = if g.dyn.coiled > 0.0 && g.pressure.over(r.loaded_end(),0.85) { r.loaded_end() } else { 0.0 }
         r.kick = KICK
         r.crouch = r.squat
         g.jump = 0.0
@@ -163,7 +163,7 @@ pub fn Game.practice_step(mut g: Game, mut r: Rider, spot: Spot, dt: f32, mut px
         g.dyn.unload()
         g.pressure = Pressure.none()
         r.kick = 0.0
-        g.dyn.flex(g.pressure,dt)
+        g.dyn.flex(g.pressure,dt,r.setup)
         g.free_flight(mut r,dt)
         r.push += (0.0 - r.push) * ease(12.0,dt)
         r.sink = 0.0

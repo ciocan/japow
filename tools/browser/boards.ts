@@ -2,7 +2,7 @@
 // a tree. Keep the end of each recording as well as the matched intervals.
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { RIGHT_FOOT, FORWARD_STANCE, POWDER_NOSE, TAPERED_TAIL } from '../../src/engine/module'
+import { RIGHT_FOOT, FORWARD_STANCE, POWDER_NOSE, TAPERED_TAIL, SET_BACK } from '../../src/engine/module'
 import { cross, game } from '../../tests/shoulder'
 import { quantile } from '../../tests/ride'
 const folder = Bun.argv[2] ?? 'tools/shots/boards'
@@ -11,9 +11,17 @@ mkdirSync(folder, { recursive: true })
 const trials = [
   { name: 'nose', from: 0, to: POWDER_NOSE },
   { name: 'tail', from: POWDER_NOSE, to: POWDER_NOSE + TAPERED_TAIL },
+  { name: 'setback', from: POWDER_NOSE + TAPERED_TAIL, to: POWDER_NOSE + TAPERED_TAIL + SET_BACK },
 ]
+const only = Bun.argv[3]
+if (only)
+  assert(
+    trials.some((t) => t.name === only),
+    'unknown equipment',
+  )
 type Frame = ReturnType<typeof cross>[number]
 for (const { name, from, to } of trials) {
+  if (only && only !== name) continue
   const rows = []
   for (const hz of [30, 60, 90, 120, 144, 240])
     for (const seed of [1, 2, 7, 9, 13, 35, 43, 59]) {
@@ -91,6 +99,10 @@ for (const { name, from, to } of trials) {
         }),
       )
       assert(sample.length > 30)
+      if (name === 'setback') {
+        assert(Math.abs(median('balance') + 0.018) < 0.0001)
+        assert(median('nose') > 0.003 && median('tail') < -0.003)
+      }
       if (name === 'tail') {
         assert(median('tail') < (flat ? -0.005 : -0.002))
         if (back) assert(median('depth') > 0.0007)
