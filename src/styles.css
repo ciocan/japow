@@ -33,6 +33,7 @@
 
   --animate-hop: hop 0.42s cubic-bezier(0.3, 1.8, 0.5, 1);
   --animate-gate: gate 0.34s cubic-bezier(0.2, 1.6, 0.4, 1);
+  --animate-earned: earned 0.34s ease;
   --animate-call: call 1.5s ease both;
   --animate-place: place 3.4s ease both;
   --animate-tip: tip 3.8s ease 0.4s both;
@@ -47,6 +48,11 @@
   @keyframes gate {
     from {
       transform: scale(1.5);
+      color: var(--color-yuzu);
+    }
+  }
+  @keyframes earned {
+    from {
       color: var(--color-yuzu);
     }
   }
@@ -171,6 +177,11 @@
   padding: var(--top) var(--side) calc(var(--bottom) + 8px);
 }
 
+/* A lesson takes the place of the captions for as long as it is visible. */
+#app:has(#run-tip[data-on]) #pads > div > span {
+  display: none;
+}
+
 /* With its tabs open, Safari can leave just 280 pixels for the game. */
 @media (orientation: landscape) and (max-height: 340px) {
   #title > h1 {
@@ -200,6 +211,12 @@
   }
   #first div:has(> #drop) {
     gap: 6px;
+  }
+  #pads > div > svg {
+    scale: 0.8;
+  }
+  #pads > div > span {
+    top: 108px;
   }
   #minimap {
     width: 90px;

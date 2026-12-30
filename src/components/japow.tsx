@@ -178,7 +178,7 @@ export function Japow({ real }: { real?: Place }) {
       {mode === 'practice' && screen === 'riding' && (
         <span
           id="practice"
-          className="pointer-events-none absolute top-[calc(var(--top)+35px)] left-(--side) text-[16px] font-black text-white ink-[4px]"
+          className="pointer-events-none absolute bottom-(--bottom) left-(--side) text-[16px] font-black text-white ink-[4px]"
         >
           Practice
         </span>
