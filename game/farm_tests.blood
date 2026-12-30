@@ -1,0 +1,164 @@
+namespace japow
+
+priv fn wall_height(p: Prop, seed: i32, x: f32, z: f32) -> f32 {
+    let c = cos(p.yaw)
+    let d = sin(p.yaw)
+    let at = p.p.x + c*x + d*z
+    let row = row_at(seed,p.s-c*z+d*x)
+    row.height(at-row.cx)-p.p.y
+}
+
+test "the farmhouse stands on a bank" {
+    let g = Grove { n: [0; 32], key: [-99; 32], all: [Prop.default(); 3584] }
+    let low: f32 = 0.0
+    let high: f32 = 0.0
+    let step: f32 = 0.0
+    let deep: f32 = 0.0
+    let n: u32 = 0
+    for seed in [3i32,24,56,123,246,424,4242,-1003,-1024,-1123,-1424,-2005,-2024,-2056,-2123,-2246,-2424] {
+        for j in 1..96i32 {
+            let k = j*4
+            g.sow(seed,k)
+            let slot = ring(k)
+            for i in 0..g.n[slot].to_u64() {
+                let p = g.all[slot*PER+i]
+                if p.kind != HUT { continue }
+                n += 1
+                for l in 0..17u32 {
+                    let t = l.to_f32()/8.0-1.0
+                    for sign in [-1.0f32,1.0] {
+                        for h in [wall_height(p,seed,3.2*t,2.6*sign),wall_height(p,seed,3.2*sign,2.6*t)] {
+                            low = min(low,h-p.tilt)
+                            high = max(high,h-p.tilt)
+                        }
+                    }
+                    let h = wall_height(p,seed,0.70*t,2.62) - p.tilt
+                    step = max(step,h)
+                    deep = min(deep,h)
+                }
+            }
+        }
+    }
+    let base = hut()
+    let bottom: f32 = 0.0
+    for i in 0..base.count().to_u64() { bottom = min(bottom,base.v[i*FLOATS+1]) }
+    assert low >= bottom+0.12
+    assert high < 3.2
+    assert step < 0.20 && deep > -1.12
+    assert n > 140
+}
+
+test "the farmhouse gable meets the underside of the roof" {
+    let m = hut()
+    let (h,r) = bulk(Prop { kind:HUT, scale:1.0, ..Prop.default() })
+    let gable: f32 = 0.0
+    let ridge: f32 = 0.0
+    for i in 0..m.count().to_u64() {
+        let v = i*FLOATS
+        let p = v3(m.v[v],m.v[v+1],m.v[v+2])
+        assert v3(p.x,p.y-h,p.z).len()<=r
+        if abs(p.z)>0.001 { continue }
+        if abs(abs(p.x)-3.2)<0.02 && abs(m.v[v+3])>0.99 { gable=max(gable,p.y) }
+        if abs(p.x)>3.4 && m.v[v+4] < -0.5 { ridge=max(ridge,p.y) }
+    }
+    assert gable > 4.65 && ridge > 4.65
+    assert abs(gable-ridge)<0.002
+}
+
+test "farm windows cast light through the sides and leave shade at the back" {
+    for yaw in [0.0f32,1.2,-1.2] {
+        let p = Prop { kind:HUT, yaw, scale:1.0, ..Prop.default() }
+        let c = cos(yaw)
+        let s = sin(yaw)
+        let front = pool(p,-s*4.5,-c*4.5,0.0)
+        let back = pool(p,s*4.5,c*4.5,0.0)
+        let end = pool(p,-c*4.3,s*4.3,0.0)
+        assert front>0.04 && end>0.045
+        assert back<0.008
+        assert pool(p,-c*15.0,s*15.0,0.0) == 0.0
+    }
+}
+
+test "the farmhouse carries an unbroken snow cap without folded faces" {
+    let m = hut()
+    let top: f32 = 0.0
+    let low: f32 = 100.0
+    let faces: u32 = 0
+    for i in 0..m.ix.len()/3 {
+        let v = m.ix[3*i].to_u64()*FLOATS
+        let mat = m.v[v+9]
+        let p = [V3.default();3]
+        for j in 0..3u64 {
+            let at = m.ix[3*i+j].to_u64()*FLOATS
+            p[j] = v3(m.v[at],m.v[at+1],m.v[at+2])
+            assert mat == m.v[at+9]
+            if mat != SNOW { continue }
+            top = max(top,p[j].y)
+            low = min(low,p[j].y)
+        }
+        let area = p[1].sub(p[0]).cross(p[2].sub(p[0]))
+        assert area.len()>0.00001
+        if mat == SNOW {
+            faces+=1
+            if abs(p[0].x)<3.54 && abs(p[0].z)<3.05 { assert area.y > 0.0 }
+        }
+    }
+    assert top > RAFTER+0.74 && low<2.96 && low>2.42 && faces>180
+}
+
+test "the farmhouse keeps trunks out of the walls and the trees beside it in sight" {
+    let g = Grove { n: [0; 32], key: [-99; 32], all: [Prop.default(); 3584] }
+    let touched: u32 = 0
+    let hidden: u32 = 0
+    for seed in [3i32,24,56,123,246,424,4242,-1003,-1024,-1123,-1424,-2005,-2024,-2056,-2123,-2246,-2424] {
+        for j in 1..96i32 {
+            let k = j*4
+            for d in -1i32..2 { g.sow(seed,k+d) }
+            let slot = ring(k)
+            for i in 0..g.n[slot].to_u64() {
+                let p = g.all[slot*PER+i]
+                if p.kind != HUT { continue }
+                let c = cos(p.yaw)
+                let s = sin(p.yaw)
+                for d in -1i32..2 {
+                    let r = ring(k+d)
+                    for h in 0..g.n[r].to_u64() {
+                        let tree = g.all[r*PER+h]
+                        if !woody(tree.kind) { continue }
+                        let v = tree.p.sub(p.p)
+                        let x = abs(v.x*c-v.z*s)
+                        let z = abs(v.x*s+v.z*c)
+                        let radius = sqrt(x*x+z*z)
+                        let trunk = tree.radius*tree.scale
+                        if x<3.2 && z<2.6 && radius+trunk<=p.radius {
+                            assert tree.tilt == -1.0
+                        }
+                        if tree.tilt == -1.0 {
+                            assert radius+trunk <= p.radius
+                            hidden += 1
+                            continue
+                        }
+                        if x<3.91+trunk && z<3.56+trunk {
+                            assert tree.tilt < -2.0
+                            touched += 1
+                        }
+                        if tree.tilt < -2.0 {
+                            // Read the same plane as the vertex shader.
+                            let code = -tree.tilt-2.0
+                            let a = floor(code)*(2.0*PI/512.0)
+                            let edge = (code-floor(code))*8.0-2.0
+                            for h in [-3.91f32,3.91] {
+                                for j in [-3.56f32,3.56] {
+                                    let dx = v.x-c*h-s*j
+                                    let dz = v.z+s*h-c*j
+                                    assert cos(a)*dx+sin(a)*dz > edge+0.04
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert touched>=8 && hidden>=30
+}

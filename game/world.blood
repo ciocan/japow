@@ -531,7 +531,7 @@ pub struct Prop {
     radius: f32     // solid core, metres; 0 is ride-through
     glow: f32       // lantern light falling on it
     shake: f32      // 1 just after being brushed
-    tilt: f32       // slope of a rail, box, lip or piste basher
+    tilt: f32       // slope, rise of a house or clearance for a tree beside it
     kind: u32
     met: u32        // 1 once the rider has passed or hit it
 }
@@ -557,6 +557,11 @@ priv fn plant(mut g: Grove, k: i32, seed: i32, kind: u32, u: f32, s: f32, scale:
     let row = row_at(seed, s)
     g.all[slot * PER + n] = Prop {
         p: v3(row.cx + u, row.height(u), -s), s, scale, yaw, radius, kind, ..Prop.default()
+    }
+    if kind == HUT {
+        let o = slot*PER+n
+        let rise = at_door(g.all[o],seed)
+        g.all[o].tilt = rise
     }
     g.n[slot] += 1
 }
@@ -653,6 +658,7 @@ pub fn Grove.sow(mut g: Grove, seed: i32, k: i32) {
         }
     }
 
+    let planted = g.n[slot].to_u64()
     for j in 0i32..4 {
         for i in -43i32..43 {
             let gy = k * 4 + j
@@ -675,6 +681,10 @@ pub fn Grove.sow(mut g: Grove, seed: i32, k: i32) {
                 plant(mut g, k, seed, ROCK, u, s, 0.7 + 0.6 * at(i, gy, 36), roll * 900.0, 0.75)
             }
         }
+    }
+    for i in 0..planted {
+        let p = g.all[slot*PER+i]
+        if p.kind==HUT { trim_at(mut g,k,p) }
     }
 }
 

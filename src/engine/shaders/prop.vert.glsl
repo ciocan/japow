@@ -115,6 +115,17 @@ void main() {
   p *= grow;
   vP = iAt.xyz + vec3(p.x * c + p.z * s, p.y, p.z * c - p.x * s);
   vN = vec3(n.x * c + n.z * s, n.y, n.z * c - n.x * s);
+  if (iHow.w < -2.0) {
+    // Splay branches along the eaves. Negative codes below -2 only
+    // occur on a tree beside a farmhouse. Leave its root planted.
+    float code = -iHow.w-2.0;
+    float angle = floor(code)*(6.28318530718/512.0);
+    float room = fract(code)*8.0-2.0;
+    vec2 away = vec2(cos(angle),sin(angle));
+    float face = room+dot(vP.xz-iAt.xz,away);
+    float amount = smoothstep(0.0,0.84,vP.y-iAt.y);
+    vP.xz += away*(max(0.0,0.5*(sqrt(face*face+0.026)-face))*amount);
+  }
   // Give at the tips where a low bough brushes the rider's shoulder.
   if (aCol.w == 4.0 && range < 14.0) {
     vec3 reach = vP - uShade[1].xyz;

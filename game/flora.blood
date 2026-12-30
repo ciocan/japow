@@ -30,66 +30,6 @@ priv fn rock() -> Mesh {
     m
 }
 
-/// A farmhouse with a metre of snow on the roof. The door faces +Z.
-priv fn hut() -> Mesh {
-    let m = Mesh.new()
-    m.slab(v3(0.0, 1.0, 0.0), v3(3.2, 1.7, 2.6), CEDAR, MATTE)
-    // Paper windows behind a lattice, on the front and both ends.
-    for i in 0..3u64 {
-        let x = (i.to_f32() - 1.0) * 1.9
-        m.panel(v3(x - 0.72, 0.75, 2.62), v3(x + 0.72, 0.75, 2.62), v3(x + 0.72, 2.2, 2.62), v3(x - 0.72, 2.2, 2.62), WARM, LAMP)
-        for j in 0..4u64 {
-            let bx = x - 0.72 + j.to_f32() * 0.48
-            m.slab(v3(bx, 1.47, 2.64), v3(0.03, 0.74, 0.02), CEDAR, MATTE)
-        }
-        m.slab(v3(x, 1.47, 2.64), v3(0.74, 0.025, 0.02), CEDAR, MATTE)
-        m.slab(v3(x, 1.85, 2.64), v3(0.74, 0.025, 0.02), CEDAR, MATTE)
-    }
-    for i in 0..2u64 {
-        let x: f32 = if i == 0 { -3.22 } else { 3.22 }
-        let d: f32 = if i == 0 { 0.7 } else { -0.7 }
-        m.panel(v3(x, 0.9, -d), v3(x, 0.9, d), v3(x, 2.1, d), v3(x, 2.1, -d), WARM.mul(0.8), LAMP)
-        // Gable ends.
-        let g = m.vert(v3(x * 0.99, 2.7, 2.6), v3(x, 0.0, 0.0).norm(), CEDAR, MATTE)
-        m.vert(v3(x * 0.99, 2.7, -2.6), v3(x, 0.0, 0.0).norm(), CEDAR, MATTE)
-        m.vert(v3(x * 0.99, 5.3, 0.0), v3(x, 0.0, 0.0).norm(), CEDAR, MATTE)
-        if i == 0 { m.tri(g, g + 2, g + 1) } else { m.tri(g, g + 1, g + 2) }
-    }
-    // Roof: a steep thatch wedge, then snow swept over it from eave to eave.
-    let eave: f32 = 3.5
-    for i in 0..2u64 {
-        let z: f32 = if i == 0 { eave } else { -eave }
-        let a = v3(-3.8, 2.25, z)
-        let b = v3(3.8, 2.25, z)
-        let c = v3(3.8, 5.55, 0.0)
-        let d = v3(-3.8, 5.55, 0.0)
-        if i == 0 { m.panel(a, b, c, d, CEDAR.mul(1.5), MATTE) } else { m.panel(b, a, d, c, CEDAR.mul(1.5), MATTE) }
-        if i == 0 { m.panel(b, a, d, c, CEDAR, MATTE) } else { m.panel(a, b, c, d, CEDAR, MATTE) }
-    }
-    let first = m.count()
-    for i in 0..9u32 {
-        let x = (i.to_f32() / 8.0 - 0.5) * 7.9
-        let end: f32 = if i == 0 || i == 8 { 0.15 } else { 1.0 }
-        for j in 0..13u32 {
-            let t = j.to_f32() / 12.0 * 2.0 - 1.0
-            let z = t * (eave + 0.14)
-            let roof = 5.55 - 3.3 * abs(z) / eave
-            let lift = 0.95 * end * sqrt(sat(1.0 - t * t * t * t)) + (if j == 6 { -0.18 } else { 0.0 })
-            let n = v3((i.to_f32() - 4.0) * (if end < 1.0 { 0.25 } else { 0.0 }), 1.0, ramp(0.0, 0.35, abs(t)) * (if t > 0.0 { 0.95 } else { -0.95 }))
-            m.vert(v3(x, roof + lift + 0.10 * noise(x * 0.9 + 3.0, z * 0.9 + 3.0) * end, z), n.norm(), WHITE, SNOW)
-        }
-    }
-    for i in 0..8u32 {
-        for j in 0..12u32 {
-            let a = first + i * 13 + j
-            m.quad(a, a + 1, a + 14, a + 13)
-        }
-    }
-    m.slab(v3(1.9, 5.4, -0.9), v3(0.32, 0.9, 0.32), STONE.mul(0.6), MATTE)
-    m.ball(v3(1.9, 6.28, -0.9), v3(0.42, 0.26, 0.42), 8, 3, 0.0, WHITE, SNOW)
-    m
-}
-
 /// Bamboo pole and pennant beside a kicker.
 priv fn pennant() -> Mesh {
     let m = Mesh.new()

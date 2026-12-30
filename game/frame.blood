@@ -435,7 +435,7 @@ priv fn coat_light(mut f: [f32], grove: Grove, at: V3) {
                     b = b.madd(v.madd(UP,8.62*p.scale).norm(),w)
                     white += w
                 } else {
-                    a = a.madd(v.madd(UP,1.45*p.scale).norm(),w)
+                    a = a.madd(v.madd(UP,1.42+p.tilt).norm(),w)
                     warm += w
                 }
             }
@@ -703,7 +703,7 @@ priv fn bulk(p: Prop) -> (f32, f32) {
         1 => (4.6 * p.scale, 5.90 * p.scale),
         3 => (2.6 * p.scale, 5.06 * p.scale),
         4 => (0.76*p.scale, 1.48*p.scale),
-        5 => (2.6, 6.0),
+        5 => (1.55+p.tilt, 6.94),
         6 => (1.0, 1.56),
         8 => (3.2 * p.scale, 4.05 * p.scale),
         9 => (0.3, 9.6 * p.scale),
@@ -731,6 +731,7 @@ priv fn Game.place(mut g: Game, pose: Pose, mut inst: [f32], mut draws: [i32], o
         for i in 0..g.grove.n[slot].to_u64() {
             let o = slot * PER + i
             let p = g.grove.all[o]
+            if woody(p.kind) && p.tilt == -1.0 { continue }
             let (tall, rad) = bulk(p)
             let q = v3(p.p.x, p.p.y + tall, p.p.z)
             let d = q.sub(c.p)
@@ -785,10 +786,12 @@ priv fn Game.place(mut g: Game, pose: Pose, mut inst: [f32], mut draws: [i32], o
         let tag = g.lods[i]
         let p = g.grove.all[(tag >> 9).to_u64()]
         let q = p.p.sub(org)
-        // The gate and pennants face uphill. Vary their wind by place.
-        let phase = if p.kind == TORII || p.kind == FLAG { p.s * 0.031 + p.p.x * 0.013 } else { p.yaw }
-        // The extra two tell the shader to light the gate from its two lamps.
-        let seed = phase - floor(phase) + (if p.kind == TORII { 2.0 } else { 0.0 })
+        if p.kind == HUT { q.y += p.tilt }
+        // Vary the wind and the light behind paper screens by place.
+        let phase = if p.kind == TORII || p.kind == FLAG || p.kind == HUT { p.s * 0.031 + p.p.x * 0.013 } else { p.yaw }
+        // The gate shades its own wood. A house has light behind the paper.
+        let seed = phase - floor(phase) + (if p.kind == TORII { 2.0 } else if p.kind == HUT { 3.0 } else { 0.0 })
+        if woody(p.kind) && p.tilt < -2.0 { seed = p.tilt }
         // Things laid along a slope send its tilt where trees send their shake.
         let shake = if (p.kind >= RAIL && p.kind <= LIP) || p.kind == CAT || p.kind == FENCE {
             p.tilt

@@ -173,7 +173,7 @@ priv fn pool(p: Prop, dx: f32, dz: f32, drop: f32) -> f32 {
         return 1.24*sill*lamp_fall(d2,1.24*p.scale,drop)*(1.0-ramp(64.0,144.0,d2))
     }
     if p.kind == HUT {
-        return 2.4 * max(0.0,1.0-d2/200.0) / (14.0+d2*0.42)
+        return window_light(p,dx,dz,drop)
     }
     // Floodlights throw their light across the run.
     let across = dx*dx*0.36 + dz*dz
@@ -246,7 +246,7 @@ priv fn Ground.light(mut g: Ground, grove: Grove, seed: i32, row: i32) {
                 lit = true
                 continue
             }
-            if p.kind != FIR && p.kind != BIRCH && p.kind != GHOST { continue }
+            if !woody(p.kind) || p.tilt == -1.0 { continue }
             let tall = if p.kind == FIR { 9.0 * p.scale } else if p.kind == GHOST { 6.2 * p.scale } else { 7.5 * p.scale }
             let wide = if p.kind == FIR { 1.9 * p.scale } else if p.kind == GHOST { 1.7 * p.scale } else { 1.3 * p.scale }
             let dense: f32 = if p.kind == BIRCH { 0.42 } else { 0.92 }

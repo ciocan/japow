@@ -5,6 +5,15 @@ uniform float uFlap;
 #ifdef NEAR
 uniform vec4 uShade[6];
 #endif
+
+// A row of battens. When a bay is smaller than a pixel, keep its
+// share of the light instead of flashing between paper and timber.
+float batten(float t, float halfWidth) {
+  float pixel = max(fwidth(t),0.0001);
+  float near = abs(fract(t+0.5)-0.5);
+  float line = clamp((halfWidth-near)/pixel+0.5,0.0,1.0)*min(1.0,2.0*halfWidth/pixel);
+  return mix(line,2.0*halfWidth,smoothstep(0.13,0.55,pixel));
+}
 void main() {
 #ifdef NEAR
   // Follow the chest into the turn. Carry the space around the line
@@ -175,13 +184,64 @@ void main() {
       vec3 flame = mix(vec3(0.91,0.305,0.064),vec3(1.0,0.61,0.196),wick);
       emit = gap*flame*(0.16 + 1.71*night)*(0.71+0.29*wick);
     }
+  } else if (vMat >= 19.0 && vMat <= 22.0) {
+    float seed = fract(vI.y);
+    bool end = abs(vQ.x)>3.13 && abs(vQ.z)<2.60;
+    float x = end ? vQ.z : vQ.x;
+    float y = vQ.y;
+    if (vMat == 19.0) {                     // lap siding and plaster
+      float row = y*5.2;
+      vec2 grain = texture(uVapour,vec2(x*0.16+seed,y*2.7)).rg;
+      float lip = batten(row,0.048);
+      float edge = smoothstep(0.02,0.22,fract(row)) * (1.0-smoothstep(0.24,0.56,fwidth(row)));
+      vec3 wood = mix(vC, vec3(0.161,0.132,0.108),seed);
+      col = wood*(0.55+0.68*grain.r+0.25*edge-0.46*lip);
+      if (y>2.32 && (seed>0.42 || end)) col = vec3(0.52,0.48,0.39)*(0.91+0.12*grain.g);
+      float roof = 5.28-0.8*abs(vQ.z);
+      col *= mix(0.34,1.0,smoothstep(0.02,0.66,roof-y));
+    } else if (vMat == 20.0) {              // window with paper screens
+      vec2 room = end ? vec2(x/0.74,(y-1.42)/0.64) : vec2((abs(x)-1.86)/0.88,(y-1.42)/0.72);
+      vec2 edge = 1.0 - abs(room);
+      vec2 fade = max(fwidth(room),vec2(0.002));
+      vec2 inside = smoothstep(vec2(0.055)-fade*0.5,vec2(0.055)+fade*0.5,edge);
+      float stile = batten(room.x,0.035);
+      float lattice = (1.0-batten(room.x*4.0,0.045))*(1.0-batten(room.y*3.0,0.038));
+      float open = inside.x*inside.y*lattice*(1.0-stile);
+      float which = fract(seed+(end ? 0.21 : 0.0)+step(0.0,vQ.x)*0.46);
+      float shade = mix(0.42,1.0,which) * (1.0-0.25*room.y*room.y) * (0.90+0.10*step(room.x,0.0));
+      vec3 light = mix(vec3(1.0,0.38,0.09),vec3(1.0,0.63,0.31),which);
+      col = mix(vec3(0.038,0.023,0.016),vec3(0.34,0.325,0.28)*shade,open);
+      emit = light*open*shade*(0.018+1.75*night);
+      gloss = 0.18*open;
+    } else if (vMat == 21.0) {              // a pair of sliding doors
+      float grooves = batten(x*13.0,0.095);
+      float frame = max(batten(x/0.73,0.042),batten((y-0.25)/0.61,0.05));
+      float strip = (1.0-smoothstep(0.006,0.032,abs(abs(x)-0.105)))*(1.0-smoothstep(0.10,0.13,abs(y-1.17)));
+      col = vC*(1.48-0.84*grooves-0.34*frame);
+      float paper = smoothstep(0.84,0.90,y)*(1.0-frame)*(1.0-grooves);
+      emit = vec3(1.0,0.46,0.16)*night*0.085*paper;
+      col = mix(col,vec3(0.39,0.28,0.12),strip);
+    } else {                               // stone below the sill
+      x = vQ.x + vQ.z;
+      float row = (y-0.06)*3.1;
+      float joint = max(batten(row,0.031),batten(1.48*x+0.5*floor(row),0.014));
+      float rough = texture(uVapour,vec2(x*0.64,y*0.84)).b;
+      col = vC*(0.72 + 0.43*rough - 0.4*joint);
+    }
   }
   // Trees on a real mountain carry a mark. Frozen fog makes every twig of the high ones white, and the others are the
   // brown that a birch wood is in winter.
   if (vI.x < -8.0) { col = mix(col, vec3(0.80, 0.85, 0.92), 0.82); wrap = 0.4; }
   else if (vI.x < -4.0 && vMat != 1.0 && vMat != 4.0) col *= vec3(0.42, 0.37, 0.35);
   vec3 q = toShadow(vP + n * 0.09);
-  float s = shadowEdge(q) < 0.98 ? shadow1(q) : 1.0;
+  float s;
+  if (vI.y >= 3.0 && vMat == 1.0) {
+    // At grazing incidence the roof is nearly parallel to a row of
+    // shadow texels. Keep the sky fill, taper direct light on the lee.
+    wrap = 0.045;
+    float end = shadowEdge(q);
+    s = end < 0.98 ? mix(shadow4(q),1.0,smoothstep(0.82,0.98,end)) : 1.0;
+  } else s = shadowEdge(q) < 0.98 ? shadow1(q) : 1.0;
   float nl = dot(n, sunDir.xyz);
   float lit = clamp((nl + wrap) / (1.0 + wrap), 0.0, 1.0);
   float ground = smoothstep(-0.2, 1.6, vI.w);
@@ -223,6 +283,8 @@ void main() {
       float roof = smoothstep(1.39,1.426,vQ.y);
       float bounce = (0.05+0.09*sill) * (1.0-0.69*smoothstep(0.1,0.59,vQ.y));
       power *= (bounce + 0.36*roof*max(-n.y,0.0)) * (1.0-smoothstep(1.421,1.46,vQ.y));
+    } else if (vI.y >= 3.0) {
+      power *= 1.0-smoothstep(1.42,2.60,vQ.y);
     } else if (vI.y >= 2.0 && power > 0.0) {
       // The ground holds the pool below the gate. On the gate itself,
       // light falls away from the nearer of the two paper lanterns.
