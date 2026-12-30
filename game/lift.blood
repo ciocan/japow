@@ -193,11 +193,16 @@ priv fn Game.waits(g: Game, r: Rider) -> u64 {
 priv fn Cable.view_from(l: Cable, gone: f32, steer: f32) -> f32 {
     let start = max(l.in_m() + 3.0 * l.full, l.station + 6.0)
     let open = ramp(start, start + 20.0, min(gone, l.long() - gone))
+    // Look through the aisle between the two facing benches.
+    if l.seat == CABIN {
+        let arc = if steer * l.gauge < 0.0 { 0.06 } else { 2.82 }
+        // Look past the side of the upper station as the car enters.
+        let rear: f32 = if gone > 0.5 * l.long() { 0.55 } else { 0.11 }
+        return -sign(l.gauge) * mix(rear, 3.12, open) + steer * mix(0.10, arc, open)
+    }
     // On a narrow chair the post is closer to the helmet.
     let rear = if l.seat == SINGLE { 0.21 } else if l.seat == PAIR { 0.35 } else { 0.55 }
-    // Keep the lens on the near side of the front cabin post.
-    let arc = if l.seat == CABIN && steer * l.gauge < 0.0 { 0.31 } else { 1.60 }
-    -sign(l.gauge) * mix(rear, 1.94, open) + steer * mix(0.12, arc, open)
+    -sign(l.gauge) * mix(rear, 2.26, open) + steer * mix(0.12, if steer * l.gauge < 0.0 { 1.14 } else { 1.92 }, open)
 }
 
 // The hip is 15.8 cm above the top of the cushion. It stays there

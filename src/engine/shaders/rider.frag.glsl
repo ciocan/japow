@@ -230,7 +230,7 @@ Skin glove(vec3 p, vec3 m) {
   return s;
 }
 
-Skin boot(vec3 p, vec3 m) {
+Skin boot(vec3 p, vec3 m, bool free) {
   float side = p.x < 0.0 ? -1.0 : 1.0, a = 0.26 * side + vH.z;
   vec3 c = p - vec3(0.26 * side, 0.0, 0.0);
   vec3 q = vec3(c.x * cos(a) - c.z * sin(a), c.y, c.z * cos(a) + c.x * sin(a));
@@ -251,6 +251,7 @@ Skin boot(vec3 p, vec3 m) {
   float seam = q.z + 0.11 * q.y - 0.05;
   s.height -= 0.0007 * line(seam, 0.0015);
   s.col *= 1.0 + stitch(seam, q.y - q.z) * 0.95;
+  if (free) return s;
   float ankle = dot(q - vec3(0.0, 0.110, 0.004), vec3(0.0, -0.526, 0.850));
   float toe = q.z + 6.0 * q.x * q.x - 0.123 - 0.46 * (q.y - 0.063);
   bool rear = abs(ankle) < 0.023 && q.z < 0.09;
@@ -350,7 +351,11 @@ void main() {
   else if (piece == 1) s = pants(vQ, m);
   else if (piece == 2) s = head(vQ, m);
   else if (piece == 3) s = glove(vQ, m);
-  else if (piece == 4) s = boot(vQ, m);
+  else if (piece == 4 || piece == 6) s = boot(vQ, m, piece == 6);
+  else if (piece == 7) {
+    vec3 pad = mix(COAL, STEEL, 0.65 * line(vQ.y - 0.054, 0.003));
+    s = Skin(mix(RUST, pad, past(vQ.y - 0.020)), 0.46, 0.36, 0.0, 0.0, 0.0);
+  }
   else s = board(vQ, vH.w);
 
   // Cloth is never flat: creases everywhere, deeper where it is loose, and bunched at a bent joint.

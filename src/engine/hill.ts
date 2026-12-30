@@ -2,8 +2,8 @@
 // trees beyond the few that the module looks after.
 
 import { town } from './houses'
-import { seats, still } from './lift'
-import { type Game, INST, U } from './module'
+import { seats, still, travel } from './lift'
+import { type Game, INST, RIDER_BONES, U } from './module'
 import { Scenery } from './scenery'
 import { resortModule, Workspace } from './resort-module'
 import type { Shape } from './shape'
@@ -39,6 +39,9 @@ export class Hill {
   private readonly corners: WebGLBuffer
   private readonly count: number
   readonly scenery: Scenery
+  readonly passenger = new Float32Array(RIDER_BONES * 12)
+  readonly gear: ReturnType<typeof travel>
+  kit = 0
   private readonly far: WebGLVertexArrayObject
   private readonly peak: { vao: WebGLVertexArrayObject; count: number; x: number; z: number } | null
   private readonly sector: number
@@ -54,6 +57,7 @@ export class Hill {
     private readonly map: Resort,
     private readonly game: Game,
   ) {
+    this.gear = travel(r.body)
     const { kinds, of } = seats(map.lifts)
     // At the start of a beat every lift has the most chairs it can have.
     const capacities = kinds.flatMap(() => [0, 0])
@@ -248,6 +252,15 @@ export class Hill {
       if (counts[k]) this.r.standing(this.buffer, Math.floor(k / 2) * 3 + 1 + (k % 2), first, counts[k])
       first += counts[k]
     }
+  }
+
+  /** Both the rider and the shadow get the same boots. */
+  seat() {
+    this.kit = 0
+    const g = this.game
+    if (g.liftPosition < 0) return
+    this.passenger.set(g.uni.subarray(U.rider, U.rider + this.passenger.length))
+    this.kit = g.onBench(this.passenger)
   }
 
   /** The lifts, and their chairs where the module has them. */

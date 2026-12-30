@@ -3,6 +3,7 @@
 // docs/resorts/rusutsu.md.
 
 import { Workspace } from './resort-module'
+import { RIDER_FLOATS } from './layout.gen'
 import { CABIN, type LiftMap, type Look, type Shed } from './resort'
 import { type Paint, Shape, SNOW, type Triple, up, v } from './shape'
 
@@ -647,7 +648,7 @@ export function places(seat: number, own: boolean): Sitting[] {
   if (!list) {
     const work = bench,
       at = work.reserve(30 * 8),
-      count = work.e.jp_places(bench.e.jp_width(seat), Number(own), at, 30),
+      count = work.e.jp_places(seat, Number(own), at, 30),
       p = new Float64Array(work.buffer, at, 30)
     list = Array.from({ length: count }, (_, i): Sitting => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]])
     benches.set(key, list)
@@ -672,4 +673,31 @@ export function seats(lifts: LiftMap[]) {
     return [chair(W), look.hood === 'none' ? null : bubble(HOODS[look.hood], W + 0.08)]
   })
   return { kinds, of: lifts.map((l) => names.indexOf(name(l))) }
+}
+
+/** The same ranges also work after each model has been simplified.
+ *  Skip a strapped boot at the start for each free one at the end. */
+export function travel({ v, ix }: { v: Float32Array; ix: Uint16Array }) {
+  const first = (after: (part: number, side: number) => boolean) => {
+    let a = 0,
+      b = ix.length / 3
+    while (a < b) {
+      const m = (a + b) >>> 1,
+        i = ix[m * 3] * RIDER_FLOATS
+      if (after(v[i + 6], v[i + 9])) b = m
+      else a = m + 1
+    }
+    return a * 3
+  }
+  const front = first((part, side) => part !== 4 || side < 0.5),
+    body = first((part) => part !== 4),
+    loose = first((part) => part >= 6),
+    both = first((part, side) => part >= 6 && side < 0.5)
+  if (!(front > 0 && body > front && loose > body && both > loose && ix.length > both))
+    throw Error('Missing lift equipment')
+  return [
+    { first: 0, count: loose },
+    { first: front * 2, count: both - front },
+    { first: body * 2, count: ix.length - body },
+  ]
 }

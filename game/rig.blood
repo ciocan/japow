@@ -69,7 +69,7 @@ priv fn tilt(m: M3, a: f32) -> M3 {
 }
 
 /// A frame whose z axis is `ahead` and whose y axis leans toward `hint`.
-priv fn frame_z(ahead: V3, hint: V3) -> M3 {
+pub fn frame_z(ahead: V3, hint: V3) -> M3 {
     let z = ahead.norm()
     let x = hint.cross(z).norm()
     M3 { x, y: z.cross(x), z }
@@ -1053,6 +1053,86 @@ priv fn bone_at(o: u64, bone: f32) -> u64 { o + bone.to_u64() * 12 }
 @inline
 priv fn sided(v: V3, sgn: f32) -> V3 { v3(v.x * sgn, v.y, v.z) }
 
+priv fn put_leg(mut out: [f32], o: u64, k: f32, sgn: f32, hip: V3, knee: Bend, ankle: V3, foot: M3, sole: V3, org: V3) {
+    let leg = joint(sided(HIP, sgn), sided(ANKLE, sgn), THIGH, SHIN, v3(0.42 * sgn, 0.0, 1.0)).side
+    let thigh = turn_onto(frame_y(knee.at.sub(hip), knee.side), frame_y(sided(KNEE.sub(HIP), sgn), leg))
+    let shin = turn_onto(frame_y(ankle.sub(knee.at), knee.side), frame_y(sided(ANKLE.sub(KNEE), sgn), leg))
+    put_bone(mut out, bone_at(o, B_LEG + k * 2.0), thigh, sided(HIP, sgn), hip.sub(org))
+    put_bone(mut out, bone_at(o, B_LEG + 1.0 + k * 2.0), shin, sided(KNEE, sgn), knee.at.sub(org))
+    put_bone(mut out, bone_at(o, B_FOOT + k), foot, v3(STANCE * sgn, 0.0, 0.0), sole.sub(org))
+}
+
+priv fn bone_column(b: [f32], at: u64) -> V3 { v3(b[at], b[at + 4], b[at + 8]) }
+
+priv fn from_bone(b: [f32], i: u64) -> M3 {
+    M3 { x: bone_column(b, i), y: bone_column(b, i + 1), z: bone_column(b, i + 2) }
+}
+
+// The camera frames the actual ends of this board.
+pub fn Game.lift_board(g: Game, m: M3, o: V3, hips: V3, bench: M3, cabin: bool, right: f32, k: f32, own: bool) -> (M3, V3) {
+    let ahead = bench.z
+    // The front boot keeps the board pointing partly up the line.
+    // The tail can drop after the chair clears the platform.
+    let air: f32 = if own {
+        ramp(0.12, 0.60, g.r.p.y - g.ground.height(g.seed, g.r.p.x, g.r.p.z))
+    } else { 0.0 }
+    let tilt_up = 0.18 * air
+    let deck = m.blend(if cabin { bench } else { tilt(twist(bench, -0.89), tilt_up) }, k)
+    let front = hips.madd(bench.x, 0.124).madd(ahead, 0.425).madd(UP, -0.510)
+    let centre = o.madd(m.x, STANCE).mix(front, k).madd(deck.x, -STANCE)
+    if cabin {
+        // Lay the boards flat under each facing bench, one per shelf.
+        let shelf: f32 = if right < -0.1 { 0.10 } else if right > 0.1 { 0.20 } else { 0.0 }
+        centre = o.mix(hips.madd(bench.x, right).madd(UP, shelf - 0.584), k)
+    }
+    (deck, centre)
+}
+
+// Fit the equipment to a copy of the pose. A rider on the same
+// chair sends only the chair number. Keep the riding pose usable
+// for the last sample on snow and the first one back on it.
+@export("jp_lift_kit")
+pub fn lift_kit(g: Game, guest: u32, facing: f32, right: f32, sit: f32, mut bones: [f32]) -> u32 {
+    if bones.len() < RIDER_BONES * 12 { return 0 }
+    let cabin = guest == 2
+    let dir = facing
+    let k = sit
+    if guest == 0 {
+        if g.lift.ride < 0.0 || g.lift.count == 0 { return 0 }
+        cabin = g.lift.all[g.lift.at].seat == CABIN
+        dir = g.r.dir
+        k = ramp(0.0, 0.40, g.lift.seated())
+    }
+    if k <= 0.001 { return 0 }
+    let ahead = v3(sin(dir), 0.0, -cos(dir))
+    let bench = frame_z(ahead, UP)
+    let pelvis = from_bone(bones, 0)
+    let hips = bone_column(bones, 3).add(pelvis.apply(PELVIS))
+    let i = bone_at(0, B_BOARD)
+    let m = from_bone(bones, i)
+    let o = bone_column(bones, i + 3)
+    let (deck, centre) = g.lift_board(m, o, hips, bench, cabin, right, k, guest == 0)
+    for j in 0..2u64 {
+        let sgn: f32 = if j == 0 { 1.0 } else { -1.0 }
+        let boot = deck
+        let sole = centre.madd(deck.x, STANCE)
+        if cabin || j == 1 {
+            let at = hips.madd(bench.x, 0.133 * sgn).madd(ahead, if cabin { 0.438 } else { 0.486 })
+            let down: f32 = if cabin { 0.614 } else { 0.493 }
+            boot = m.blend(twist(bench, -0.17 * sgn), k)
+            sole = o.madd(m.x, STANCE * sgn).mix(at.madd(UP, -down), k)
+        }
+        let ankle = sole.add(twist(boot, DUCK * sgn).apply(v3(0.0, ANKLE.y, ANKLE.z)))
+        let hip = hips.add(pelvis.apply(v3(HIP.x * sgn, HIP.y - PELVIS.y, 0.0)))
+        let old = bone_at(0, B_LEG + 1.0 + 2.0 * j.to_f32())
+        let knee = bone_column(bones, old + 3).add(from_bone(bones, old).apply(sided(KNEE, sgn)))
+        let pole = knee.sub(hip).mix(ahead.madd(UP, 0.95).madd(bench.x, 0.11 * sgn), k)
+        put_leg(mut bones, 0, j.to_f32(), sgn, hip, joint(hip, ankle, THIGH, SHIN, pole), ankle, boot, sole, V3.default())
+    }
+    for j in 0..3u64 { put_bone(mut bones, i + j * 12, deck, V3.default(), centre) }
+    if cabin { 2 } else { 1 }
+}
+
 /// Write the rider's bones at `o`, relative to `org`.
 pub fn Game.pose_rider(g: Game, p: Pose, mut out: [f32], o: u64, org: V3) {
     let r = g.r
@@ -1071,13 +1151,8 @@ pub fn Game.pose_rider(g: Game, p: Pose, mut out: [f32], o: u64, org: V3) {
         let sgn: f32 = if i == 0 { 1.0 } else { -1.0 }
         let k = i.to_f32()
         // The model's own joints, and the way its knees and elbows point.
-        let leg = joint(sided(HIP, sgn), sided(ANKLE, sgn), THIGH, SHIN, v3(0.42 * sgn, 0.0, 1.0)).side
-        let thigh = turn_onto(frame_y(p.knee[i].at.sub(p.hip[i]), p.knee[i].side), frame_y(sided(KNEE.sub(HIP), sgn), leg))
-        let shin = turn_onto(frame_y(p.ankle[i].sub(p.knee[i].at), p.knee[i].side), frame_y(sided(ANKLE.sub(KNEE), sgn), leg))
-        put_bone(mut out, bone_at(o, B_LEG + k * 2.0), thigh, sided(HIP, sgn), p.hip[i].sub(org))
-        put_bone(mut out, bone_at(o, B_LEG + 1.0 + k * 2.0), shin, sided(KNEE, sgn), p.knee[i].at.sub(org))
         let sole = p.o.madd(p.m.x, STANCE * sgn)
-        put_bone(mut out, bone_at(o, B_FOOT + k), p.m, v3(STANCE * sgn, 0.0, 0.0), sole.sub(org))
+        put_leg(mut out, o, k, sgn, p.hip[i], p.knee[i], p.ankle[i], p.m, sole, org)
 
         let elbow = sided(ELBOW, sgn)
         let from = sided(SHOULDER, sgn)

@@ -145,7 +145,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   const { view } = host,
     practice = mode === 'practice',
     test = practice || mode === 'play' || mode === 'old' || mode === 'resort' ? null : new EdgeLog(game, mode)
-  const renderer = new Renderer(view, game)
+  const renderer = new Renderer(view, game, mode === 'resort')
   let overview: Overview | null = null,
     minimap: Minimap | null = null,
     together: Together | null = null

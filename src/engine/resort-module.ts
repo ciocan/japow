@@ -126,7 +126,7 @@ interface Exports {
   jp_send: (s: number, now: number, lift: number, ride: number, every: number, air: number, tumble: number) => number
   jp_departed: (s: number) => number
   jp_width: (seat: number) => number
-  jp_places: (width: number, own: number, out: number, n: number) => number
+  jp_places: (seat: number, own: number, out: number, n: number) => number
   jp_pack: (bones: number, n: number, bytes: number, room: number) => void
   jp_unpack: (bytes: number, n: number, pose: number, room: number) => void
   jp_real: (pose: number, n: number) => number

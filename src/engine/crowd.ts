@@ -2,6 +2,7 @@
 // they are.
 
 import type { Hill } from './hill'
+import { travel } from './lift'
 import { NEIGHBOURS } from './layout.gen'
 import { JACKETS } from './jackets'
 import { OTHER_PUFFS, RIDER_FLOATS, U, type Game } from './module'
@@ -31,7 +32,7 @@ export class Crowd {
   private readonly batch: Float32Array
   private readonly limit: number
   private readonly available: Other[] = []
-  private readonly models: { vao: WebGLVertexArrayObject; count: number }[]
+  private readonly models: { vao: WebGLVertexArrayObject; count: number; gear: ReturnType<typeof travel> }[]
   /** The snow that they throw, as the module writes it. */
   puffs: Float32Array<ArrayBuffer> = new Float32Array(0)
   private readonly snow: { vao: WebGLVertexArrayObject; buffer: WebGLBuffer }
@@ -66,7 +67,8 @@ export class Crowd {
       }, 0)
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer())
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.ix, gl.STATIC_DRAW)
-      return { vao, count: m.ix.length }
+      const gear = travel(m)
+      return { vao, count: gear[0].count, gear }
     })
     this.snow = { vao: gl.createVertexArray(), buffer: gl.createBuffer() }
     gl.bindVertexArray(this.snow.vao)
@@ -112,10 +114,11 @@ export class Crowd {
 
   private send(location: WebGLUniformLocation | null, model: number, n: number) {
     const { gl } = this.r,
-      { vao, count } = this.models[model]
+      { vao, gear } = this.models[Math.floor(model / 3)],
+      { count, first } = gear[model % 3]
     gl.uniform4fv(location, this.batch, 0, n * STRIDE)
     gl.bindVertexArray(vao)
-    gl.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0, n)
+    gl.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, first, n)
     this.r.calls++
     this.r.tris += (count / 3) * n
   }
@@ -127,7 +130,7 @@ export class Crowd {
       location: WebGLUniformLocation | null = null
     for (const d of this.drawn) {
       if (!(shadow ? d.shadow : d.seen)) continue
-      const next = shadow ? Math.max(d.model, 1) : d.model
+      const next = 3 * (shadow ? Math.max(d.model, 1) : d.model) + d.r.kit
       if (!location) location = use(shadow ? 'otherD' : 'other').uBones
       if (n && (model !== next || n === this.limit)) {
         this.send(location, model, n)

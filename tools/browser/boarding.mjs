@@ -102,80 +102,122 @@ async (page) => {
         }
         window.captureStation = frame
       })
-      for (let id = 0; id < count; id++) {
-        await page.evaluate((id) => {
-          const { game: g, renderer: r, step, input, together } = window.japow
-          // Hold the common clock at the same origin for both
-          // mountains. The lift keeps running between pictures.
-          together.before = () => {}
-          const { line, gauge } = g.map.lifts[id]
-          const a = Math.atan2(line.at(-3) - line[0], line[2] - line.at(-1))
-          const x = line[0] + (Math.cos(a) * gauge) / 2,
-            z = line[2] + (Math.sin(a) * gauge) / 2
-          g.startHill(x - 2 * Math.sin(a), z + 2 * Math.cos(a), a)
-          g.setLifts(0, true)
-          r.hill.scenery.reset()
-          const take = input.take
-          const walk = () => {
-            const h = g.hud
-            const d = Math.atan2(x + 24 * Math.sin(a) - h.x, h.z - z + 24 * Math.cos(a)) - h.dir
-            return {
-              steer: Math.max(-1, Math.min(1, Math.atan2(Math.sin(d), Math.cos(d)) * 2)),
-              hold: h.speed > 2.5 ? 2 : 0,
-              flags: 0,
-            }
-          }
-          window.moveChair = (phase) => {
-            const entering = phase === 'board'
-            input.take = entering ? walk : () => ({ steer: 0, hold: 0, flags: 0 })
-            const ride = () => {
-              g.fillHill()
-              const { steer, hold, flags } = input.take()
-              g.frame(1 / 60, steer, hold, flags, r.aspect, r.quality.far, r.quality.detail)
-            }
-            try {
-              if (entering) {
-                for (let i = 0; i < 2400 && (i === 0 || g.hud.chair < 0); i++) ride()
-                if (g.hud.lift !== id) throw Error('wrong lift ' + id)
-              } else if (phase === 'off') {
-                for (let i = 0; i < 2400 && g.hud.chair >= 0; i++) ride()
-                if (g.hud.chair >= 0) throw Error('still on chair')
-              } else {
-                if (phase === 'top') g.skipLift()
-                // Wait for the view to settle after each thumb reversal.
-                const n = { sit: 100, climb: 920, high: 1799, left: 359, right: 359, forward: 359, top: 15, away: 120 }[
-                  phase
-                ]
-                const side = phase === 'left' ? -1 : phase === 'right' ? 1 : 0
-                input.take = () => ({ steer: side, hold: 0, flags: 0 })
-                for (let i = 0; i < n; i++) ride()
+      for (const shared of [false, true])
+        for (let id = 0; id < count; id++) {
+          await page.evaluate(
+            ({ id, shared }) => {
+              const { game: g, renderer: r, step, input, together } = window.japow
+              // Hold the common clock at the same origin for both
+              // mountains. The lift keeps running between pictures.
+              together.before = () => {}
+              const { others } = together
+              together.after = () => {}
+              others.clear()
+              const { line, gauge } = g.map.lifts[id]
+              const a = Math.atan2(line.at(-3) - line[0], line[2] - line.at(-1))
+              const x = line[0] + (Math.cos(a) * gauge) / 2,
+                z = line[2] + (Math.sin(a) * gauge) / 2
+              g.startHill(x - 2 * Math.sin(a), z + 2 * Math.cos(a), a)
+              g.setLifts(0, true)
+              r.hill.scenery.reset()
+              const take = input.take
+              const walk = () => {
+                const h = g.hud
+                const d = Math.atan2(x + 24 * Math.sin(a) - h.x, h.z - z + 24 * Math.cos(a)) - h.dir
+                return {
+                  steer: Math.max(-1, Math.min(1, Math.atan2(Math.sin(d), Math.cos(d)) * 2)),
+                  hold: h.speed > 2.5 ? 2 : 0,
+                  flags: 0,
+                }
               }
-              step(1 / 60)
-              return window.captureStation(g, phase)
-            } finally {
-              input.take = take
-            }
+              window.moveChair = (phase) => {
+                const entering = phase === 'board'
+                input.take = entering ? walk : () => ({ steer: 0, hold: 0, flags: 0 })
+                const ride = () => {
+                  g.fillHill()
+                  const { steer, hold, flags } = input.take()
+                  g.frame(1 / 60, steer, hold, flags, r.aspect, r.quality.far, r.quality.detail)
+                }
+                try {
+                  if (entering) {
+                    for (let i = 0; i < 2400 && (i === 0 || g.hud.chair < 0); i++) ride()
+                    if (g.hud.lift !== id) throw Error('wrong lift ' + id)
+                  } else if (phase === 'off') {
+                    for (let i = 0; i < 2400 && g.hud.chair >= 0; i++) ride()
+                    if (g.hud.chair >= 0) throw Error('still on chair')
+                  } else {
+                    if (phase === 'top') g.skipLift()
+                    // Wait for the view to settle after each thumb reversal.
+                    const n = {
+                      sit: 100,
+                      climb: 920,
+                      high: 1799,
+                      left: 359,
+                      right: 359,
+                      forward: 359,
+                      top: 15,
+                      away: 120,
+                    }[phase]
+                    const side = phase === 'left' ? -1 : phase === 'right' ? 1 : 0
+                    input.take = () => ({ steer: side, hold: 0, flags: 0 })
+                    for (let i = 0; i < n; i++) ride()
+                  }
+                  step(1 / 60)
+                  if (shared) {
+                    const left = 840000,
+                      now = left + g.aboard * 1000
+                    const many = [2, 1, 4, 4, 0][g.map.lifts[id].seat]
+                    const list = Array.from({ length: many }, (_, id) => ({ id, name: '', colour: (id + 1) % 16 }))
+                    if (phase === 'sit')
+                      others.frame(
+                        {
+                          type: 'frame',
+                          time: Math.round(now),
+                          gone: [],
+                          moves: [],
+                          new: list,
+                          chairs: list.map((e) => ({ id: e.id, lift: id, seat: e.id, departed: left })),
+                        },
+                        now,
+                      )
+                    if (g.hud.chair >= 0 && phase !== 'board') {
+                      others.step(now, 16, g.aboard % 84, { lift: id, t: g.aboard })
+                      const present = [...others.all.values()].filter((r) => r.here && r.seated && !r.inside)
+                      if (present.length !== many)
+                        throw Error('wrong count ' + id + ' ' + phase + ' ' + present.length + ' ' + many)
+                    }
+                  }
+                  return window.captureStation(g, phase)
+                } finally {
+                  input.take = take
+                }
+              }
+            },
+            { id, shared },
+          )
+          for (const phase of ['board', 'sit', 'climb', 'high', 'left', 'right', 'forward', 'top', 'off', 'away']) {
+            if (shared && phase === 'top') break
+            const label = 'boarding-' + (shared ? 'full-' : '') + name + '-' + id + '-' + phase + '-' + dims
+            const { seen, full, button, chair, canSkip } = await page.evaluate(
+              (phase) => window.moveChair(phase),
+              phase,
+            )
+            const share = seen.count / Math.max(1, full.count)
+            // The frame and seat can hide part of a boot or jacket.
+            // Hold a tighter limit for the helmet.
+            if (full.count < 64 || share < 0.7) problems.push([label, 'blocked', share])
+            if (!full.head || seen.head < 0.8 * full.head)
+              problems.push([label, 'helmet', seen.head / Math.max(1, full.head)])
+            if (full.hit > 0) problems.push([label, 'button', full.hit])
+            if (canSkip !== button[2] > 0) problems.push([label, 'control', button[2]])
+            if (full.x0 < 2 || full.x1 > width - 2 || full.y0 < 2 || full.y1 > height - 2)
+              problems.push([label, 'cropped'])
+            if (id === 0 || id === 5 || share < 0.7 || full.hit > 0 || seen.head < 0.8 * full.head)
+              await page.screenshot({ path: 'tools/shots/' + label + '.png' })
+            rows.push({ label, name, id, phase, width, height, seen, full, button, chair, share })
+            checked.push(label)
           }
-        }, id)
-        for (const phase of ['board', 'sit', 'climb', 'high', 'left', 'right', 'forward', 'top', 'off', 'away']) {
-          const label = 'boarding-' + name + '-' + id + '-' + phase + '-' + dims
-          const { seen, full, button, chair, canSkip } = await page.evaluate((phase) => window.moveChair(phase), phase)
-          const share = seen.count / Math.max(1, full.count)
-          // The frame and seat can hide part of a boot or jacket.
-          // Hold a tighter limit for the helmet.
-          if (full.count < 64 || share < 0.7) problems.push([label, 'blocked', share])
-          if (!full.head || seen.head < 0.8 * full.head)
-            problems.push([label, 'helmet', seen.head / Math.max(1, full.head)])
-          if (full.hit > 0) problems.push([label, 'button', full.hit])
-          if (canSkip !== button[2] > 0) problems.push([label, 'control', button[2]])
-          if (full.x0 < 2 || full.x1 > width - 2 || full.y0 < 2 || full.y1 > height - 2)
-            problems.push([label, 'cropped'])
-          if (id === 0 || id === 5 || share < 0.7 || full.hit > 0 || seen.head < 0.8 * full.head)
-            await page.screenshot({ path: 'tools/shots/' + label + '.png' })
-          rows.push({ label, name, id, phase, width, height, seen, full, button, chair, share })
-          checked.push(label)
         }
-      }
       console.log(name, dims, checked.length, problems.length)
       await writeFile('boarding.json', JSON.stringify({ rows, problems }) + '\n')
     }

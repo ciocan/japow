@@ -874,6 +874,6 @@ pub fn prop(kind: u32, lod: u32, mut v: [f32], mut ix: [u32], mut sizes: [u32]) 
 
 @export("jp_body")
 pub fn body(who: u32, mut v: [f32], mut ix: [u32], mut sizes: [u32]) {
-    let m = if who == 0 { sculpt_rider() } else { sculpt_fox() }
-    deliver(m.v, m.ix, if who == 0 { RIDER_FLOATS } else { SKIN_FLOATS }, mut v, mut ix, mut sizes)
+    let m = if who == 1 { sculpt_fox() } else { sculpt_rider(who == 2) }
+    deliver(m.v, m.ix, if who == 1 { SKIN_FLOATS } else { RIDER_FLOATS }, mut v, mut ix, mut sizes)
 }

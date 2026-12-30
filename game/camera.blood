@@ -52,16 +52,16 @@ priv fn Camera.follow(mut c: Camera, want: V3, speed: V3, dt: f32, snap: bool) -
 
 // The places that must stay in the picture in a tuck, a flip or a fall.
 // Leave a little more room where the goggles and the ends of the deck sit.
-priv fn Camera.compose(c: Camera, pose: Pose, rail: f32, aspect: f32) -> V3 {
+priv fn Camera.compose(c: Camera, pose: Pose, rail: f32, aspect: f32, deck: M3, board: V3) -> V3 {
     let right = rotate(c.f.cross(UP).norm(), c.f, c.roll)
     let up = right.cross(c.f)
     let left: f32 = 0.0
     let across: f32 = 0.0
     let top: f32 = 0.0
     let bottom: f32 = 0.0
-    let ends = pose.m.x.mul(BOARD_LONG)
+    let ends = deck.x.mul(BOARD_LONG)
     let helmet = pose.neck.madd(pose.head.y, 0.14)
-    for pt in [pose.o.add(ends), pose.o.sub(ends), pose.hips, helmet] {
+    for pt in [board.add(ends), board.sub(ends), pose.hips, helmet] {
         let d = pt.sub(c.p)
         let z = max(d.dot(c.f), 0.1)
         let x = d.dot(right) / z
@@ -195,7 +195,10 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
     c.ridge += (ridge - c.ridge) * glide(snap, dt, if ridge > c.ridge { 8.0 } else { 3.2 })
     high += c.ridge
     // On a chair the ground is far below, so the view keeps to the chair: over its back, looking on past the rider.
-    if g.hill() && g.lift.ride >= 0.0 { high = mix(high, c.y + 1.68, chair) }
+    if g.hill() && g.lift.ride >= 0.0 {
+        let over = if g.lift.all[g.lift.at].seat == CABIN { 2.24 } else { 1.68 }
+        high = mix(high, c.y + over, chair)
+    }
     c.back.y += (high - c.y - c.back.y) * glide(snap, dt, 7.0)
     p.y = max(c.y + c.back.y, ground + 0.75)
 
@@ -216,7 +219,7 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
         look = look.madd(across, -0.84 * far * c.tall * aspect * ramp(1.0, 1.5, aspect))
     }
     look.y -= 2.15 * rail + 1.80 * rise + 0.4 * c.ridge
-    if chair > 0.0 { look = look.mix(v3(0.0, 0.69, 0.0), chair) }
+    if chair > 0.0 { look = look.mix(v3(0.0, 0.60, 0.0), ramp(0.0, 0.74, chair)) }
     c.aim = c.aim.mix(look, glide(snap, dt, if g.mode == OVER { 3.2 } else { 6.5 }))
     let aim = c.aim
     // Letting go of the carving view all at once would be a cut.
@@ -263,7 +266,14 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
     c.roll += ((clamp(r.lean * 0.13, -0.132, 0.132) + tip) * (1.0 - c.orbit) - c.roll) * glide(snap, dt, 4.5)
     let before = c.f
     c.f = c.f.mix(eye.sub(p).norm(), glide(cut, dt, 28.0)).norm()
-    if g.mode != TITLE { c.f = c.compose(pose, rail, aspect) }
+    if g.mode != TITLE {
+        if chair > 0.0 {
+            let cabin = g.lift.all[g.lift.at].seat == CABIN
+            let bench = frame_z(v3(sin(r.dir), 0.0, -cos(r.dir)), UP)
+            let (deck, board) = g.lift_board(pose.m, pose.o, pose.hips, bench, cabin, 0.0, ramp(0.0, 0.40, chair), true)
+            c.f = c.compose(pose, rail, aspect, deck, board)
+        } else { c.f = c.compose(pose, rail, aspect, pose.m, pose.o) }
+    }
     if !cut {
         // One radian a second through a landing. Let the lens follow a faster fall.
         let reach = (if g.run() && g.mode == RIDING && r.tumble <= 0.0 { 1.0 } else { 2.15 }) * dt

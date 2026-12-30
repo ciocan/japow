@@ -91,6 +91,7 @@ export class Renderer {
   constructor(
     readonly canvas: HTMLCanvasElement,
     private readonly game: Game,
+    lifts = false,
   ) {
     const gl = canvas.getContext('webgl2', {
       alpha: false,
@@ -105,7 +106,7 @@ export class Renderer {
     this.textures(game)
     this.programs()
     this.terrain()
-    this.models(game)
+    this.models(game, lifts)
     this.settings = game.reserve(9 * 8)
     this.drift = game.reserve(game.e.jp_drift_size())
     this.resize()
@@ -296,7 +297,7 @@ export class Renderer {
     this.fitted = changed
   }
 
-  private models(game: Game) {
+  private models(game: Game, lifts: boolean) {
     const gl = this.gl
     this.instV = this.buffer(gl.ARRAY_BUFFER, INST_MAX * INSTANCE_BYTES)
     this.puffV = this.buffer(gl.ARRAY_BUFFER, PUFFS * 48)
@@ -328,7 +329,7 @@ export class Renderer {
       }
     }
     this.bodies = ([0, 1] as const).map((who) => {
-      const m = game.body(who),
+      const m = game.body(!who && lifts ? 2 : who),
         floats = who === 0 ? RIDER_FLOATS : 13
       const vao = gl.createVertexArray()
       gl.bindVertexArray(vao)
@@ -457,9 +458,14 @@ export class Renderer {
   private drawRider(name: string, game: Game) {
     const gl = this.gl,
       u = this.use(name)
-    gl.uniform4fv(u.uBones, game.uni, U.rider, RIDER_BONES * 12)
+    const hill = this.hill
+    if (hill?.kit) gl.uniform4fv(u.uBones, hill.passenger)
+    else gl.uniform4fv(u.uBones, game.uni, U.rider, RIDER_BONES * 12)
     gl.bindVertexArray(this.bodies[0].vao)
-    this.elements(this.bodies[0].count)
+    if (hill) {
+      const { count, first } = hill.gear[hill.kit]
+      this.elements(count, first)
+    } else this.elements(this.bodies[0].count)
   }
 
   private drawFox(name: string, game: Game) {
@@ -494,6 +500,7 @@ export class Renderer {
       game.patch.byteLength / 8,
     )
     this.freshEye = false
+    this.hill?.seat()
     this.hill?.scenery.look(f)
     this.crowd?.gather(game)
 
@@ -636,6 +643,7 @@ export class Renderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.film.target)
     gl.viewport(0, 0, this.canvas.width, this.canvas.height)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+    hill.seat()
     hill.scenery.look(game.uni)
     hill.behind(this.use)
     this.drawRider('rider', game)

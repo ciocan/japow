@@ -146,7 +146,8 @@ priv fn field(what: u32, p: V3) -> Near {
         P_PANTS => Near { d: pants_field(p), part: .None },
         P_HEAD => Near { d: head_field(p), part: .None },
         P_GLOVE => Near { d: glove_field(p), part: .None },
-        _ => Near { d: boot_field(p), part: .None },
+        P_FOLD => Near { d: folded_field(p), part: .None },
+        _ => Near { d: boot_field(p, what == P_SHOE), part: .None },
     }
 }
 

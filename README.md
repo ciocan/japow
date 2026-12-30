@@ -50,7 +50,7 @@ The rules and the reasons for them are in [docs/game-design.md](docs/game-design
 
 ### Real mountains
 
-`/rusutsu` is a real place: all three mountains of [Rusutsu](docs/resorts/rusutsu.md), with their fourteen chairlifts and four gondolas to take you back up. `/hirafu` is [Grand Hirafu](docs/resorts/hirafu.md) in Niseko, with seven chairlifts and two gondolas. Each opens on the resort from above. Click any place or name to ride from there, and press O to come back to it. The home page leads to both through `/resorts`. Pull the left thumb down, or hold the down arrow, to brake. There is no score, and falls get back up. To take a lift, ride slowly into the queue at the bottom, facing the way the chairs leave. The rider skates out at the top. Steer or brake to join another queue.
+`/rusutsu` is a real place: all three mountains of [Rusutsu](docs/resorts/rusutsu.md), with their fourteen chairlifts and four gondolas to take you back up. `/hirafu` is [Grand Hirafu](docs/resorts/hirafu.md) in Niseko, with seven chairlifts and two gondolas. Each opens on the resort from above. Click any place or name to ride from there, and press O to come back to it. The home page leads to both through `/resorts`. Pull the left thumb down, or hold the down arrow, to brake. There is no score, and falls get back up. Pick a lift name in the view from above to start at its queue. To reach a lift on the board, ride slowly into the queue at the bottom, facing the way the chairs leave. The rider skates out at the top. Steer or brake to join another queue.
 
 The small map in the corner shows where you are, with north up. The map button or Tab goes from 300 m across to 620 m, to the whole mountain, and then off. The mountain button or O stops the ride and shows the mountain from above, with the names of the pistes. The arrows turn it, + and - zoom, W, A, S and D move across it, and Esc goes back.
 
@@ -181,9 +181,10 @@ Tests that need long rides use `PRACTICE` mode, where fences do not stop the rid
 - `tests/records.test.ts` checks the best scores, the daily mountain, the words on the end screen and that the coach says one thing at a time.
 - `tests/sound.test.ts` compares the valley reverb with its original envelope at three sample rates.
 - `tests/replay.test.ts` plays 32 runs the way the page does, by thumb and by keys at four frame rates. It fails if riding a recording again gives another score.
+- `tests/passengers.test.ts` checks the boots, boards and room on a shared lift. `tests/lift-kit.test.ts` checks which boots and bindings each model draws.
 - `tests/platform.test.ts` measures the step onto and off each lift, the bends at the ends, the clearance of each side and the height of the wheels on every tower. It checks a transfer after the gondola and a ride past the same queue.
 - `tests/bench.test.ts` follows the rider onto the cushion of each chair or cabin. It checks where the hands, knees and hips come to rest, the length of the legs and the speed of the change.
-- `node tools/browser/smoke.mjs boarding` looks at ten points on every lift at five sizes. It measures the rider and the helmet with and without the chair, checks the skip button and saves the views.
+- `node tools/browser/smoke.mjs boarding` looks at ten points on every lift at five sizes. It repeats seven of them with other riders on the lift. It measures the rider and the helmet with and without the chair, checks the skip button and saves the views.
 - `bun tools/browser/lift-views.ts` follows every lift at five sizes. It checks both tips, the helmet, the height of the camera and how fast the view turns and moves. It rides all the way at 30 Hz and skips at 60 and 120 Hz.
 - `tests/resort.test.ts` checks the map of the real mountain against published figures, then rides it: braking on the steep, skating on the flat, the edge of the map and the lift. It skips itself without the map.
 - `tests/wire.test.ts` reads every example out of `live/PROTOCOL.md`. It fails if the page and the live server no longer speak the same language.

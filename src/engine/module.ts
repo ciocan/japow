@@ -161,6 +161,7 @@ interface Exports {
   jp_hill_trees: (state: number, list: number, n: number) => void
   jp_hill_lift: (state: number, which: number, line: number, n: number, about: number, m: number) => void
   jp_chairs: (state: number, which: number, clock: number, ride: number, both: number, at: number, n: number) => number
+  jp_lift_kit: (state: number, guest: number, dir: number, right: number, sit: number, to: number, n: number) => number
   jp_aboard: (state: number) => number
   jp_riding: (state: number, which: number, t: number, more: number, at: number, n: number) => number
   jp_hill_skip: (state: number) => void
@@ -432,6 +433,15 @@ export class Game {
     return this.stage.subarray(0, n)
   }
 
+  /** Fit the loose boots once per frame. The riding pose stays intact. */
+  onBench(bones: Float32Array, guest = 0, dir = 0, right = 0, sit = 1) {
+    const { stage } = this
+    stage.set(bones)
+    const kit = this.e.jp_lift_kit(this.state, guest, dir, right, sit, stage.byteOffset, bones.length)
+    if (kit) bones.set(stage.subarray(0, bones.length))
+    return kit
+  }
+
   get aboard() {
     return this.e.jp_aboard(this.state)
   }
@@ -660,8 +670,8 @@ export class Game {
     return this.model((...out) => this.e.jp_prop(kind, lod, ...out), 10)
   }
   /** 0 is the rider and 1 the fox. */
-  body(who: 0 | 1) {
-    return this.model((...out) => this.e.jp_body(who, ...out), who === 0 ? RIDER_FLOATS : 13)
+  body(who: 0 | 1 | 2) {
+    return this.model((...out) => this.e.jp_body(who, ...out), who === 1 ? 13 : RIDER_FLOATS)
   }
 
   /** Replace the boots and deck only. The stock mesh stays available for a reset. */
