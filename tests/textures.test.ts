@@ -76,3 +76,43 @@ test('the drawn patch and tracks follow turns, jumps, texture wraps and new star
   expect(shifted).toBeGreaterThan(0)
   expect(resets).toBe(2)
 })
+
+test('falling snow holds still on pause and follows elapsed time across displays', async () => {
+  const g = await loadGame()
+  const drift = g.reserve(g.e.jp_drift_size())
+  start(g, 4242, PRACTICE + RUN)
+  g.frame(1 / 60, 0, 0, 0, 0.46, 300, 1)
+  const { uni, draws, picture } = g
+  const pictureAt = (dt: number, x: number, cut = 0) => {
+    uni[U.eye] = x
+    g.e.jp_picture(
+      drift,
+      uni.byteOffset,
+      uni.length,
+      draws.byteOffset,
+      draws.length,
+      dt,
+      cut,
+      1,
+      picture.byteOffset,
+      PICTURE,
+      g.patch.byteOffset,
+      g.patch.byteLength / 8,
+    )
+    return [...picture.subarray(PIC.cam, PIC.rush + 3)]
+  }
+  const moving = (hz: number) => {
+    pictureAt(0, 0, 1)
+    for (let i = 1; i < hz / 6; i++) pictureAt(1 / hz, (i * 12) / hz)
+    return pictureAt(1 / hz, 2)
+  }
+  const a = moving(60)
+  for (let i = 0; i < 10; i++) expect(pictureAt(0, 2)).toEqual(a)
+  // 12 m/s for a sixth of a second. Only the velocity affects the streak.
+  const b = moving(120)
+  for (let i = 3; i < 6; i++) expect(b[i]).toBeCloseTo(a[i], 5)
+  // A cut resets the previous camera velocity even when there was no time to advance.
+  const c = pictureAt(0, 500, 1)
+  expect(c.slice(3)).toEqual([0, 0, 0])
+  expect(pictureAt(0, 500)).toEqual(c)
+})

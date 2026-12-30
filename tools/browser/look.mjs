@@ -71,6 +71,8 @@ async (page) => {
           const shown = pixels(),
             png = canvas.toDataURL()
           const { tris, calls } = r
+          r.draw(g, 0)
+          if (canvas.toDataURL() !== png) throw Error('Paused frame changed')
           const rider = r.drawRider
           try {
             r.drawRider = (pass, game) => {

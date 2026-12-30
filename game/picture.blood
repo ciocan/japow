@@ -120,12 +120,15 @@ priv fn aim_shadow(f: [f32], mut out: [f32]) {
 priv fn snowfall(mut m: Drift, f: [f32], dt: f64, cut: u32, mut out: [f32]) {
     let box = [18.0f64, 12.0, 18.0]
     let wind = [1.1f64, -1.5, 0.6]
+    // Close 30% of the gap in 1/60 s. A paused redraw carries the same streak.
+    let follow = 1.0 - std.f64.exp(-21.4004966 * dt)
     for i in 0..3u64 {
         let at = f[U_ORG+i].to_f64() + f[U_EYE+i].to_f64()
         let speed = if cut != 0 { 0.0 } else { (at-m.eye[i])/std.num.max(dt,0.004) }
         m.eye[i] = at
         m.blow[i] += wind[i]*dt
-        m.rush[i] += ((wind[i]-std.num.clamp(speed,-45.0,45.0))*0.011-m.rush[i])*0.3
+        if cut != 0 { m.rush[i] = 0.0 }
+        m.rush[i] += ((wind[i]-std.num.clamp(speed,-45.0,45.0))*0.011-m.rush[i])*follow
         let c = (at-m.blow[i])/box[i]
         out[PIC_CAM+i] = (c-std.f64.floor(c)).to_f32()
         out[PIC_RUSH+i] = m.rush[i].to_f32()
