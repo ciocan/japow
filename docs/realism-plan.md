@@ -44,6 +44,14 @@ Reproduce the 54 steering trials with `bun tools/browser/turns.ts "$OUT/original
 
 Compare the same recording with the original rig. Follow the glove gap, elbow separation, pelvis height, head travel and joint speed across the whole turn. Check the original and held-out lines for floating, sliding boots, snapping wrists, forced hand contact and an obscured exit. Keep `r.laid`, `r.squat`, control response, edge limit and random draws unchanged. Require exact replay parity before moving on.
 
+#### Recheck the Japanese carving position before the final comparisons
+
+Radu asked for another pass after seeing the rider in the game. Keep this item open until the position reads correctly from the chase camera and from beside the board.
+
+- Compare the first ten seconds of the [Japanese duck carving lesson](https://www.youtube.com/shorts/kCKRg9C8apQ) with the linked turns at [1:20 in the opening film](https://www.youtube.com/watch?v=JiyfWLDrad8&t=80s). Check the other films in the [Carvers Connection discussion](https://carversconnection.com/community/videos/japanese-style-carving/) for differences in stance and timing. Keep the duck stance distinct from a forward stance and a laid-out turn.
+- Follow both knees, the path of the hips along and across the board, the chest, gaze and inside glove. Check entry, pressure through the arc, release and the next edge on the heel and toe sides. Use the [five elements](https://www.ykhokkaido.com/en/blog/carving-lab-09-carving-fundamentals-five-elements/) to separate pressure, edging, rotation, lean and angulation. A hand may brush the snow when the body is low enough.
+- Show a failing case in the current rig. Compare the same input before and after in Blood. Include short and long turns, regular and switch, both bindings, a slow traverse and a skid. Keep the boots planted, the knees apart and the exit visible. Repeat the contact, joint, replay and phone checks in the final light.
+
 ### 3. Prove the modeling workflow
 
 Pin [Bloodshot](https://github.com/anomalyco/bloodshot) in a separate workspace. Read its own skill and check its toolchain against `package.blood`. At review it pinned Blood 0.0.23 and Japow pinned 0.0.25. Keep the renderer and any high-resolution assets used as references out of game downloads.
