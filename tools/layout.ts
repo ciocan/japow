@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 export function layout() {
   const values: Record<string, number> = {}
   const files = [
+    'motion',
     'picture',
     'sound',
     'mix',
@@ -48,6 +49,8 @@ export function layout() {
     'COURSE',
     'RUN',
     'RESORT',
+    'TRAINING',
+    'MOTION',
     'MOVE',
     'DAY_S',
     'JUMP',
@@ -102,7 +105,7 @@ export function layout() {
     'SPRAY',
   ])
     lines.push(`export const ${name} = ${take(name)}`)
-  for (const prefix of ['U', 'D', 'PIC', 'SCREEN', 'CAN']) {
+  for (const prefix of ['U', 'D', 'PIC', 'SCREEN', 'CAN', 'M']) {
     lines.push('', `export const ${prefix} = {`)
     for (const key of Object.keys(values).filter((k) => k.startsWith(prefix + '_')))
       lines.push(`  ${key.slice(prefix.length + 1).toLowerCase()}: ${take(key)},`)

@@ -14,6 +14,8 @@ pub const LAB: u32 = 8
 pub const COURSE: u32 = 16
 /// And for step 3, the whole run: eight chunks in waves, with jumps.
 pub const RUN: u32 = 32
+/// Local practice with its own physics. RIDING still has fences and falls. PRACTICE can collect long traces.
+pub const TRAINING: u32 = 128
 
 // What ended a run.
 pub const WASHED: u32 = 1       // held a deep lean through a skid
@@ -192,6 +194,7 @@ pub struct Game {
     seed: i32
     rng: u32
     mode: u32
+    training: bool
     time: f32
     clock: f32          // seconds in this mode
     steer: f32          // -1..1 from the player

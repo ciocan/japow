@@ -51,6 +51,7 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
     g.rng = seed | 1
     if (mode & RESORT) != 0 { g.seed = HILL_SEED }
     g.mode = mode & 7
+    g.training = (mode & TRAINING) != 0
     g.time = 0.0
     g.clock = 0.0
     g.steer = 0.0
@@ -223,7 +224,13 @@ pub fn step(
     mut g: Game, mut px: [f32], dt: f64, steer: f64, hold: u32, flags: u32, aspect: f32, far: f32, detail: f32,
     mut uni: [f32], mut inst: [f32], mut puffs: [f32], mut patch: [f32], mut draws: [i32], mut r: Recording,
 ) {
-    capture(mut r, dt, steer, hold, flags)
+    if g.training {
+        // Keep the same input rounding. No part of this run belongs on the leaderboard.
+        write_move(mut r.rounded, dt, steer, hold, flags)
+        r.frames = MAX_FRAMES + 1
+    } else {
+        capture(mut r, dt, steer, hold, flags)
+    }
     frame(mut g, mut px, r.rounded[1].to_f32(), r.rounded[2].to_f32(), hold.to_f32(), flags, aspect, far, detail,
         mut uni, mut inst, mut puffs, mut patch, mut draws)
 }
@@ -238,6 +245,10 @@ const MOVE: u64 = 4
 @export("jp_replay")
 pub fn replay(mut g: Game, mut px: [f32], mut stage: [f32], seed: u32, mode: u32, moves: [u8], mut out: [f32]) -> u32 {
     if px.len() < (TRAIL_N * TRAIL_N * 2).to_u64() || stage.len() < STRIP_FLOATS * 2 || out.len() < 5 { return 0 }
+    if (mode & TRAINING) != 0 {
+        for i in 0..5u64 { out[i] = 0.0 }
+        return 0
+    }
     start(mut g, seed, mode)
     for _ in 0..4000u32 { if initial(mut g, mut stage) == -2 { break } }
     let n = moves.len() / MOVE

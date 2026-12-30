@@ -5,6 +5,7 @@ import {
   DRAWS,
   INST,
   INST_MAX,
+  MOTION,
   MOVE,
   OTHER_PUFFS,
   PATCH_FLOATS,
@@ -148,6 +149,7 @@ interface Exports {
     n: number,
   ) => number
   jp_state_size: () => number
+  jp_motion: (state: number, out: number, count: number) => void
   jp_start: (state: number, seed: number, mode: number) => void
   jp_guide: (state: number) => number
   jp_aim: (state: number, ahead: number, risky: number) => number
@@ -263,6 +265,7 @@ export class Game {
   readonly e: Exports
   private readonly at = {} as Record<BufferName, number>
   private readonly state: number
+  private probe = 0
   private seen?: ArrayBuffer
   private layers: number[] = [] // the map of a resort in the module's memory: where each layer is and its length
   private about = 0
@@ -329,6 +332,13 @@ export class Game {
   start(seed: number, mode: number) {
     this.e.jp_start(this.state, seed, mode)
   }
+  /** A test can sample forces without changing the frame layout. Valid until the next sample or memory growth. */
+  motion() {
+    this.probe ||= this.reserve(4 * MOTION)
+    this.e.jp_motion(this.state, this.probe, MOTION)
+    return new Float32Array(this.e.memory.buffer, this.probe, MOTION)
+  }
+
   guide() {
     return this.e.jp_guide(this.state)
   }

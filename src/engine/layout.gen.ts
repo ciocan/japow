@@ -7,6 +7,8 @@ export const LAB = 8
 export const COURSE = 16
 export const RUN = 32
 export const RESORT = 64
+export const TRAINING = 128
+export const MOTION = 28
 export const MOVE = 4
 export const DAY_S = 84
 export const JUMP = 1
@@ -122,4 +124,35 @@ export const CAN = {
   look: 16,
   drop: 32,
   join: 64,
+} as const
+
+export const M = {
+  x: 0,
+  y: 1,
+  z: 2,
+  vx: 3,
+  vy: 4,
+  vz: 5,
+  nx: 6,
+  ny: 7,
+  nz: 8,
+  terrain: 9,
+  heading: 10,
+  lean: 11,
+  tilt: 12,
+  speed: 13,
+  slip: 14,
+  push: 15,
+  spin_rate: 16,
+  flip_rate: 17,
+  squat: 18,
+  wear: 19,
+  air: 20,
+  firm: 21,
+  kinetic: 22,
+  potential: 23,
+  nose: 24,
+  front: 25,
+  rear: 26,
+  tail: 27,
 } as const

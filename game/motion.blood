@@ -1,0 +1,78 @@
+namespace japow
+
+// An optional readout for recorded runs. No extra work in a frame on the page.
+// Metres, seconds, radians and energy per kg. Push is acceleration, not a number of g.
+const M_X: u64 = 0
+const M_Y: u64 = 1
+const M_Z: u64 = 2
+const M_VX: u64 = 3
+const M_VY: u64 = 4
+const M_VZ: u64 = 5
+const M_NX: u64 = 6
+const M_NY: u64 = 7
+const M_NZ: u64 = 8
+const M_TERRAIN: u64 = 9
+const M_HEADING: u64 = 10
+const M_LEAN: u64 = 11
+const M_TILT: u64 = 12
+const M_SPEED: u64 = 13
+const M_SLIP: u64 = 14
+const M_PUSH: u64 = 15
+const M_SPIN_RATE: u64 = 16
+const M_FLIP_RATE: u64 = 17
+const M_SQUAT: u64 = 18
+const M_WEAR: u64 = 19
+const M_AIR: u64 = 20
+const M_FIRM: u64 = 21
+const M_KINETIC: u64 = 22
+const M_POTENTIAL: u64 = 23
+const M_NOSE: u64 = 24
+const M_FRONT: u64 = 25
+const M_REAR: u64 = 26
+const M_TAIL: u64 = 27
+pub const MOTION: u64 = 28
+
+// Centreline height before the two end bones bend the deck. Check the lowest
+// part of the rendered board separately in tests/contact.test.ts.
+priv fn Game.clearance(g: Game, board: Stance, along: f32) -> f32 {
+    let q = board.o.madd(board.m.x,along).madd(board.m.y,board_rise(along)-0.0115)
+    q.y - g.ground.height(g.seed, q.x, q.z)
+}
+
+@export("jp_motion")
+pub fn motion(g: Game, mut out: [f32]) {
+    if out.len() < MOTION { return }
+    let r = g.r
+    let spot = g.ground.spot(g.seed,r.p.x,r.p.z)
+    let n = v3(-spot.dx,1.0,-spot.dz).norm()
+    let side = v3(sin(r.dir),0.0,-cos(r.dir)).cross(n).norm()
+    let board = stance(r,g.body)
+    out[M_X] = r.p.x
+    out[M_Y] = r.p.y
+    out[M_Z] = r.p.z
+    out[M_VX] = r.v.x
+    out[M_VY] = r.v.y
+    out[M_VZ] = r.v.z
+    out[M_NX] = n.x
+    out[M_NY] = n.y
+    out[M_NZ] = n.z
+    out[M_TERRAIN] = spot.h
+    out[M_HEADING] = r.dir
+    out[M_LEAN] = r.lean
+    out[M_TILT] = std.f32.atan2(board.m.y.dot(side),board.m.y.dot(n))
+    out[M_SPEED] = r.v.len()
+    out[M_SLIP] = r.v.dot(side)
+    out[M_PUSH] = r.push
+    out[M_SPIN_RATE] = r.spin_v
+    out[M_FLIP_RATE] = r.flip_v
+    out[M_SQUAT] = r.squat
+    out[M_WEAR] = r.wear
+    out[M_AIR] = r.air
+    out[M_FIRM] = r.groom
+    out[M_KINETIC] = 0.5 * r.v.dot(r.v)
+    out[M_POTENTIAL] = G * r.p.y
+    out[M_NOSE] = g.clearance(board,0.555)
+    out[M_FRONT] = g.clearance(board,0.26)
+    out[M_REAR] = g.clearance(board,-0.26)
+    out[M_TAIL] = g.clearance(board,-0.555)
+}
