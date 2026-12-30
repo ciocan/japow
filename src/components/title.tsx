@@ -1,10 +1,18 @@
 import { Link } from '@tanstack/react-router'
-import { useState, type ReactNode, type Ref } from 'react'
+import { lazy, Suspense, useState, type ReactNode, type Ref } from 'react'
 import { RAIL_LINE } from '../engine/module'
-import { OPENINGS, RULES, type Mode } from '../engine/mode'
+import { OPENINGS, RULES, type Setup, type Mode } from '../engine/mode'
 import { dayName, type Records } from '../engine/records'
 import { BigButton } from './big-button'
 import { SMALL } from './small-button'
+
+const Equipment = lazy(() => import('./equipment'))
+
+const loading = (
+  <button type="button" disabled className={`${SMALL} w-[142px] max-[350px]:w-[128px]`}>
+    Setup
+  </button>
+)
 
 const GLOW =
   '[filter:drop-shadow(0_0_1.4px_var(--color-ai))_drop-shadow(0_0_1.4px_var(--color-ai))_drop-shadow(0_0_1.4px_var(--color-ai))]'
@@ -30,6 +38,8 @@ interface Props {
   onGo: () => void
   onDaily: () => void
   onOpening: (index: number) => void
+  onFit: (setup: Setup) => void
+  active: boolean
 }
 
 const CHOICE = `${SMALL} min-w-[158px] text-center max-[350px]:min-w-0 max-[350px]:px-3.5 max-[350px]:text-[15px]`,
@@ -49,7 +59,7 @@ function Daily({ records, day, onDaily }: Pick<Props, 'records' | 'day' | 'onDai
 }
 
 /** The way in: the logo, how to play, and a button or two. The mountain is already moving behind it. */
-export function Title({ logo, mode, records, day, onGo, onDaily, onOpening }: Props) {
+export function Title({ logo, mode, records, day, onGo, onDaily, onOpening, onFit, active }: Props) {
   const [opening, setOpening] = useState(0)
   const rail = mode === 'practice' && OPENINGS[opening].flag === RAIL_LINE
   return (
@@ -115,32 +125,37 @@ export function Title({ logo, mode, records, day, onGo, onDaily, onOpening }: Pr
             Drop in
           </BigButton>
           {mode === 'practice' && (
-            <label className="pointer-events-auto relative block">
-              <span className="sr-only">Where to start</span>
-              <select
-                id="opening"
-                className={`${SMALL} min-h-12 min-w-[228px] appearance-none pr-10 pl-5 text-center`}
-                value={opening}
-                onChange={(e) => {
-                  const i = e.currentTarget.selectedIndex
-                  setOpening(i)
-                  onOpening(i)
-                }}
-              >
-                {OPENINGS.map(({ title, flag }, i) => (
-                  <option value={i} key={flag}>
-                    {title}
-                  </option>
-                ))}
-              </select>
-              <svg
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-                className="pointer-events-none absolute top-3 right-4 size-6 fill-none stroke-shu stroke-[3.5] [stroke-linecap:round] [stroke-linejoin:round]"
-              >
-                <path d="m6 9 6 6 6-6" />
-              </svg>
-            </label>
+            <div className="flex items-stretch gap-3 max-[350px]:gap-2">
+              <label className="pointer-events-auto relative block">
+                <span className="sr-only">Where to start</span>
+                <select
+                  id="opening"
+                  className={`${SMALL} h-[54px] w-[164px] appearance-none pr-8 pl-2 text-center max-[350px]:w-[150px] max-[350px]:text-[16px]`}
+                  value={opening}
+                  onChange={(e) => {
+                    const i = e.currentTarget.selectedIndex
+                    setOpening(i)
+                    onOpening(i)
+                  }}
+                >
+                  {OPENINGS.map(({ title, flag }, i) => (
+                    <option value={i} key={flag}>
+                      {title}
+                    </option>
+                  ))}
+                </select>
+                <svg
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-[15px] right-2 size-6 fill-none stroke-shu stroke-[3.5] [stroke-linecap:round] [stroke-linejoin:round]"
+                >
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </label>
+              <Suspense fallback={loading}>
+                <Equipment onFit={onFit} active={active} />
+              </Suspense>
+            </div>
           )}
           {mode === 'play' && (
             <div className="flex items-stretch gap-3">

@@ -12,6 +12,9 @@ _Avoid_: Game, round, level
 An unranked run on the same mountain each time. Real falls end the run. The score stays on the screen and leaves no record.
 _Avoid_: Tutorial, sandbox
 
+**Board setup**:
+The board, lead foot and stance for practice. A twin rides either end first. A powder board has a wide nose and the bindings further back. A duck stance points both feet out. A forward stance points both toward the nose.
+
 **Resort**:
 A real mountain that the game rides from survey data, such as Mount Isola at Rusutsu. It has no score and no end.
 _Avoid_: Level, map (that is the file it is made from)

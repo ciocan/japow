@@ -214,6 +214,8 @@ export function Japow({ real }: { real?: Place }) {
         day={screen === 'loading' ? null : today()}
         onGo={ride}
         onOpening={(i) => controls.current?.opening(i)}
+        onFit={(setup) => controls.current?.fit(setup)}
+        active={screen === 'title'}
         onDaily={() => choose(true)}
       />
       {mode === 'resort' && (

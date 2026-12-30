@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { Coach, LESSONS } from '../src/engine/coach'
-import { readMode, RULES } from '../src/engine/mode'
-import { FALL, RUN, TRAINING, type Readout } from '../src/engine/module'
+import { equipment, OPENINGS, POWDER_BOARD, readMode, RULES } from '../src/engine/mode'
+import { FALL, FORWARD_STANCE, RIGHT_FOOT, RUN, TRAINING, type Readout } from '../src/engine/module'
 import {
   boast,
   dailySeed,
@@ -25,6 +25,22 @@ const ride = (over: Partial<Run> = {}): Run => ({
   flock: 2,
   day: null,
   ...over,
+})
+
+test('a change of board, foot or stance leaves the opening and rules alone', () => {
+  const starts = new Set<number>()
+  for (const { flag } of OPENINGS) {
+    for (let i = 0; i < 8; i++) {
+      const flags = equipment({ right: !!(i & 1), forward: !!(i & 2), powder: !!(i & 4) })
+      expect(flags & RIGHT_FOOT).toBe(i & 1 ? RIGHT_FOOT : 0)
+      expect(flags & FORWARD_STANCE).toBe(i & 2 ? FORWARD_STANCE : 0)
+      expect(flags & POWDER_BOARD).toBe(i & 4 ? POWDER_BOARD : 0)
+      const mode = RULES.practice.flag + flag
+      expect(flags & mode).toBe(0)
+      starts.add(flags + mode)
+    }
+  }
+  expect(starts.size).toBe(8 * OPENINGS.length)
 })
 
 test('the address picks the game', () => {

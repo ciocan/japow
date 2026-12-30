@@ -13,7 +13,13 @@ Positions are in metres, time in seconds and angles in radians. A positive turn 
 - `push` is the signal used by the pose. In the original ride it can go negative to hold the board down on a roll. `normal` measures available compressive support. All loads are divided by mass, in m/s². Energy is in J/kg.
 - The four `rise` columns give the relief at the contact points relative to a tangent. `load` gives the reaction at the same four points. `boot` gives the two loads at the bindings. The original ride does not solve for these loads. Its trace shows the distribution that would support the existing ride.
 
-## Binding angles
+## Board setup
+
+Tap the board beside the starting line. The sun marks the nose. The angle under each foot is measured from straight across the board. A positive angle turns the toes toward the nose. Pick the foot that goes at the front. Try a twin with a duck stance for riding both ways, then try the powder board with both feet angled forward. Tap Use setup to see the rider in the new stance. Close with the cross or Escape to keep the previous setup.
+
+The opening stays the same when you change boards. You keep the setup through a fall, Start over or a return to the title. Leaving practice or reloading resets it.
+
+### Binding angles
 
 Use the same 157 cm deck and 52 cm between the bindings. The original duck stance points both feet out about 15°. `FORWARD_STANCE` points both toward the nose, 27° at the front and 9° at the rear. These are comparison settings for this rider. See the [riding notes](riding-reference.md#forward-stance-technical-carving), [Yukikaze on the back foot](https://www.ykhokkaido.com/en/blog/carving-lab-11-duck-or-forward-stance/) and [Burton on binding angles](https://www.burton.com/en-nz/blogs/the-burton-blog/snowboard-stance-angles).
 

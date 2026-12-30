@@ -9,7 +9,7 @@ import { Input, typing } from './input'
 import wasmUrl from './japow.wasm?url'
 import { drawLogo } from './logo'
 import type { Minimap, Size } from './minimap'
-import { OPENINGS, RULES, type Mode } from './mode'
+import { equipment, OPENINGS, RULES, type Setup, type Mode } from './mode'
 import { CAN, SCREEN, D, type Game, load, RIDING, TITLE, U, type Readout } from './module'
 import { Online } from './online'
 import type { Overview } from './overview'
@@ -71,6 +71,7 @@ export interface Controls {
   ride: () => void
   /** Change the first line in practice. */
   opening: (index: number) => void
+  fit: (setup: Setup) => void
   /** Change between the daily mountain and new ones, and ride. */
   choose: (daily: boolean) => void
   /** Leave the run and go back to the title. */
@@ -180,6 +181,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   drawLogo(host.logo)
 
   let startFlag = 0,
+    kit = 0,
     rail = false,
     actions = 0,
     screen: Screen = 'loading',
@@ -215,7 +217,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
       game.startHill()
       hill.scenery.reset()
     } else {
-      const flags = how + RULES[mode].flag + startFlag
+      const flags = how + RULES[mode].flag + startFlag + kit
       game.start(practice ? PRACTICE_SEED : seed, flags)
       if (practice) renderer.equip(flags)
       for (;;) {
@@ -290,6 +292,14 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     const next = OPENINGS[index]
     if (!next || next.flag === startFlag) return
     startFlag = next.flag
+    whiteout(() => begin(TITLE))
+  }
+
+  function fit(setup: Setup) {
+    if (!practice || screen !== 'title') return
+    const flags = equipment(setup)
+    if (kit === flags) return
+    kit = flags
     whiteout(() => begin(TITLE))
   }
 
@@ -634,6 +644,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     ride,
     choose,
     opening,
+    fit,
     home,
     pause,
     toggleSound,

@@ -5,6 +5,8 @@ import {
   BANK_LINE,
   COURSE,
   POWDER_NOSE,
+  RIGHT_FOOT,
+  FORWARD_STANCE,
   TAPERED_TAIL,
   SET_BACK,
   DIRECTIONAL_FLEX,
@@ -17,6 +19,16 @@ import {
 
 // One complete setup. The individual changes can also be measured on their own.
 export const POWDER_BOARD = POWDER_NOSE + TAPERED_TAIL + SET_BACK + DIRECTIONAL_FLEX
+
+export interface Setup {
+  powder: boolean
+  forward: boolean
+  right: boolean
+}
+
+export function equipment(setup: Setup) {
+  return (setup.powder ? POWDER_BOARD : 0) + (setup.forward ? FORWARD_STANCE : 0) + (setup.right ? RIGHT_FOOT : 0)
+}
 
 /** Choose a first line without touching the rules of the ordinary run. */
 export const OPENINGS = [
