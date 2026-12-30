@@ -68,7 +68,10 @@ for (const line of lines) {
       min = 0,
       max = 0,
       peak = 0,
-      maxSlip = 0
+      maxSlip = 0,
+      patchError = 0,
+      momentError = 0,
+      light = 0
     for (let i = 0; i < data.length; i += MOVE) {
       const dt = data.readUInt16LE(i) / TICK,
         steer = data.readInt8(i + 2) / LOCK,
@@ -108,6 +111,18 @@ for (const line of lines) {
         name + ' non-finite at ' + i / MOVE,
       )
       rows.push(row.map((x) => (x === null ? '' : +x.toPrecision(9))).join(','))
+      const [a, b, c, d] = [p[M.load_nose], p[M.load_front], p[M.load_rear], p[M.load_tail]]
+      const n = p[M.normal]
+      assert(Math.min(a, b, c, d, p[M.boot_front], p[M.boot_rear]) >= 0, 'Negative pressure')
+      if (h.air || h.grind || h.tumble > 0) assert.equal(n, 0, 'Snow held an airborne board')
+      else if (n === 0) light++
+      patchError = Math.max(patchError, Math.abs(n - a - b - c - d), Math.abs(n - p[M.boot_front] - p[M.boot_rear]))
+      const moment = 0.555 * (a - d) + 0.26 * (b - c)
+      momentError = Math.max(
+        momentError,
+        Math.abs(moment - n * p[M.centre]),
+        Math.abs(moment - 0.26 * (p[M.boot_front] - p[M.boot_rear])),
+      )
       if (!h.air && !h.grind && !h.tumble) {
         supported++
         if (p[M.push] < 0) negative++
@@ -119,6 +134,10 @@ for (const line of lines) {
       last = p
     }
     writeFileSync(path + '/' + name + '.csv', rows.join('\n') + '\n')
+    assert(
+      patchError < 0.001 && momentError < 0.001,
+      'Unbalanced support on ' + name + ' ' + patchError + ' ' + momentError,
+    )
     totals.push({
       name,
       training,
@@ -132,6 +151,9 @@ for (const line of lines) {
       max,
       peak,
       maxSlip,
+      patchError,
+      momentError,
+      light,
     })
   }
 }
