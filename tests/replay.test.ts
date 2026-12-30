@@ -48,8 +48,8 @@ for (const keys of [false, true])
     let falls = 0,
       frames = 0
     const runs = Array.from({ length: 16 }, (_, i) => played(i + 1, SCREENS[i % 4], keys)),
-      packed = await Promise.all(runs.map((run) => pack(run.moves))),
-      moves = await Promise.all(packed.map(unpack))
+      packed = await Promise.all(runs.map((run) => pack(page, run.moves))),
+      moves = await Promise.all(packed.map((bytes) => unpack(server, bytes)))
     for (const [i, run] of runs.entries()) {
       expect(moves[i]).toEqual(run.moves)
       const again = server.replay(run.seed, RIDING + RUN, moves[i])
@@ -101,14 +101,23 @@ test('a changed recording earns what its own moves earn', () => {
   expect(server.replay(run.seed, RIDING + RUN, longer).score).toBe(run.end.score)
 })
 
+test('the previous plain recording format still works in both directions', async () => {
+  const moves = new Uint8Array([255, 255, 255, 5, 0, 0, 1, 7, 0, 0, 128, 0, 254, 255, 0, 3])
+  const plain = new Uint8Array([0, 255, 1, 0, 254, 255, 0, 0, 255, 255, 2, 127, 128, 5, 7, 0, 3])
+  expect(page.columns(moves, false)).toEqual(plain.slice(1))
+  expect(await unpack(server, plain)).toEqual(moves)
+  expect(await unpack(server, await pack(page, moves))).toEqual(moves)
+  await expect(pack(page, moves.subarray(1))).rejects.toThrow('not a recording')
+})
+
 test('what is not a recording is turned away', async () => {
   const bad = [[], [7, 1, 2], [0], [0, 1, 2, 3], [1], [1, 255, 255, 255, 255]]
-  await Promise.all(bad.map((bytes) => expect(unpack(new Uint8Array(bytes))).rejects.toThrow()))
+  await Promise.all(bad.map((bytes) => expect(unpack(server, new Uint8Array(bytes))).rejects.toThrow()))
   // A small file that grows into a huge one stops at the limit.
-  const bomb = await pack(new Uint8Array(MAX_FRAMES * 4 + 4))
+  const bomb = await pack(page, new Uint8Array(MAX_FRAMES * 4 + 4))
   expect(bomb.length).toBeLessThan(5000)
-  await expect(unpack(bomb)).rejects.toThrow('too long')
-  expect((await unpack(await pack(new Uint8Array(MAX_FRAMES * 4)))).length).toBe(MAX_FRAMES * 4)
+  await expect(unpack(server, bomb)).rejects.toThrow('too long')
+  expect((await unpack(server, await pack(page, new Uint8Array(MAX_FRAMES * 4)))).length).toBe(MAX_FRAMES * 4)
 })
 
 test('a recording says how long it is and how jumpy the steering was', () => {

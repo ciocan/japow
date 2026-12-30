@@ -47,7 +47,7 @@ export interface Server {
   files: Files
   key: CryptoKey
   build: string
-  game: Pick<Game, 'e' | 'measure'>
+  game: Pick<Game, 'e' | 'measure' | 'columns'>
   replay: (seed: number, moves: Uint8Array) => Replayed
   now: () => number
 }
@@ -98,7 +98,7 @@ export async function finish(s: Server, run: Run): Promise<Finished> {
   if (!ticket || run.packed.length > MOST || !Number.isSafeInteger(run.shown) || run.shown < 0) return { why: 'bad' }
   let moves: Uint8Array
   try {
-    moves = await unpack(run.packed)
+    moves = await unpack(s.game, run.packed)
   } catch {
     return { why: 'bad' }
   }

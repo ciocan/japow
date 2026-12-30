@@ -71,10 +71,7 @@ class Studio {
     limit.ratio.value = 5
     this.out.connect(limit).connect(ctx.destination)
     // Valley reverb: the soft noise, decaying.
-    const tail = Float32Array.from(
-      { length: Math.floor(rate * 2.2) },
-      (_, i) => hiss.getChannelData(0)[i] * Math.exp((-i / rate) * 2.6),
-    )
+    const tail = g.reverb(hiss.getChannelData(0), rate)
     this.room = ctx.createConvolver()
     this.room.buffer = buffer(tail)
     const wet = ctx.createGain()

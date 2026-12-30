@@ -25,6 +25,20 @@ pub fn voice(kind: u32, hz: f32, rate: f32, mut pcm: [f32]) {
     settle(mut pcm, if kind == HISS { 0 } else { 256 })
 }
 
+// The valley returns a little of the wind. Its envelope is exp(-2.6 * seconds).
+@export("jp_decay")
+pub fn decay(rate: f64, mut noise: [f32]) {
+    if !(rate > 0.0) { return }
+    let step = std.f64.exp(-2.6/rate)
+    let gain: f64 = 1.0
+    for i in 0..noise.len() {
+        // Restart the envelope every 256 samples to keep rounding from accumulating.
+        if (i & 255) == 0 { gain = std.f64.exp((-i.to_f64()/rate)*2.6) }
+        noise[i] = (noise[i].to_f64()*gain).to_f32()
+        gain *= step
+    }
+}
+
 /// Scale to a peak of 0.9 and fade the last samples so nothing clicks.
 priv fn settle(mut pcm: [f32], fade: u64) {
     let peak: f32 = 0.0001

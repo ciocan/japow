@@ -3,6 +3,7 @@
 
 import { beginRun, finishRun, nameRun, readBoards } from '../server/functions'
 import { NOWHERE, placeIn, type Boards, type Device, type Finished } from './board'
+import type { Game } from './module'
 import { pack } from './recording'
 import { today } from './records'
 
@@ -22,7 +23,10 @@ export class Online {
   private spare: string | null = null // the ticket for the next run
   private run: Current | null = null
 
-  constructor(private readonly onBoards: (boards: Boards) => void) {
+  constructor(
+    private readonly game: Game,
+    private readonly onBoards: (boards: Boards) => void,
+  ) {
     void this.ask(null)
   }
 
@@ -56,7 +60,7 @@ export class Online {
   finish(moves: Uint8Array | null, shown: number, device: Device) {
     const { run } = this
     if (!run || !moves) return { place: NOWHERE, answer: Promise.resolve(null) }
-    run.form = Promise.all([run.ticket, pack(moves)]).then(([ticket, packed]) => {
+    run.form = Promise.all([run.ticket, pack(this.game, moves)]).then(([ticket, packed]) => {
       if (ticket === null) return null
       const form = new FormData()
       form.set('ticket', ticket)

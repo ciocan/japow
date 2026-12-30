@@ -5,6 +5,7 @@ import {
   DRAWS,
   INST,
   INST_MAX,
+  MOVE,
   OTHER_PUFFS,
   PATCH_FLOATS,
   PICTURE,
@@ -47,6 +48,7 @@ interface Exports {
   jp_record_length: (r: number) => number
   jp_record_dt: (r: number) => number
   jp_record_steer: (r: number) => number
+  jp_columns: (src: number, n: number, dst: number, m: number, decode: number) => void
   jp_measure: (moves: number, n: number, out: number, m: number) => void
   jp_session_size: () => number
   jp_fresh: (session: number) => number
@@ -169,6 +171,7 @@ interface Exports {
   jp_replay: (...args: number[]) => number
   jp_texture: (kind: number, at: number, n: number) => void
   jp_voice: (kind: number, hz: number, rate: number, at: number, n: number) => void
+  jp_decay: (rate: number, at: number, n: number) => void
   jp_prop: (kind: number, lod: number, ...out: number[]) => void
   jp_body: (who: number, ...out: number[]) => void
 }
@@ -530,6 +533,24 @@ export class Game {
     this.refresh()
   }
 
+  /** Convert between recorded moves and the columns used for compression. */
+  columns(bytes: Uint8Array, decode: boolean) {
+    const n = bytes.length
+    if (n % MOVE) throw new Error('not a recording')
+    if (!n) return new Uint8Array()
+    // Growing memory would detach a view into this game.
+    const src = bytes.buffer === this.e.memory.buffer ? bytes.slice() : bytes
+    const at = this.alloc(2 * n)
+    try {
+      new Uint8Array(this.e.memory.buffer, at, n).set(src)
+      this.e.jp_columns(at, n, at + n, n, Number(decode))
+      return new Uint8Array(this.e.memory.buffer.slice(at + n, at + 2 * n))
+    } finally {
+      this.e.blood_free(at, 2 * n)
+      this.refresh()
+    }
+  }
+
   /** Duration and changes of steering direction per second. */
   measure(moves: Uint8Array) {
     const bytes = 16 + moves.length,
@@ -588,6 +609,16 @@ export class Game {
   voice(kind: number, hz: number, rate: number, seconds: number) {
     const n = Math.floor(rate * seconds)
     return new Float32Array(this.scratch(n * 4, (p) => this.e.jp_voice(kind, hz, rate, p, n)))
+  }
+
+  reverb(noise: Float32Array, rate: number) {
+    const n = Math.floor(rate * 2.2)
+    return new Float32Array(
+      this.scratch(n * 4, (p) => {
+        new Float32Array(this.e.memory.buffer, p, n).set(noise.subarray(0, n))
+        this.e.jp_decay(rate, p, n)
+      }),
+    )
   }
 
   /** Upload these before the next mesh or the first frame uses the staging buffer. */

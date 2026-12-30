@@ -59,22 +59,8 @@ async function through(bytes: Uint8Array<ArrayBuffer>, by: CompressionStream | D
  * Make a recording small enough to send. Most frames are like the one before, so what changed is mostly zeros, and
  * those zip well once the times, the steering and the buttons are kept apart.
  */
-export async function pack(moves: Uint8Array) {
-  const n = moves.length / MOVE,
-    columns = new Uint8Array(moves.length)
-  let ticks = 0,
-    steer = 0
-  for (let i = 0; i < n; i++) {
-    const at = i * MOVE,
-      now = moves[at] + moves[at + 1] * 256,
-      step = (now - ticks) & 0xffff
-    columns[i] = step & 255
-    columns[n + i] = step >> 8
-    columns[2 * n + i] = moves[at + 2] - steer
-    columns[3 * n + i] = moves[at + 3]
-    ticks = now
-    steer = moves[at + 2]
-  }
+export async function pack(game: Pick<Game, 'columns'>, moves: Uint8Array) {
+  const columns = game.columns(moves, false)
   // Safari got this in 16.4. Without it the recording goes as it is.
   const zips = typeof CompressionStream !== 'undefined',
     body = zips ? await through(columns, new CompressionStream('deflate-raw'), Infinity) : columns
@@ -85,21 +71,12 @@ export async function pack(moves: Uint8Array) {
 }
 
 /** Undo `pack`. Throws if the bytes are not a recording, or hold more than one may. */
-export async function unpack(packed: Uint8Array) {
+export async function unpack(game: Pick<Game, 'columns'>, packed: Uint8Array) {
   const most = MAX_FRAMES * MOVE,
     body = packed.slice(1)
   if (packed[0] !== PLAIN && packed[0] !== DEFLATED) throw new Error('not a recording')
   const columns = packed[0] === PLAIN ? body : await through(body, new DecompressionStream('deflate-raw'), most)
   if (columns.length > most) throw new Error('too long')
   if (!columns.length || columns.length % MOVE) throw new Error('not a recording')
-  const n = columns.length / MOVE,
-    moves = new Uint8Array(columns.length)
-  let ticks = 0,
-    steer = 0
-  for (let i = 0; i < n; i++) {
-    ticks = (ticks + columns[i] + columns[n + i] * 256) & 0xffff
-    steer = (steer + columns[2 * n + i]) & 255
-    moves.set([ticks & 255, ticks >> 8, steer, columns[3 * n + i]], i * MOVE)
-  }
-  return moves
+  return game.columns(columns, true)
 }

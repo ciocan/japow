@@ -84,7 +84,7 @@ async function honest({ server, clock }: Set, secs = 8, day: string | null = nul
     device: 'mobile',
     build: 'now',
     shown: ridden.shown,
-    packed: await pack(ridden.moves),
+    packed: await pack(page, ridden.moves),
   }
   return { ...ridden, run }
 }
@@ -171,7 +171,7 @@ test('forged tickets, days, moves and clocks are refused, and never replayed', a
 test('a run that never fell, or fell on another mountain, does not rank', async () => {
   const all = await setUp(),
     { run, moves } = await honest(all)
-  const cut = await pack(moves.slice(0, 4 * 120))
+  const cut = await pack(page, moves.slice(0, 4 * 120))
   expect(await finish(all.server, { ...run, packed: cut })).toEqual({ why: 'bad' })
   expect(await name(all.server, run.ticket, 'Nobody')).toEqual({ ok: false, why: 'late' })
   const other = await honest(all, 8, '2026-12-26')

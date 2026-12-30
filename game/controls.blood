@@ -151,6 +151,47 @@ pub fn record_dt(r: Recording) -> f64 { r.rounded[1] }
 @export("jp_record_steer")
 pub fn record_steer(r: Recording) -> f64 { r.rounded[2] }
 
+// The board stores a column for each byte. Deltas wrap at 16 bits for time and 8 for steering.
+// Buttons stay as they were. Keep the uncompressed format readable by older builds.
+@export("jp_columns")
+pub fn columns(src: [u8], mut dst: [u8], decode: u32) {
+    if dst.len() != src.len() || src.len()%MOVE != 0 { return }
+    let n = src.len()/MOVE
+    let ticks: i32 = 0
+    let steer: i32 = 0
+    for i in 0..n {
+        let o = i*MOVE
+        if decode != 0 {
+            ticks = (ticks + src[i].to_i32() + src[n+i].to_i32()*256) & 65535
+            steer = (steer + src[2*n+i].to_i32()) & 255
+            dst[o] = (ticks & 255).to_u8()
+            dst[o+1] = (ticks >> 8).to_u8()
+            dst[o+2] = steer.to_u8()
+            dst[o+3] = src[3*n+i]
+        } else {
+            let now = src[o].to_i32() + src[o+1].to_i32()*256
+            let turn = src[o+2].to_i32()
+            let step = (now-ticks) & 65535
+            dst[i] = (step & 255).to_u8()
+            dst[n+i] = (step >> 8).to_u8()
+            dst[2*n+i] = ((turn-steer) & 255).to_u8()
+            dst[3*n+i] = src[o+3]
+            ticks = now
+            steer = turn
+        }
+    }
+}
+
+test "recording columns wrap time and steering in both directions" {
+    let moves = [255u8,255,255,5, 0,0,1,7, 0,0,128,0, 254,255,0,3]
+    let packed = [255u8,1,0,254, 255,0,0,255, 255,2,127,128, 5,7,0,3]
+    let bytes = [0u8;16]
+    columns(moves,mut bytes,0)
+    for i in 0..16u64 { assert bytes[i] == packed[i] }
+    columns(packed,mut bytes,1)
+    for i in 0..16u64 { assert bytes[i] == moves[i] }
+}
+
 fn turn_at(byte: u8) -> i32 {
     let n = byte.to_i32()
     if n > 127 { n - 256 } else { n }

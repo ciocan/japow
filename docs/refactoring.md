@@ -98,3 +98,9 @@ Blood already orders the riders by distance and chooses the model and shadow. We
 With 36 named riders in the same Chrome test, draws per frame fell from 50.5 to 21.7 at Rusutsu and from 50.6 to 21.2 at Hirafu. About four draws covered the riders and one covered their shadows. The solo counts stayed at 16.4 and 15.9.
 
 The browser test compares the same picture with one, three and up to twelve riders per draw. Pixels and triangle counts matched across those group sizes. Against the previous shader, one 844 by 390 picture differed at 155 pixels at Rusutsu and 182 at Hirafu. The largest change was 22 of 255 in one channel. The comparison isolated the difference to shading the riders. The shadow pass matched.
+
+## Recordings and reverb
+
+Blood now converts moves to columns of differences and back. The two versions read each other's recordings at 1, 6,000 and 90,000 frames. The compressed bytes matched. Decoding the columns of the 90,000 frame sample took a median of 1.063 ms in TypeScript and 0.090 ms through Blood, including the copies. This excludes decompression and the ride.
+
+The wind and reverb still share the same noise. The reverb matched the old samples at 44.1, 48 and 96 kHz. At 48 kHz the median time to make it fell from 0.832 ms to 0.128 ms. These are medians of 31 local Bun calls after five warmups. Neither job runs every frame.

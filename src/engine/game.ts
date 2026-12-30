@@ -156,7 +156,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     sound = new Sound(game),
     governor = new Governor(renderer, game),
     timing = governor.timing,
-    online = mode === 'play' ? new Online(host.onBoards) : null,
+    online = mode === 'play' ? new Online(game, host.onBoards) : null,
     session = game.reserve(game.e.jp_session_size()),
     recorder = new Recorder(game)
   drawLogo(host.logo)
