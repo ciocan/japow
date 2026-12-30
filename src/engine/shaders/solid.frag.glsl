@@ -14,6 +14,13 @@ float batten(float t, float halfWidth) {
   float line = clamp((halfWidth-near)/pixel+0.5,0.0,1.0)*min(1.0,2.0*halfWidth/pixel);
   return mix(line,2.0*halfWidth,smoothstep(0.13,0.55,pixel));
 }
+// The frame origin moves by 32 metres. Use whole repeats in that
+// distance. Blend the three planes so a turn over the lip has no seam.
+vec3 onFace(vec3 n) {
+  vec3 w = n*n;
+  w *= w;
+  return w / (w.x+w.y+w.z);
+}
 void main() {
 #ifdef NEAR
   // Follow the chest into the turn. Carry the space around the line
@@ -31,7 +38,7 @@ void main() {
   vec3 toEye = eye.xyz - vP;
   float dist = length(toEye);
   vec3 v = toEye / dist;
-  if (dot(n, v) < 0.0 && vMat != 1.0) n = -n;
+  if (dot(n, v) < 0.0 && vMat != 1.0 && vMat != 25.0) n = -n;
   vec3 col = vC;
   float gloss = 0.0, fur = 0.0, wrap = 0.12, sheen = 24.0;
   vec3 emit = vec3(0.0);
@@ -39,6 +46,16 @@ void main() {
   if (vMat == 1.0 || vMat == 18.0) {                                   // snow
     wrap = 0.35;
     if (dist < 40.0) n = normalize(n + vec3(texture(uSnow, vQ.xz * 0.9).xy - 0.5, 0.0).xzy * (0.7 * (1.0 - smoothstep(18.0,40.0,dist))));
+  } else if (vMat == 25.0) {              // the rolled lip over a rock
+    wrap = 0.35;
+    if (dist < 40.0) {
+      vec3 p = vP*0.90625;
+      vec3 w = onFace(n);
+      vec3 grain = vec3(texture(uSnow,p.xz).xy - 0.5,0.0).xzy*w.y
+                 + vec3(texture(uSnow,p.xy).xy - 0.5,0.0)*w.z
+                 + vec3(0.0,texture(uSnow,p.yz).xy - 0.5)*w.x;
+      n = normalize(n + grain*(0.62*(1.0-smoothstep(18.0,40.0,dist))));
+    }
   } else if (vMat == 2.0) {                            // lamps
     float beat = 0.92 + 0.08 * sin(eye.w * 7.0 + vI.y * 40.0) * sin(eye.w * 3.1 + vI.y * 9.0);
     emit = vC * (0.25 + 3.2 * night) * beat;
@@ -228,6 +245,27 @@ void main() {
       float rough = texture(uVapour,vec2(x*0.64,y*0.84)).b;
       col = vC*(0.72 + 0.43*rough - 0.4*joint);
     }
+  } else if (vMat == 23.0) {              // weathered rock
+    vec3 w = onFace(n);
+    vec3 p = vP*vec3(3.25,4.75,3.25);
+    vec4 grit = texture(uVapour,p.yz)*w.x + texture(uVapour,p.xz)*w.y + texture(uVapour,p.xy)*w.z;
+    vec3 grain = grit.rgb;
+    float shelf = 1.0-batten((vQ.y+0.12*vQ.x-0.084*vQ.z)*8.0+grain.b*0.48,0.036)*0.46;
+    col *= shelf*(0.59+0.77*grain.r+0.68*grit.a);
+    col *= mix(1.0,0.51,smoothstep(0.10,0.29,vQ.y));
+    n = normalize(n+(grain-0.5)*vec3(0.31,0.33,0.31));
+    gloss = 0.045;
+  } else if (vMat == 24.0) {              // orange sleeve with two bands
+    float y = vQ.y;
+    float joint = batten(y*3.1,0.018);
+    col *= 0.76+0.32*texture(uVapour,vec2(vQ.x*19.0,y*0.54)).a-0.42*joint;
+    float sleeve = smoothstep(1.33,1.35,y);
+    float ring = min(abs(y-1.79),abs(y-1.88));
+    float pixel = max(fwidth(y),0.0001);
+    float tape = clamp((0.022-ring)/pixel+0.5,0.0,1.0)*min(1.0,0.044/pixel);
+    vec3 paint = mix(vec3(0.91,0.115,0.006),vec3(0.76,0.80,0.86),tape);
+    col = mix(col,paint,sleeve);
+    gloss = 0.035+0.14*tape;
   }
   // Trees on a real mountain carry a mark. Frozen fog makes every twig of the high ones white, and the others are the
   // brown that a birch wood is in winter.

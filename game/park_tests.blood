@@ -1,0 +1,78 @@
+namespace japow
+
+priv fn prop_margin(kind: u32, scale: f32, tilt: f32) -> f32 {
+    let (h,r) = bulk(Prop { kind,scale,tilt, ..Prop.default() })
+    let m = prop_mesh(kind,0)
+    let reach: f32 = 0.0
+    for i in 0..m.count().to_u64() {
+        let v = i*FLOATS
+        let p = v3(m.v[v],m.v[v+1]+tilt*m.v[v+2],m.v[v+2]).mul(scale)
+        reach = max(reach,p.madd(UP,-h).len())
+    }
+    r-reach
+}
+
+test "the rock and its cap stay in view at every scale" {
+    for s in [0.7f32,1.0,1.3] {
+        assert prop_margin(ROCK,s,0.0) >= 0.0
+    }
+}
+
+test "the bamboo marker keeps the shaft as well as the tip in view" {
+    assert prop_margin(POLE,1.0,0.0) >= 0.0
+}
+
+test "the floodlights fit from the base to the top of the mast" {
+    assert prop_margin(FLOOD,1.0,0.0) >= 0.0
+}
+
+test "the piste basher keeps its blade and tiller on a steep hill" {
+    for slope in [0.0f32,0.25,0.40,0.51,0.65] {
+        assert prop_margin(CAT,1.0,slope) >= 0.0
+    }
+}
+
+test "the rock has a separate skin of snow with no empty faces" {
+    let m = rock()
+    let count: u32 = 0
+    let low: f32 = 2.0
+    let top: f32 = 0.0
+    let last: f32 = -3.0
+    for i in 0..m.ix.len()/3 {
+        let v = m.ix[i*3].to_u64()*FLOATS
+        let mat = m.v[v+9]
+        let pts = [V3.default();3]
+        for j in 0..3u64 {
+            let at = m.ix[i*3+j].to_u64()*FLOATS
+            assert m.v[at+9]==mat
+            let p = v3(m.v[at],m.v[at+1],m.v[at+2])
+            pts[j] = p
+            if mat==SNOW || mat==ROCK_SNOW {
+                low = min(low,p.y)
+                top = max(top,p.y)
+            } else { last = max(last,p.y) }
+        }
+        let area = pts[1].sub(pts[0]).cross(pts[2].sub(pts[0]))
+        assert area.len()>0.00001
+        if mat==SNOW || mat==ROCK_SNOW { count+=1 }
+    }
+    assert low>0.04 && low<last-0.09
+    assert top-last>0.19 && top-last<0.44 && last<=0.61
+    assert count>72
+}
+
+test "the bamboo marker keeps the shaft connected to its sleeve" {
+    let m = piste_pole()
+    let n: u32 = 0
+    for i in 0..m.ix.len()/3 {
+        let low: f32 = 4.0
+        let high: f32 = -4.0
+        for j in 0..3u64 {
+            let y = m.v[m.ix[3*i+j].to_u64()*FLOATS+1]
+            low = min(low,y)
+            high = max(high,y)
+        }
+        if low < 1.35 && high > 1.35 { n+=1 }
+    }
+    assert n>=12
+}

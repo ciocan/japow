@@ -8,24 +8,69 @@ const STONE: V3 = V3 { x: 0.24, y: 0.25, z: 0.26 }
 const WARM: V3 = V3 { x: 1.0, y: 0.52, z: 0.16 }
 const CEDAR: V3 = V3 { x: 0.075, y: 0.045, z: 0.030 }
 
+// A cracked ledge under a separate snow cap. The lower ring of
+// the cap turns back into the rock so sky never shows between them.
+const BASALT: f32 = 23.0
+const MARKER: f32 = 24.0
+const ROCK_SNOW: f32 = 25.0
+
+priv fn ledge(i: u32, k: u64) -> V3 {
+    let a = i.to_f32()*TAU/13.0 + 0.17*(at(i.to_i32(),3,617)-0.5)
+    let x = sin(a)
+    let z = cos(a)
+    let radius = [0.76f32,0.96,0.84,0.54]
+    let level = [-0.86f32,-0.13,0.26,0.50]
+    let r = radius[k]*(0.81+0.33*at(i.to_i32(),k.to_i32(),95))
+    let y = level[k]+0.078*x+0.097*(noise(z*2.7+1.6,x*2.1)-0.5)
+    v3(x*r,y,z*r*0.88)
+}
+
 priv fn rock() -> Mesh {
     let m = Mesh.new()
-    m.ball(V3.default(), v3(1.0, 0.8, 0.9), 14, 9, -1.0, STONE, MATTE)
-    for i in 0..m.count().to_u64() {
-        let o = i * FLOATS
-        let n = v3(m.v[o + 3], m.v[o + 4], m.v[o + 5])
-        // Lumps, then a cap of snow wherever it can rest.
-        let q = noise(n.x * 2.1 + 9.0, n.z * 2.1 + n.y * 1.7) + 0.5 * noise(n.x * 5.0, n.y * 5.0 + n.z * 3.0 + 4.0)
-        let cap = ramp(0.25, 0.6, n.y)
-        let r = 0.55 + 0.55 * q + cap * 0.20
-        m.v[o] = n.x * r * 0.95
-        m.v[o + 1] = n.y * r * 0.72
-        m.v[o + 2] = n.z * r * 0.9
-        let c = STONE.mul(0.6 + 0.6 * q).mix(WHITE, cap)
-        m.v[o + 6] = c.x
-        m.v[o + 7] = c.y
-        m.v[o + 8] = c.z
-        m.v[o + 9] = if cap > 0.5 { SNOW } else { MATTE }
+    let dark = v3(0.083,0.081,0.086)
+    let foot = m.vert(v3(0.0,-0.97,0.0),UP.mul(-1.0),dark,BASALT)
+    let crown = m.vert(v3(0.0,0.56,0.0),UP,dark,BASALT)
+    for i in 0..13u32 {
+        let j = (i+1)%13
+        for k in 0..3u64 {
+            let a = m.count()
+            let stripe = dark.mul(0.82+0.39*at(i.to_i32(),k.to_i32(),2))
+            m.panel(ledge(i,k),ledge(j,k),ledge(j,k+1),ledge(i,k+1),stripe,BASALT)
+            // Leave a crease but let the light turn over the edges.
+            for j in 0..4u64 {
+                let v = (a.to_u64()+j)*FLOATS
+                let side = v3(m.v[v],m.v[v+1]*1.18,m.v[v+2]*1.34).norm()
+                let n = v3(m.v[v+3],m.v[v+4],m.v[v+5]).mix(side,0.64).norm()
+                m.v[v+3] = n.x
+                m.v[v+4] = n.y
+                m.v[v+5] = n.z
+            }
+            if k==0 { m.tri(foot,a+1,a) }
+            if k==2 { m.tri(crown,a+3,a+2) }
+        }
+    }
+    let top = m.vert(v3(0.04,0.844,0.026),UP,WHITE,ROCK_SNOW)
+    let y = [0.78f32,0.652,0.452,0.262,0.174]
+    let r = [0.33f32,0.714,0.957,0.969,0.56]
+    let ny = [0.98f32,0.88,0.58,-0.19,-0.79]
+    for k in 0..5u64 {
+        let ring = m.count()
+        for i in 0..13u32 {
+            let a = i.to_f32()*TAU/13.0
+            let x = sin(a)
+            let z = cos(a)
+            let bulge = r[k]*(0.875+0.24*noise(4.0+1.2*x,8.0+1.5*z))
+            let edge = if k==4 { 0.0f32 } else { r[k]*r[k] }
+            let h = y[k]+0.084*x+0.145*edge*(noise(4.7*x,1.6*z+0.7)-0.5)
+            let p = v3(x*bulge+0.053,h,z*bulge*0.87-0.011)
+            let side = sqrt(1.0-ny[k]*ny[k])
+            m.vert(p,v3(x*side-0.068,ny[k],z*side*1.11).norm(),WHITE,ROCK_SNOW)
+        }
+        for i in 0..13u32 {
+            let j = (i+1)%13
+            if k==0 { m.tri(top,ring+i,ring+j) }
+            else { m.quad(ring-13+i,ring+i,ring+j,ring-13+j) }
+        }
     }
     m
 }
@@ -298,9 +343,9 @@ priv fn bamboo_fence() -> Mesh {
 /// Bamboo marker at the edge of a pressed run.
 priv fn piste_pole() -> Mesh {
     let m = Mesh.new()
-    m.tube([v3(0.0, -0.4, 0.0), v3(0.0, 1.35, 0.0)], [0.028, 0.026], 6, v3(0.42, 0.36, 0.14), GLOSS, false)
-    m.tube([v3(0.0, 1.35, 0.0), v3(0.0, 1.95, 0.0)], [0.040, 0.040], 7, v3(0.95, 0.22, 0.02), GLOSS, false)
-    m.ball(v3(0.0, 1.95, 0.0), v3(0.065, 0.06, 0.065), 7, 4, -0.2, WHITE, SNOW)
+    m.tube([v3(0.0,-0.46,0.0),v3(0.0,1.326,0.0),v3(0.0,1.357,0.0),v3(0.0,1.953,0.0)],
+        [0.031,0.026,0.042,0.041],6,v3(0.39,0.245,0.069),MARKER,false)
+    m.ball(v3(0.0,1.953,0.0),v3(0.068,0.067,0.066),7,3,-0.38,WHITE,SNOW)
     m
 }
 
