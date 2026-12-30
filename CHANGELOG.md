@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.1.1](https://github.com/ciocan/japow/compare/v0.1.0...v0.1.1) (2026-12-30)
+
+
+### Bug fixes
+
+* fit controls in mobile Safari and measure engine work ([f6bb854](https://github.com/ciocan/japow/commit/f6bb854a7873c598eda623ff10de06f58d11d1b4))
+* keep the lift button clear of the speed on short screens ([2b38dc0](https://github.com/ciocan/japow/commit/2b38dc0daec5039a96d01a6ce66c0d5ee97bc527))
+
+
+### Performance
+
+* batch skyline draws and separate the WebGL shaders ([0bb3d98](https://github.com/ciocan/japow/commit/0bb3d984ba7409da845610e3f6a36f2914c1a439))
+* draw nearby riders and their shadows in groups ([5be73f3](https://github.com/ciocan/japow/commit/5be73f387de338ef5a09399b5717c89032f274f3))
+* reuse the snow patch and skip invisible spray and empty tracks ([3b43233](https://github.com/ciocan/japow/commit/3b43233f85eb42c8970ec53b531984d9e01fe651))
+* skip empty snow slots, distant walls and unseen trees ([ef0b453](https://github.com/ciocan/japow/commit/ef0b4531f982977cb6c1ff416e14a6817040dbc6))
+* transform recording bytes and build the valley reverb in Blood ([4d89c50](https://github.com/ciocan/japow/commit/4d89c50b92b645a8ddab450331c6858559f1a98d))
+* unpack mountain maps and batch nearby riders in Blood ([0b8e18a](https://github.com/ciocan/japow/commit/0b8e18a5a5837f2c6f7530e17f4dcb05349e83da))
+
 ## 0.1.0 (2026-12-28)
 
 
