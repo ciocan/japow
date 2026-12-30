@@ -36,13 +36,14 @@ void main() {
     float scatter = 1.0 - 0.53 * body * (1.0 - age) * (1.0 - cap * 0.42);
     vec3 c = sunCol.rgb * vLit * (0.61 + 1.34 * into * into * into) * side * scatter
       + sky * (0.50 + 0.22 * n + 0.31 * thin) * vec3(0.80, 0.94, 1.06);
+    c += scattered()*(0.5+0.48*grain+0.52*thin)*scatter;
     a = clamp(a, 0.0, 0.95);
     o = vec4(finish(withFog(c * 0.96, vP)) * a, a);
   } else if (vI.z < 1.5) {
     float a = (1.0 - smoothstep(0.48, 1.0, r)) * (1.0 - smoothstep(0.7, 1.0, age)) * vI.w * smoothstep(0.7, 2.0, dist);
-    // A flake in the rider's shadow only sees the sky.
+    // The rider cuts off sunlight independently of the lamps.
     vec3 light = sunCol.rgb * vLit * (0.53 + 0.78 * into * into * into * into);
-    o = vec4(finish(withFog(light + sky, vP)) * a, a);
+    o = vec4(finish(withFog(light + sky + scattered(), vP)) * a, a);
   } else {
     vec2 q = abs(vQ);
     float star = max(0.0, 1.0 - (q.x + q.y) - 6.0 * q.x * q.y) + 0.9 * (1.0 - smoothstep(0.0, 0.30, r));

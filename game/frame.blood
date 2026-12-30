@@ -25,6 +25,7 @@ const U_DYE: u64 = 96
 const U_BOUNCE: u64 = 100
 const U_SLOPE: u64 = 104
 const U_LAMP: u64 = 108
+const U_SOURCES: u64 = 120
 const U_FOX: u64 = 284
 const U_STRIPS: u64 = 448
 const U_HUD: u64 = 520
@@ -385,66 +386,6 @@ priv fn put_inst(mut out: [f32], n: u64, p: V3, scale: f32, yaw: f32, glow: f32,
     out[o + 7] = seed
 }
 
-// The cloth faces the light at any height. It has no ground
-// cosine term and keeps losing light above the lantern.
-priv fn lamp_power(v: V3, high: f32) -> f32 {
-    let area = high*high
-    min(1.40,area/(0.18*area + 0.82*v.dot(v)))
-}
-
-// Direction and power reaching the coat. Keep warm and white light
-// separate where the last lamp of the park meets the next gate.
-// Opposing lights shorten the vector and soften the shadow.
-priv fn coat_light(mut f: [f32], grove: Grove, at: V3) {
-    let k = floor(-at.z / STRIP_M).to_i32()
-    let warm: f32 = 0.0
-    let white: f32 = 0.0
-    let a = v3(0.0,0.0,0.0)
-    let b = a
-    for d in -2i32..3 {
-        let slot = ring(k+d)
-        if grove.key[slot] != k+d { continue }
-        for i in 0..grove.n[slot].to_u64() {
-            let p = grove.all[slot*PER+i]
-            if !shines(p.kind) { continue }
-            let v = p.p.sub(at)
-            if p.kind == TORII {
-                let fade = 1.0-ramp(100.0,256.0,v.x*v.x+v.z*v.z)
-                if fade <= 0.0 { continue }
-                let h = HANG_Y*p.scale
-                let z = v.z+HANG_Z*p.scale
-                for side in [-HANG_X, HANG_X] {
-                    let x = v.x+side*p.scale
-                    let ray = v3(x,h+v.y,z)
-                    let w = 0.209*fade*lamp_power(ray,h)
-                    a = a.madd(ray.norm(),w)
-                    warm += w
-                }
-            } else if p.kind == LANTERN {
-                let d2 = v.x*v.x+v.z*v.z
-                if d2 >= 144.0 { continue }
-                let h = 1.24*p.scale
-                let ray = v.madd(UP,h)
-                let w = 1.24*lamp_power(ray,h)*(1.0-ramp(64.0,144.0,d2))
-                a = a.madd(ray.norm(),w)
-                warm += w
-            } else {
-                let w = pool(p,v.x,v.z,v.y)
-                if w <= 0.0 { continue }
-                if p.kind == FLOOD {
-                    b = b.madd(v.madd(UP,FLOOD_Y*p.scale).norm(),w)
-                    white += w
-                } else {
-                    a = a.madd(v.madd(UP,1.42+p.tilt).norm(),w)
-                    warm += w
-                }
-            }
-        }
-    }
-    put3(mut f,U_LAMP,a.mul(1.0/max(warm,0.00001)),min(warm,2.0))
-    put3(mut f,U_LAMP+4,b.mul(1.0/max(white,0.00001)),min(white,2.0))
-}
-
 // Integrate a disc of snow once per view. A single tap would change
 // the colour of the whole coat when a boot passed the end of a shadow.
 priv fn snow_light(mut f: [f32], patch: [f32], p: V3, sky: Sky, lamps: bool) {
@@ -554,6 +495,7 @@ priv fn Game.show(
 
     snow_light(mut uni, patch, r.p.sub(org), sky, !g.hill())
     if g.hill() {
+        uni[U_SOURCES] = 0.0
         for i in 0..8u64 { uni[U_LAMP+i] = 0.0 }
     } else {
         coat_light(mut uni,g.grove,r.p.madd(UP,0.90))

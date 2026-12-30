@@ -407,6 +407,10 @@ export class Renderer {
     if (u.uSelf) gl.uniform4fv(u.uSelf, this.game.picture, PIC.self, 12)
     if (u.uBlur) gl.uniform1f(u.uBlur, this.game.picture[PIC.blur])
     if (u.uJacket) gl.uniform3fv(u.uJacket, this.jacket)
+    if (u.uSource) {
+      const f = this.game.uni
+      gl.uniform4fv(u.uSource, f, U.sources, 4 + 8 * f[U.sources])
+    }
     if (u.uGlow) gl.uniform1f(u.uGlow, this.game.picture[PIC.glow])
     return u
   }

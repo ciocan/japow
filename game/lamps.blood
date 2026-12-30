@@ -1,0 +1,130 @@
+namespace japow
+
+// For the falling snow and the spray. Each source takes two vec4s.
+// A negative power is white. A zero direction spreads light all round.
+// Taper the outer ring before a new strip comes in.
+const AIR_LIGHTS: u64 = 12
+
+priv fn source(mut f: [f32], mut reach: [f32], at: V3, point: V3, power: f32, axis: V3, h: f32) {
+    let v = point.sub(at)
+    let square = v.x*v.x+v.z*v.z
+    let far = if power<0.0 { 31.0f32 } else { 22.0f32 }
+    if square>=far*far { return }
+    let rank = square/(far*far)
+    let count = f[U_SOURCES].to_u64()
+    let slot = count
+    if count == AIR_LIGHTS {
+        slot = 0
+        for i in 1..AIR_LIGHTS {
+            if reach[i]>reach[slot] { slot=i }
+        }
+        reach[AIR_LIGHTS] = min(reach[AIR_LIGHTS],max(rank,reach[slot]))
+        if reach[slot]<=rank { return }
+    } else { f[U_SOURCES] = (count+1).to_f32() }
+    reach[slot] = rank
+    let o = U_SOURCES+4+slot*8
+    let origin = v3(f[U_ORG],f[U_ORG+1],f[U_ORG+2])
+    let fade = 1.0-ramp(0.49,1.0,rank)
+    put3(mut f,o,point.sub(origin),power*fade)
+    put3(mut f,o+4,axis,h)
+}
+
+priv fn air_light(mut f: [f32], mut reach: [f32], at: V3, p: Prop) {
+    if p.kind==FLOOD {
+        let h = FLOOD_Y*p.scale
+        let axis = v3(-sin(p.yaw)*0.833,-0.554,-cos(p.yaw)*0.833)
+        source(mut f,mut reach,at,p.p.madd(UP,h),-1.0,axis,h)
+    } else if p.kind==TORII {
+        let h = HANG_Y*p.scale
+        for x in [-HANG_X,HANG_X] {
+            let bulb = p.p.add(v3(x*p.scale,h,HANG_Z*p.scale))
+            source(mut f,mut reach,at,bulb,0.209,V3.default(),h)
+        }
+    } else if p.kind==LANTERN {
+        let h = 1.24*p.scale
+        source(mut f,mut reach,at,p.p.madd(UP,h),1.24,V3.default(),h)
+    } else {
+        let front = v3(sin(p.yaw),0.0,cos(p.yaw))
+        let right = v3(front.z,0.0,-front.x)
+        let o = p.p.madd(UP,1.42+p.tilt)
+        for side in [-1.0f32,1.0] {
+            let pane = o.madd(front,2.60).madd(right,side*1.86)
+            source(mut f,mut reach,at,pane,0.64,front,1.42)
+            source(mut f,mut reach,at,o.madd(right,side*3.20),0.46,right.mul(side),1.42)
+        }
+    }
+}
+
+// The cloth faces the light at any height. It has no ground
+// cosine term and keeps losing light above the lantern.
+priv fn lamp_power(v: V3, high: f32) -> f32 {
+    let area = high*high
+    min(1.40,area/(0.18*area + 0.82*v.dot(v)))
+}
+
+// Direction and power reaching the coat. Keep warm and white light
+// separate where the last lamp of the park meets the next gate.
+// Opposing lights shorten the vector and soften the shadow.
+priv fn coat_light(mut f: [f32], grove: Grove, at: V3) {
+    let k = floor(-at.z / STRIP_M).to_i32()
+    // The header holds the count. The other three floats align the list.
+    for i in 0..4u64 { f[U_SOURCES+i] = 0.0 }
+    // The last slot holds the nearest point outside the list.
+    let reach = [1.0f32;13]
+    let warm: f32 = 0.0
+    let white: f32 = 0.0
+    let a = v3(0.0,0.0,0.0)
+    let b = a
+    for d in -2i32..3 {
+        let slot = ring(k+d)
+        if grove.key[slot] != k+d { continue }
+        for i in 0..grove.n[slot].to_u64() {
+            let p = grove.all[slot*PER+i]
+            if !shines(p.kind) { continue }
+            let v = p.p.sub(at)
+            if f[U_SKY+3] > 0.0 && abs(v.z)<31.0 && abs(v.x)<31.0 {
+                air_light(mut f,mut reach,at,p)
+            }
+            if p.kind == TORII {
+                let fade = 1.0-ramp(100.0,256.0,v.x*v.x+v.z*v.z)
+                if fade <= 0.0 { continue }
+                let h = HANG_Y*p.scale
+                let z = v.z+HANG_Z*p.scale
+                for side in [-HANG_X, HANG_X] {
+                    let x = v.x+side*p.scale
+                    let ray = v3(x,h+v.y,z)
+                    let w = 0.209*fade*lamp_power(ray,h)
+                    a = a.madd(ray.norm(),w)
+                    warm += w
+                }
+            } else if p.kind == LANTERN {
+                let d2 = v.x*v.x+v.z*v.z
+                if d2 >= 144.0 { continue }
+                let h = 1.24*p.scale
+                let ray = v.madd(UP,h)
+                let w = 1.24*lamp_power(ray,h)*(1.0-ramp(64.0,144.0,d2))
+                a = a.madd(ray.norm(),w)
+                warm += w
+            } else {
+                let w = pool(p,v.x,v.z,v.y)
+                if w <= 0.0 { continue }
+                if p.kind == FLOOD {
+                    b = b.madd(v.madd(UP,FLOOD_Y*p.scale).norm(),w)
+                    white += w
+                } else {
+                    a = a.madd(v.madd(UP,1.42+p.tilt).norm(),w)
+                    warm += w
+                }
+            }
+        }
+    }
+    if reach[AIR_LIGHTS] < 1.0 {
+        // Fade the last lamps before the order changes on a crowded strip.
+        let edge = max(0.00001,reach[AIR_LIGHTS])
+        for i in 0..AIR_LIGHTS {
+            f[U_SOURCES+7+i*8] *= 1.0-ramp(0.62*edge,edge,reach[i])
+        }
+    }
+    put3(mut f,U_LAMP,a.mul(1.0/max(warm,0.00001)),min(warm,2.0))
+    put3(mut f,U_LAMP+4,b.mul(1.0/max(white,0.00001)),min(white,2.0))
+}

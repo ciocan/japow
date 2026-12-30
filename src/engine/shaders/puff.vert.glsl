@@ -64,6 +64,8 @@ void main() {
   // grains over a larger patch. The longest streaks look the thinnest.
   if (fan) vI.w *= sqrt(size / max(big, 0.001));
   vI.w *= iHow.w;
-  vLit = spark ? 1.0 : lit(iAt.xyz + 0.56 * (vP - iAt.xyz));
+  vec3 at = iAt.xyz + 0.56 * (vP - iAt.xyz);
+  vLit = spark ? 1.0 : lit(at);
+  vLamp = spark ? vec2(0.0) : inBeam(at);
   gl_Position = view * vec4(vP, 1.0);
 }

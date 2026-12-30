@@ -14,6 +14,8 @@ import propVert from './shaders/prop.vert.glsl?raw'
 import skinVert from './shaders/skin.vert.glsl?raw'
 import skyVert from './shaders/sky.vert.glsl?raw'
 import skyFrag from './shaders/sky.frag.glsl?raw'
+import scatter from './shaders/scatter.glsl?raw'
+import air from './shaders/air.glsl?raw'
 import corner from './shaders/corner.glsl?raw'
 import puffVert from './shaders/puff.vert.glsl?raw'
 import puffFrag from './shaders/puff.frag.glsl?raw'
@@ -49,9 +51,9 @@ export const solidFs = (depth: boolean, near = false) =>
 export const SKY_VS = HEAD + skyVert
 export const skyFs = (hill: boolean) => HEAD + (hill ? resort : '') + LIGHT + skyFrag
 export const SKY_FS = skyFs(false)
-export const PUFF_VS = HEAD + corner + puffVert
-export const PUFF_FS = HEAD + LIGHT + puffFrag
-export const FLAKE_VS = HEAD + corner + flakeVert
-export const FLAKE_FS = HEAD + LIGHT + flakeFrag
+export const PUFF_VS = HEAD + corner + air + puffVert
+export const PUFF_FS = HEAD + LIGHT + scatter + puffFrag
+export const FLAKE_VS = HEAD + corner + air + flakeVert
+export const FLAKE_FS = HEAD + LIGHT + scatter + flakeFrag
 export const LENS_FS = HEAD + LIGHT + lensFrag
 export const DISPLAY_FS = HEAD + LIGHT + displayFrag
