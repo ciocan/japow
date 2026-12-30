@@ -1,4 +1,4 @@
-// Puts simple models together from faces, boxes and bars, for what people have built on a real mountain.
+// Puts simple models together from faces, boxes, bars and sections, for what people have built on a real mountain.
 
 import type { Workspace } from './resort-module'
 
@@ -43,6 +43,16 @@ export class Shape {
     this.plan.push(2, ...paint, points.length, sides, radius)
     for (const point of points) this.plan.push(...point)
     this.vertices += points.length * sides
+  }
+
+  /** Each row follows a cross section. A solid needs convex ends. */
+  loft(rows: Triple[][], paint: Paint, mode: 'sheet' | 'tube' | 'solid' = 'sheet') {
+    const cols = rows[0]?.length ?? 0
+    if (rows.length < 2 || cols < (mode === 'sheet' ? 2 : 3) || rows.some((row) => row.length !== cols))
+      throw new Error('Sections must have the same number of points')
+    this.plan.push(4, ...paint, rows.length, cols, mode === 'solid' ? 2 : mode === 'tube' ? 1 : 0)
+    for (const row of rows) for (const point of row) this.plan.push(...point)
+    this.vertices += (rows.length + (mode === 'solid' ? 2 : 0)) * cols
   }
 
   hoop([x, , z]: Triple, a: number, ya: number, b: number, yb: number, paint: Paint, sides = 20) {

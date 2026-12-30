@@ -4,6 +4,7 @@ namespace resort
 @derive(Copy, Default)
 pub struct Point { x: f64, y: f64, z: f64 }
 priv fn point(p: [f64], i: u64) -> Point { Point { x: p[i], y: p[i + 1], z: p[i + 2] } }
+pub fn Point.dot(a: Point, b: Point) -> f64 { a.x*b.x + a.y*b.y + a.z*b.z }
 pub fn Point.less(p: Point, q: Point) -> Point { Point { x: p.x - q.x, y: p.y - q.y, z: p.z - q.z } }
 pub fn Point.along(p: Point, d: Point, k: f64) -> Point {
     Point { x: p.x + d.x * k, y: p.y + d.y * k, z: p.z + d.z * k }
@@ -60,16 +61,24 @@ priv fn Mesh.box(mut m: Mesh, p: Point, x: Point, y: Point, z: Point, top: f64) 
 priv fn around(i: u64, sides: u64) -> f64 { i.to_f64() / sides.to_f64() * 6.283185307179586 }
 
 priv fn Mesh.bar(mut m: Mesh, path: [f64], start: u64, n: u64, sides: u64, radius: f64) {
+    let axis = Point.default()
+    let x = Point.default()
     for i in 0..n {
         let p = point(path, start + i * 3)
         let a = if i == 0 { p } else { point(path, start + i * 3 - 3) }
         let b = if i + 1 == n { p } else { point(path, start + i * 3 + 3) }
-        let d = b.less(a)
-        let up = if std.f64.abs(d.unit().y) > 0.9 { Point { x: 1.0, y: 0.0, z: 0.0 } }
-            else { Point { x: 0.0, y: 1.0, z: 0.0 } }
-        let across = up.cross(d)
-        let x = across.unit()
-        let y = d.cross(across).unit()
+        let d = b.less(a).unit()
+        let turn = 1.0 + axis.dot(d)
+        if i == 0 || turn < 0.000001 {
+            let up = if std.f64.abs(d.y) > 0.9 { Point { x: 1.0, y: 0.0, z: 0.0 } }
+                else { Point { x: 0.0, y: 1.0, z: 0.0 } }
+            x = up.cross(d).unit()
+        } else {
+            // Carry the seam around the bend. Picking a new up axis can twist a tube inside out.
+            x = x.along(axis.along(d, 1.0), -x.dot(d) / turn).unit()
+        }
+        axis = d
+        let y = d.cross(x).unit()
         let first = m.v.len()
         for k in 0..sides {
             let t = around(k, sides)
@@ -80,6 +89,46 @@ priv fn Mesh.bar(mut m: Mesh, path: [f64], start: u64, n: u64, sides: u64, radiu
                 m.quad(first + k, j, j + sides, first + k + sides)
             }
         }
+    }
+}
+
+// A row follows a section. Join the ends of each row for a tube and add two flat caps for a solid.
+priv fn Mesh.loft(mut m: Mesh, p: [f64], start: u64, rows: u64, cols: u64, mode: u32) {
+    for j in 0..rows {
+        let first = m.v.len()
+        for i in 0..cols {
+            let at = start + (j*cols + i)*3
+            let here = point(p, at)
+            let left = if i > 0 { point(p, at - 3) } else if mode == 0 { here } else { point(p, at + (cols-1)*3) }
+            let right = if i+1 < cols { point(p, at + 3) } else if mode == 0 { here } else { point(p, at - (cols-1)*3) }
+            let before = if j > 0 { point(p, at - cols*3) } else { here }
+            let after = if j+1 < rows { point(p, at + cols*3) } else { here }
+            // Bisect the two directions even when a short bevel meets a long panel.
+            let across = here.less(left).unit().along(right.less(here).unit(), 1.0)
+            let along = here.less(before).unit().along(after.less(here).unit(), 1.0)
+            m.vertex(here, across.cross(along).unit())
+            if j+1 < rows && (mode != 0 || i+1 < cols) {
+                let b = first + (i+1) % cols
+                m.quad(first + i, b, b + cols, first + i + cols)
+            }
+        }
+    }
+    if mode != 2 { return }
+    for end in 0..2u64 {
+        let at = start + end*(rows-1)*cols*3
+        let first = m.v.len()
+        let a = point(p, at)
+        let normal = Point.default()
+        for k in 2..cols {
+            let b = point(p, at + (k-1)*3)
+            let c = point(p, at + k*3)
+            normal = normal.along(b.less(a).cross(c.less(a)), if end == 0 { -1.0 } else { 1.0 })
+            m.ix.push(first.to_u16())
+            m.ix.push((first + k - end).to_u16())
+            m.ix.push((first + k - 1 + end).to_u16())
+        }
+        let n = normal.unit()
+        for k in 0..cols { m.vertex(point(p, at + k*3), n) }
     }
 }
 
@@ -121,6 +170,12 @@ pub fn mesh(plan: [f64], mut v: [Vertex], mut ix: [u16]) -> u32 {
                         rim(x,z,plan[i + 4],plan[i + 5],b), rim(x,z,plan[i + 4],plan[i + 5],a))
                 }
                 i += 7
+            },
+            4 => {
+                let rows = plan[i].to_u64()
+                let cols = plan[i+1].to_u64()
+                m.loft(plan, i + 3, rows, cols, plan[i+2].to_u32())
+                i += 3 + rows*cols*3
             },
             _ => { return 0 },
         }
