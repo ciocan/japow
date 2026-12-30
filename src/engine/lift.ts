@@ -115,7 +115,13 @@ function standing(map: LiftMap) {
     // Seen from the front of the top station, the lift's right is on the left.
     const o = k ? n * 3 - 3 : 0,
       end = (line[o] - s.x) * face[0] + (line[o + 2] - s.z) * face[1]
-    draws[s.kind](m, s, face, [-face[1], face[0]], look, gauge, end, k ? -door : 0)
+    // A long station can surround the first part of the climb.
+    // Fit its opening to the cable at the wall.
+    const into = (s.long / 2 - end) / map.gap
+    const t = Math.max(0, Math.min(n - 1, k ? n - 1 - into : into)),
+      i = Math.min(n - 2, Math.floor(t))
+    const cable = line[i * 3 + 1] + (line[i * 3 + 4] - line[i * 3 + 1]) * (t - i) - s.floor
+    draws[s.kind](m, s, face, [-face[1], face[0]], look, gauge, end, k ? -door : 0, cable)
   }
   return m
 }
@@ -148,11 +154,22 @@ function gears(
 
 /** A long hall of grey sheets around the end of the lift, open at both ends. The gondola's has a steep pointed front with a
  *  ladder up each edge, a yellow panel and blue columns. */
-function shed(m: Shape, s: Shed, on: number[], right: number[], look: Look, gauge: number, end: number, door: number) {
-  const { x, z, floor, wide, long, high, kind, sign } = s,
+function shed(
+  m: Shape,
+  s: Shed,
+  on: number[],
+  right: number[],
+  look: Look,
+  gauge: number,
+  end: number,
+  door: number,
+  cable: number,
+) {
+  const { x, z, floor, wide, long, kind, sign } = s,
     steep = kind === 'gable',
     GATE = 5.2, // metres from the middle to the side of the opening
-    DOOR = 5.4, // and up to its top
+    DOOR = Math.max(5.4, cable + 0.56), // and up to its top
+    high = Math.max(s.high, DOOR + 1.46),
     clad = s.skin ? SKINS[s.skin] : CLAD
   const at = (a: number, y: number, b: number): Triple => [
     x + right[0] * a + on[0] * b,
@@ -161,7 +178,7 @@ function shed(m: Shape, s: Shed, on: number[], right: number[], look: Look, gaug
   ]
   const w = wide / 2,
     l = long / 2,
-    eave = steep ? 6 : high * 0.72,
+    eave = Math.max(DOOR + 0.36, steep ? 6 : high * 0.72),
     // Up to the slope of the roof.
     rise = (a: number) => high - ((high - eave) * Math.abs(a)) / w
   for (const side of [-1, 1]) {
@@ -236,7 +253,7 @@ function shed(m: Shape, s: Shed, on: number[], right: number[], look: Look, gaug
       )
   }
   // A tall hall has another floor on top, with windows all the way round.
-  if (!steep && high > 11)
+  if (!steep && s.high > 11)
     for (const side of [-1, 1]) {
       m.box(at(side * w, eave - 1.7, 0), v(0.06, right), up(1.1), v(l - 1, on), GLASS)
       m.box(at(0, eave - 1.7, side * l), v(w - 1, right), up(1.1), v(0.06, on), GLASS)
@@ -284,7 +301,7 @@ function open(m: Shape, s: Shed, on: number[], right: number[], look: Look, gaug
 }
 
 /** Machinery on a platform of steel that stands out over the slope, with a red-brown hut on it. */
-function deck(m: Shape, s: Shed, on: number[], right: number[], look: Look, gauge: number, end: number) {
+function deck(m: Shape, s: Shed, on: number[], right: number[], look: Look, gauge: number, end: number, door: number) {
   gears(m, s, on, right, look, gauge, end)
   const at = (a: number, y: number, b: number): Triple => [
     s.x + right[0] * a + on[0] * b,
@@ -295,8 +312,23 @@ function deck(m: Shape, s: Shed, on: number[], right: number[], look: Look, gaug
   for (const a of [-5, 1, 7])
     for (const b of [end - 2, end + 5, end + 12]) m.box(at(a, -4, b), v(0.16, right), up(3.7), v(0.16, on), DARK)
   for (const a of [-5.3, 7.3]) {
-    m.bar([at(a, 1, end - 2.8), at(a, 1, end + 12.8)], 0.04, STEEL, 4)
-    for (let b = end - 2.8; b <= end + 13; b += 2.6) m.bar([at(a, 0, b), at(a, 1, b)], 0.04, STEEL, 4)
+    // Leave 2.2 metres either side of the line off the ramp.
+    const spans =
+      Math.sign(a) === door
+        ? [
+            [-2.8, 0.4],
+            [4.8, 12.8],
+          ]
+        : [[-2.8, 12.8]]
+    for (const [from, to] of spans) {
+      const bays = Math.ceil((to - from) / 2.65)
+      m.bar([at(a, 1, end + from), at(a, 1, end + to)], 0.04, STEEL, 6)
+      for (let j = 0; j <= bays; j++) {
+        const b = end + from + ((to - from) * j) / bays
+        m.bar([at(a, 0, b), at(a, 1, b)], 0.04, STEEL, 6)
+        if ((j === 0 && from > 0) || (j === bays && to < 1)) m.bar([at(a, 0.05, b), at(a, 0.96, b)], 0.087, YELLOW, 8)
+      }
+    }
   }
   m.box(at(5.7, 1.35, end + 3), v(1.3, right), up(1.35), v(1.9, on), RUST)
   m.box(at(5.7, 2.8, end + 3), v(1.6, right), up(0.14), v(2.2, on), SNOW)

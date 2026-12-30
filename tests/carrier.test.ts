@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test'
+import { still } from '../src/engine/lift'
+import { rusutsu } from './hill'
 import { chair } from '../src/engine/carrier'
 import { PAIR, QUAD, SINGLE, SIX } from '../src/engine/resort'
 import { Workspace } from '../src/engine/resort-module'
@@ -66,3 +68,123 @@ for (const kind of [QUAD, PAIR, SIX, SINGLE]) {
     }
   })
 }
+
+test('King No.4 has one pole and no back or side rails', () => {
+  for (const fine of [true, false]) {
+    const { v } = chair(work.e.jp_width(SINGLE), SINGLE, fine).build(work)
+    let pole = 0,
+      back = 0,
+      wire = 0
+    for (let i = 0; i < v.length; i += 10) {
+      const x = v[i],
+        y = v[i + 1],
+        z = v[i + 2]
+      if (y > -3.32 && y < -1.99) {
+        expect(x).toBeGreaterThan(0.295)
+        expect(x).toBeLessThan(0.393)
+        expect(Math.abs(z)).toBeLessThan(0.06)
+        pole++
+      }
+      if (y > -3.33 && z > 0.408) back++
+      if (Math.hypot(x, y) < 0.1 && Math.abs(z) < 0.3) wire++
+    }
+    expect(back).toBe(0)
+    expect(pole).toBeGreaterThan(0)
+    expect(wire).toBeGreaterThan(0)
+  }
+})
+
+// The hand is clear of the bar before the rider stands.
+test('the safety bar swings on its own bolts and clears the rider', () => {
+  for (const kind of [QUAD, PAIR, SIX, SINGLE]) {
+    const { v } = chair(work.e.jp_width(kind), kind, true).build(work)
+    let pieces = 0,
+      reach = 0,
+      height = -Infinity,
+      front = Infinity
+    for (let i = 0; i < v.length; i += 10) {
+      if (v[i + 9] !== 46 && v[i + 9] !== 47) continue
+      pieces++
+      if (Math.abs(v[i]) > 0.38) continue
+      const y = v[i + 1] + 2.9,
+        z = v[i + 2] - 0.55
+      height = Math.max(height, 0.84 + Math.cos(1.22) * y - Math.sin(1.22) * z)
+      front = Math.min(front, v[i + 2])
+      reach = Math.max(reach, Math.hypot(y, z))
+    }
+    if (kind === SINGLE) expect(pieces).toBe(0)
+    else {
+      expect(pieces).toBeGreaterThan(0)
+      expect(height).toBeGreaterThan(1.65)
+      expect(front).toBeLessThan(-0.318)
+      expect(reach).toBeLessThan(0.9)
+    }
+  }
+})
+
+// These halls extend past the flat part of the cable. Check the
+// opening where the cable crosses the wall, not at the platform.
+if (rusutsu.made)
+  for (const lift of rusutsu.resort.lifts.slice(0, 2)) {
+    test(lift.name + ' and its cable fit through the hall', () => {
+      const { v } = still(lift).build(work)
+      const {
+        line,
+        sheds: [hall],
+      } = lift
+      const a = Math.atan2(line.at(-3)! - line[0], line[2] - line.at(-1)!)
+      const u = Math.sin(a),
+        w = -Math.cos(a)
+      const along = (x: number, z: number) => (x - hall.x) * u + (z - hall.z) * w - hall.long / 2
+      let opening = Infinity
+      for (let i = 0; i < v.length; i += 10) {
+        const x = v[i],
+          z = v[i + 2]
+        if (Math.abs(along(x, z)) < 0.01 && Math.abs((x - hall.x) * w - (z - hall.z) * u) < 0.01) {
+          opening = Math.min(opening, v[i + 1])
+        }
+      }
+      expect(Number.isFinite(opening)).toBe(true)
+      let i = 3
+      while (i < line.length && along(line[i], line[i + 2]) < 0) i += 3
+      const from = along(line[i - 3], line[i - 1]),
+        to = along(line[i], line[i + 2])
+      const wire = line[i - 2] + ((line[i + 1] - line[i - 2]) * from) / (from - to)
+      expect(opening - wire).toBeGreaterThan(0.54)
+    })
+  }
+
+if (rusutsu.made)
+  test('the exit through the rail on West No.1 Quad is open', () => {
+    const lift = rusutsu.resort.lifts.find((l) => l.sheds[1].kind === 'deck')!
+    const { v, ix } = still(lift).build(work)
+    const {
+      line,
+      sheds: [, top],
+    } = lift
+    const x = line.at(-3)!,
+      z = line.at(-1)!
+    const a = Math.atan2(x - line[0], line[2] - z),
+      c = Math.cos(a),
+      s = Math.sin(a)
+    let before = Infinity,
+      after = Infinity
+    for (let i = 0; i < ix.length; i += 3) {
+      const tri = ix.slice(i, i + 3)
+      if (
+        !tri.every(
+          (k) =>
+            Math.abs((v[10 * k] - x) * c + (v[10 * k + 2] - z) * s - 5.3) < 0.06 && v[10 * k + 1] > top.floor + 0.9,
+        )
+      )
+        continue
+      // The automatic exit crosses this rail 2.6 m before the wheel.
+      const zed = Array.from(tri, (k) => (v[10 * k] - x) * s - (v[10 * k + 2] - z) * c + 2.6)
+      if (Math.max(...zed) < 0) before = Math.min(before, -Math.max(...zed))
+      else after = Math.min(after, Math.min(...zed))
+    }
+    for (const gap of [before, after]) {
+      expect(gap).toBeGreaterThan(1.65)
+      expect(gap).toBeLessThan(3)
+    }
+  })

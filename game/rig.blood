@@ -651,7 +651,7 @@ priv fn Game.unhook(g: Game, hand: V3, at: V3, sgn: f32, clasp: f32) -> V3 {
 }
 
 /// Put the arms on a pose whose wrists are where they should end up.
-pub fn Game.arms(g: Game, mut p: Pose, seated: f32 = 0.0) {
+pub fn Game.arms(g: Game, mut p: Pose, seated: f32 = 0.0, pull: f32 = 0.0) {
     let r = g.r
     r.grab = g.body.clasp
     let b = Stance { m: p.m, o: p.o, path: v3(sin(r.dir), 0.0, -cos(r.dir)) }
@@ -728,6 +728,10 @@ pub fn Game.arms(g: Game, mut p: Pose, seated: f32 = 0.0) {
         if seated > 0.0 {
             let at = p.chest.x.mul(sgn * 0.088).madd(UP, -0.9).sub(b.path)
             pole = pole.mix(at, seated)
+            if pull > 0.0 && i == 1 {
+                let raised = p.chest.x.mul(-0.49).madd(UP, -0.91).madd(b.path,0.69)
+                pole = pole.mix(raised,pull)
+            }
         }
         p.elbow[i] = joint(shoulder, p.wrist[i], UPPER_ARM, FOREARM, pole)
         let fore = p.wrist[i].sub(p.elbow[i].at).norm()
@@ -842,7 +846,32 @@ priv fn Game.sit(g: Game, mut p: Pose, k: f32) {
         let hand = p.hip[i].mix(p.knee[i].at, 0.71).madd(UP, 0.177).madd(bench.x, 0.016 * sgn)
         p.wrist[i] = p.wrist[i].mix(hand, k)
     }
-    g.arms(mut p, k)
+    let pull: f32 = 0.0
+    let hold = p.hand[1]
+    if !cabin && k > 0.0 {
+        let (reach, angle, single) = g.lift.hold_on()
+        pull = k * reach
+        if pull > 0.0 {
+            let at = seat
+            if single {
+                at = seat.madd(bench.x,-0.347).madd(UP,0.323)
+                hold = frame_y(ahead.madd(bench.x,-0.53),bench.x.mul(-1.0))
+            } else {
+                // The axle passes through both frame ends, 55 cm behind the cable.
+                let y = 0.302 - 0.040*cos(angle) + 0.854*sin(angle)
+                let z = -0.55 + 0.040*sin(angle) + 0.854*cos(angle)
+                at = seat.madd(bench.x,-0.238).madd(UP,y).madd(ahead,z)
+                let turn = 1.57 * angle
+                hold = frame_y(ahead.mul(cos(turn)).madd(UP,sin(turn)),ahead.mul(sin(turn)).madd(UP,-cos(turn)))
+            }
+            // Seat the tube in the bend of the fingers. Pass ahead of the helmet.
+            let wrist = at.madd(hold.y,-0.078).madd(hold.z,-0.052)
+            let arc = sin(PI*pull)
+            p.wrist[1] = p.wrist[1].mix(wrist,pull).madd(ahead,0.25*angle*arc).madd(bench.x,-0.037*arc)
+        }
+    }
+    g.arms(mut p, k, pull)
+    if pull > 0.0 { p.hand[1] = p.hand[1].blend(hold,pull) }
 }
 
 /// The pose to be in: with the arms where their springs have them, or thrown about in a fall.

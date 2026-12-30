@@ -349,7 +349,9 @@ pub fn Game.queue_pose(g: Game, mut p: Pose) {
         let hand = p.hips.add(m.apply(arm))
         if i == 1 {
             hand = hand.mix(p.o.add(m.apply(v3(-0.334, 0.225, 0.103))), low)
-            hand = hand.mix(p.o.add(m.apply(v3(-0.444, 0.825, 0.160))), look)
+            // The single has a side post instead of a backrest.
+            let reach = if g.lift.all[g.lift.at].seat == SINGLE { v3(-0.083,0.846,0.245) } else { v3(-0.444,0.825,0.160) }
+            hand = hand.mix(p.o.add(m.apply(reach)), look)
         } else {
             hand = hand.mix(p.o.add(m.apply(v3(0.328, 0.490, 0.308))), low)
         }

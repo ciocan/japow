@@ -1,5 +1,5 @@
 // Copy the survey into the scene once. Read the draw lists straight from Blood.
-import { BUCKET, INST, LARGE, NEIGHBOURS, PER, SECTORS, SMALL, STRIPS, U } from './layout.gen'
+import { BUCKET, HANGER, INST, LARGE, NEIGHBOURS, PER, SECTORS, SMALL, STRIPS, U } from './layout.gen'
 import type { Resort } from './resort'
 import { survey } from './survey'
 
@@ -121,7 +121,7 @@ export class Scenery {
       visible = reserve(Uint32Array, map.lifts.length),
       people = reserve(Float64Array, NEIGHBOURS * 3),
       riders = reserve(Uint32Array, NEIGHBOURS * 4),
-      cable = reserve(Float32Array, Math.max(0, ...capacities) * 6),
+      cable = reserve(Float32Array, Math.max(0, ...capacities) * HANGER),
       hooks = reserve(Float32Array, places * INST),
       hanging = reserve(Uint32Array, capacities.length * 2),
       view = reserve(Float32Array, 16),

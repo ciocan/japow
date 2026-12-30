@@ -20,6 +20,7 @@ export const DIRECTIONAL_FLEX = 32768
 export const MOTION = 87
 export const MOVE = 4
 export const DAY_S = 84
+export const HANGER = 7
 export const BOARD_M = 12
 export const OFF_M = 6
 export const CHAIR_CM = 374

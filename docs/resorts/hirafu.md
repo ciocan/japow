@@ -46,6 +46,7 @@ From [signallift1.com][sl], whose photos show the plates, and from reports 220, 
 
 ## Forest and view
 
+- The [King No.4 Single](https://rhythmjapan.com/our-stories/niseko-a-z) has a seat on a red pan and a post on the rider's right. It has no backrest or safety bar. The [Ace Family Quad](https://www.experienceniseko.com/ja/news/grand-hirafu-upgrades-ace-family-pair) has a curved frame and a bar across all four seats. The game uses its own shapes and measurements.
 - Trees follow the same canopy map as at Rusutsu. It has none from about 1,000 m up, and [photos](https://www.remontees-mecaniques.net/bdd/station-grand-hirafu-933.html) of the King No.4 show none either.
 - Yotei was checked against [a photo from the slopes](https://commons.wikimedia.org/wiki/File:2010-02.mt_yotei.jpg) of 12 February 2010, by Douglas P Perkins. Forest reaches about 1,000 m on it, and snow and gullies are above that.
 

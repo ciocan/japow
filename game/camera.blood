@@ -173,12 +173,18 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
     let lane: f32 = 0.0
     if g.hill() {
         let (amount, direction) = g.lift.lane(r.p)
-        lane = amount
-        yaw += wrap_angle(direction - yaw) * lane
-        heading += wrap_angle(direction - heading) * lane
+        // Keep the full view of the ramp while the chair passes.
+        lane = if g.lift.off > 0.0 { 0.0 } else { amount }
+        yaw += wrap_angle(direction - yaw) * amount
+        heading += wrap_angle(direction - heading) * amount
     }
     let far = (if aspect < 1.0 { 5.1 } else { 4.6 }) + 0.7 * quick + min(r.air, 1.0) * 1.0 + c.orbit * 0.4 - 0.5 * show - (if g.mode == OVER { 0.7 } else { 0.0 })
-    far -= 0.65 * lane
+    let crossing: f32 = 0.0
+    if chair > 0.0 && g.lift.all[g.lift.at].seat != CABIN && g.lift.all[g.lift.at].seat != SINGLE {
+        let arc = abs(g.lift.look)
+        crossing = ramp(0.45, 1.16, arc) * ramp(2.31, 1.55, arc)
+    }
+    far -= 0.65 * lane + 1.62 * crossing
     let want = v3(-sin(yaw) * far, 0.0, cos(yaw) * far)
     // Move over one shoulder as the board rises through the landing line.
     if g.run() && g.mode == RIDING && r.air > 0.0 {
@@ -206,7 +212,8 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
     // On a chair the ground is far below, so the view keeps to the chair: over its back, looking on past the rider.
     if g.hill() && g.lift.ride >= 0.0 {
         let over = if g.lift.all[g.lift.at].seat == CABIN { 2.24 } else { 1.68 }
-        high = mix(high, c.y + over, chair)
+        // Rise as we come in to see over the passengers beside the rider.
+        high = mix(high, c.y + over + 4.1 * crossing, chair)
     }
     c.back.y += (high - c.y - c.back.y) * glide(snap, dt, 7.0)
     p.y = max(c.y + c.back.y, ground + 0.75)

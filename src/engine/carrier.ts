@@ -1,5 +1,5 @@
 // The cable is at the origin. A chair faces -Z. All lengths are in metres.
-import { PAIR, QUAD, SIX } from './resort'
+import { PAIR, QUAD, SINGLE } from './resort'
 import { type Paint, Shape, type Triple, up } from './shape'
 
 const STEEL: Paint = [0.46, 0.52, 0.61, 40],
@@ -120,14 +120,157 @@ function grip(m: Shape, fine: boolean) {
   }
 }
 
+// King No.4 has a short fixed grip and one cranked post.
+// Its padded square sits on a red pan with a rail underneath.
+function single(w: number, fine: boolean) {
+  const m = new Shape(),
+    sides = fine ? 9 : 4
+  const post: Triple[] = [
+    [0, -0.02, 0],
+    [0, -0.8, 0],
+    [0.009, -0.866, 0],
+    [0.038, -0.923, 0],
+    [0.087, -0.968, 0],
+    [0.258, -1.087, 0],
+    [0.304, -1.134, 0],
+    [0.334, -1.19, 0],
+    [0.347, -1.26, 0],
+    [0.347, -2.556, 0],
+    [0.347, -3.382, 0],
+    [0.333, -3.454, 0.008],
+    [0.298, -3.511, 0.028],
+    [0.245, -3.535, 0.044],
+    [-0.185, -3.535, 0.044],
+  ]
+  m.bar(fine ? post : [post[0], post[1], post[8], post[9], post[10], post[12], post[14]], 0.027, CAST, sides)
+  m.bar(
+    [
+      [0, 0, -0.123],
+      [0, 0, 0.123],
+    ],
+    0.054,
+    TRAY,
+    sides,
+  )
+  if (fine) {
+    m.bar(
+      [
+        [0, -0.025, 0],
+        [0, -0.235, 0],
+      ],
+      0.039,
+      TRAY,
+      9,
+    )
+    bolt(m, 0, -0.107, 0, 0.05, 0.023, BRIGHT)
+    m.bar(
+      [
+        [0.347, -2.36, 0],
+        [0.347, -3.08, 0],
+      ],
+      0.032,
+      RUBBER,
+      10,
+    )
+    m.bar(
+      [
+        [0.347, -2.31, 0],
+        [0.347, -2.36, 0],
+      ],
+      0.032,
+      WHITE,
+      10,
+    )
+    m.bar(
+      [
+        [0.347, -3.4, 0],
+        [0.345, -3.443, 0.223],
+        [0.302, -3.482, 0.308],
+        [0.227, -3.494, 0.363],
+        [-0.196, -3.494, 0.363],
+      ],
+      0.018,
+      STEEL,
+      7,
+    )
+    for (const x of [-0.178, 0.197])
+      m.bar(
+        [
+          [x, -3.499, 0.038],
+          [x, -3.494, 0.374],
+        ],
+        0.016,
+        STEEL,
+        6,
+      )
+    pad(m, 0, w - 0.012, -3.43, SEAT, false)
+    m.box([0, -3.452, 0.212], [w - 0.023, 0, 0], up(0.022), [0, 0, 0.201], RED, 1.02)
+    m.box([0, -3.45, 0.418], [0.066, 0, 0], up(0.021), [0, 0, 0.003], WHITE)
+  } else {
+    m.box([0, -3.398, 0.214], [w - 0.012, 0, 0], up(0.04), [0, 0, 0.199], SEAT)
+    m.box([0, -3.451, 0.212], [w - 0.023, 0, 0], up(0.023), [0, 0, 0.201], RED)
+  }
+  return m
+}
+
+// The pivot is 84 cm above the board. The round grip stays between
+// the palm and fingertips as the bar swings in carrier.vert.glsl.
+function restraint(m: Shape, side: number, n: number, fine: boolean) {
+  const rod: Paint = [0.52, 0.55, 0.6, 46],
+    foam: Paint = [0.018, 0.022, 0.031, 47]
+  const x = side + 0.078
+  const arm: Triple[] = [
+    [x, -2.9, 0.55],
+    [x, -2.916, 0.08],
+    [x, -2.936, -0.195],
+    [x - 0.007, -2.938, -0.238],
+    [x - 0.032, -2.94, -0.279],
+    [x - 0.073, -2.94, -0.299],
+    [x - 0.121, -2.94, -0.304],
+  ]
+  const path = fine ? arm : [arm[0], arm[2], arm[5]]
+  m.bar([...path, ...path.toReversed().map(([a, b, c]): Triple => [-a, b, c])], 0.017, rod, fine ? 8 : 4)
+  if (!fine) return
+  for (const s of [-1, 1]) {
+    bolt(m, s * (side + 0.036), -2.9, 0.55, 0.047, 0.059, CAST)
+    bolt(m, s * x, -2.9, 0.55, 0.028, 0.04, STEEL)
+    bolt(m, s * (x + 0.031), -2.9, 0.55, 0.011, 0.022, BRIGHT)
+  }
+  for (let i = 0; i < n; i++) {
+    const centre = (2 * i - n + 1) * 0.28
+    m.bar(
+      [
+        [centre - 0.112, -2.94, -0.304],
+        [centre + 0.112, -2.94, -0.304],
+      ],
+      0.032,
+      foam,
+      9,
+    )
+    m.bar(
+      [
+        [centre - 0.086, -2.94, -0.304],
+        [centre - 0.019, -3.04, -0.286],
+        [centre + 0.019, -3.04, -0.286],
+        [centre + 0.086, -2.94, -0.304],
+      ],
+      0.009,
+      rod,
+      6,
+    )
+  }
+}
+
 // The cross tube sits above a standing rider's helmet. Both sides
 // turn into runners under the pan. The foot of the hanger sits aft.
 export function chair(w: number, seat: number, fine: boolean) {
+  if (seat === SINGLE) return single(w, fine)
   const m = new Shape(),
-    n = seat === QUAD ? 4 : seat === PAIR ? 2 : seat === SIX ? 6 : 1,
+    n = seat === QUAD ? 4 : seat === PAIR ? 2 : 6,
     side = w + 0.027,
     sides = fine ? 9 : 3
   grip(m, fine)
+  restraint(m, side, n, fine)
   const neck: Triple[] = [
     [0, -0.02, 0],
     [0.087, -0.242, 0.004],
@@ -187,7 +330,7 @@ export function chair(w: number, seat: number, fine: boolean) {
     arm.push([side - corner * (1 - Math.cos(a)), -1.76 - corner * (1 - Math.sin(a)), 0.63])
   }
   const bow = fine ? arm : [arm[0], arm[3], arm[10], arm[13], arm[15]]
-  m.bar([...bow, ...bow.toReversed().map(([x, y, z]): Triple => [-x, y, z])], n === 1 ? 0.022 : 0.027, STEEL, sides)
+  m.bar([...bow, ...bow.toReversed().map(([x, y, z]): Triple => [-x, y, z])], 0.019, STEEL, sides)
   for (const s of [-1, 1]) {
     const x = s * side
     const path: Triple[] = [
@@ -198,7 +341,7 @@ export function chair(w: number, seat: number, fine: boolean) {
       [x, -3.026, -0.058],
       [x, -3.471, 0.046],
     ]
-    m.bar(fine ? path : [path[0], path[4], path[5]], n === 1 ? 0.015 : 0.018, STEEL, fine ? 7 : 3)
+    m.bar(fine ? path : [path[0], path[4], path[5]], 0.017, STEEL, fine ? 7 : 3)
     if (fine) {
       m.bar(
         [

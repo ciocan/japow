@@ -2,6 +2,7 @@
 // Tests of a map that is not here skip themselves. tools/resort/bake.ts makes the maps.
 
 import { gunzipSync } from 'node:zlib'
+import { HANGER } from '../src/engine/layout.gen'
 import { GRAB, type Readout } from '../src/engine/module'
 import { readResort, type Resort } from '../src/engine/resort'
 import { loadGame } from './ride'
@@ -54,8 +55,8 @@ export const toward =
 /** Unpack the same chair instances as the renderer, before the next call reuses their memory. */
 export function chairs(game: Mountain['ride'], which: number, clock: number, ride: number) {
   const list = game.chairs(which, clock, ride)
-  return Array.from({ length: list.length / 6 }, (_, i) => {
-    const [x, y, z, dir, t, own] = list.subarray(i * 6, i * 6 + 6)
-    return { x, y, z, dir, t, own: !!own }
+  return Array.from({ length: list.length / HANGER }, (_, i) => {
+    const [x, y, z, dir, t, own, angle] = list.subarray(i * HANGER, i * HANGER + HANGER)
+    return { x, y, z, dir, t, own: !!own, angle }
   })
 }

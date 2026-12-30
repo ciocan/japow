@@ -4,6 +4,7 @@
 import { town } from './houses'
 import { seats, still, travel } from './lift'
 import { type Game, INST, RIDER_BONES, U } from './module'
+import { HANGER } from './layout.gen'
 import { Scenery } from './scenery'
 import { resortModule, Workspace } from './resort-module'
 import type { Shape } from './shape'
@@ -64,7 +65,7 @@ export class Hill {
     // At the start of a beat every lift has the most chairs it can have.
     const capacities = kinds.flatMap(() => [0, 0])
     of.forEach((seat, i) => {
-      const n = game.chairs(i, 0, -1).length / 6
+      const n = game.chairs(i, 0, -1).length / HANGER
       capacities[2 * seat] += n
       if (kinds[seat][1]) capacities[2 * seat + 1] += n
     })

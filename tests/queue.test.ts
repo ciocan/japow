@@ -3,6 +3,7 @@
 import { expect, test } from 'bun:test'
 import { JUMP, E, SPIN_LEFT, U, RIDER_BONES } from '../src/engine/module'
 import { CABIN, lineup, type LiftMap } from '../src/engine/resort'
+import { Workspace } from '../src/engine/resort-module'
 import { mountain, rusutsu } from './hill'
 
 function lane({ line, gauge }: LiftMap) {
@@ -16,6 +17,7 @@ function point(b: Float32Array, i: number, offset: number) {
   return [0, 4, 8].map((row) => b[at + row + 3] + offset * b[at + row])
 }
 const gap = (a: number[], b: number[]) => Math.hypot(...a.map((x, i) => x - b[i]))
+const width = new Workspace()
 const hirafu = await mountain('hirafu')
 for (const { made, resort, ride: g } of [rusutsu, hirafu]) {
   for (const [id, lift] of (made ? resort.lifts : []).entries()) {
@@ -87,6 +89,18 @@ for (const { made, resort, ride: g } of [rusutsu, hirafu]) {
       )
       g.startHill(from.x, from.z, from.dir)
       g.setLifts(1000 * (12 / lift.creep - 1.23), true)
+      const { line, gauge } = lift
+      const [, , angle] = lane(lift)
+      const half = width.e.jp_width(lift.seat)
+      let room = Infinity
+      function measure() {
+        const x = g.hud.x - line.at(-3)!,
+          z = g.hud.z - line.at(-1)!
+        // Stop clear of the entire return line, whatever the clock.
+        const along = x * Math.sin(angle) - z * Math.cos(angle)
+        const across = x * Math.cos(angle) + z * Math.sin(angle) + gauge / 2
+        room = Math.min(room, Math.hypot(Math.max(0, along), Math.max(0, Math.abs(across) - half)))
+      }
       let seated = 0,
         stopped = 0,
         fastened = false,
@@ -136,6 +150,7 @@ for (const { made, resort, ride: g } of [rusutsu, hirafu]) {
           z = h.z
         }
         off++
+        measure()
         if (g.onFoot) {
           const dist = Math.hypot(h.x - x, h.z - z)
           if (h.speed < 0.05) {
@@ -162,6 +177,15 @@ for (const { made, resort, ride: g } of [rusutsu, hirafu]) {
       if (lift.seat === CABIN) expect(carried).toBeGreaterThan(45)
       expect(clear).toBeGreaterThan(lift.seat === CABIN ? 2.0 : 5.9)
       expect(g.hud.speed).toBeGreaterThan(0.5)
+      if (lift.seat !== CABIN) {
+        // Follow the turn after strapping in, past the other cable.
+        for (let i = 0; i < 60 * 6; i++) {
+          g.fillHill()
+          g.frame(1 / 60, 0, 0, 0, 844 / 390, 300, 1)
+          measure()
+        }
+        expect(room).toBeGreaterThan(1.0)
+      }
     })
   }
 }

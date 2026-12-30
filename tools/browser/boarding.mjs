@@ -169,8 +169,8 @@ async (page) => {
                       ? { reach: 32, open: 49, stride: 77, push: 119, cross: 189, line: 305 }
                       : { reach: 32, open: 49, stride: 87, push: 108, cross: 187, line: 282 }
                     const after = cabin
-                      ? { exit: 2, coast: 48, foot: 133, buckle: 224, ready: 340 }
-                      : { exit: 2, coast: 48, foot: 129, buckle: 205, ready: 321 }
+                      ? { exit: 2, slide: 16, post: 33, coast: 48, turn: 62, gate: 88, clear: 114, foot: 133, buckle: 224, ready: 340 }
+                      : { exit: 2, slide: 16, post: 33, coast: 48, turn: 62, gate: 88, clear: 114, foot: 129, buckle: 205, ready: 321 }
                     if (phase in before) {
                       while (frame < before[phase] - 1) ride()
                     } else if (phase === 'look' || phase === 'seat') {
@@ -203,7 +203,16 @@ async (page) => {
                     // Wait for the view to settle after each thumb reversal.
                     const n = {
                       sit: 100,
-                      climb: 920,
+                      // Follow the reach, the swing and both sides of the hall.
+                      reach: 234,
+                      catch: 25,
+                      early: 19,
+                      mid: 21,
+                      down: 26,
+                      lock: 23,
+                      settle: 25,
+                      walls: 490,
+                      climb: 49,
                       high: 1799,
                       left: 359,
                       right: 359,
@@ -263,12 +272,36 @@ async (page) => {
                 'rise',
                 'stand',
                 'exit',
+                'slide',
+                'post',
                 'coast',
+                'turn',
+                'gate',
+                'clear',
                 'foot',
                 'buckle',
                 'ready',
               ]
-            : ['board', 'sit', 'climb', 'high', 'left', 'right', 'forward', 'top', 'off', 'away']
+            : [
+                'board',
+                'sit',
+                'reach',
+                'catch',
+                'early',
+                'mid',
+                'down',
+                'lock',
+                'settle',
+                'walls',
+                'climb',
+                'high',
+                'left',
+                'right',
+                'forward',
+                'top',
+                'off',
+                'away',
+              ]
           for (const phase of views) {
             if (shared && phase === 'top') break
             const label =
