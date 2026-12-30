@@ -64,3 +64,9 @@ The estimate assigns 6% to the board and boots, 20% to the pelvis, 28% to the tr
 ## Holding the edge
 
 In practice the wrist has to reach the fitted grip within 4 mm. Both hand axes have to be within about 0.03 radians of the grip. The fingers can then curl under the edge with the thumb on top. Count only those steps in `held`. The usual 0.18 seconds still earns the grab. Holding too long can spoil a landing even if the glove missed the deck. Check the proxy against all the vertices of each glove at 240 Hz and inspect the four actual holds separately from the short attempt.
+
+## From pressure to the drawn turn
+
+Drive the board and its mark from the same ankle roll. Yaw already includes drift. Under the rider the hips move toward the centre of pressure and the outside part of each end bends with the moment about the nearer binding. In the air the legs draw up with the tuck. The trace shows this in `fore`, `flex_nose`, `flex_tail` and `fold`.
+
+Test the first approach with each foot leading. Compare the drawn board normal with the edge used for grip. On the smooth part of the approach keep the 90th percentile below one degree of error. One degree at half the waist width is about 2 mm. Check the same toe, heel and upright contact bands as on the original piste, and check that the legs fold under load.

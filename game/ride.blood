@@ -437,11 +437,12 @@ priv fn Game.pop(mut g: Game, mut r: Rider, climb: f32, snow: f32, dt: f32) {
 /// Cut the board's track into the snow.
 priv fn Game.carve(mut g: Game, mut px: [f32]) {
     let r = g.r
-    let side = v3(cos(r.dir), 0.0, sin(r.dir)).mul(if r.lean > 0.0 { 1.0 } else { -1.0 })
+    let edge = if g.training { g.dyn.roll } else { r.lean }
+    let side = v3(cos(r.dir), 0.0, sin(r.dir)).mul(if edge > 0.0 { 1.0 } else { -1.0 })
     // Rolled over, the board marks the snow with its lower edge.
-    let mark = r.p.madd(side, mark_out(r.lean, r.groom))
+    let mark = r.p.madd(side, mark_out(edge, r.groom))
     if r.air == 0.0 {
-        g.trail.board(mut px, g.old, mark, r.lean, r.groom, r.sink, r.press, r.spin, r.loose)
+        g.trail.board(mut px, g.old, mark, edge, r.groom, r.sink, r.press, r.spin, r.loose)
         // A hand trailing through the snow leaves its own line.
         let palm = g.planted()
         let step = palm.sub(g.palm)

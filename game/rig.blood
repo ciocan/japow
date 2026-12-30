@@ -77,19 +77,25 @@ priv fn chatter(r: Rider) -> f32 {
     r.wear * r.wear * (0.7 * sin(t * 75.0) + 0.3 * sin(t * 121.0 + 1.0)) * (1.0 - 0.6 * r.loose)
 }
 
-priv fn stance(r: Rider, y: Body) -> Stance {
+pub fn Game.stance(g: Game) -> Stance {
+    let r = g.r
+    let y = g.body
+    let loaded = g.training && r.tumble <= 0.0 && r.grind <= 0.0
     let path = v3(sin(r.dir), 0.0, -cos(r.dir))
     let along = path.madd(r.up, -path.dot(r.up)).norm()
     let shake = chatter(r)
-    // The ankles and knees tip the board further than the body leans. Laid right out, the two are nearly in line.
-    let over = r.lean * mix(1.14, 0.93, sat(abs(r.lean) / 1.25))
-    // Skidding, the edge has let go and the board lies flatter.
-    over = over * (1.0 - 0.38 * r.loose) + 0.085 * shake
+    // Practice solves the edge separately and already includes drift in
+    // the heading. The original ride estimates both from the lean.
+    let over = g.dyn.roll
+    let yaw = -r.spin
+    if !loaded {
+        over = r.lean * mix(1.14, 0.93, sat(abs(r.lean) / 1.25))
+        over = over * (1.0 - 0.38 * r.loose) + 0.085 * shake
+        let drift = 0.20 * r.lean * (1.0 - r.groom) * y.down
+        yaw = -r.spin - drift - 0.10 * (if r.lean > 0.0 { 1.0 } else { -1.0 }) * r.wear * r.wear * (0.6 + 0.4 * sin(r.wear_t * 23.0))
+    }
     let up = rotate(r.up, along, over)
-    // Before it goes, the tail starts to step out.
-    // In powder the tail drifts out and the nose points into the turn. On pressed snow the edge runs true.
-    let drift = 0.20 * r.lean * (1.0 - r.groom) * y.down
-    let nose = rotate(along, r.up, -r.spin - drift - 0.10 * (if r.lean > 0.0 { 1.0 } else { -1.0 }) * r.wear * r.wear * (0.6 + 0.4 * sin(r.wear_t * 23.0)))
+    let nose = rotate(along,r.up,yaw)
     nose = nose.madd(up, -nose.dot(up)).norm()
     let toe = nose.cross(up)
     // On pressed snow the board rolls on to its lower edge, not about its middle, which would bury the boots.
@@ -190,7 +196,7 @@ priv fn flipping(r: Rider) -> (f32, f32) {
 priv fn Game.posture(g: Game) -> Pose {
     let r = g.r
     let y = g.body
-    let b = stance(r, y)
+    let b = g.stance()
     let m = b.m
     let l = lay_of(r, b, g.body.link)
     let shake = chatter(r)
@@ -225,6 +231,7 @@ priv fn Game.posture(g: Game) -> Pose {
     let across = -0.030 - 0.115 * low * (1.0 - 0.6 * loft) + 0.120 * toe * deep - 0.085 * heel * deep - (if heel_grab { 0.066 } else { 0.0 }) * grab
     // Weight moves toward the nose to start a turn and settles back as it ends. Powder is ridden off the back foot.
     let fore = lead * (0.045 * ramp(0.7, 0.2, deep) * sat(abs(y.lead) * 1.5) * y.down - 0.075 * soft + 0.02) - 0.20 * r.press
+    if g.training && r.tumble <= 0.0 && r.grind == 0.0 { fore = mix(fore,g.dyn.fore,0.78*y.down) }
     let hips = b.o.madd(line, tall).madd(m.z, across).madd(m.x, fore)
     let spine = line.madd(m.z, 0.06 + 0.42 * low * (1.0 - 0.7 * loft) - 0.34 * toe * deep + 0.18 * heel * deep)
         .madd(r.up, 0.42 * deep * y.down * (1.0 - 0.6 * toe))
@@ -549,6 +556,10 @@ pub fn Game.settle(mut g: Game, dt: f32) {
     let tuck = 0.34 + 0.76 * r.grab + 0.16 * sat(abs(r.spin_v) * 0.2)
     let aloft = tuck * ramp(0.03, 0.30, r.air) * ramp(0.05, 0.34, left)
     if flips > 0.0 { aloft = mix(aloft, 0.98 * ramp(0.10, 0.32, turned) * ramp(0.96, 0.72, turned) + 0.10, flips) }
+    if g.training && (g.flight.yaw != 0.0 || g.flight.pitch != 0.0) {
+        // Match the extra rotation in the middle to an actual tuck.
+        aloft = max(aloft,0.84*g.flight.tuck)
+    }
     // At a quick change the knees come up to let the board pass under a quiet trunk.
     // A longer arc gives the rider time to extend instead. Leave the load on the board alone.
     let carving = on && r.grind <= 0.0 && r.press < 0.05 && r.tumble <= 0.0 && r.loose < 0.1
@@ -701,6 +712,10 @@ pub fn Game.pose_rider(g: Game, mut out: [f32], o: u64, org: V3) {
     let hinge = 0.26
     let up_front = load + (if front > 0.0 { float } else { 0.0 }) - 0.05 * r.press
     let up_back = load + (if front < 0.0 { float } else { 0.0 }) + 0.30 * r.press
+    if g.training && r.air == 0.0 {
+        up_front += g.dyn.tip
+        up_back += g.dyn.tail
+    }
     put_bone(mut out, bone_at(o, B_BOARD), p.m, V3.default(), p.o.sub(org))
     put_bone(mut out, bone_at(o, B_BOARD + 1.0), tilt(p.m, up_front), v3(hinge, 0.0, 0.0), p.o.madd(p.m.x, hinge).sub(org))
     put_bone(mut out, bone_at(o, B_BOARD + 2.0), tilt(p.m, -up_back), v3(-hinge, 0.0, 0.0), p.o.madd(p.m.x, -hinge).sub(org))

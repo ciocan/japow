@@ -3,7 +3,19 @@
 // median, nine tenths of the time.
 
 import { expect, setDefaultTimeout, test } from 'bun:test'
-import { OVER, RIDER_BONES, RIDER_FLOATS, TRAIL_N, U } from '../src/engine/module'
+import {
+  JUMP,
+  M,
+  PRACTICE,
+  RUN,
+  SPIN_LEFT,
+  TRAINING,
+  OVER,
+  RIDER_BONES,
+  RIDER_FLOATS,
+  TRAIL_N,
+  U,
+} from '../src/engine/module'
 import { loadGame, quantile, seedOf, start } from './ride'
 
 setDefaultTimeout(90_000)
@@ -233,3 +245,78 @@ for (const [opening, name] of [
     expect(air).toBeLessThan(0.02)
   })
 }
+
+// The first pitch is clear enough to see the loaded edge between carves.
+// Use the same part bands as on the piste, in both directions of travel.
+for (const switched of [false, true])
+  test('practice holds a loaded edge on the approach' + (switched ? ' in switch' : ''), () => {
+    const seen = nothing().seen
+    let off = 0,
+      on = 0,
+      miss = 0
+    const roll: number[] = [],
+      held: number[] = [],
+      change: number[] = []
+    for (let m = 1; m <= MOUNTAINS; m++) {
+      start(g, seedOf(m), TRAINING + RUN + PRACTICE)
+      for (let i = 0; i < 530; i++) {
+        const flags = switched && i === 72 ? JUMP | SPIN_LEFT : 0
+        const steer = i < 154 ? 0 : Math.floor((i - 154) / 63) % 2 === 0 ? 0.92 : -0.92
+        g.build(3)
+        g.build(3)
+        g.frame(1 / 60, steer, 0, flags, 0.46, 300, 1)
+        if (i < 155) continue
+        const h = g.hud
+        if (h.groom < 0.92) continue
+        if (Math.cos(h.spin) < 0 !== switched || h.tumble > 0) {
+          miss++
+          continue
+        }
+        if (h.air > 0) {
+          off++
+          continue
+        }
+        on++
+        const p = g.motion()
+        if (p[M.normal] > 0.5 && h.loose < 0.05 && Math.abs(h.lean) > 0.15) roll.push(Math.abs(p[M.tilt] - p[M.roll]))
+        if (i % 3) continue
+        const kind =
+          h.laid > 0.9 && Math.abs(h.lean) > 1
+            ? h.lean > 0 !== switched
+              ? 'toe'
+              : 'heel'
+            : Math.abs(h.lean) < 0.25
+              ? 'tall'
+              : null
+        if (!kind) continue
+        if (kind === 'tall') change.push(p[M.squat])
+        else held.push(p[M.squat])
+        for (const [part, d] of Object.entries(gaps())) (seen[kind][part] ??= []).push(d)
+      }
+    }
+    const wrong: string[] = []
+    const bands = rules(switched ? 'switch' : 'plain')
+    for (const kind of ['toe', 'heel', 'tall'] as const) {
+      const parts = bands[kind]!
+      const sample = seen[kind]
+      if ((sample.board?.length ?? 0) < 21) wrong.push('too few ' + kind)
+      for (const [part, [low, high]] of Object.entries(parts)) {
+        const mid = 100 * quantile(sample[part] ?? [])
+        if (!(mid >= low && mid <= high)) wrong.push(kind + ' ' + part + ' ' + mid.toFixed(2))
+      }
+    }
+    console.log('practice', switched, {
+      off,
+      on,
+      miss,
+      held: quantile(held),
+      change: quantile(change),
+      roll: quantile(roll, 0.9),
+    })
+    expect(wrong).toEqual([])
+    expect(off / (off + on)).toBeLessThan(0.02)
+    expect(miss).toBe(0)
+    expect(quantile(held)).toBeGreaterThan(quantile(change))
+    // One full degree at a 12.5 cm waist raises the edge by about 2 mm.
+    expect(quantile(roll, 0.9)).toBeLessThan(Math.PI / 180)
+  })

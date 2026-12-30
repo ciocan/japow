@@ -6,6 +6,9 @@ pub fn Game.drop_edge(mut g: Game) {
     g.flight = Flight.default()
     g.dyn.normal = 0.0
     g.dyn.knees = 0.0
+    g.dyn.fore = 0.0
+    g.dyn.tip = 0.0
+    g.dyn.tail = 0.0
     g.dyn.roll = 0.0
     g.dyn.roll_v = 0.0
     g.dyn.drift = 0.0
@@ -55,6 +58,7 @@ priv fn Game.rolling(mut g: Game, mut r: Rider, patch: Contact, spot: Spot, v: V
     let guide = g.guide(r,spot,heading,speed)
     let p = patch.pressure(g.dyn.normal,balance_along(r),r.groom)
     g.pressure = p
+    g.dyn.flex(p,dt)
     g.dyn.arc(p,r,speed,guide,dt)
     let weight = g.dyn.normal
     let trench = mix(0.0014 + 0.030 * min(g.dyn.compression,0.42),0.0040,r.groom)
@@ -123,6 +127,7 @@ pub fn Game.practice_step(mut g: Game, mut r: Rider, spot: Spot, dt: f32, mut px
         g.dyn.unload()
         g.pressure = Pressure.none()
         r.kick = 0.0
+        g.dyn.flex(g.pressure,dt)
         g.free_flight(mut r,dt)
         r.push += (0.0 - r.push) * ease(12.0,dt)
         r.sink = 0.0

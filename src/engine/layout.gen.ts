@@ -8,7 +8,7 @@ export const COURSE = 16
 export const RUN = 32
 export const RESORT = 64
 export const TRAINING = 128
-export const MOTION = 77
+export const MOTION = 81
 export const MOVE = 4
 export const DAY_S = 84
 export const JUMP = 1
@@ -204,4 +204,8 @@ export const M = {
   held: 74,
   grab: 75,
   grip_kind: 76,
+  fore: 77,
+  flex_nose: 78,
+  flex_tail: 79,
+  fold: 80,
 } as const

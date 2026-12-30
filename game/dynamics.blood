@@ -6,6 +6,9 @@ namespace japow
 @derive(Copy, Default)
 @repr(C)
 pub struct Dynamics {
+    fore: f32             // balance along the board for the hips
+    tip: f32              // bend at either end under its share of the load
+    tail: f32
     seat: V3             // hips and board at the last airborne step
     foot: V3
     settle: f32
@@ -151,4 +154,16 @@ pub fn Dynamics.glide(mut d: Dynamics, v: V3, n: V3, resistance: f32, braking: f
 priv fn step_count(time: f32, speed: f32) -> u32 {
     let rate = max(1.0 / STEP, speed * 4.0 / CELL)
     std.f32.ceil(time * rate - 0.00001).to_u32()
+}
+
+// The moment at a boot depends on the load outside the binding. Carry
+// that bend into each end of the model, with the same sign in switch.
+pub fn Dynamics.flex(mut d: Dynamics, p: Pressure, dt: f32) {
+    let move_to = if d.normal > 0.0 { p.centre } else { 0.0 }
+    d.fore += (move_to-d.fore)*ease(15.0,dt)
+    let lever = END_RUN - STANCE
+    let nose = clamp((p.at[0]-0.14*G)*lever*0.021,-0.01,0.07)
+    let back = clamp((p.at[3]-0.14*G)*lever*0.021,-0.01,0.07)
+    d.tip += (nose-d.tip) * ease(32.0,dt)
+    d.tail += (back-d.tail) * ease(32.0,dt)
 }
