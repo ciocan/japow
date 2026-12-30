@@ -3,6 +3,23 @@ uniform sampler2D uLattice;
 uniform ivec2 uOffset;
 uniform sampler2D uTrail;
 out vec3 vP; out vec2 vN; out vec4 vL; out vec2 vG;   // vG: how pressed, metres across
+uniform vec4 uRider;
+
+// Press the fine mesh beneath the base. Blend across the same range
+// as the two end bones. Leave loose powder free to cover the board.
+float packedDepth(vec3 p) {
+  vec3 d = p - uRider.xyz;
+  if (deck[1].w <= 0.0 || dot(d.xz, d.xz) > 0.91) return 0.0;
+  float x = dot(deck[0].xy, d.xz);
+  float z = dot(deck[0].zw, d.xz);
+  float near = (1.0 - smoothstep(0.17, 0.275, abs(z))) * (1.0 - smoothstep(0.60, 0.76, abs(x)));
+  vec3 end = x > 0.0 ? deck[2].xyz : deck[3].xyz;
+  vec3 plane = mix(deck[1].xyz, end, smoothstep(0.22, 0.74, abs(x)));
+  float tip = max(0.0, abs(x) - 0.555);
+  float y = dot(plane, vec3(d.xz, 1.0)) + tip * tip;
+  return near * deck[1].w * clamp(d.y - y, 0.0, 0.05);
+}
+
 void main() {
   vec2 g = (patchAt.xy + aAt) * 2.0;
   vec2 f = fract(g);
@@ -18,6 +35,7 @@ void main() {
   float t = textureLod(uTrail, vP.xz / 32.0, 0.0).r * keep;
   // Sit just above the coarse mesh where the two overlap.
   vP.y += t + 0.012 * (1.0 - keep);
+  vP.y -= packedDepth(vP);
   vN = a.yz;
 #ifdef RESORT
   // On the map b.x gives the distance across the piste in place of lantern light.
