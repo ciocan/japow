@@ -20,6 +20,24 @@ test "every prop is a sound mesh within its triangle budget" {
     }
 }
 
+test "a cap has one point at each pole and no empty triangles" {
+    for base in [-1.0f32, 0.0] {
+        let m = Mesh.new()
+        m.ball(V3.default(), v3(1.0,1.0,1.0), 8, 6, base, WHITE, SNOW)
+        let rings: u32 = if base < 0.0 { 5 } else { 6 }
+        assert m.count() == rings*8 + (if base < 0.0 { 2 } else { 1 })
+        assert m.ix.len() == (if base < 0.0 { 80 } else { 88 }) * 3
+        for i in 0..m.ix.len()/3 {
+            let p = [V3.default();3]
+            for j in 0..3u64 {
+                let v = m.ix[3*i+j].to_u64()*FLOATS
+                p[j] = v3(m.v[v],m.v[v+1],m.v[v+2])
+            }
+            assert p[1].sub(p[0]).cross(p[2].sub(p[0])).len() > 0.001
+        }
+    }
+}
+
 test "the crown and side strips sit flush with the sliding surface" {
     for kind in [RAIL, BOX] {
         for lod in 0..3u32 {

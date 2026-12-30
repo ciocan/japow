@@ -73,12 +73,74 @@ priv fn Camera.compose(c: Camera, pose: Pose, rail: f32, aspect: f32) -> V3 {
     }
     let wide = c.tall * aspect * 0.77
     let x = spill(across - wide) - spill(left - wide)
-    let y = spill(top - c.tall * 0.76) - spill(bottom - c.tall * mix(0.73, 0.61, rail))
+    // A warning needs about 54 pixels below the tail on a 280 pixel screen.
+    let room = max(rail, ramp(2.2, 2.7, aspect))
+    let y = spill(top - c.tall * 0.76) - spill(bottom - c.tall * mix(0.73, 0.616, room))
     c.f.madd(right, x).madd(up, y).norm()
 }
 
 // Soft limit so there is no kick at the edge of the frame.
 priv fn spill(d: f32) -> f32 { 0.5 * (d + sqrt(d * d + 0.0004)) }
+
+// A ridge can hide a line well before the rider reaches its lip.
+// Sight across the snow that has already been built. A point at t
+// blocks the line when its height exceeds (1-t) * eye + t * goal.
+priv fn Game.sight(g: Game, eye: V3) -> f32 {
+    let finish = 52.0 - g.r.p.z
+    let x = valley(finish)
+    let extra: f32 = 0.0
+    for side in [-7.0f32, 0.0, 7.0] {
+        let target = x + side
+        let y = g.ground.height(g.seed, target, -finish) + 0.87
+        for t in [0.18f32, 0.33, 0.49, 0.62, 0.74, 0.82, 0.89] {
+            let at = g.ground.height(g.seed, mix(eye.x, target, t), mix(eye.z, -finish, t))
+            extra = max(extra, (at + 0.1 - mix(eye.y, y, t)) / (1.0 - t))
+        }
+    }
+    min(extra, 3.2)
+}
+
+// Slip through a torii or between trunks. Ease the lens away before
+// it reaches a post. The rider's path and the gate stay where they are.
+priv fn Game.passage(g: Game, eye: V3) -> V3 {
+    let v = if g.mode == OVER { g.cam.speed } else { g.r.v }
+    let across = clamp(v.x / max(10.0, -v.z), -0.65, 0.65)
+    let off: f32 = 0.0
+    let below: f32 = eye.y
+    let first = floor((-eye.z - 10.0) / STRIP_M).to_i32()
+    for k in first..first+3 {
+        let slot = ring(k)
+        if g.grove.key[slot] != k { continue }
+        for i in 0..g.grove.n[slot].to_u64() {
+            let item = g.grove.all[slot * PER + i]
+            if item.kind != TORII && item.kind != FIR && item.kind != BIRCH { continue }
+            let d = eye.sub(item.p)
+            if abs(d.z) > 10.0 { continue }
+            let weight = ramp(10.0, 1.6, abs(d.z))
+            let x = d.x + d.z * across
+            let radius = item.scale
+            let steer: f32 = 0.0
+            if item.kind == TORII {
+                let post = 2.64 * radius
+                if abs(x) > post + 2.5 { continue }
+                let room = 1.15 + 0.32 * radius
+                let side = if abs(x) > post + 0.75 { 1.0 } else { -1.0 }
+                steer = sign(x) * side * max(0.0, room - side * (abs(x) - post))
+                let roof = item.p.y + 2.78 * radius + 0.4 * d.z
+                let duck = ramp(post + 2.5, post, abs(x))
+                below = min(below, mix(eye.y, roof, weight * duck))
+            } else {
+                // Follow the rider on the same side of each trunk. Project
+                // back to the crossing once the board is past the tree.
+                let at = g.r.p.x - item.p.x + min(0.0, g.r.p.z - item.p.z) * across
+                let lane = if g.mode == OVER { g.r.p.x - item.p.x } else { mix(x, at, 0.78) }
+                steer = sign(lane) * clamp(1.45 - x * sign(lane), 0.0, 2.25) * ramp(2.9, 1.6, abs(x))
+            }
+            if abs(steer * weight) > abs(off) { off = steer * weight }
+        }
+    }
+    v3(eye.x + off, below, eye.z)
+}
 
 /// A chase camera on springs: low, close to the snow, looking down the mountain.
 pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
@@ -98,10 +160,24 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
     let swing = c.orbit * (0.98 + 0.24 * sin(g.time * 0.17))
     // The valley has one way down, so there the view may lag behind the turns. On a hill it has to come round.
     let yaw = r.dir * (if g.hill() { 1.0 } else { mix(0.72, 0.46, show) }) + swing + (if g.hill() { g.lift.look } else { 0.0 })
+    // On a narrow screen, look through the turn. At 42 metres both
+    // lines should be visible, even as the rider changes sides.
+    let heading = r.dir
+    if g.run() && g.live() {
+        let line = std.f32.atan2(valley(42.0 - r.p.z) - r.p.x, 42.0)
+        let margin = max(0.035, 0.62 * aspect - 0.25)
+        heading = clamp(r.dir, line - margin, line + margin)
+        yaw = clamp(yaw, line - margin, line + margin)
+    }
     let far = (if aspect < 1.0 { 5.1 } else { 4.6 }) + 0.7 * quick + min(r.air, 1.0) * 1.0 + c.orbit * 0.4 - 0.5 * show - (if g.mode == OVER { 0.7 } else { 0.0 })
     let want = v3(-sin(yaw) * far, 0.0, cos(yaw) * far)
+    // Move over one shoulder as the board rises through the landing line.
+    if g.run() && g.mode == RIDING && r.air > 0.0 {
+        want = want.madd(v3(cos(yaw), 0.0, sin(yaw)), 0.85 * ramp(0.0, 0.33, r.air))
+    }
     let (angle, rail, rise) = g.rail_view(mut c, want, far)
-    angle.y = c.back.y * rail
+    // Keep the vertical spring independent of side to side movement.
+    angle.y = if g.mode == TITLE || g.hill() { 0.0 } else { c.back.y }
     c.back = c.back.mix(angle, glide(snap, dt, 5.0))
 
     let p = v3(r.p.x + c.back.x, 0.0, r.p.z + c.back.z)
@@ -114,14 +190,19 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
     let heavy = 0.20 * sat(abs(r.lean) - 0.4) * (if r.air > 0.0 { 0.0 } else { 1.0 })
     let lift = mix(2.15 - 0.45 * show - heavy, 1.15, c.orbit) + 0.45 * rail + 1.32 * rise
     let high = max(mix(ground + lift, c.y + lift + 2.1 * (1.0 - c.orbit) + 0.3, 0.45), ground + 0.95)
+    let ridge = if g.run() && g.live() { g.sight(v3(p.x, high, p.z)) } else { 0.0 }
+    c.ridge += (ridge - c.ridge) * glide(snap, dt, if ridge > c.ridge { 8.0 } else { 3.2 })
+    high += c.ridge
     // On a chair the ground is far below, so the view keeps to the chair: over its back, looking on past the rider.
     if g.hill() && g.chair() >= 0.0 { high = c.y + 2.5 }
     c.back.y += (high - c.y - c.back.y) * glide(snap, dt, 7.0)
     p.y = max(c.y + c.back.y, ground + 0.75)
 
+    if g.run() && g.mode != TITLE { p = g.passage(p) }
+
     // Look at the rider's chest and at the snow they are about to ride.
     let ahead = 13.0 + 5.0 * quick
-    let to = v3(r.p.x + sin(r.dir) * ahead, 0.0, r.p.z - cos(r.dir) * ahead)
+    let to = v3(r.p.x + sin(heading) * ahead, 0.0, r.p.z - cos(heading) * ahead)
     let near = v3(0.0, 0.95, 0.0)
     let far_y = g.ground.height(g.seed, to.x, to.z) + 3.3 - c.y
     let look = near.mix(v3(to.x - r.p.x, far_y, to.z - r.p.z), 0.88 - 0.80 * c.orbit)
@@ -133,7 +214,7 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
         let across = v3(-c.back.x, 0.0, -c.back.z).norm().cross(UP)
         look = look.madd(across, -0.84 * far * c.tall * aspect * ramp(1.0, 1.5, aspect))
     }
-    look.y -= 2.15 * rail + 1.80 * rise
+    look.y -= 2.15 * rail + 1.80 * rise + 0.4 * c.ridge
     c.aim = c.aim.mix(look, glide(snap, dt, if g.mode == OVER { 3.2 } else { 6.5 }))
     let aim = c.aim
     // Letting go of the carving view all at once would be a cut.
@@ -182,8 +263,8 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
     c.f = c.f.mix(eye.sub(p).norm(), glide(cut, dt, 28.0)).norm()
     if g.mode != TITLE { c.f = c.compose(pose, rail, aspect) }
     if !cut {
-        // At most about two radians a second, even on getting up.
-        let reach = 2.15 * dt
+        // One radian a second through a landing. Let the lens follow a faster fall.
+        let reach = (if g.run() && g.mode == RIDING && r.tumble <= 0.0 { 1.0 } else { 2.15 }) * dt
         let step = c.f.sub(before)
         if step.dot(step) > reach * reach { c.f = before.madd(step.norm(), reach).norm() }
     }

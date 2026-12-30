@@ -22,7 +22,7 @@ void main() {
     a *= mix(0.30 + 1.25 * grain, 1.0, fan ? 0.25 * age : 0.55 + 0.45 * age);
     a *= (1.0 - age * age) * smoothstep(0.0, fan ? 0.10 : 0.16, age) * (fan ? 0.80 : 0.46);
     // The one filming rides through what hangs in the air, so it thins out before it covers the rider.
-    a *= smoothstep(1.4, 5.2, dist);
+    a *= vI.w * smoothstep(1.4, 5.2, dist);
     vec2 l = vec2(dot(sunDir.xyz, camR.xyz), dot(sunDir.xyz, camU.xyz));
     float side = clamp(0.66 + 0.30 * dot(vQ, l) + 0.40 * (n - 0.5), 0.0, 1.2);
     // Snow in the air scatters forward, so it lights up against the sun.
@@ -30,11 +30,11 @@ void main() {
     a = clamp(a, 0.0, 0.95);
     o = vec4(finish(withFog(c * 0.96, vP)) * a, a);
   } else if (vI.z < 1.5) {
-    float a = smoothstep(1.0, 0.35, r) * smoothstep(1.0, 0.7, age) * vI.w * smoothstep(0.7, 2.0, dist);
+    float a = (1.0 - smoothstep(0.35, 1.0, r)) * (1.0 - smoothstep(0.7, 1.0, age)) * vI.w * smoothstep(0.7, 2.0, dist);
     o = vec4(finish(withFog(sunCol.rgb * (0.85 + 0.6 * into * into) + sky, vP)) * a, a);
   } else {
     vec2 q = abs(vQ);
-    float star = max(0.0, 1.0 - (q.x + q.y) - 6.0 * q.x * q.y) + 0.9 * smoothstep(0.30, 0.0, r);
+    float star = max(0.0, 1.0 - (q.x + q.y) - 6.0 * q.x * q.y) + 0.9 * (1.0 - smoothstep(0.0, 0.30, r));
     float a = star * (1.0 - age);
     o = vec4(vec3(1.0, 0.80, 0.36) * a, a * 0.25);
   }

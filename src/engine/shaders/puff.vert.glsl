@@ -1,6 +1,7 @@
 layout(location = 0) in vec4 iAt;     // position, radius
 layout(location = 1) in vec4 iHow;    // age 0..1, seed, kind, unused
 layout(location = 2) in vec3 iPast;   // how it moves past the lens, metres a second
+uniform vec4 uRider;
 out vec2 vQ; out vec3 vP; out vec2 vUv; flat out vec4 vI;
 const float SHUTTER = 0.011;          // seconds, a ninetieth of a second
 void main() {
@@ -20,5 +21,14 @@ void main() {
   vQ = q; vUv = vec2(q.x * big, q.y * size) / max(size, 0.001);
   // A grain that blurs over ten times its size is a tenth as bright.
   vI = vec4(iHow.xyz, grain ? clamp(2.2 * size / big, 0.12, 1.0) : 1.0);
+  // Thin the snow between the rider and the lens. Fade the whole clump
+  // so there is no hard outline around the rider.
+  if (!grain && !spark) {
+    vec3 axis = uRider.xyz + vec3(0.0, 0.65, 0.0) - eye.xyz;
+    vec3 puff = iAt.xyz - eye.xyz;
+    float along = clamp(dot(puff, axis) / max(0.01, dot(axis, axis)), 0.0, 1.0);
+    float gap = length(puff - along * axis);
+    vI.w = mix(0.10, 1.0, smoothstep(0.51, 1.20 + size * 0.62, gap));
+  }
   gl_Position = view * vec4(vP, 1.0);
 }

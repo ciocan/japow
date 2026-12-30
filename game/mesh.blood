@@ -117,9 +117,17 @@ pub fn Mesh.band(mut m: Mesh, r0: f32, y0: f32, r1: f32, y1: f32, sides: u32, co
 
 /// An ellipsoid, optionally only its part above `floor_at` (-1 is all of it).
 pub fn Mesh.ball(mut m: Mesh, o: V3, r: V3, across: u32, down: u32, floor_at: f32, col: V3, mat: f32) {
-    let first = m.count()
+    // Close a ring with a fan at each pole. A whole row there would
+    // repeat a single point and leave half its triangles empty.
+    let prev = m.vert(o.madd(UP, r.y), UP, col, mat)
     let end = std.f32.acos(floor_at)
-    for i in 0..=down {
+    for i in 1..=down {
+        let next = m.count()
+        if i == down && floor_at == -1.0 {
+            m.vert(o.madd(UP, -r.y), UP.mul(-1.0), col, mat)
+            for j in 0..across { m.tri(prev + j, next, prev + (j + 1) % across) }
+            return
+        }
         let a = i.to_f32() / down.to_f32() * end
         for j in 0..across {
             let b = j.to_f32() / across.to_f32() * TAU
@@ -129,13 +137,12 @@ pub fn Mesh.ball(mut m: Mesh, o: V3, r: V3, across: u32, down: u32, floor_at: f3
                 v3(d.x / r.x, d.y / r.y, d.z / r.z).norm(), col, mat,
             )
         }
-    }
-    for i in 0..down {
         for j in 0..across {
             let j1 = (j + 1) % across
-            let a = first + i * across
-            m.quad(a + j, a + across + j, a + across + j1, a + j1)
+            if i == 1 { m.tri(prev, next + j, next + j1) }
+            else { m.quad(prev + j, next + j, next + j1, prev + j1) }
         }
+        prev = next
     }
 }
 
