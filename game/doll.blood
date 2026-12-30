@@ -87,7 +87,7 @@ pub fn Game.go_limp(mut g: Game, was: V3, how: u32) {
     let p = g.figure()
     // The last balancing shift happens after the joint springs.
     // Start the fall from the hips the player actually saw.
-    if g.training && r.grind > 0.0 { g.body.held.hips = p.m.of(p.hips.sub(p.o)) }
+    if g.training && r.grind > 0.0 { g.body.limbs.held.hips = p.m.of(p.hips.sub(p.o)) }
     let at = points_of(p)
     let path = v3(sin(r.dir), 0.0, -cos(r.dir))
     let side = path.cross(r.up)

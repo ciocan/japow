@@ -58,6 +58,8 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
     if (mode & RESORT) != 0 { g.seed = HILL_SEED }
     g.mode = mode & 7
     g.training = (mode & TRAINING) != 0
+    g.judging = false
+    g.split_pose = false
     if g.training && g.run() && (mode & BANK_LINE) != 0 { g.seed = BANK_SEED }
     if g.training && g.run() && (mode & RAIL_LINE) != 0 { g.seed = RAIL_SEED }
     g.dyn = Dynamics.default()
@@ -280,6 +282,7 @@ pub fn replay(mut g: Game, mut px: [f32], mut stage: [f32], seed: u32, mode: u32
         return 0
     }
     start(mut g, seed, mode)
+    g.judging = true
     for _ in 0..4000u32 { if initial(mut g, mut stage) == -2 { break } }
     let n = moves.len() / MOVE
     let used: u32 = 0
@@ -294,6 +297,7 @@ pub fn replay(mut g: Game, mut px: [f32], mut stage: [f32], seed: u32, mode: u32
         used += 1
         if finished(g) { break }
     }
+    g.judging = false
     out[0] = if finished(g) { 1.0 } else { 0.0 }
     out[1] = g.score
     out[2] = -g.r.p.z - g.start

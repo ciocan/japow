@@ -206,7 +206,21 @@ pub struct Camera {
     across: V3      // zero where there is no rail
 }
 
-/// How the rider's body follows the ride. Nothing here changes it.
+// The wrist springs and all the joints that follow them.
+@derive(Copy)
+@repr(C)
+pub struct Limbs {
+    hand: [V3; 2]   // wrists, measured from the board
+    hand_v: [V3; 2]
+    held: Held      // where each joint was a step ago
+}
+
+pub fn Limbs.fresh() -> Limbs {
+    let o = V3.default()
+    Limbs { hand: [o, o], hand_v: [o, o], held: Held.none() }
+}
+
+/// How the rider's body follows the ride.
 @derive(Copy)
 @repr(C)
 pub struct Body {
@@ -230,14 +244,12 @@ pub struct Body {
     jolt_v: f32
     v: V3           // the ride's velocity a step ago
     pull: V3        // its acceleration, smoothed
-    hand: [V3; 2]   // wrists, measured from the board
-    hand_v: [V3; 2]
+    limbs: Limbs
     hem: V3         // the way the skirt of the jacket hangs
     hem_v: V3
     limp: f32       // 1 while the body falls freely
     doll: [V3; 15]
     was: [V3; 15]
-    held: Held      // where each joint was a step ago
     clear: Clearance
 }
 
@@ -247,8 +259,8 @@ pub fn Body.fresh(r: Rider) -> Body {
     Body {
         ready: 0, look: 0.0, lead: 0.0, lead_v: 0.0, hips: 0.0, hips_v: 0.0, down: 1.0, fold: r.squat, fold_v: 0.0,
         arc: 0.0, link: 0.0, wind: 0.0, clasp: 0.0, poke: 0.0, roll: 0.0, kick: 0.0, jolt: 0.0, jolt_v: 0.0, v: r.v, pull: o,
-        hand: [o, o], hand_v: [o, o], hem: UP.mul(-1.0), hem_v: o, limp: 0.0, doll: [o; 15], was: [o; 15],
-        held: Held.none(), clear: Clearance.none(),
+        limbs: Limbs.fresh(), hem: UP.mul(-1.0), hem_v: o, limp: 0.0, doll: [o; 15], was: [o; 15],
+        clear: Clearance.none(),
     }
 }
 
@@ -300,6 +312,9 @@ pub struct Game {
     cut: SnowCut        // contact in the last step
     old: V3             // where the board last touched the snow
     body: Body
+    judging: bool
+    split_pose: bool   // the drawn joints have left the pose that starts a recorded fall
+    impact: Limbs
     cam: Camera
     fox: Fox
     birds: [Bird; 64]

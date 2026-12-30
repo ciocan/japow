@@ -48,7 +48,7 @@ priv fn Game.open_knee(g: Game, hip: V3, bent: Bend, axis: V3, out: f32) -> f32 
     if at.sub(r.p).dot(r.up)>0.26 { return 0.0 }
     let snow = g.ground.height(g.seed,at.x,at.z)
     // 11 cm over the joint, with room for the boot to flex in a deep turn.
-    let room = 0.111 + 0.040*ramp(0.68,0.96,abs(r.lean)) - (1.0-r.groom)*min(0.13,r.sink)
+    let room = 0.111 + (0.040-0.018*r.groom)*ramp(0.68,0.96,abs(r.lean)) - (1.0-r.groom)*min(0.13,r.sink)
     let low = room - (at.y-snow)*r.up.y
     if low<=0.0 { return 0.0 }
     let outward = axis.cross(r.up)
@@ -74,19 +74,37 @@ pub fn Game.clear_legs(g: Game, mut p: Pose, mut c: Clearance, dt: f32) {
         let inn = path.cross(r.up).mul(sign(r.lean))
         toe = p.m.z.dot(inn)>0.0
         if toe {
-            let far = (0.12 + 0.034*r.laid) * ramp(0.65,1.05,abs(r.lean))*r.groom
+            let edge = if g.training { min(abs(r.lean),abs(g.dyn.roll)) } else { abs(r.lean) }
+            let far = (0.12 + 0.034*r.laid) * ramp(0.65,1.05,edge)*r.groom
             want = p.m.of(inn.mul(far))
         }
     }
-    if dt>0.0 { c.stretch = go_toward(c.stretch,want,1.65*dt) }
-    if c.stretch.len()>0.00001 { p.reach(p.m.apply(c.stretch)) }
+    if dt>0.0 { c.stretch = go_toward(c.stretch,want,2.4*dt) }
+    if c.stretch.len()>0.00001 {
+        let reach = p.m.apply(c.stretch)
+        // About 27 degrees of flex left in the knee. Reduce the
+        // extra reach of both legs together as the first one nears it.
+        let limit = 0.789
+        let amount = 1.0
+        for i in 0..2u64 {
+            let from = p.hip[i].sub(p.ankle[i])
+            let after = from.add(reach)
+            if after.dot(after) > limit*limit {
+                let before = from.len()
+                amount = min(amount,sat((limit-before)/max(0.001,after.len()-before)))
+            }
+        }
+        p.reach(reach.mul(amount))
+    }
     for i in 0..2u64 {
         if !toe && c.turn[i]==0.0 { continue }
         let axis = p.ankle[i].sub(p.hip[i]).norm()
         if dt>0.0 {
             let sgn = if i==0 { 1.0 } else { -1.0 }
             let turn = if toe { g.open_knee(p.hip[i],p.knee[i],axis,sgn) } else { 0.0 }
-            c.turn[i] += clamp(turn-c.turn[i],-16.0*dt,16.0*dt)
+            // Get clear of the snow quickly. Fold back more slowly on either foot.
+            let step = (if abs(turn)>abs(c.turn[i]) { 11.0 } else { 5.8 }) * dt
+            c.turn[i] += clamp(turn-c.turn[i],-step,step)
         }
         if c.turn[i]!=0.0 {
             let side = rotate(p.knee[i].side,axis,c.turn[i])
