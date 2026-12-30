@@ -53,6 +53,7 @@ export function layout() {
     'BANK_LINE',
     'RAIL_LINE',
     'FORWARD_STANCE',
+    'RIGHT_FOOT',
     'MOTION',
     'MOVE',
     'DAY_S',

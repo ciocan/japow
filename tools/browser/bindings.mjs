@@ -1,11 +1,13 @@
 // Compare the same equipment and pose from the game camera and near the snow.
 // Read the uploaded vertices here only. Riding never waits for a readback.
 async (page) => {
-  const { writeFile, mkdir } = await import('node:fs/promises')
+  const { readFile, writeFile, mkdir } = await import('node:fs/promises')
   const { createHash } = await import('node:crypto')
   const problems = [],
     checked = [],
     counts = []
+  const { hz, captures } = JSON.parse(await readFile('../joints/poses.json', 'utf8'))
+  const moves = ['japan', 'nollie'].map((name) => captures.find((c) => c.name === name))
   page.on('pageerror', (e) => problems.push(e.message))
   await mkdir('tools/shots', { recursive: true })
   await page.addInitScript(() => {
@@ -21,18 +23,21 @@ async (page) => {
     await page.setViewportSize({ width, height })
     const seen = new Set()
     const tag = width + 'x' + height
-    for (const name of ['duck', 'forward', 'reset']) {
+    for (const name of ['duck', 'forward', 'right', 'right-forward', 'reset']) {
       const { shots, changes, bytes } = await page.evaluate(
-        async ({ name, close }) => {
+        async ({ name, close, moves, hz }) => {
           const { aim } = await import('/tools/browser/studio.js')
-          const { RUN, PRACTICE, TRAINING, FORWARD_STANCE, JUMP, SPIN_LEFT } = await import('/src/engine/module.ts')
+          const { M, RUN, PRACTICE, TRAINING, FORWARD_STANCE, RIGHT_FOOT, JUMP, SPIN_LEFT } =
+            await import('/src/engine/module.ts')
           const { game: g, renderer: r, U } = window.japow
           const { gl, canvas } = r
           const stock = r.body.v,
             data = new Float32Array(stock.length)
           r.level = 0
           r.resize()
-          const mode = RUN + PRACTICE + TRAINING + (name === 'forward' ? FORWARD_STANCE : 0)
+          const right = name.startsWith('right'),
+            forward = name.endsWith('forward')
+          const mode = RUN + PRACTICE + TRAINING + (forward ? FORWARD_STANCE : 0) + (right ? RIGHT_FOOT : 0)
           r.equip(mode)
           const tail = g.fit(stock, mode)
           gl.bindBuffer(gl.ARRAY_BUFFER, r.riderV)
@@ -43,7 +48,7 @@ async (page) => {
             if (data[i] !== stock[i]) changes++
             if (data[i] !== (i >= at ? tail[i - at] : stock[i])) throw Error('wrong equipment at ' + i)
           }
-          if ((name === 'forward') !== changes > 0) throw Error('unchanged setup or failed reset')
+          if ((right || forward) !== changes > 0) throw Error('unchanged setup or failed reset')
           if (name === 'reset') return { shots: {}, changes, bytes: tail.byteLength }
           const shots = {}
           const build = (n) => {
@@ -87,13 +92,13 @@ async (page) => {
             frame('heels', [-0.022, 0.19, 0], [-0.12, 0.4, -1.34], 0.59)
             frame('body', [0, 0.62, 0], [1.68, 1.38, 1.94], 0.67)
           }
-          ride(211)
+          ride(right ? 274 : 211)
           frame('carve')
-          ride(274)
+          ride(right ? 211 : 274)
           frame('heel')
           if (close) {
-            frame('reach', [0, 0.63, 0.1], [2.65, 0.91, 1.05], 0.62)
-            frame('inside', [0, 0.7, 0], [-1.85, 1.82, 0.64], 0.68)
+            frame('reach', [0, 0.63, 0.1], [right ? -2.65 : 2.65, 0.91, 1.05], 0.62)
+            frame('inside', [0, 0.7, 0], [right ? 1.85 : -1.85, 1.82, 0.64], 0.68)
           }
           ride(211, true)
           frame('switch')
@@ -103,10 +108,31 @@ async (page) => {
           frame('soft')
           ride(559, true, seed)
           frame('packed')
-          if (close) frame('reset-edge', [0, 0.18, 0], [0.55, -1.32, 1.15], 0.66)
+          if (close) frame('reset-edge', [0, 0.18, 0], [0.55, -1.32, right ? -1.15 : 1.15], 0.66)
+          if (close)
+            for (const run of moves) {
+              const grab = run.name === 'japan'
+              g.start(run.seed, run.mode + (right ? RIGHT_FOOT : 0) + (forward ? FORWARD_STANCE : 0))
+              for (let j = 0; build(64) !== -2; j++) if (j > 5000) throw Error('Unfinished mountain')
+              const show = grab ? run.marks.grip + 10 : run.marks.nose + 20
+              for (const [steer, hold, flags, dt = 1 / hz] of run.moves.slice(0, show + 1)) {
+                build(3)
+                build(3)
+                g.frame(dt, steer, hold, flags, r.aspect, 330, 1)
+              }
+              const m = g.motion()
+              const first = right ? -1 : 1
+              if (grab) {
+                if (m[M.held] < 0.18 || m[M.grip_kind] !== 5) throw Error('missed grip')
+                frame('japan', [0.18 * first, 0.31, 0], [0.94 * first, 0.45, 1.58], 0.56)
+              } else {
+                if (m[M.centre] < 0.21 || m[M.normal] <= 0) throw Error('missed press')
+                frame('nollie', [0.025 * first, 0.35, 0], [0.4 * first, 0.58, 2.1], 0.58)
+              }
+            }
           return { shots, changes, bytes: tail.byteLength }
         },
-        { name, close: width === 1440 },
+        { name, close: width === 1440, moves, hz },
       )
       counts.push([name, tag, changes, bytes])
       for (const [label, png] of Object.entries(shots)) {

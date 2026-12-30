@@ -524,11 +524,19 @@ priv fn Skin.snowboard(mut s: Skin) {
     s.quad(wall + tip, wall + tip + 1, far + tip + 1, far + tip)
 }
 
+// The ride follows the nose. In the model +x always points toward
+// the left foot and +z toward the toes. A switch turn changes neither.
+pub fn Setup.front(s: Setup) -> f32 { if s.right { -1.0 } else { 1.0 } }
+
+pub fn Setup.feet(s: Setup, m: M3) -> M3 {
+    if s.right { M3 { x: m.x.mul(-1.0), y: m.y, z: m.z.mul(-1.0) } } else { m }
+}
+
 /// The angles of the two bindings. In the forward stance the front foot
 /// opens to 27 degrees and the other points nine degrees toward the nose.
 pub fn Setup.angle(s: Setup, side: f32) -> f32 {
     if !s.forward { return DUCK * side }
-    (if side > 0.0 { 27.0 } else { 9.0 }) * (PI / 180.0)
+    (if side == s.front() { 27.0 } else { 9.0 }) * s.front() * (PI / 180.0)
 }
 
 pub fn Setup.ankle(s: Setup, o: V3, m: M3, side: f32) -> V3 {
@@ -550,6 +558,16 @@ pub fn fit_gear(mode: u32, mut v: [f32]) -> u32 {
         let j = i - RIDER_FLOATS
         if v[j + 6] < 4.0 { break }
         i = j
+        if setup.right && v[j + 6] == 5.0 {
+            // Rotate the stock board within the rider. Exchange the end
+            // bones and tell the shader which way to read its four faces.
+            v[j] = -v[j]
+            v[j + 2] = -v[j + 2]
+            v[j + 3] = -v[j + 3]
+            v[j + 5] = -v[j + 5]
+            v[j + 9] += 4.0
+            v[j + 11] = board_hold(v[j]).bone[1]
+        }
         if v[j + 6] != 4.0 || !setup.forward { continue }
         let back = v[j] < 0.0
         let side: f32 = if back { -1.0 } else { 1.0 }

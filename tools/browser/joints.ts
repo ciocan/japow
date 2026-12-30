@@ -13,6 +13,8 @@ import {
   M,
   PRACTICE,
   RIDING,
+  RIGHT_FOOT,
+  FORWARD_STANCE,
   RUN,
   SPIN_LEFT,
   SPIN_RIGHT,
@@ -63,7 +65,7 @@ function skeleton(m: Float32Array) {
   return joints
 }
 
-function watch(name: string, marks: Record<string, number>, drill?: Flat) {
+function watch(name: string, marks: Record<string, number>, drill?: Flat, report = true) {
   let last: Record<string, number[]> = {},
     lastRate: Record<string, number[]> = {}
   const peak: Record<string, { v: number; at: number; a: number; when: number }> = {}
@@ -106,11 +108,12 @@ function watch(name: string, marks: Record<string, number>, drill?: Flat) {
         best.when = i
         best.a = a
       }
-      rows.push(
-        [i, now.metres, now.air, now.tumble, part, ...xyz, speed, a]
-          .map((x) => (typeof x === 'number' ? +x.toFixed(5) : x))
-          .join(','),
-      )
+      if (report)
+        rows.push(
+          [i, now.metres, now.air, now.tumble, part, ...xyz, speed, a]
+            .map((x) => (typeof x === 'number' ? +x.toFixed(5) : x))
+            .join(','),
+        )
     }
     last = pose
     lastRate = next
@@ -295,12 +298,38 @@ for (const slide of slides) {
   finish()
   captures.push({ name, mode, seed, marks, peak, moves })
 }
-for (const scene of captures)
-  for (const [part, peak] of Object.entries(scene.peak)) {
+function continuous(name: string, peaks: ReturnType<typeof watch>['peak']) {
+  for (const [part, peak] of Object.entries(peaks)) {
     // One half a shin in a single 120 Hz picture is already a visible jump.
-    assert(peak.v < hz * 0.393 * 0.5, scene.name + ' ' + part + ' jumped at ' + peak.at)
-    assert(peak.a < hz * hz * 0.393 * 0.5, scene.name + ' ' + part + ' reversed at ' + peak.when)
+    assert(peak.v < hz * 0.393 * 0.5, name + ' ' + part + ' jumped at ' + peak.at)
+    assert(peak.a < hz * hz * 0.393 * 0.5, name + ' ' + part + ' reversed at ' + peak.when)
   }
+}
+let changes = 0,
+  steps = 0,
+  fastest = 0
+for (const scene of captures) {
+  continuous(scene.name, scene.peak)
+  if (!(scene.mode & RUN)) continue
+  // Play the same inputs with the bindings turned and the other foot
+  // first. The names on these bones refer to the unposed left foot first.
+  for (const setup of [FORWARD_STANCE, RIGHT_FOOT, RIGHT_FOOT + FORWARD_STANCE]) {
+    start(game, scene.seed, scene.mode + setup)
+    const drill = flat.find((f) => f === scene.name)
+    const { at, peak } = watch(scene.name, scene.marks, drill, false)
+    for (const [i, [steer, hold, flags, time = dt]] of scene.moves.entries()) {
+      game.build(3)
+      game.build(3)
+      game.frame(time, steer, hold, flags, 1.6, 330, 1)
+      at(i, game.motion())
+      steps++
+    }
+    continuous(scene.name + ' setup ' + setup, peak)
+    fastest = Math.max(fastest, ...Object.values(peak).map((p) => p.v))
+    changes++
+  }
+}
+console.log('other stances', changes, 'frames', steps, 'fastest', fastest)
 
 // Reuse the exact rounded frames behind the route assertions.
 for (const name of banks) {

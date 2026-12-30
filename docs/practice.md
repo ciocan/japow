@@ -17,6 +17,8 @@ Positions are in metres, time in seconds and angles in radians. A positive turn 
 
 Use the same 157 cm deck and 52 cm between the bindings. The original duck stance points both feet out about 15°. `FORWARD_STANCE` points both toward the nose, 27° at the front and 9° at the rear. These are comparison settings for this rider. See the [riding notes](riding-reference.md#forward-stance-technical-carving), [Yukikaze on the back foot](https://www.ykhokkaido.com/en/blog/carving-lab-11-duck-or-forward-stance/) and [Burton on binding angles](https://www.burton.com/en-nz/blogs/the-burton-blog/snowboard-stance-angles).
 
+Select the lead foot with `RIGHT_FOOT`. Both angles follow it. The model has the left foot at positive x. Keep the nose leading and turn the rider and boots relative to the deck. A switch turn puts the tail first with both feet still in place. Measure the physical nose for pressure and flex. Mirror the reach for a grab, including the hand going behind the thigh for a Stalefish. The red sun stays by the nose.
+
 The ankle follows the binding. Turn the rear knee in and open the hips a little. On a long heel edge with the front foot leading, let the shoulders follow through toward the nose after setting the edge. Keep the free hand clear of the legs and let the other brush the snow diagonally forward. Limit that turn of the shoulders in switch. The setting does not change the edge limit or give the board a different path by itself.
 
 The soft pad bends at its new position. Check each quarter of the pad against the top sheet, then take the lower hull of each boot against the actual edge. On a plane the steel must get to the maximum roll of 1.222 radians before a toe or heel touches down. Check how far the snow yields in a separate test.

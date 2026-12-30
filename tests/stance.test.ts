@@ -10,6 +10,7 @@ import {
   PRACTICE,
   TRAINING,
   RIDING,
+  RIGHT_FOOT,
   RUN,
   U,
   M,
@@ -66,6 +67,24 @@ test('the forward stance moves the boots, straps, sole and paint together', () =
   expect(deck).toBe(0)
 })
 
+test('the nose, tail, graphics and their weights point the same way with either foot first', () => {
+  const board = measure(run + RIGHT_FOOT),
+    v = measure(run + RIGHT_FOOT + FORWARD_STANCE)
+  let end = 0,
+    error = 0
+  for (let i = 0; i < plain.length; i += RIDER_FLOATS) {
+    if (plain[i + 6] !== 5) continue
+    end++
+    for (const k of [0, 2, 3, 5]) error = Math.max(error, Math.abs(plain[i + k] + board[i + k]))
+    for (const k of [1, 4, 6, 7, 8, 10, 12, 13, 14]) error = Math.max(error, Math.abs(plain[i + k] - board[i + k]))
+    error = Math.max(error, Math.abs(plain[i + 9] + 4 - board[i + 9]))
+    error = Math.max(error, Math.abs((board[i] > 0 ? 17 : 18) - board[i + 11]))
+    for (let j = 0; j < RIDER_FLOATS; j++) error = Math.max(error, Math.abs(board[i + j] - v[i + j]))
+  }
+  expect(end).toBeGreaterThan(200)
+  expect(error).toBe(0)
+})
+
 const bone = (b: number, x: number, y: number, z: number) =>
   [0, 1, 2].map((k) => {
     const f = game.uni,
@@ -81,6 +100,7 @@ function ride(flag: number) {
   tape.reset()
   start(game, 4242, run + flag)
   const path: number[] = []
+  const first = flag & RIGHT_FOOT ? -1 : 1
   let heel = 0,
     toe = 0,
     offset = 0,
@@ -92,13 +112,27 @@ function ride(flag: number) {
     game.frame(1 / 120, 0.55 * Math.sin(i / 64), 0, 0, 1.6, 330, 1, tape.at)
     const h = game.hud,
       p = game.motion()
-    path.push(p[M.x], p[M.z], h.lean, h.score)
+    // The boots can move under the mass point in flight.
+    // Compare the trajectory and the load over the whole run.
+    path.push(
+      p[M.x],
+      p[M.y],
+      p[M.z],
+      h.lean,
+      h.score,
+      p[M.roll],
+      p[M.centre],
+      p[M.normal],
+      p[M.flex_nose],
+      p[M.flex_tail],
+    )
+    if (i < 1100) path.push(p[M.tilt], p[M.nose], p[M.tail])
     if (h.tumble || h.air || h.grind) continue
-    if (h.lean < -0.4) heel++
-    if (h.lean > 0.4) toe++
+    if (first * h.lean < -0.4) heel++
+    if (first * h.lean > 0.4) toe++
     for (let j = 0; j < 2; j++) {
       const s = j === 0 ? 1 : -1
-      const a = flag === 0 ? 0.26 * s : (j === 0 ? 27 : 9) * rad
+      const a = flag & FORWARD_STANCE ? first * (s === first ? 27 : 9) * rad : 0.26 * s
       const [x, y, z] = fromBoard(bone(8 + 2 * j, 0.26 * s, 0.133, -0.02))
       offset = Math.max(offset, Math.hypot(x - 0.26 * s + 0.02 * Math.sin(a), y - 0.133, z + 0.02 * Math.cos(a)))
     }
@@ -107,8 +141,8 @@ function ride(flag: number) {
       front = bone(0, 0, 0, 1)
     const f = fromBoard(front),
       o = fromBoard(origin)
-    yaw += Math.atan2(f[0] - o[0], f[2] - o[2])
-    knee += fromBoard(bone(10, -0.2419, 0.4842, 0.1571))[0]
+    yaw += first * Math.atan2(f[0] - o[0], f[2] - o[2])
+    knee += first * fromBoard(bone(first === 1 ? 10 : 8, -0.2419 * first, 0.4842, 0.1571))[0]
     n++
   }
   expect(tape.moves).toBeNull()
@@ -126,11 +160,26 @@ test('both ankles stay on their bindings through linked turns and the trailing k
   )
   expect(forward.knee - duck.knee).toBeGreaterThan(0.04)
   expect(forward.yaw - duck.yaw).toBeGreaterThan(0.1)
+  const right = ride(RIGHT_FOOT),
+    both = ride(RIGHT_FOOT + FORWARD_STANCE)
+  console.log(
+    'right foot',
+    [right, both].map(({ yaw, knee, offset }) => [yaw / rad, knee, offset]),
+  )
+  expect(right.path).toEqual(duck.path)
+  expect(both.path).toEqual(duck.path)
+  expect(both.knee - right.knee).toBeGreaterThan(0.04)
+  expect(both.yaw - right.yaw).toBeGreaterThan(0.1)
+  expect(Math.abs(right.yaw - duck.yaw)).toBeLessThan(0.02)
+  expect(Math.abs(both.yaw - forward.yaw)).toBeLessThan(0.02)
 })
 test('practice bindings cannot be replayed as a ranked score', () => {
   const moves = new Uint8Array([0, 0, 0, 1])
   expect(game.replay(4242, FORWARD_STANCE + RUN + RIDING, moves).frames).toBe(0)
+  expect(game.replay(4242, RIGHT_FOOT + RUN + RIDING, moves).frames).toBe(0)
   const v = measure(FORWARD_STANCE + RUN + RIDING)
+  const right = measure(RIGHT_FOOT + RUN + RIDING)
+  expect(right.every((n, i) => n === plain[i])).toBe(true)
   expect(v.every((n, i) => n === plain[i])).toBe(true)
 })
 
@@ -145,48 +194,52 @@ function low(flag: number, switched: boolean) {
     game.frame(1 / 60, steer, 0, switched && i === 72 ? JUMP | SPIN_LEFT : 0, 1.6, 330, 1)
     const h = game.hud
     if (i < 155 || h.laid < 0.9 || h.groom < 0.92 || h.tumble || h.air || h.grind) continue
-    poses.set(i, { rot: Array.from(game.uni.subarray(U.rider, U.rider + 24)), toe: h.lean > 0 !== switched })
+    poses.set(i, {
+      rot: Array.from(game.uni.subarray(U.rider, U.rider + 24)),
+      toe: (flag & RIGHT_FOOT ? h.lean < 0 : h.lean > 0) !== switched,
+    })
   }
   return poses
 }
-for (const switched of [false, true])
-  test('a deep carve keeps the stance ' + (switched ? 'in switch' : 'on both edges'), () => {
-    const duck = low(0, switched),
-      forward = low(FORWARD_STANCE, switched)
-    for (const edge of [true, false]) {
-      const samples: number[] = []
-      for (const [i, { toe, rot: a }] of forward) {
-        if (toe !== edge) continue
-        const b = duck.get(i)!.rot
-        for (const n of [0, 12]) {
-          const d = [0, 1, 2, 4, 5, 6, 8, 9, 10].reduce((s, k) => s + a[n + k] * b[n + k], 0)
-          samples.push(Math.acos(Math.min(1, Math.max(-1, (d - 1) * 0.5))) / rad)
+for (const lead of [0, RIGHT_FOOT])
+  for (const switched of [false, true])
+    test('a deep carve keeps the stance ' + lead + ' ' + (switched ? 'in switch' : 'on both edges'), () => {
+      const duck = low(lead, switched),
+        forward = low(lead + FORWARD_STANCE, switched)
+      for (const edge of [true, false]) {
+        const samples: number[] = []
+        for (const [i, { toe, rot: a }] of forward) {
+          if (toe !== edge) continue
+          const b = duck.get(i)!.rot
+          for (const n of [0, 12]) {
+            const d = [0, 1, 2, 4, 5, 6, 8, 9, 10].reduce((s, k) => s + a[n + k] * b[n + k], 0)
+            samples.push(Math.acos(Math.min(1, Math.max(-1, (d - 1) * 0.5))) / rad)
+          }
+        }
+        expect(samples.length).toBeGreaterThan(65)
+        expect(Math.min(...samples)).toBeGreaterThan(7)
+        // The forward rider turns further toward the nose only with
+        // the front foot leading on the heel edge.
+        if (switched || edge) expect(Math.max(...samples)).toBeLessThan(17)
+        else {
+          const seat = samples.filter((_, k) => k % 2 === 0),
+            shoulders = samples.filter((_, k) => k % 2 !== 0)
+          expect(Math.min(...seat)).toBeGreaterThan(20)
+          expect(Math.max(...seat)).toBeLessThan(36)
+          expect(Math.min(...shoulders)).toBeGreaterThan(32)
+          expect(Math.max(...shoulders)).toBeLessThan(58)
         }
       }
-      expect(samples.length).toBeGreaterThan(65)
-      expect(Math.min(...samples)).toBeGreaterThan(7)
-      // The forward rider turns further toward the nose only with
-      // the front foot leading on the heel edge.
-      if (switched || edge) expect(Math.max(...samples)).toBeLessThan(17)
-      else {
-        const seat = samples.filter((_, k) => k % 2 === 0),
-          shoulders = samples.filter((_, k) => k % 2 !== 0)
-        expect(Math.min(...seat)).toBeGreaterThan(20)
-        expect(Math.max(...seat)).toBeLessThan(36)
-        expect(Math.min(...shoulders)).toBeGreaterThan(32)
-        expect(Math.max(...shoulders)).toBeLessThan(58)
-      }
-    }
-  })
+    })
 
 // At top speed the ankle spring asks for up to 1.30 * 0.94 radians.
 // No part of the boot should touch a hard plane before the steel.
-for (const flag of [0, FORWARD_STANCE])
+for (const flag of [0, FORWARD_STANCE, RIGHT_FOOT, RIGHT_FOOT + FORWARD_STANCE])
   test('the toes and heels clear the firm edge ' + flag, () => {
     const v = measure(run + flag),
       deck: number[][] = []
     for (let i = 0; i < v.length; i += RIDER_FLOATS) {
-      if (v[i + 6] === 5 && v[i + 9] === 0 && v[i + 2] > 0) deck.push([v[i], v[i + 1], v[i + 2]])
+      if (v[i + 6] === 5 && v[i + 9] % 4 === 0 && v[i + 2] > 0) deck.push([v[i], v[i + 1], v[i + 2]])
     }
     deck.sort((a, b) => a[0] - b[0])
     const low = [Math.PI, Math.PI],

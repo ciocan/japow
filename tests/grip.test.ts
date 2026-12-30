@@ -11,6 +11,8 @@ import {
   PRACTICE,
   RIDER_FLOATS,
   RIDING,
+  RIGHT_FOOT,
+  FORWARD_STANCE,
   RUN,
   SPIN_LEFT,
   SPIN_RIGHT,
@@ -259,9 +261,10 @@ function reach(
   upward = Infinity,
   hz = 240,
   seed = 4242,
+  setup = 0,
 ) {
   const swipe = Number.isFinite(upward)
-  start(game, seed, TRAINING + RUN + (swipe ? RIDING : PRACTICE))
+  start(game, seed, TRAINING + RUN + setup + (swipe ? RIDING : PRACTICE))
   tape.reset()
   let kind = 0,
     held = 0
@@ -392,6 +395,46 @@ test('a late Stalefish and an early Mute release clear both legs through the spi
   ]) {
     const { frames } = reach(turn, hand, side, false, from, to)
     expect(frames.some((f) => f.name === (turn === SPIN_LEFT ? 2 : 3))).toBe(true)
+    expect(Math.min(...frames.map((f) => f.space))).toBeGreaterThan(0.095)
+    expect(Math.max(...frames.map((f) => f.overlap))).toBeLessThan(0.004)
+  }
+})
+
+for (const [name, flick, hand, side, expected] of [...cases, ['Japan', 0, 0, 1, 5] as const])
+  test(name + ' hooks the correct edge with the right foot first', () => {
+    for (const setup of [RIGHT_FOOT, RIGHT_FOOT + FORWARD_STANCE]) {
+      const japan = expected === 5
+      const { kind, frames } = reach(
+        flick,
+        1 - hand,
+        side,
+        expected === 4,
+        0.15,
+        1.1,
+        false,
+        japan ? 0.21 : Infinity,
+        240,
+        4242,
+        setup,
+      )
+      const held = frames.filter((f) => f.paid)
+      expect(kind).toBe(expected)
+      expect(Math.min(...frames.map((f) => f.space))).toBeGreaterThan(0.095)
+      expect(held.length / 240).toBeGreaterThan(0.18)
+      expect(held.every((f) => f.name === expected && f.gap < 0.008 && f.above && f.below)).toBe(true)
+      if (japan) {
+        expect(Math.min(...held.map((f) => f.around))).toBeGreaterThan(0.16)
+        expect(Math.min(...held.map((f) => f.inside))).toBeGreaterThan(0.07)
+      }
+      expect(Math.max(...frames.map((f) => f.overlap))).toBeLessThan(0.004)
+      expect(frames.at(-1)?.gap ?? 0).toBeGreaterThan(0.09)
+    }
+  })
+
+test('the rear arm swings past the thigh on the way round for a Stalefish', () => {
+  for (const setup of [RIGHT_FOOT, RIGHT_FOOT + FORWARD_STANCE]) {
+    const { kind, frames } = reach(SPIN_RIGHT, 0, -1, false, 0.4, 1.34, false, Infinity, 240, 4242, setup)
+    expect(kind).toBe(3)
     expect(Math.min(...frames.map((f) => f.space))).toBeGreaterThan(0.095)
     expect(Math.max(...frames.map((f) => f.overlap))).toBeLessThan(0.004)
   }

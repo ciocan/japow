@@ -300,6 +300,11 @@ Skin boot(vec3 p, vec3 m) {
 
 /** The top sheet, the base, and the sidewalls with their steel edge. `face` is 1, 0 and 2 to 3. */
 Skin board(vec3 p, float face) {
+  // The graphics stay on the same end when the boots turn around.
+  if (face >= 4.0) {
+    face -= 4.0;
+    p.xz = -p.xz;
+  }
   Skin s = Skin(vec3(0.0), 0.22, 0.55, 0.0, 0.0, 0.0);
   float edge = abs(p.z);
   float inset = vH.z;

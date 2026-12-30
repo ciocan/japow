@@ -11,6 +11,7 @@ export const TRAINING = 128
 export const BANK_LINE = 256
 export const RAIL_LINE = 512
 export const FORWARD_STANCE = 1024
+export const RIGHT_FOOT = 2048
 export const MOTION = 87
 export const MOVE = 4
 export const DAY_S = 84

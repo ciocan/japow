@@ -1,7 +1,7 @@
 // The deck has camber at rest and bends under a press. Measure the actual
 // triangles by cross section against the bottom of each binding in both poses.
 import { expect, test } from 'bun:test'
-import { FORWARD_STANCE, RIDER_FLOATS, RUN, TRAINING } from '../src/engine/module'
+import { FORWARD_STANCE, RIGHT_FOOT, RIDER_FLOATS, RUN, TRAINING } from '../src/engine/module'
 import { simplify } from '../src/engine/simple'
 import { loadGame } from './ride'
 
@@ -29,21 +29,24 @@ function at(v: Float32Array, i: number, angle: number) {
   ]
 }
 
-for (const flags of [0, FORWARD_STANCE])
+for (const flags of [0, FORWARD_STANCE, RIGHT_FOOT, RIGHT_FOOT + FORWARD_STANCE])
   for (const angle of [0, -0.062, 0.21, 0.51])
-    test('the footbeds meet the deck at ' + angle + ' rad' + (flags ? ' facing forward' : ''), () => {
+    test('the footbeds meet the deck at ' + angle + ' rad with setup ' + flags, () => {
       const v = stock.slice(),
         kit = game.fit(stock, RUN + TRAINING + flags)
       v.set(kit, v.length - kit.length)
-      const deck = [...ribs]
-        .filter(([x]) => x >= 0)
-        .map(([, i]) => at(v, i, angle))
-        .sort((a, b) => a[0] - b[0])
-      expect(deck.length).toBeGreaterThan(20)
+      const ends = [1, -1].map((side) =>
+        [...ribs.values()]
+          .filter((i) => v[i] * side >= 0)
+          .map((i) => at(v, i, angle))
+          .sort((a, b) => a[0] - b[0]),
+      )
+      expect(Math.min(...ends.map((d) => d.length))).toBeGreaterThan(20)
       const contact = [new Set<number>(), new Set<number>()]
       let through = 0
       for (const i of boot) {
         const [x, y] = at(v, i, angle)
+        const deck = ends[v[i] < 0 ? 1 : 0]
         const j = deck.findIndex(([a]) => a >= x)
         const [a, u] = deck[j - 1],
           [b, w] = deck[j]

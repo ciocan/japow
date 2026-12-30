@@ -22,16 +22,19 @@ pub const BANK_LINE: u32 = 256
 pub const RAIL_LINE: u32 = 512
 /// Both bindings point down the board. Only in practice.
 pub const FORWARD_STANCE: u32 = 1024
+/// Ride right foot first on the same board.
+pub const RIGHT_FOOT: u32 = 2048
 
 @derive(Copy, Default)
 @repr(C)
 pub struct Setup {
     forward: bool
+    right: bool
 }
 
 pub fn setup_for(mode: u32) -> Setup {
     if (mode & TRAINING) == 0 || (mode & RUN) == 0 || (mode & RESORT) != 0 { return Setup.default() }
-    Setup { forward: (mode & FORWARD_STANCE) != 0 }
+    Setup { forward: (mode & FORWARD_STANCE) != 0, right: (mode & RIGHT_FOOT) != 0 }
 }
 
 // What ended a run.
