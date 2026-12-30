@@ -30,27 +30,6 @@ priv fn rock() -> Mesh {
     m
 }
 
-/// A stone lantern in a snow hat.
-priv fn ishidoro() -> Mesh {
-    let m = Mesh.new()
-    m.band(0.44, -0.3, 0.40, 0.18, 6, STONE, MATTE)
-    m.band(0.40, 0.18, 0.17, 0.26, 6, STONE, MATTE)
-    m.band(0.17, 0.26, 0.15, 0.86, 8, STONE.mul(0.9), MATTE)
-    m.band(0.15, 0.86, 0.36, 0.98, 6, STONE, MATTE)
-    m.band(0.36, 0.98, 0.36, 1.05, 6, STONE, MATTE)
-    m.band(0.36, 1.05, 0.23, 1.05, 6, STONE, MATTE)
-    m.band(0.23, 1.05, 0.23, 1.40, 6, WARM, LAMP)
-    m.band(0.23, 1.40, 0.52, 1.42, 6, STONE.mul(0.7), MATTE)
-    m.band(0.52, 1.42, 0.50, 1.50, 6, STONE, MATTE)
-    m.ball(v3(0.0, 1.46, 0.0), v3(0.56, 0.50, 0.56), 12, 5, 0.0, WHITE, SNOW)
-    for j in 0..6u32 {
-        let a = j.to_f32() / 6.0 * TAU
-        m.slab(v3(sin(a) * 0.235, 1.22, cos(a) * 0.235), v3(0.022, 0.18, 0.022), STONE.mul(0.6), MATTE)
-    }
-    m.ball(v3(0.0, -0.05, 0.0), v3(0.75, 0.30, 0.75), 10, 3, 0.0, WHITE, SNOW)
-    m
-}
-
 /// A farmhouse with a metre of snow on the roof. The door faces +Z.
 priv fn hut() -> Mesh {
     let m = Mesh.new()

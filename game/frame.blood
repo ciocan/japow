@@ -618,6 +618,7 @@ priv fn bulk(p: Prop) -> (f32, f32) {
         0 => (4.6 * p.scale, 5.45 * p.scale),
         1 => (4.6 * p.scale, 5.90 * p.scale),
         3 => (2.6 * p.scale, 5.06 * p.scale),
+        4 => (0.76*p.scale, 1.48*p.scale),
         5 => (2.6, 6.0),
         6 => (1.0, 1.56),
         8 => (3.2 * p.scale, 4.05 * p.scale),

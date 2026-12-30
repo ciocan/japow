@@ -1,0 +1,67 @@
+namespace japow
+
+test "the stone lantern and its snow fit the view and shadow bounds" {
+    let (h,r) = bulk(Prop { kind: LANTERN, scale: 1.0, ..Prop.default() })
+    let m = ishidoro()
+    let sides = [0u32;6]
+    let bottom: f32 = 0.0
+    let peak: f32 = 0.0
+    for i in 0..m.count().to_u64() {
+        let v = i*FLOATS
+        let p = v3(m.v[v],m.v[v+1],m.v[v+2])
+        if m.v[v+9] == LAMP_WINDOW {
+            let face = m.v[v+8].to_u64()
+            assert face < 6
+            sides[face] += 1
+        }
+        assert v3(p.x,p.y-h,p.z).len() <= r
+        peak = max(peak,p.y)
+        bottom = min(bottom,p.y)
+    }
+    for count in sides { assert count == 4 }
+    assert peak > 1.78 && peak < 2.15 && bottom < -0.5
+    for i in 0..m.ix.len()/3 {
+        let p = [V3.default();3]
+        for j in 0..3u64 {
+            let at = m.ix[i*3+j].to_u64()*FLOATS
+            p[j] = v3(m.v[at],m.v[at+1],m.v[at+2])
+        }
+        assert p[1].sub(p[0]).cross(p[2].sub(p[0])).len() > 0.000001
+    }
+}
+
+/// A vertical ray through the solid roof must hit the cap above it.
+priv fn covered_by(m: Mesh, mat: f32, from: V3) -> bool {
+    for i in 0..m.ix.len()/3 {
+        let v = m.ix[i*3].to_u64()*FLOATS
+        if m.v[v+9] != mat { continue }
+        let p = [V3.default();3]
+        for j in 0..3u64 {
+            let at = m.ix[i*3+j].to_u64()*FLOATS
+            p[j] = v3(m.v[at],m.v[at+1],m.v[at+2])
+        }
+        let a = p[1].sub(p[0])
+        let b = p[2].sub(p[0])
+        let d = from.sub(p[0])
+        let det = a.x*b.z-a.z*b.x
+        if abs(det) < 0.000001 { continue }
+        let u = (d.x*b.z-d.z*b.x)/det
+        let w = (a.x*d.z-a.z*d.x)/det
+        if u < -0.0001 || w < -0.0001 || u+w > 1.0001 { continue }
+        if p[0].y+u*a.y+w*b.y > from.y+0.002 { return true }
+    }
+    false
+}
+
+test "the stone lantern roof stays under its snow" {
+    let m = ishidoro()
+    let count: u32 = 0
+    for i in 0..m.count().to_u64() {
+        let v = i*FLOATS
+        if m.v[v+9] != GRANITE || m.v[v+1] < 1.46 { continue }
+        let p = v3(m.v[v],m.v[v+1],m.v[v+2])
+        assert covered_by(m,LANTERN_SNOW,p)
+        count += 1
+    }
+    assert count >= 24
+}

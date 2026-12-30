@@ -27,7 +27,7 @@ void main() {
   float gloss = 0.0, fur = 0.0, wrap = 0.12, sheen = 24.0;
   vec3 emit = vec3(0.0);
   float night = sunDir.w;
-  if (vMat == 1.0) {                                   // snow
+  if (vMat == 1.0 || vMat == 18.0) {                                   // snow
     wrap = 0.35;
     if (dist < 40.0) n = normalize(n + vec3(texture(uSnow, vQ.xz * 0.9).xy - 0.5, 0.0).xzy * (0.7 * (1.0 - smoothstep(18.0,40.0,dist))));
   } else if (vMat == 2.0) {                            // lamps
@@ -151,6 +151,30 @@ void main() {
     col = mix(vec3(0.345,0.212,0.063),vec3(0.027,0.020,0.015),tie);
     col = mix(col,vec3(0.85,0.89,0.95),cap);
     wrap = 0.2+0.15*cap;
+  } else if (vMat == 16.0 || vMat == 17.0) {           // granite
+    vec2 uv = vec2(vQ.x-0.71*vQ.z, vQ.y + 0.29*(vQ.x+vQ.z));
+    vec3 vein = texture(uVapour,uv*1.72).rgb;
+    float close = 1.0-smoothstep(3.0,12.0,dist);
+    float pits = 0.5+close*(texture(uSnow,uv*3.1).b-0.5);
+    float grey = 0.80+0.40*vein.r + 0.89*(pits-0.5);
+    col = (vMat == 16.0 ? vC : vec3(0.135,0.141,0.156)) * grey;
+    if (vMat == 17.0) {
+      // The front has a crescent cut through the stone. The opposite
+      // face has a round opening. A lattice covers each side.
+      vec2 p = vec2(0.77*vC.x,vC.y);
+      float aa = max(0.009,0.61*max(fwidth(p.x),fwidth(p.y)));
+      float moon = length(p)-0.58;
+      if (vC.z < 0.5) moon = max(moon,0.49-length(p-vec2(0.194,0.114)));
+      float pane = max(abs(p.x)-0.54,abs(p.y)-0.60);
+      float bars = max(pane,max(0.045-abs(abs(p.x)-0.18),0.045-abs(p.y)));
+      float edge = vC.z<0.5 || abs(vC.z-3.0)<0.5 ? moon : bars;
+      float gap = 1.0-smoothstep(-aa,aa,edge);
+      float bevel = 1.0-smoothstep(0.0,0.072+aa,edge);
+      float wick = 1.0-smoothstep(0.17,0.94,length(p));
+      col *= 1.0-0.73*bevel;
+      vec3 flame = mix(vec3(0.91,0.305,0.064),vec3(1.0,0.61,0.196),wick);
+      emit = gap*flame*(0.16 + 1.71*night)*(0.71+0.29*wick);
+    }
   }
   // Trees on a real mountain carry a mark. Frozen fog makes every twig of the high ones white, and the others are the
   // brown that a birch wood is in winter.
@@ -193,7 +217,13 @@ void main() {
     }
   } else if (vI.x > -4.0) {
     float power = vI.x;
-    if (vI.y >= 2.0 && power > 0.0) {
+    if (power > 0.0 && vMat >= 16.0 && vMat <= 18.0) {
+      // The rim above the window cuts the beam off below its own cap.
+      float sill = 1.0-smoothstep(1.0,1.08,vQ.y);
+      float roof = smoothstep(1.39,1.426,vQ.y);
+      float bounce = (0.05+0.09*sill) * (1.0-0.69*smoothstep(0.1,0.59,vQ.y));
+      power *= (bounce + 0.36*roof*max(-n.y,0.0)) * (1.0-smoothstep(1.421,1.46,vQ.y));
+    } else if (vI.y >= 2.0 && power > 0.0) {
       // The ground holds the pool below the gate. On the gate itself,
       // light falls away from the nearer of the two paper lanterns.
       vec3 bulb = vec3(sign(vQ.x)*1.987,3.424,0.106)-vQ;
