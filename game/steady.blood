@@ -158,7 +158,15 @@ pub fn Held.follow(mut h: Held, mut p: Pose, r: Rider, limp: f32, practice: bool
         let span = from + clamp(to-from,-slide,slide)
         h.hips = feet.add(v3(a.x+clamp(b.x-a.x,-slide,slide),cos(arc)*span,sin(arc)*span))
     } else {
-        h.hips = go_toward(h.hips, want, slide)
+        let travel = slide
+        if practice && p.carve && r.air <= 0.0 && r.grind <= 0.0 && limp <= 0.0 && r.lean * r.lean_v < 0.0 {
+            // The board is already rolling away. Give the hips a
+            // little longer to follow it out of the heel edge.
+            let path = v3(sin(r.dir), 0.0, -cos(r.dir))
+            let toe = p.m.z.dot(path.cross(r.up)) * r.lean > 0.0
+            travel *= 1.0 - (if toe { 0.06 } else { 0.20 }) * r.groom
+        }
+        h.hips = go_toward(h.hips, want, travel)
     }
     h.pelvis = h.pelvis.toward(raw.m.seen(raw.pelvis), part)
     h.chest = h.chest.toward(STILL.toward(raw.pelvis.seen(raw.chest), SPINE), part)

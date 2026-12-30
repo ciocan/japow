@@ -111,6 +111,15 @@ pub fn Game.clear_legs(g: Game, mut p: Pose, mut c: Clearance, dt: f32) {
             p.knee[i] = joint(p.hip[i],p.ankle[i],THIGH,SHIN,side)
         }
     }
+    if g.training && p.carve && r.air <= 0.0 && r.grind <= 0.0 && r.press <= 0.0 && r.tumble <= 0.0 && r.loose <= 0.0 && r.groom > 0.0 {
+        // Keep the rear boot from folding when the board rolls
+        // through flat before the shoulders have come round. Wait
+        // for the trousers to clear the snow before measuring the
+        // 20 cm rise from the boot. Otherwise the head bobs up.
+        let low = min(p.knee[0].at.sub(p.ankle[0]).dot(p.m.y),p.knee[1].at.sub(p.ankle[1]).dot(p.m.y))
+        let need = clamp(0.204 - low,0.0,0.037) * r.groom
+        if need > 0.0 { p.reach(p.m.y.mul(1.14*need).madd(p.m.z,-0.65*need)) }
+    }
 }
 
 priv fn Pose.translate(mut p: Pose, delta: V3) {

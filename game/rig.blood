@@ -190,8 +190,8 @@ priv fn buzz(r: Rider, y: Body) -> f32 {
 const BOARD_UP: f32 = 0.012
 
 // A laid-out carve, after Miratori's duck-stance riding. On the toe edge the hips skim the snow, the chest arches
-// up off it on the back hand, and the front arm folds up behind. On the heel edge the rider sits just off the
-// snow with the knees up, the front hand planted and the back hand across to the front knee. In duck stance the
+// up off it on the back hand, and the front arm folds back. On the heel edge the rider sits just off the
+// snow with the knees up, the front hand planted and the back hand reaching toward the front knee. In duck stance the
 // shoulders stay close to the line of the board. Riding switch swaps the hands.
 
 @derive(Copy)
@@ -451,10 +451,10 @@ priv fn Game.posture(g: Game, picture: bool) -> Pose {
     }
     if body > 0.001 {
         let laid = if l.toe {
-            let tilt = if carve { l.dir(0.77, 0.31 - 0.178 * low_link, 0.44) } else { l.dir(0.74, 0.40, 0.44) }
+            let tilt = if carve { l.dir(0.776, 0.299 - 0.178 * low_link, 0.463) } else { l.dir(0.74, 0.40, 0.44) }
             twist(frame_y(tilt, l.up.mul(-1.0)), 0.40 * l.lead + 0.86 * drive)
         } else {
-            let tilt = if carve { l.dir(0.37, 0.88, 0.32) } else { l.dir(0.34, 0.90, 0.20) }
+            let tilt = if carve { l.dir(0.51, 0.81, 0.57) } else { l.dir(0.34, 0.90, 0.20) }
             twist(frame_y(tilt, m.z), 0.38 * l.lead + 0.86 * drive + (if open_heel { 0.76 * first } else { 0.0 }))
         }
         chest = chest.blend(laid, body)
@@ -510,7 +510,7 @@ priv fn Game.posture(g: Game, picture: bool) -> Pose {
         let to = if reaches {
             shoulder.madd(inn, 0.30).madd(UP, -0.40).madd(b.path, if toe > heel { 0.16 } else { -0.04 })
         } else if toe > heel {
-            shoulder.madd(inn, -0.26).madd(UP, 0.02).madd(b.path, -0.14).madd(chest.z, -0.10)
+            shoulder.madd(inn, -0.26).madd(UP, 0.02 - 0.15 * firm).madd(b.path, -0.14).madd(chest.z, -0.10)
         } else {
             knee[if lead > 0.0 { 0 } else { 1 }].at.madd(UP, 0.16).madd(chest.z, 0.06)
         }
@@ -522,15 +522,26 @@ priv fn Game.posture(g: Game, picture: bool) -> Pose {
         }
         if l.k > 0.001 {
             let far = if leads != l.toe { g.palm_at(l, shoulder) } else if l.toe {
-                shoulder.add(l.dir(-0.34, 0.20, -0.24))
+                shoulder.add(if carve { l.dir(-0.305, -0.07, -0.22) } else { l.dir(-0.34, 0.20, -0.24) })
             } else {
-                knee[if l.lead > 0.0 { 0 } else { 1 }].at.add(l.dir(-0.10, 0.12, 0.06))
+                let over = knee[if l.lead > 0.0 { 0 } else { 1 }].at.add(l.dir(-0.10, 0.12, 0.06))
+                if carve { shoulder.mix(over, 0.575) } else { over }
             }
             rest = rest.mix(far, l.k * (1.0 - r.loose))
         }
         // Free the inside wrist and open both arms as the board passes beneath the body.
         let free = change * (1.0 - l.k) * (0.45 + 0.55 * r.groom)
         rest = rest.madd(m.x, sgn * (0.14 * free + 0.12 * cross)).madd(r.up, (if carve { 0.08 } else { 0.061 }) * free)
+        if cross > 0.0 {
+            // Lead with both hands on the way to the heels. Let the
+            // trailing arm swing further back in a quick change.
+            let from_toes = ramp(1.0, -1.0, lead * r.lean_v)
+            let quick = ramp(-0.06, 0.68, y.link)
+            let trail = if leads { 0.135 } else { mix(-0.12, 0.036, from_toes) - 0.13 * quick }
+            let at = shoulder.madd(nose, trail).madd(chest.x, 0.075 * sgn)
+                .madd(chest.z, if leads { 0.196 } else { 0.166 }).madd(r.up, if leads { -0.315 } else { -0.31 + 0.082 * quick + 0.104 * from_toes })
+            rest = rest.mix(at, cross)
+        }
         // In the air: thrown up and back to start a back flip, pulled in to spin, and holding the knees in a tuck.
         if flips > 0.0 {
             let up = shoulder.madd(chest.y, 0.40).madd(chest.x, sgn * 0.14).madd(chest.z, 0.10 - 0.18 * ramp(0.0, 0.2, turned))
@@ -653,6 +664,7 @@ priv fn Game.arms(g: Game, mut p: Pose) {
         let shoulder = root.add(p.clav[i].apply(v3((SHOULDER.x - CLAV.x) * sgn, SHOULDER.y - CLAV.y, 0.0)))
         p.shoulder[i] = shoulder
         let arm = p.wrist[i].sub(shoulder)
+        let riding = p.carve && r.air <= 0.0 && r.grind <= 0.0 && r.press <= 0.0
         let most = (UPPER_ARM + FOREARM) * 0.985
         if r.air > 0.0 && r.grab > 0.0 {
             let (own, at) = r.setup.grip_at(r.grab_kind, i)
@@ -672,11 +684,28 @@ priv fn Game.arms(g: Game, mut p: Pose) {
                 arm = p.wrist[i].sub(shoulder)
             }
         }
+        if riding {
+            // Let the glove swing round the side of the jacket when
+            // the trunk turns faster than the shoulders can follow.
+            let glove = p.chest.of(p.wrist[i].sub(p.ribs))
+            let near = ramp(0.35, 0.076, abs(glove.z)) * ramp(0.55, 0.24, abs(glove.y))
+            let on = ramp(if g.training { 0.0 } else { 0.30 }, 0.42, p.cross + abs(r.lean))
+            let wide = max(0.0, 0.29 - glove.x * sgn) * near * on
+            let tucked = ramp(-0.096, -0.27, glove.y) * ramp(0.22, 0.07, abs(glove.z))
+            p.wrist[i] = p.wrist[i].madd(p.chest.y, tucked * on * 0.077).madd(p.chest.x, sgn * wide)
+            arm = p.wrist[i].sub(shoulder)
+        }
         let far = arm.len()
         if far > most { p.wrist[i] = shoulder.madd(arm, most / far) } else if far < 0.16 { p.wrist[i] = shoulder.madd(arm.norm(), 0.16) }
         // Elbows hang down, out and a little back. One raised behind the back points up.
         let pole = p.chest.x.mul(sgn * 0.75).madd(p.chest.z, -0.55).madd(p.chest.y, -0.55)
-        pole = pole.madd(p.m.x, sgn * 0.6 * p.cross)
+        if riding && l.toe && sgn == l.lead {
+            pole = pole.madd(p.chest.x, sgn * 0.57 * ramp(0.30, 0.82, abs(r.lean)))
+        }
+        if p.cross > 0.0 {
+            let at = p.chest.z.mul(-0.88).madd(r.up, -1.02).madd(p.chest.x, sgn * 0.42)
+            pole = pole.mix(at, p.cross)
+        }
         if r.grab_kind >= 1 && r.grab_kind <= 4 && r.grab > 0.0 {
             let (own, at) = r.setup.grip_at(r.grab_kind, i)
             if own {
@@ -688,7 +717,10 @@ priv fn Game.arms(g: Game, mut p: Pose) {
         if g.training && r.grab_kind == 5 && sgn == r.setup.front() {
             pole = pole.mix(p.m.x.mul(1.25 * sgn).madd(p.m.y,0.06).add(p.m.z),ramp(0.01,0.44,r.grab))
         }
-        if l.k > 0.001 && (sgn == l.lead) == l.toe { pole = pole.mix(l.dir(-0.2, 1.0, 0.2), l.k) }
+        if l.k > 0.001 && (sgn == l.lead) == l.toe {
+            let bend = if !p.carve { l.dir(-0.2, 1.0, 0.2) } else if l.toe { l.dir(-0.32, 0.23, 0.82) } else { l.dir(-0.55, 0.28, -0.65) }
+            pole = pole.mix(bend, l.k)
+        }
         if l.k > 0.001 && (sgn == l.lead) != l.toe { pole = pole.mix(l.dir(-0.3, 0.6, -0.5), l.k) }
         p.elbow[i] = joint(shoulder, p.wrist[i], UPPER_ARM, FOREARM, pole)
         let fore = p.wrist[i].sub(p.elbow[i].at).norm()
@@ -759,6 +791,14 @@ priv fn Game.meant(g: Game, raw: Pose, hand: [V3; 2]) -> Pose {
         // A hand that holds the board or leans on the snow stays where it is.
         let own = if g.body.clasp > 0.0 { let (o, _) = g.r.setup.grip_at(g.r.grab_kind, i); o } else { false }
         let firm = max(if own { ramp(0.55, 0.95, g.body.clasp) } else { 0.0 }, if (sgn == l.lead) != l.toe { ramp(0.6, 1.0, l.k) } else { 0.0 })
+        if p.carve {
+            // The outside glove follows the shoulder round. Left to
+            // its spring it would stay high behind the head.
+            firm = max(firm, 0.975 * p.cross)
+            if (sgn == l.lead) == l.toe {
+                firm = max(firm, 0.54 * ramp(0.0, 0.50, l.k) + 0.36 * ramp(0.45, 0.96, l.k))
+            }
+        }
         // The free arm already has its own spring in flight. A second
         // one would still swing the wrong way through a quick reversal.
         if g.training && g.r.air > 0.0 && g.r.tumble <= 0.0 {

@@ -28,6 +28,18 @@ function joint(bone: number, x: number, y: number, z: number) {
   })
 }
 
+const diff = (a: number[], b: number[]) => a.map((v, k) => v - b[k])
+const distance = (a: number[], b: number[]) => Math.hypot(...diff(a, b))
+const dot = (u: number[], v: number[]) => u.reduce((s, n, i) => s + n * v[i], 0)
+
+// Distance from a joint to the nearest point on a bone.
+const line = (x: number[], a: number[], b: number[]) => {
+  const d = diff(b, a)
+  const t = clamp(dot(diff(x, a), d) / dot(d, d), 0, 1)
+  return Math.hypot(...diff(x, a).map((v, i) => v - t * d[i]))
+}
+const trousers = (w: number[], [hip, knee, ankle]: number[][]) => Math.min(line(w, hip, knee), line(w, knee, ankle))
+
 function frame(lead: number) {
   const u = game.uni
   const along = (at: number[]) => lead * at.reduce((sum, d, i) => sum + d * u[U.rider + 16 * 12 + i * 4], 0)
@@ -37,7 +49,13 @@ function frame(lead: number) {
     const knee = joint(bone, 0.2419 * s, 0.4842, 0.1571)
     const hip = joint(bone - 1, 0.09 * s, 0.843, 0)
     const rise = knee.reduce((sum, d, i) => sum + (d - ankle[i]) * u[U.rider + 16 * 12 + i * 4 + 1], 0)
-    return { rise, ankle: along(ankle), knee: along(knee), length: Math.hypot(...hip.map((x, i) => x - ankle[i])) }
+    return {
+      leg: [hip, knee, ankle],
+      rise,
+      ankle: along(ankle),
+      knee: along(knee),
+      length: Math.hypot(...hip.map((x, i) => x - ankle[i])),
+    }
   }
   const front = leg(lead),
     rear = leg(-lead)
@@ -45,9 +63,37 @@ function frame(lead: number) {
     neck = joint(2, 0, 1.44, -0.01)
   const motion = game.motion()
   const board = joint(16, 0, 0, 0)
+  const up = (a: number[], b: number[]) => diff(a, b).reduce((sum, d, k) => sum + d * motion[M.nx + k], 0)
+  const arm = (s: number) => {
+    const at = s > 0 ? 3 : 5
+    const shoulder = joint(at, 0.185 * s, 1.338, 0)
+    const elbow = joint(at + 1, 0.401 * s, 1.131, 0.015)
+    const wrist = joint(at + 1, 0.532 * s, 0.974, 0.178)
+    return { elbow, wrist, span: distance(shoulder, wrist) }
+  }
+  const a = arm(lead),
+    b = arm(-lead),
+    toe = lead * game.hud.lean > 0
+  const inside = toe ? b : a,
+    outside = toe ? a : b
+  const clearance = (w: number[]) => Math.min(trousers(w, front.leg), trousers(w, rear.leg))
+  const ribs = joint(1, 0, 1.105, 0)
+  const sleeve = (arm: typeof a) => Math.min(...[seat, ribs, neck].map((v) => line(v, arm.elbow, arm.wrist)))
   const above = neck.map((v, k) => v - board[k])
   return {
-    slope: above.reduce((sum, d, k) => sum + d * motion[M.nx + k], 0),
+    jacket: Math.min(line(a.wrist, seat, neck), line(b.wrist, seat, neck)),
+    trouser: Math.min(clearance(a.wrist), clearance(b.wrist)),
+    sleeve: Math.min(sleeve(a), sleeve(b)),
+    slope: up(neck, board),
+    face: along(diff(joint(2, 0, 1.44, 0.99), neck)),
+    longArm: Math.max(a.span, b.span),
+    reachOut: outside.span,
+    elbows: distance(a.elbow, b.elbow),
+    hands: distance(a.wrist, b.wrist),
+    glove: up(inside.wrist, board),
+    released: up(outside.wrist, board),
+    high: up(outside.wrist, neck),
+    elbow: up(outside.elbow, neck),
     shin: Math.min(front.rise, rear.rise),
     height: above[1],
     gap: front.knee - rear.knee,
@@ -64,7 +110,10 @@ function links(mode: number, switched: boolean, half: number, hz: number, amount
   const lead = (mode & RIGHT_FOOT ? -1 : 1) * (switched ? -1 : 1)
   const changes: (ReturnType<typeof frame> & { toe: boolean })[] = []
   const loaded: typeof changes = []
-  let last = 0
+  let last = 0,
+    jacket = 1,
+    trouser = 1,
+    sleeve = 1
   let prev: ReturnType<typeof frame> | undefined
   let count = 0,
     knee = 0,
@@ -85,6 +134,9 @@ function links(mode: number, switched: boolean, half: number, hz: number, amount
     }
     const now = frame(lead)
     shin = Math.min(shin, now.shin)
+    jacket = Math.min(jacket, now.jacket)
+    trouser = Math.min(trouser, now.trouser)
+    sleeve = Math.min(sleeve, now.sleeve)
     leg = Math.max(leg, now.front, now.rear)
     if (prev) {
       count++
@@ -103,7 +155,7 @@ function links(mode: number, switched: boolean, half: number, hz: number, amount
     prev = now
     last = h.lean
   }
-  return { changes, loaded, count, knee: knee * hz, neck: neck * hz, shin, leg }
+  return { jacket, trouser, sleeve, changes, loaded, count, knee: knee * hz, neck: neck * hz, shin, leg }
 }
 
 const modes = [0, TRAINING, TRAINING + FORWARD_STANCE, TRAINING + RIGHT_FOOT, TRAINING + FORWARD_STANCE + RIGHT_FOOT]
@@ -189,6 +241,130 @@ for (const [mode, half, amount, seed] of [
     smooth(links(mode, false, half, 120, amount, seed)),
   )
 }
+
+for (const mode of modes) {
+  for (const switched of mode ? [false, true] : [false]) {
+    test('the outside arm folds and the eyes follow the exit ' + [mode, switched].join(' '), () => {
+      const { loaded } = links(mode, switched, 63, 120)
+      for (const toe of [true, false]) {
+        const arc = loaded.filter((p) => p.toe === toe)
+        const mid = (key: keyof ReturnType<typeof frame>) => quantile(arc.map((v) => v[key]))
+        expect(arc.length).toBeGreaterThan(35)
+        expect(mid('face')).toBeGreaterThan(0.65)
+        expect(mid('glove')).toBeLessThan(0.07)
+        // Two segments of 30 and 26 cm. Leave a visible bend.
+        expect(mid('reachOut')).toBeLessThan(0.53)
+        expect(mid('high')).toBeLessThan(0.06)
+        expect(mid('elbow')).toBeLessThan(0.18)
+        expect(mid('reach')).toBeGreaterThan(0.16)
+      }
+    })
+    for (const half of [24, 63]) {
+      test('the hands separate as the inside glove lifts ' + [mode, switched, half].join(' '), () => {
+        const list = [60, 120].flatMap((hz) => links(mode, switched, half, hz).changes)
+        for (const toe of [true, false]) {
+          const poses = list.filter((v) => v.toe === toe)
+          const mid = (key: keyof ReturnType<typeof frame>) => quantile(poses.map((v) => v[key]))
+          expect(poses.length).toBeGreaterThanOrEqual(2)
+          expect(mid('face')).toBeGreaterThan(0.7)
+          expect(mid('released')).toBeGreaterThan(0.35)
+          expect(mid('hands')).toBeGreaterThan(0.3)
+          expect(mid('elbows')).toBeGreaterThan(0.46)
+          expect(mid('longArm')).toBeLessThan(0.535)
+        }
+      })
+    }
+  }
+}
+
+// The rear hand has to go round the jacket before it can brush the
+// snow. Include the frame between two 60 Hz pictures on both edges.
+for (const [mode, switched, half, amount, seed] of [
+  [0, false, 63, 1, 1337],
+  [0, false, 24, 1, 256],
+  [0, false, 21, 0.83, 4242],
+  [TRAINING + FORWARD_STANCE + RIGHT_FOOT, false, 24, 1, 908],
+  [TRAINING, false, 21, 0.92, 908],
+  [TRAINING + FORWARD_STANCE, false, 24, 0.69, 908],
+  [TRAINING + FORWARD_STANCE + RIGHT_FOOT, false, 24, 0.83, 4242],
+  [TRAINING, false, 63, 1, 987],
+  [TRAINING + FORWARD_STANCE, false, 21, 0.41, 4242],
+  [TRAINING + FORWARD_STANCE + RIGHT_FOOT, false, 63, 0.93, 1337],
+  [TRAINING + FORWARD_STANCE, true, 51, 1, 4242],
+] as const) {
+  test('the wrists pass clear of the trunk and legs ' + [mode, switched, half, seed].join(' '), () => {
+    const p = links(mode, switched, half, 120, amount, seed)
+    smooth(p)
+    // Centres of the thigh and shin are at least 9 cm under the
+    // trousers. Leave another 3 cm for the narrow part of the cuff.
+    expect(p.trouser).toBeGreaterThan(0.12)
+    expect(p.jacket).toBeGreaterThan(0.18)
+    expect(p.sleeve).toBeGreaterThan(0.14)
+  })
+}
+
+// A light traverse keeps both hands clear. Check it from the start
+// while the rider is still slow and as speed builds.
+for (const mode of modes) {
+  test('a shallow turn stays up on the board ' + mode, () => {
+    start(game, 4242, RUN + PRACTICE + mode)
+    let slow = 0,
+      fast = 0
+    for (let i = 0; i < 440; i++) {
+      game.build(6)
+      game.frame(1 / 60, i > 5 && i < 109 ? 0.35 : i > 354 ? -0.35 : 0, 0, 0, 1.6, 330, 1)
+      if (i < 6) continue
+      const h = game.hud,
+        p = frame(mode & RIGHT_FOOT ? -1 : 1)
+      if (h.speed < 11) slow++
+      if (i > 354 && h.speed > 15 && Math.abs(h.lean) > 0.25) fast++
+      expect(h.tumble || h.air || h.laid).toBe(0)
+      expect(Math.min(p.glove, p.released)).toBeGreaterThan(0.38)
+      expect(p.slope).toBeGreaterThan(0.9)
+      expect(p.gap).toBeGreaterThan(0.25)
+    }
+    expect(slow).toBeGreaterThan(10)
+    expect(fast).toBeGreaterThan(10)
+  })
+}
+
+test('the inside hand comes free while the rider saves a skid', () => {
+  const recorder = new Recorder(game)
+  recorder.reset()
+  start(game, 4242, LAB + RIDING)
+  let side = 1,
+    first = -1,
+    slipping = 0
+  for (let i = 0; i < 731; i++) {
+    const h = game.hud
+    let steer = 0
+    if (i > 0 && i < 600) {
+      side = h.u > 0 ? -1 : 1
+      steer = clamp((clamp(-h.u * 0.06, -0.8, 0.8) - h.dir) * 2, -0.5, 0.5)
+    } else if (i >= 600 && (first === -1 || i < first + 15)) steer = side
+    game.build(3)
+    game.build(3)
+    game.frame(1 / 60, steer, 0, 0, 1.6, 330, 1, recorder.at)
+    const a = game.hud
+    if (!a.skid) continue
+    const p = frame(1)
+    if (first === -1) {
+      first = i
+      expect(p.glove).toBeLessThan(0.05)
+    }
+    if (i - first >= 10) {
+      slipping++
+      expect(p.glove).toBeGreaterThan(0.24)
+      expect(p.elbows).toBeGreaterThan(0.55)
+      expect(p.gap).toBeGreaterThan(0.21)
+    }
+  }
+  expect(first).toBe(674)
+  expect(slipping).toBeGreaterThan(6)
+  expect(game.hud.saves).toBe(1)
+  expect(game.hud.tumble).toBe(0)
+  expect(frame(1).slope).toBeGreaterThan(1.1)
+})
 
 // A fall starts with the joints of the recorded rider. The centre of
 // the board must return to the same millimetre. These are the two

@@ -79,7 +79,15 @@ async (page) => {
             return [((1 + clip(0) / clip(3)) * canvas.width) / 2, ((1 - clip(1) / clip(3)) * canvas.height) / 2]
           }
           const save = b.slice(0, 80)
-          const eye = seat.map((v, k) => (v + board[k] + head[k]) / 3)
+          const projectAlong = (a, c) => a.reduce((v, n, i) => v + (n - c[i]) * b[U.rider + 16 * 12 + i * 4], 0)
+          const span = projectAlong(legs[0][1], legs[1][1])
+          const stance = projectAlong(legs[0][0], legs[1][0])
+          const bow = projectAlong(joint(2, 0, 1.44, -0.01), seat)
+          const arms = [1, -1].map((s) => [
+            joint(s > 0 ? 3 : 5, 0.185 * s, 1.338, 0),
+            joint(s > 0 ? 4 : 6, 0.401 * s, 1.131, 0.015),
+            joint(s > 0 ? 4 : 6, 0.532 * s, 0.974, 0.178),
+          ])
           for (const view of ['chase', 'across']) {
             if (view === 'across') {
               const p = g.motion()
@@ -87,8 +95,16 @@ async (page) => {
               const x = Math.cos(h.dir),
                 z = Math.sin(h.dir)
               const side = [x, -(x * up[0] + z * up[2]) / up[1], z]
-              const from = eye.map((v, j) => v + (side[j] * 3.15) / Math.hypot(...side) + 0.91 * up[j])
-              aim(g, U, from, eye, 0.32 / Math.min(1, r.aspect), r.aspect)
+              // Fix this lens to the ground and the board. A change
+              // in the pose must not move the camera with it.
+              const load = Math.min(1, Math.abs(h.lean) / 1.2)
+              const eye = board.map(
+                (v, j) => v + (0.66 - 0.37 * load) * up[j] + (side[j] * 0.56 * h.lean) / Math.hypot(...side),
+              )
+              const from = eye.map(
+                (v, j) => v + (side[j] * (3.15 + 0.38 * load * load)) / Math.hypot(...side) + 0.91 * up[j],
+              )
+              aim(g, U, from, eye, (0.32 + 0.05 * load * load) / Math.min(1, r.aspect), r.aspect)
             }
             r.freshTrail = r.freshEye = true
             r.draw(g, 1 / 60)
@@ -96,6 +112,20 @@ async (page) => {
             const marks = [project(board), project(seat), project(head), a, f, c, d]
             if (marks.some(([x, y]) => !(x > 0 && x < canvas.width && y > 0 && y < canvas.height)))
               throw Error('Outside the picture ' + [name, t, view])
+            // A whole glove extends up to 16 cm from the wrist.
+            // Check its margin along the axes of this lens.
+            const inside = (p) => {
+              const [x, y] = project(p)
+              return x > 0 && x < canvas.width && y > 0 && y < canvas.height
+            }
+            for (const [, , wrist] of arms) {
+              for (const axis of [U.basis, U.basis + 4]) {
+                for (const size of [-0.16, 0.16]) {
+                  if (!inside(wrist.map((d, k) => d + size * b[axis + k])))
+                    throw Error('Glove clipped ' + [name, t, view])
+                }
+              }
+            }
             if (gl.getError() || gl.isContextLost()) throw Error('Lost the context')
             const gap = Math.abs((f[0] - d[0]) / (a[0] - c[0]))
             const paint = new Uint8Array(4 * canvas.width * canvas.height)
@@ -103,7 +133,25 @@ async (page) => {
             let yellow = 0
             for (let k = 0; k < paint.length; k += 4)
               if (paint[k] > 110 && paint[k] > 1.13 * paint[k + 1] && paint[k + 1] > 1.5 * paint[k + 2]) yellow++
-            poses.push({ view, t, lean: h.lean, laid: h.laid, gap, marks, yellow })
+            const camera = [
+              ...b.slice(U.view, U.view + 16),
+              ...b.slice(U.eye, U.eye + 3),
+              ...b.slice(U.basis, U.basis + 12),
+            ]
+            poses.push({
+              view,
+              t,
+              lean: h.lean,
+              laid: h.laid,
+              gap,
+              marks,
+              yellow,
+              camera,
+              arms: arms.map((a) => a.map(project)),
+              span,
+              stance,
+              bow,
+            })
             shots.push({ name: view + '-' + t, png: canvas.toDataURL() })
             b.set(save, 0)
           }
