@@ -44,3 +44,55 @@ test "the first label has priority and boxes beyond the view take no space" {
     labels(v,200.0,100.0,mut a)
     assert a[2] == 14.0 && a[6] == 0.0 && a[10] == 0.0 && a[14] == 11.0
 }
+
+test "a smaller sleeve bends at the same place whichever end was first" {
+    let v = [0.0f32; 45]
+    for i in 0..3u64 {
+        let o = i*15
+        v[o] = i.to_f32()*0.008
+        v[o+4] = 1.0
+        v[o+7] = 0.6 + i.to_f32()*0.1
+        v[o+8] = 0.4*i.to_f32()
+        v[o+10] = 3.0
+        v[o+11] = 4.0
+        v[o+12] = 3.0
+        v[o+13] = 0.6 + i.to_f32()*0.2
+        v[o+14] = 1.0 - v[o+13]
+    }
+    let ix = [0u16,1,2]
+    let sizes = [0u32;2]
+    let copy = v
+    for i in 0..15u64 {
+        copy[i] = v[i+30]
+        copy[i+30] = v[i]
+    }
+    simplify(mut v,mut ix,15,0.06,mut sizes)
+    simplify(mut copy,mut ix,15,0.06,mut sizes)
+    assert sizes[0] == 15
+    assert std.f32.abs(v[13]-0.8) < 0.00001
+    assert std.f32.abs(v[14]-0.2) < 0.00001
+    assert std.f32.abs(v[7]-0.7) < 0.00001
+    assert std.f32.abs(v[8]-0.4) < 0.00001
+    for i in 0..15u64 { assert std.f32.abs(v[i]-copy[i]) < 0.00001 }
+}
+
+test "a point across a shoulder seam keeps the three strongest influences" {
+    let v = [0.0f32; 30]
+    v[10] = 3.0
+    v[11] = 4.0
+    v[12] = 20.0
+    v[13] = 0.6
+    v[14] = 0.3
+    v[25] = 20.0
+    v[26] = 3.0
+    v[27] = 1.0
+    v[28] = 0.3
+    v[29] = 0.65
+    let ix = [0u16,1,0]
+    let sizes = [0u32;2]
+    simplify(mut v,mut ix,15,0.06,mut sizes)
+    assert sizes[0] == 15
+    assert v[10] == 3.0 && v[11] == 20.0 && v[12] == 4.0
+    assert std.f32.abs(v[13]-1.25/1.95) < 0.00001
+    assert std.f32.abs(v[14]-0.40/1.95) < 0.00001
+}

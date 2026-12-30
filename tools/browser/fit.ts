@@ -63,9 +63,60 @@ function measure(model: Model) {
       if (which !== 'between') exact[part] = Math.max(exact[part], excess)
     }
   }
-  return { apply, report: () => ({ ...stats, extra: [...extended], exact: [...exact] }) }
+  return { posed, apply, report: () => ({ ...stats, extra: [...extended], exact: [...exact] }) }
 }
 const models = [measure(source), ...[0.02, 0.04, 0.06].map((cell) => measure(simplify(source.v, source.ix, cell)))]
+
+// The jacket and pants are the first two pieces. Compare the centre of each
+// merged group after the pose, rather than only testing the edges beside it.
+function surface(cell: number) {
+  const keys = new Map<string, number>(),
+    rows: number[] = [],
+    counts: number[] = []
+  const v = source.v
+  for (let i = 0; i < v.length && v[i + 6] < 2; i += size) {
+    const a = v[i + 13],
+      b = v[i + 14],
+      c = 1 - a - b
+    const bone = v[i + 10 + (a >= b && a >= c ? 0 : b >= c ? 1 : 2)]
+    const key = [v[i + 6], v[i + 9], bone, ...[0, 1, 2].map((j) => Math.floor(v[i + j] / cell + 0.5))].join(',')
+    const index = keys.get(key) ?? keys.size
+    keys.set(key, index)
+    rows.push(3 * index)
+    counts[index] = (counts[index] ?? 0) + 1
+  }
+  const offsets = Int32Array.from(rows),
+    n = Int32Array.from(counts)
+  const sums = new Float64Array(n.length * 3)
+  let worst = 0,
+    energy = 0,
+    samples = 0
+  function match(full: Float32Array, merged: Float32Array) {
+    sums.fill(0)
+    for (let i = 0; i < offsets.length; i++) {
+      const j = offsets[i]
+      sums[j] += full[i * 3]
+      sums[j + 1] += full[i * 3 + 1]
+      sums[j + 2] += full[i * 3 + 2]
+    }
+    for (let i = 0; i < n.length; i++) {
+      const j = 3 * i
+      const x = sums[j] / n[i] - merged[j],
+        y = sums[j + 1] / n[i] - merged[j + 1],
+        z = sums[j + 2] / n[i] - merged[j + 2]
+      const e = x * x + y * y + z * z
+      worst = Math.max(worst, e)
+      energy += e
+      samples++
+    }
+  }
+  return {
+    match,
+    read: () => ({ cell, groups: n.length, samples, max: Math.sqrt(worst), rms: Math.sqrt(energy / samples) }),
+  }
+}
+const centres = [0.02, 0.04, 0.06].map(surface)
+
 // Two adjacent bones must still put their common joint in the same place.
 const joints: [number, number, number, number, number, number?, number?][] = [[1, 2, 0, 1.44, -0.01]]
 for (const i of [0, 1]) {
@@ -104,7 +155,10 @@ function body(b: Float32Array, which: 'local' | 'read' | 'between') {
     if (which === 'between') gaps.set(interval, Math.max(span, gaps.get(interval) ?? 0))
   }
   // Check every joint at 120 Hz, and the complete skin at each midpoint and endpoint.
-  if (which !== 'between' || sub === interval) for (const m of models) m.apply(b, which)
+  if (which !== 'between' || sub === interval) {
+    for (const m of models) m.apply(b, which)
+    for (const [i, group] of centres.entries()) group.match(models[0].posed, models[i + 1].posed)
+  }
 }
 
 const seen: Record<string, number> = {}
@@ -229,6 +283,7 @@ console.log(
       angular,
       seen,
       detail,
+      centres: centres.map((c) => c.read()),
       jointsGaps,
     },
     null,
@@ -253,3 +308,9 @@ for (const d of detail) assert(d.drift < 0.006, 'A vertex moved more than 6 mm o
 assert(detail[0].exact[0] < 4 * 0.0155, 'Jacket stretched across joints')
 assert(detail[0].exact[1] < 3 * 0.0155, 'Pants split across the seat')
 assert(gap < 0.006, 'An ankle or another joint separated between updates')
+// Keep the error from changing how the cell bends within half the rounding
+// distance (half a cell). A wrong set of bones can move it by two whole cells.
+for (const group of centres) {
+  const { cell, samples, max } = group.read()
+  assert(samples > 0 && max < cell / 4, 'The smaller model moved off its sleeve or pants at ' + cell + ' m')
+}

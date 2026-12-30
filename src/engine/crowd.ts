@@ -9,6 +9,7 @@ import type { Other, Others } from './others'
 import { BONES } from './pose'
 import type { Renderer } from './render'
 import { riderFs, riderVs } from './rider'
+import { Workspace } from './resort-module'
 import { simplify } from './simple'
 
 // The two colours follow the bone rows. The last lane carries the wind for that jacket.
@@ -50,8 +51,10 @@ export class Crowd {
       other: [riderVs(false, this.limit), riderFs(false, true)],
       otherD: [riderVs(true, this.limit), riderFs(true, true)],
     })
+    // Each upload finishes before the next model fills the same two arrays.
+    const work = new Workspace()
     this.models = CELLS.map((cell) => {
-      const m = simplify(v, ix, cell),
+      const m = simplify(v, ix, cell, work),
         vao = gl.createVertexArray()
       gl.bindVertexArray(vao)
       gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
