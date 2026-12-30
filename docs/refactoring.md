@@ -35,7 +35,7 @@ A local Bun loop compared the two builds in alternating order after warmup. With
 - The GLSL lives in [shaders/](../src/engine/shaders/). The map, roads and distant terrain load with the resort. Explicit variants select the patch, sky, shadows and riders. The page no longer searches the source text to change a shader.
 - Blood joins consecutive sectors of the skyline. A test compared every degree of heading with the original mask. Looking down now takes one draw for the 24 sectors. The summit has its own mesh.
 - In the same opening view, Rusutsu went from 25.4 to 16.4 draws per frame alone and from 59.5 to 50.5 with 36 named riders. Hirafu went from 24.9 to 15.9 and from 59.6 to 50.6. For one fixed frame on each mountain and one on the main run, all pixels matched the previous shaders and separate draws at 844 by 390 in Chrome. The comparison restored the wind and snow between draws.
-- The [WebGPU experiment](../tools/browser/compute.mjs) stays outside the game. It compares a sample of 4,096 trees with Blood and checks 1,100 snow samples. See the [package review](blood-packages.md).
+- The [WebGPU experiment](../tools/browser/compute.mjs) stays outside the game. It compares a sample of 4,096 trees with Blood, passes the visible indices to an indirect draw and checks 1,100 snow samples. See the [package review](blood-packages.md).
 
 ## Final checks
 
@@ -104,3 +104,13 @@ The browser test compares the same picture with one, three and up to twelve ride
 Blood now converts moves to columns of differences and back. The two versions read each other's recordings at 1, 6,000 and 90,000 frames. The compressed bytes matched. Decoding the columns of the 90,000 frame sample took a median of 1.063 ms in TypeScript and 0.090 ms through Blood, including the copies. This excludes decompression and the ride.
 
 The wind and reverb still share the same noise. The reverb matched the old samples at 44.1, 48 and 96 kHz. At 48 kHz the median time to make it fell from 0.832 ms to 0.128 ms. These are medians of 31 local Bun calls after five warmups. Neither job runs every frame.
+
+## Drawing checks
+
+[The WebGPU check](blood-packages.md#browser-compute-check) now tests both the list and the draw. Before considering a different renderer, run the same shaded scene on a physical phone and compare it with WebGL2. The check uses one point per tree, so its elapsed time cannot answer that question.
+
+[The WebGL check](../tools/browser/gpu.mjs) draws the same frame repeatedly at five distances and three detail levels. At the final distance it skips each active program in turn, including instanced draws. The difference includes submission, the driver and waiting for the last pixel. It can be negative. A missing or software renderer skips the check. Set `globalThis.JAPOW_GPU_SAMPLES` to a small positive integer for a smoke test. Use the default counts for a measurement.
+
+On the Mac, Chrome completed all 15 combinations. In the last view, skipping the rider saved 0.115 ms per draw of the scene. The differences for prop shadows, the rider's shadow, spray and flakes were all within 0.013 ms of zero. Two of those four differences were negative. This sample gives no reliable ranking of those passes. It does not show whether a phone can hold 60 frames a second.
+
+The final build matched the ride at `8f0e2de` for 106,311 steps in five modes. All 45 Chrome views passed. On the iPhone 14 simulator the eight views passed in portrait and landscape, followed by steering, jumping, pausing and resuming with touch. The local two-page check joined and left each resort. The local production build passed nine views and the leaderboard check.

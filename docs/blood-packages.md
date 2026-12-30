@@ -20,9 +20,11 @@ The [gpu package](https://github.com/anomalyco/blood/tree/3b4f42b088cf5677468cd2
 
 ### Browser compute check
 
-[compute.mjs](../tools/browser/compute.mjs) takes a copy of the view and a sample of the forest at Rusutsu. [cull.wgsl](../tools/browser/cull.wgsl) checks each tree against the four sides of the view and tests the age and direction of sample snow. A single readback compares the tree flags with Blood and the snow flags with known answers. Chrome agreed on 4,096 trees and 1,100 snow samples. Safari in the iPhone simulator exposed WebGPU but returned no adapter.
+[compute.mjs](../tools/browser/compute.mjs) uploads a sample of 4,096 trees at Rusutsu and 1,100 snow samples once. The first view admits every tree. For the second view it writes only the 96 camera bytes and clears the instance count on the GPU. [cull.wgsl](../tools/browser/cull.wgsl) checks each tree against the four sides of the view. Each visible tree adds its index to a compact list. The count and list go straight into an indirect draw. Only opaque trees can use this order. The snow test checks the age and direction of sample particles separately.
 
-The test uses the browser's GPU interface directly. It measures correctness only. The game still uses WebGL2 and never loads this code. A full WebGPU renderer would need to consume the result on the GPU and beat that path on a phone. Keep the physics, random draws and recordings in Blood.
+Each tree has a pixel in a 64 by 64 test image. Both draws finish before one readback checks the instance counts, every pixel and the visibility flags against the expected answers. Chrome drew 4,096 and then 40 trees in one run. The second count depends on the view. The flags and drawn pixels agreed with Blood. With WebGPU disabled, WebGL2 still drew the game. Safari in the iPhone simulator exposed WebGPU but returned no adapter.
+
+This is a test of the browser's GPU interface. It draws points to check which trees made it through. It does not measure a forest of shaded trees or the cost of the rest of the scene. The game still uses WebGL2 and never loads this code. Keep collisions, random draws and recordings in Blood.
 
 ## Checks on the two versions
 
