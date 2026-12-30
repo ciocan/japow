@@ -25,6 +25,13 @@ pub struct Flight {
     spin_i: f32
     flip_i: f32
     tuck: f32
+    legs: f32
+    legs_v: f32
+    swing: f32
+    swing_v: f32
+    brace: f32
+    waist: f32
+    sweep: f32
 }
 
 // Only input present while the board can push on something may supply a
@@ -86,6 +93,32 @@ pub fn Flight.launch(mut f: Flight, mut r: Rider, duration: f32) {
     f.tuck = 0.0
 }
 
+// Share the turn between the board, trunk and free arms. These are
+// shares of the open yaw inertia in square metres per kg of rider.
+// The boot centres are 26 cm out. The wrists can be 65 cm out.
+const LOWER_I: f32 = 0.039
+const ARM_I: f32 = 0.015
+
+priv fn Flight.counter(mut f: Flight, want: f32, held: f32, left: f32, dt: f32) -> f32 {
+    // The arms lead. Let the legs catch up, then draw both in for contact.
+    let to = want*ramp(0.18,0.38,left)
+    let (legs,v) = follow_angle(f.legs,f.legs_v,to,18.0,dt)
+    let (swing,w) = follow_angle(f.swing,f.swing_v,-to,25.0,dt)
+    f.legs = legs
+    f.legs_v = v
+    f.swing = swing
+    f.swing_v = w
+    let ready = ramp(0.03,0.20,left)
+    // A hand on the edge ties the shoulders to the board. The other
+    // arm can still move against both.
+    f.waist = 0.84*legs*ready*(1.0-f.brace)
+    let change = 4.0*f.brace*(1.0-f.brace)
+    f.sweep = 0.43*swing*ready*(1.0-0.82*change)
+    let arms = (2.0-held)*ARM_I
+    let trunk = -(LOWER_I*f.waist + arms*f.sweep)/YAW_I
+    trunk + f.waist
+}
+
 // With no external torque each axis keeps its angular momentum. Drawing
 // the limbs in changes inertia and angular speed. The legs can twist the
 // board under the shoulders without rotating the whole rider.
@@ -99,11 +132,6 @@ pub fn Flight.turn_body(mut f: Flight, mut r: Rider, want: f32, held: bool, dt: 
     r.spin_v = f.yaw/f.spin_i
     r.flip_v = f.pitch/f.flip_i
     r.eta = max(0.0,f.length-r.air)
-    let previous = r.shift
-    let free = ramp(2.5,0.0,abs(r.spin_v)+abs(r.flip_v))
-    let twist = want * 0.66 * free * ramp(0.16,0.36,r.eta)
-    r.shift += (twist-r.shift)*ease(11.0,dt)
-    r.spin += r.spin_v*dt + r.shift-previous
     r.flip += r.flip_v*dt
     let grabbing = held && r.air > 0.12 && abs(r.flip_to-r.flip)<0.40
     // An upward stroke starts as a hold. Let the first hand come off
@@ -114,6 +142,10 @@ pub fn Flight.turn_body(mut f: Flight, mut r: Rider, want: f32, held: bool, dt: 
         if kind != r.grab_kind { r.held = 0.0 }
         r.grab_kind = kind
     }
+    // Prepare the shoulders before the hand travels. Changing hands
+    // must not wind the torso up a second time.
+    let brace: f32 = if grabbing { 1.0 } else { 0.0 }
+    f.brace += (brace-f.brace)*ease(if grabbing { 12.0 } else { 7.5 },dt)
     if change { grabbing = false }
     r.pivot(false,dt)
     if r.grab_kind == 5 {
@@ -125,6 +157,10 @@ pub fn Flight.turn_body(mut f: Flight, mut r: Rider, want: f32, held: bool, dt: 
     } else {
         r.grab += ((if grabbing { 1.0 } else { 0.0 })-r.grab)*ease(if change { 21.0 } else { 11.0 },dt)
     }
+    let previous = r.shift
+    let free = ramp(2.5,0.0,abs(r.spin_v)+abs(r.flip_v))
+    r.shift = f.counter(want*free,r.grab,r.eta,dt)
+    r.spin += r.spin_v*dt + r.shift-previous
 }
 
 pub fn Game.free_flight(mut g: Game, mut r: Rider, dt: f32) {

@@ -53,6 +53,14 @@ The model keeps two angular momenta per kg, one for spin and one for flip. It tr
 
 Check `spin_i × spin_rate` and `flip_i × flip_rate` against `yaw_l` and `pitch_l`. The two rates together are capped at 10.2 rad/s on release at full tuck. A short hop cannot fit a full flip. Speed through the air remains independent of the requested rotation. Test a late flick while the board is still in the top layer with zero pressure, a half turn, a full flip on a longer feature, a grab held into the snow and a failed off-axis landing.
 
+### Turning the board under the shoulders
+
+In the air, steer after a straight takeoff for a [shifty](https://www.fis-ski.com/DB/v2/tricks?discipline=FS&event=SS). The arms and trunk turn against the legs, then come back in line to land. There is no extra spin or change of path. A grab leaves only one arm free. Its reach limits the movement of the board.
+
+`twist` is the angle of the board relative to the whole rider. Subtract `waist` to get the trunk angle. Add `sweep` to the trunk angle for the free arms. All three are relative to the yaw set at takeoff. The model splits the open yaw inertia of 0.110 m² per kg between legs and board (0.039), each free arm (0.015) and the trunk (the rest). A hand coming onto the edge transfers its share to the trunk. The weighted sum of the three angles must stay zero to float precision. These are tuning values for a 157 cm deck and hands up to 65 cm out. They do not measure an individual rider.
+
+Check `tests/counter.test.ts` separately. It measures the projected board, shoulders and wrists. A tilted body and lag at the joints can move them away from the angles of the model. Compare a free jump, Indy and Japan with a reversal on the same line. At each step the centre from the bones should follow the same path.
+
 ## Tracking the rider
 
 The load centre along the deck and the centre of mass serve different purposes. `com_x,com_y,com_z` estimate the latter from the final joints. `deck_x,deck_y,deck_z` follow the drawn deck. During flight `x,y,z` follow a translating reference set at takeoff. The centre of mass keeps its launch offset from that reference while the limbs and board move around it. As the board approaches the landing the knees reach down again.

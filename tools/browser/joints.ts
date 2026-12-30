@@ -63,9 +63,11 @@ function skeleton(m: Float32Array) {
 }
 
 function play(name: string, flag: number, lip = false, seed = 4242, drill?: Flat) {
-  const mode = TRAINING + (drill ? RIDING : PRACTICE) + (name === 'wash' ? LAB : RUN)
+  const swing = ['shifty', 'indy-turn', 'japan-turn'].includes(name)
+  const japan = name === 'japan' || name === 'japan-turn'
+  const mode = TRAINING + (drill || swing ? RIDING : PRACTICE) + (name === 'wash' ? LAB : RUN)
   start(game, seed, mode)
-  const grasp = ['indy', 'mute', 'stalefish', 'melon', 'japan'].includes(name)
+  const grasp = japan || ['indy', 'mute', 'stalefish', 'melon', 'indy-turn'].includes(name)
   const moves: number[][] = []
   const trace = ['frame,metres,air,press,front,rear,normal,coiled,rebound,stored,work,grip,skid,spin,roll']
   tape.reset()
@@ -110,10 +112,11 @@ function play(name: string, flag: number, lip = false, seed = 4242, drill?: Flat
           : i === 344 && name !== 'wash' && name !== 'turn'
             ? JUMP | flag
             : 0
-    if (name === 'japan' && hold && h.air > 0.21) fire |= GRAB
+    if (swing && i > 1200 && h.air > 0) steer = h.air <= 0.17 ? 0 : h.air < 0.84 ? 1 : h.air < 1.21 ? -1 : 0
+    if (japan && hold && h.air > 0.21) fire |= GRAB
     if (drill) [steer, hold, fire] = flatMove(drill, i, hz)
-    game.frame(dt, steer, hold, fire, 1.6, 330, 1, drill ? tape.at : undefined)
-    if (drill) moves.push([game.e.jp_record_steer(tape.at), hold, fire, game.e.jp_record_dt(tape.at)])
+    game.frame(dt, steer, hold, fire, 1.6, 330, 1, drill || swing ? tape.at : undefined)
+    if (drill || swing) moves.push([game.e.jp_record_steer(tape.at), hold, fire, game.e.jp_record_dt(tape.at)])
     else moves.push([steer, hold, fire])
     const m = game.motion(),
       now = game.hud
@@ -150,7 +153,11 @@ function play(name: string, flag: number, lip = false, seed = 4242, drill?: Flat
       }
       if (marks.begin && !hold && !now.air) marks.release ??= i
     }
-    if (name === 'japan' && m[M.grip_kind] === 5 && now.air > 0) {
+    if (swing && i > 1200) {
+      if (now.air > 0.72) marks.across ??= i
+      if (now.air > 1.055) marks.unwind ??= i
+    }
+    if (japan && m[M.grip_kind] === 5 && now.air > 0) {
       if (m[M.grab] > 0.48) marks.reach ??= i
       if (m[M.held] > 0) marks.touch ??= i
       if (marks.touch && !hold) marks.open ??= i
@@ -211,6 +218,10 @@ function play(name: string, flag: number, lip = false, seed = 4242, drill?: Flat
   } else if (name === 'short' || name === 'wash') assert(marks.up > marks.fall, 'Missing recovery in ' + name)
   else if (name !== 'turn') assert(marks.land > marks.air, 'Missing landing in ' + name)
   writeFileSync(folder + '/' + name + '.csv', rows.join('\n') + '\n')
+  if (swing) {
+    assert(marks.unwind > marks.across && marks.unwind < marks.land && !game.hud.skid && !game.hud.how)
+    assert(tape.moves === null)
+  }
   if (grasp) assert(marks.grip > marks.air && marks.grip < marks.land, 'No grip for ' + name)
   if (marks.air) marks.top = Math.round((marks.land + marks.air) / 2)
   captures.push({ name, mode, seed, marks, peak, moves })
@@ -236,6 +247,9 @@ play('grab', 0)
 play('indy', 0, true)
 play('mute', SPIN_LEFT, true)
 play('japan', 0, true)
+play('shifty', 0, true)
+play('indy-turn', 0, true)
+play('japan-turn', 0, true)
 play('stalefish', SPIN_RIGHT, true)
 play('melon', 0, true)
 play('short', BACK)
