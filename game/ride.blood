@@ -585,7 +585,7 @@ priv fn Game.link(mut g: Game, mut r: Rider, dt: f32) {
 /// Score a press or butter as the board comes back down.
 priv fn Game.end_press(mut g: Game, mut r: Rider) {
     let half = floor(abs(r.twirl) / PI + 0.35)
-    if half >= 1.0 || r.pressed > 0.7 {
+    if !g.hill() && (half >= 1.0 || r.pressed > 0.7) {
         let got = g.trick(half * 65.0 + min(r.pressed, 4.0) * 45.0)
         g.tell(BUTTER, if r.twirl < 0.0 { -half } else { half }, r.pressed, got)
     }

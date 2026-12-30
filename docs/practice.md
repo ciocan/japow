@@ -70,3 +70,9 @@ In practice the wrist has to reach the fitted grip within 4 mm. Both hand axes h
 Drive the board and its mark from the same ankle roll. Yaw already includes drift. Under the rider the hips move toward the centre of pressure and the outside part of each end bends with the moment about the nearer binding. In the air the legs draw up with the tuck. The trace shows this in `fore`, `flex_nose`, `flex_tail` and `fold`.
 
 Test the first approach with each foot leading. Compare the drawn board normal with the edge used for grip. On the smooth part of the approach keep the 90th percentile below one degree of error. One degree at half the waist width is about 2 mm. Check the same toe, heel and upright contact bands as on the original piste, and check that the legs fold under load.
+
+## Stopping on the survey
+
+On a resort the hold is a brake. It sets the whole edge down. It cannot earn a butter on release. Neither mountain awards points. The trial solver stops the tangent motion through both halves of a step. At rest the downhill pull is balanced for the full step, so the static brake does no work. When comparing the render with the ground, include the 4 mm of rise at the waist of the board.
+
+On each survey find six sustained approaches on pressed snow inclined 21 to 30 degrees. Coast for two seconds, brake for six and stay on the brake for ten more. Use the existing resort limits of 0.3 m/s stopped and 20 cm of movement during the hold. Check the balance between the two boots, release, and check the board gets moving again. The test starts from generated positions. It records no player locations.

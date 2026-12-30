@@ -305,7 +305,7 @@ pub fn Game.run(g: Game) -> bool { on_run(g.seed) }
 
 /// Bank points, multiplied by the flock. Returns what was added.
 pub fn Game.earn(mut g: Game, base: f32) -> f32 {
-    if !g.live() { return 0.0 }
+    if !g.live() || g.hill() { return 0.0 }
     let got = floor(base * (1.0 + g.flock.to_f32()))
     g.score += got
     got
@@ -315,7 +315,7 @@ pub const COMBO_S: f32 = 4.0
 
 /// Bank a trick. Tricks landed close together build a combo, and the park pays double.
 pub fn Game.trick(mut g: Game, base: f32) -> f32 {
-    if !g.live() { return 0.0 }
+    if !g.live() || g.hill() { return 0.0 }
     g.combo += 1.0
     g.combo_t = COMBO_S
     g.earn(base * (1.0 + 0.25 * min(g.combo - 1.0, 8.0)) * (1.0 + g.park))

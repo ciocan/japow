@@ -141,6 +141,17 @@ pub fn Dynamics.glide(mut d: Dynamics, v: V3, n: V3, resistance: f32, braking: f
     let vn = v.dot(n)
     let t = v.madd(n, -vn)
     let speed = t.len()
+    if braking > 0.0 {
+        // Holding still needs the whole step of downhill gravity. Aim
+        // just uphill of zero so the final half of gravity cancels it,
+        // and the two half-step displacements cancel at rest as well.
+        let stop = UP.madd(n,-n.y).mul(0.5*G*dt)
+        let cost = 0.5*(t.dot(t)-stop.dot(stop))
+        if cost >= -0.000001 && t.sub(stop).len() <= braking*dt {
+            d.brake += max(0.0,cost)
+            return stop.madd(n,vn)
+        }
+    }
     if speed < 0.00001 { return v }
     let turn = -d.lateral * dt / speed
     let rolling = max(0.0, speed - resistance * dt)
