@@ -43,7 +43,7 @@ void main() {
   // The pants narrow where they go up under the jacket, so a raised thigh does not push through it.
   if (aHow.x > 0.5 && aHow.x < 1.5) p.xyz -= aNorm * 0.050 * smoothstep(0.64, 0.80, aPos.y);
   // And the skirt of the jacket stands off them.
-  if (aHow.x < 0.5 && abs(aPos.x) < 0.24) p.xyz += aNorm * 0.012 * smoothstep(0.90, 0.76, aPos.y);
+  if (aHow.x < 0.5 && abs(aPos.x) < 0.24) p.xyz += aNorm * 0.012 * (1.0 - smoothstep(0.76, 0.90, aPos.y));
   vec3 n0 = carry(b.x, n), n1 = carry(b.y, n);
   vP = carry(b.x, p) * w.x + carry(b.y, p) * w.y + carry(b.z, p) * w.z;
   vN = n0 * w.x + n1 * w.y + carry(b.z, n) * w.z;

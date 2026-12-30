@@ -59,7 +59,7 @@ priv fn fuse(a: f32, b: f32, k: f32) -> f32 {
 
 /// Folds that run round a limb: ridges `per_m` to the metre along it, bent and broken up so none repeats.
 priv fn rumple(p: V3, along: f32, per_m: f32, seed: f32) -> f32 {
-    let warp = 2.8 * noise(p.x * 6.0 + seed, p.z * 6.0 + 40.0) + 1.1 * noise(p.z * 15.0 + seed, p.x * 15.0 + 20.0)
+    let warp = 1.75 * noise(p.x * 4.0 + seed, p.z * 5.0 + 40.0) + 0.46 * noise(p.z * 9.0 + seed, p.x * 7.0 + 20.0)
     let ph = along * per_m + warp
     let t = abs(ph - floor(ph) - 0.5) * 2.0
     (t * t * (3.0 - 2.0 * t) - 0.5) * (0.25 + 0.75 * noise(along * 9.0 + seed, p.x * 9.0 + p.z * 6.0 + 60.0))
@@ -91,21 +91,21 @@ priv fn jacket_field(p: V3) -> f32 {
     d = max(d, p.y - 1.41)
     if d < 0.05 {
         // It hangs loose: deep folds above the hem, and almost none across the chest.
-        let deep = 0.004 + 0.013 * ramp(1.14, 0.98, p.y) * ramp(0.72, 0.86, p.y) + 0.005 * ramp(0.86, 0.74, p.y)
-        d += deep * rumple(p, p.y + 0.25 * abs(p.x), 15.0, 3.0)
+        let deep = 0.003 + 0.014 * ramp(1.12, 0.89, p.y) * ramp(0.72, 0.86, p.y) + 0.005 * ramp(0.86, 0.74, p.y)
+        d += deep * rumple(p, p.y + 0.38 * abs(p.x), 10.5, 3.0)
     }
     d = fuse(d, capsule(q, v3(0.060, 1.318, -0.004), SHOULDER, 0.074, 0.082), 0.075)
     // Sleeves.
     if q.x > 0.10 && p.y > 0.86 {
         let up = ELBOW.sub(SHOULDER).norm()
         let low = WRIST.sub(ELBOW).norm()
-        let s0 = capsule(q, SHOULDER, ELBOW, 0.081, 0.071)
-        let s1 = capsule(q, ELBOW, ELBOW.madd(low, 0.225), 0.071, 0.054)
+        let s0 = capsule(q, SHOULDER, ELBOW, 0.083, 0.075)
+        let s1 = capsule(q, ELBOW, ELBOW.madd(low, 0.225), 0.075, 0.057)
         if min(s0, s1) < 0.05 {
             let u = q.sub(SHOULDER).dot(up)
             let v = q.sub(ELBOW).dot(low)
-            s0 += (0.006 + 0.010 * ramp(0.12, 0.30, u)) * rumple(p, u, 17.0, 11.0)
-            s1 += (0.013 - 0.008 * ramp(0.16, 0.24, v)) * rumple(p, v, 21.0, 17.0)
+            s0 += (0.006 + 0.010 * ramp(0.12, 0.30, u)) * rumple(p, u - 0.42 * p.z, 12.0, 11.0)
+            s1 += (0.013 - 0.008 * ramp(0.16, 0.24, v)) * rumple(p, v + 0.34 * p.z, 14.0, 17.0)
             // The cuff closes over the glove.
             s1 = max(s1, v - 0.236)
         }
@@ -119,7 +119,7 @@ priv fn jacket_field(p: V3) -> f32 {
         let collar = max(max(neck, -(neck + 0.020)), max(p.y - (1.462 + 0.10 * p.z), 1.34 - p.y))
         d = fuse(d, collar, 0.018)
         let hood = ellipsoid(p, v3(0.0, 1.362, -0.122), v3(0.142, 0.092, 0.078))
-        hood += 0.012 * rumple(p, p.y + 0.6 * p.z, 16.0, 29.0)
+        hood += 0.012 * rumple(p, p.y + 0.6 * p.z, 12.0, 29.0)
         hood = max(hood, -ellipsoid(p, v3(0.0, 1.435, -0.098), v3(0.095, 0.062, 0.050)))
         d = fuse(d, hood, 0.022)
     }
@@ -134,14 +134,15 @@ priv fn pants_field(p: V3) -> f32 {
     d = fuse(d, ellipsoid(q, v3(0.072, 0.815, -0.062), v3(0.092, 0.095, 0.092)), 0.05)
     let up = KNEE.sub(HIP).norm()
     let low = ANKLE.sub(KNEE).norm()
-    let s0 = capsule(q, v3(0.098, 0.815, 0.004), KNEE, 0.110, 0.089)
-    let s1 = capsule(q, KNEE, ANKLE.madd(low, -0.010), 0.089, 0.100)
+    // The thighs taper into the seat under the hem.
+    let s0 = capsule(q, v3(0.098, 0.815, 0.004), KNEE, 0.100, 0.092)
+    let s1 = capsule(q, KNEE, ANKLE.madd(low, -0.010), 0.092, 0.095)
     if min(s0, s1) < 0.06 {
         let u = q.sub(HIP).dot(up)
         let v = q.sub(KNEE).dot(low)
-        s0 += (0.006 + 0.010 * ramp(0.26, 0.40, u) + 0.006 * ramp(0.16, 0.05, u)) * rumple(p, u, 13.0, 47.0)
+        s0 += (0.006 + 0.010 * ramp(0.26, 0.40, u) + 0.006 * ramp(0.16, 0.05, u)) * rumple(p, u - 0.4 * q.x, 11.0, 47.0)
         // The legs stack up over the boots.
-        s1 += (0.009 + 0.012 * ramp(0.18, 0.32, v)) * rumple(p, v, 19.0, 53.0)
+        s1 += (0.009 + 0.016 * ramp(0.14, 0.31, v)) * rumple(p, v + 0.25 * p.z, 12.0, 53.0)
     }
     d = fuse(d, s0, 0.055)
     d = fuse(d, s1, 0.030)
@@ -150,7 +151,8 @@ priv fn pants_field(p: V3) -> f32 {
     let along = c.dot(up)
     let out = c.dot(v3(0.880, 0.385, 0.279))
     let over = c.dot(v3(-0.300, 0.0, 0.954))
-    let box = max(max(abs(along) - 0.078, abs(over) - 0.062), abs(out) - 0.020)
+    let flap = ramp(-0.02, -0.035, along)
+    let box = max(max(abs(along) - 0.078, abs(over) - 0.062), abs(out) - 0.022 - 0.008 * flap)
     d = fuse(d, box, 0.012)
     d = max(d, p.y - 0.955)
     d = max(d, 0.082 - p.y)
@@ -264,67 +266,55 @@ priv fn whole_field(p: V3) -> f32 {
 @derive(Copy)
 struct Hold { bone: [f32; 3], w: [f32; 3] }
 
-@derive(Copy)
-struct Grip { d: [f32; 8], bone: [f32; 8], n: u64 }
-
-priv fn Grip.new() -> Grip { Grip { d: [9.0; 8], bone: [0.0; 8], n: 0 } }
-
-priv fn Grip.offer(mut g: Grip, d: f32, bone: f32) {
-    g.d[g.n] = d
-    g.bone[g.n] = bone
-    g.n += 1
-}
-
-/// The three nearest bones, sharing a point over `soft` metres.
-priv fn Grip.settle(g: Grip, soft: f32) -> Hold {
-    let h = Hold { bone: [0.0; 3], w: [0.0; 3] }
-    let taken = [false; 8]
-    let best: f32 = 9.0
-    for i in 0..g.n { best = min(best, g.d[i]) }
-    let third: f32 = 0.0
-    for k in 0..3u64 {
-        let pick: u64 = 99
-        for i in 0..g.n { if !taken[i] && (pick == 99 || g.d[i] < g.d[pick]) { pick = i } }
-        if pick == 99 { break }
-        taken[pick] = true
-        let near = max(1.0 - (g.d[pick] - best) / soft, 0.0)
-        h.bone[k] = g.bone[pick]
-        h.w[k] = near * near * (3.0 - 2.0 * near)
-        third += h.w[k]
-    }
-    for k in 0..3u64 { h.w[k] /= third }
-    h
-}
-
 priv fn only(bone: f32) -> Hold { Hold { bone: [bone, bone, bone], w: [1.0, 0.0, 0.0] } }
 
 priv fn hold(piece: u32, p: V3) -> Hold {
     let q = v3(abs(p.x), p.y, p.z)
     let back: f32 = if p.x >= 0.0 { 0.0 } else { 1.0 }
-    let g = Grip.new()
     if piece == P_HEAD {
         let t = ramp(1.400, 1.485, p.y)
         return Hold { bone: [B_HEAD, B_CHEST, B_CHEST], w: [t, 1.0 - t, 0.0] }
     }
     if piece == P_JACKET {
-        if p.y > 1.33 && q.x < 0.15 { return only(B_CHEST) }
-        g.offer(capsule(p, v3(0.0, 0.870, 0.0), v3(0.0, 0.900, 0.0), 0.15, 0.15), B_PELVIS)
-        g.offer(capsule(p, v3(0.0, 0.985, 0.0), v3(0.0, 1.030, 0.0), 0.15, 0.15), B_BELLY)
-        g.offer(capsule(p, v3(0.0, 1.140, 0.0), v3(0.0, 1.300, 0.0), 0.16, 0.13), B_CHEST)
-        g.offer(capsule(p, v3(0.0, 0.700, 0.0), v3(0.0, 0.760, 0.0), 0.16, 0.16), B_HEM)
-        g.offer(capsule(q, v3(0.110, 1.330, 0.0), v3(0.165, 1.335, 0.0), 0.070, 0.075), B_CLAV + back)
-        g.offer(capsule(q, SHOULDER.madd(ELBOW.sub(SHOULDER), 0.28), ELBOW.madd(SHOULDER.sub(ELBOW), 0.10), 0.080, 0.070), B_ARM + back * 2.0)
-        g.offer(capsule(q, ELBOW.madd(WRIST.sub(ELBOW), 0.12), WRIST, 0.070, 0.055), B_ARM + 1.0 + back * 2.0)
-        // The front of the skirt rides up on the thighs.
-        if p.y < 0.86 && p.z > 0.0 { g.offer(capsule(q, HIP.madd(KNEE.sub(HIP), 0.20), KNEE, 0.105, 0.09), B_LEG + back * 2.0) }
-        return g.settle(0.085)
+        // A raised thigh carries part of the hem with it. Share the centre between both legs.
+        if p.y < 0.816 {
+            let leg = 0.68 * ramp(0.816, 0.730, p.y) * ramp(-0.115, 0.148, p.z)
+            let front = leg * ramp(-0.105, 0.105, p.x)
+            return Hold { bone: [B_HEM, B_LEG, B_LEG + 2.0], w: [1.0 - leg, front, leg - front] }
+        }
+        // Follow the shoulder first, then the sleeve. Do not bind a point on the ribs to a nearby elbow.
+        let arm = B_ARM + 2.0 * back
+        if q.x > 0.306 {
+            let at = q.sub(ELBOW).dot(WRIST.sub(SHOULDER).norm())
+            let bent = ramp(-0.096, 0.094, at)
+            return Hold { bone: [arm, arm + 1.0, arm], w: [1.0 - bent, bent, 0.0] }
+        }
+        if p.y > 1.115 {
+            let shoulder = ramp(1.115, 1.36, p.y)
+            let root = mix(0.142, 0.071, shoulder)
+            let lift = ramp(root, mix(0.290, 0.266, shoulder), q.x)
+            let sleeve = lift * ramp(0.118, 0.290, q.x)
+            return Hold { bone: [B_CHEST, B_CLAV + back, arm], w: [1.0 - lift, lift - sleeve, sleeve] }
+        }
+        if p.y < 0.899 {
+            let waist = ramp(0.816, 0.899, p.y)
+            return Hold { bone: [B_HEM, B_PELVIS, B_HEM], w: [1.0 - waist, waist, 0.0] }
+        }
+        let ribs = ramp(0.899, 1.017, p.y)
+        let chest = ramp(0.998, 1.115, p.y)
+        return Hold { bone: [B_PELVIS, B_BELLY, B_CHEST], w: [1.0 - ribs, ribs - chest, chest] }
     }
-    g.offer(capsule(p, v3(0.0, 0.860, 0.0), v3(0.0, 0.960, 0.0), 0.14, 0.15), B_PELVIS)
-    g.offer(capsule(q, HIP.madd(KNEE.sub(HIP), 0.26), KNEE.madd(HIP.sub(KNEE), 0.08), 0.100, 0.085), B_LEG + back * 2.0)
-    g.offer(capsule(q, KNEE.madd(ANKLE.sub(KNEE), 0.10), ANKLE, 0.085, 0.09), B_LEG + 1.0 + back * 2.0)
-    // The bottoms sit on the boots.
-    if p.y < 0.22 { g.offer(capsule(q, v3(0.260, 0.0, -0.01), v3(0.260, 0.060, -0.01), 0.09, 0.09), B_FOOT + back) }
-    g.settle(0.090)
+    if p.y > 0.575 {
+        // Blend across the seat so bending the legs cannot split the crotch down the middle.
+        let thigh = ramp(0.889, 0.575, p.y)
+        let span = 0.127 * ramp(0.575, 0.715, p.y) + 0.020
+        let front = thigh * ramp(-span, span, p.x)
+        return Hold { bone: [B_PELVIS, B_LEG, B_LEG + 2.0], w: [1.0 - thigh, front, thigh - front] }
+    }
+    let knee = ramp(0.575, 0.390, p.y)
+    let boot = ramp(0.217, 0.085, p.y)
+    let leg = B_LEG + 2.0 * back
+    Hold { bone: [leg, leg + 1.0, B_FOOT + back], w: [1.0 - knee, knee - boot, boot] }
 }
 
 // ── Putting it together ──────────────────────────────────────────────────────

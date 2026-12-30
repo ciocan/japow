@@ -16,7 +16,11 @@ uniform vec3 uJacket[2];    // the body, and the shoulders and forearms
 float line(float d, float w) { float e = fwidth(d) + 1e-5; return 1.0 - smoothstep(w - e * 0.5, w + e, abs(d)); }
 float past(float d) { float e = fwidth(d) + 1e-5; return smoothstep(-e, e, d); }
 /** A row of stitches along `u`, beside a seam. */
-float stitch(float d, float u) { return line(abs(d) - 0.0045, 0.0007) * step(0.35, fract(u * 260.0)); }
+float stitch(float d, float u) {
+  float t = u * 260.0;
+  float thread = mix(step(0.35, fract(t)), 0.65, smoothstep(0.18, 0.55, fwidth(t)));
+  return line(abs(d) - 0.0045, 0.0007) * thread;
+}
 float mark(vec2 at, vec4 box) {
   if (at.x < 0.0 || at.x > 1.0 || at.y < 0.0 || at.y > 1.0) return 0.0;
   vec2 uv = vec2(at.x, 1.0 - at.y);
@@ -65,35 +69,53 @@ Skin jacket(vec3 p, vec3 m) {
   bool front = p.z > 0.0;
   // Dark shoulders and hood, cut along a shallow V, and dark forearms.
   float yoke = p.y - (1.232 + 0.16 * q.x + (front ? 0.02 : 0.0));
-  float dark = sleeve ? past(out2 - 0.045) : past(yoke);
-  if (sleeve && out2 < 0.0) dark = 0.0;
-  if (!sleeve && q.x > 0.185) dark = max(0.0, dark - past(out1 - 0.045));
+  float armhole = min(0.222 - q.x, max(0.045 - out1, 0.162 - q.x));
+  float dark = sleeve ? past(out2 - 0.045) : past(min(armhole, yoke));
   s.col = mix(s.col, uJacket[1], dark);
   // Seams: shoulder, sides, armhole, elbow, hem.
   float seam = 0.0, thread = 0.0;
   if (sleeve) {
     seam = max(line(out2 - 0.045, 0.0016), line(out2 - 0.205, 0.0016));
     thread = max(stitch(out2 - 0.045, atan(q.z, q.y) * 0.3), stitch(out2 - 0.205, atan(q.z, q.y) * 0.3));
-    // The cuff and its tab.
-    s.col = mix(s.col, COAL, past(out2 - 0.205) * 0.75);
+    // A reinforced elbow, then a wrap tab on the outside of the cuff.
+    float pad = past(0.092 - abs(out2 + 0.012)) * past(-m.z - 0.12);
+    s.col *= 1.0 - 0.12 * pad;
+    float tab = past(out2 - 0.194) * past(0.226 - out2) * past(abs(m.x) - 0.33);
+    s.col = mix(s.col, COAL, max(past(out2 - 0.205) * 0.85, tab));
+    s.col += vec3(0.075) * line(out2 - 0.209, 0.002) * tab;
+    s.height += 0.0016 * tab;
+    // A vertical lift pass pocket on the upper arm.
+    if (p.x > 0.0 && out1 < 0.26) {
+      float run = out1 - 0.155;
+      float pocket = line(q.z - 0.044, 0.003) * past(0.056 - abs(run));
+      s.col = mix(s.col, COAL, pocket * 0.78);
+      s.col = mix(s.col, RUST, line(q.z - 0.044, 0.0048) * line(run + 0.048, 0.011));
+      s.height -= 0.0014 * pocket;
+    }
   } else {
-    seam = max(max(line(yoke, 0.0018), line(p.y - 0.768, 0.0016)), q.x > 0.12 ? line(p.z + 0.006, 0.0014) * step(p.y, 1.24) : 0.0);
-    seam = max(seam, q.x > 0.14 ? line(out1 - 0.045, 0.0016) : 0.0);
-    thread = max(stitch(yoke, p.x), stitch(p.y - 0.768, p.x));
-    s.col = mix(s.col, CREAM, line(yoke - 0.006, 0.0022));
+    seam = max(max(line(min(yoke, armhole), 0.0018), line(p.y - 0.768, 0.0016)), q.x > 0.12 ? line(p.z + 0.006, 0.0014) * step(p.y, 1.24) : 0.0);
+    seam = max(seam, line(armhole, 0.0016) * past(p.y - 1.185));
+    thread = max(stitch(min(yoke, armhole), p.x), stitch(p.y - 0.768, p.x));
+    s.col = mix(s.col, CREAM, line(yoke - 0.006, 0.0022) * past(armhole - 0.004));
     if (front) {
       // A two-way zip under the edge of a flap, slanted hand pockets and a chest pocket.
       float zip = line(p.x - 0.004, 0.0042);
       s.col = mix(s.col, COAL * (0.7 + 0.9 * step(0.5, fract(p.y * 190.0))), zip * step(p.y, 1.47));
-      s.height += 0.0035 * smoothstep(0.040, 0.034, p.x) * step(0.004, p.x);
+      s.height += 0.0035 * (1.0 - smoothstep(0.034, 0.040, p.x)) * step(0.004, p.x);
       seam = max(seam, line(p.x - 0.038, 0.0009));
       vec2 h = vec2(q.x - 0.118, p.y - 0.880);
       float slant = h.x * 0.93 + h.y * 0.37, run = h.y * 0.93 - h.x * 0.37;
       float pocket = line(slant, 0.0030) * step(abs(run), 0.075);
       s.col = mix(s.col, COAL * 0.8, pocket);
       s.height -= 0.002 * line(slant, 0.007) * step(abs(run), 0.080);
+      float pull = line(slant, 0.004) * line(run - 0.049, 0.012);
+      s.col = mix(s.col, RUST, pull);
+      s.height += 0.002 * pull;
       vec2 c = abs(vec2(p.x + 0.098, p.y - 1.140)) - vec2(0.040, 0.047);
       seam = max(seam, line(max(c.x, c.y), 0.0012));
+      float flap = line(c.x + 0.040, 0.041) * line(p.y - 1.183, 0.008);
+      s.height += 0.002 * flap;
+      s.col *= 1.0 - 0.09 * flap;
       s.col = mix(s.col, CREAM, mark(vec2((p.x + 0.122) / 0.05, (p.y - 1.120) / 0.05), PEAK));
     } else {
       float word = mark(vec2((0.125 - p.x) / 0.25, (p.y - 1.085) / 0.125), WORD);
@@ -124,7 +146,7 @@ Skin pants(vec3 p, vec3 m) {
     vec2 r = abs(vec2(a, b)) - vec2(0.074, 0.058);
     seam = max(seam, line(max(r.x, r.y), 0.0014) * step(max(r.x, r.y), 0.02));
     float flap = line(a + 0.038, 0.0022) * step(abs(b), 0.058);
-    s.height += 0.0016 * step(abs(b), 0.058) * smoothstep(-0.034, -0.040, a) * step(-0.074, a);
+    s.height += 0.0016 * step(abs(b), 0.058) * (1.0 - smoothstep(-0.040, -0.034, a)) * step(-0.074, a);
     s.col = mix(s.col, s.col * 0.4, flap);
     if (p.x > 0.0) s.col = mix(s.col, CREAM * 0.9, mark(vec2((0.022 - b) / 0.044, (0.020 - a) / 0.044), SNOW) * step(-0.012, d));
   }
@@ -202,7 +224,7 @@ Skin glove(vec3 p, vec3 m) {
   // A knitted cuff, a strap over the wrist, and seams along the fingers.
   float cuff = past(-0.004 - along);
   s.col = mix(s.col, COAL * 1.6, cuff);
-  s.height += cuff * 0.0010 * sin(along * 1500.0);
+  s.height += cuff * 0.00021 * sin(along * 1500.0);
   s.col = mix(s.col, RUST, line(along - 0.014, 0.0085));
   s.height += 0.0012 * line(along - 0.014, 0.0085);
   float grain = cloud(p, m, 9.0).g;
@@ -257,7 +279,7 @@ Skin board(vec3 p, float face) {
     g.x += mod(floor(g.y), 2.0) * 0.5;
     float ring = sin(length(vec2(fract(g.x) - 0.5, fract(g.y))) * 25.0);
     vec3 deep = mix(vec3(0.010, 0.026, 0.082), vec3(0.016, 0.060, 0.150), smoothstep(-0.8, 0.8, p.x));
-    s.col = mix(deep, vec3(0.44, 0.55, 0.66), smoothstep(0.35, 0.65, ring) * smoothstep(0.30, -0.05, p.x) * smoothstep(-0.75, -0.30, p.x));
+    s.col = mix(deep, vec3(0.44, 0.55, 0.66), smoothstep(0.35, 0.65, ring) * (1.0 - smoothstep(-0.05, 0.30, p.x)) * smoothstep(-0.75, -0.30, p.x));
     s.col = mix(s.col, vec3(0.66, 0.045, 0.018), 1.0 - past(length(p.xz - vec2(0.56, 0.0)) - 0.088));
     s.col = mix(s.col, CREAM, mark(vec2((p.x + 0.72) / 0.24, (0.056 - p.z) / 0.112), WORD) * 0.95);
     s.col = mix(s.col, CREAM * 0.8, line(p.x, 0.0010) * step(edge, 0.09));
@@ -292,15 +314,22 @@ void main() {
   float close = 1.0 - smoothstep(5.0, 11.0, dist);
   if (piece <= 1 && close > 0.0) {
     vec4 c = cloud(vQ * vec3(1.0, 1.6, 1.0), m, 0.95), f = cloud(vQ * vec3(1.0, 1.9, 1.0), m, 2.3);
-    float crease = (c.b - 0.5) * (0.006 + 0.011 * vH.z) + (f.b - 0.5) * 0.0022;
-    float bunch = sin((vQ.y * 1.3 + vQ.z * 0.6 + vQ.x * 0.5) * 120.0 + c.r * 14.0) * 0.0024 * vBend;
+    float crease = (c.b - 0.5) * (0.0016 + 0.0030 * vH.z) + (f.b - 0.5) * 0.00055;
+    float bunch = sin((vQ.y * 1.3 + vQ.z * 0.6 + vQ.x * 0.5) * 105.0 + c.r * 7.0) * 0.0016 * vBend;
     n = raise(n, (crease + bunch) * close + s.height);
-    s.col *= 0.95 + 0.10 * f.r;
+    s.col *= 0.96 + 0.08 * f.r;
+    // A reinforced thread every 5 mm. Fade into the average colour below two pixels.
+    vec2 weave = vec2(vQ.x + 0.6 * vQ.z, vQ.y + 0.09 * vQ.x) * 200.0;
+    float width = max(fwidth(weave.x), fwidth(weave.y));
+    if (width < 0.50) {
+      vec2 thread = 1.0 - smoothstep(vec2(0.018), vec2(0.07 + 0.4 * width), abs(fract(weave) - 0.5));
+      s.col *= 1.0 + (max(thread.x, thread.y) - 0.17) * 0.085 * (1.0 - smoothstep(0.12, 0.50, width));
+    }
   } else if (close > 0.0) n = raise(n, s.height * close);
   if (dot(n, v) < 0.0) n = normalize(n - 1.02 * dot(n, v) * v);
 
   // Snow sticks to whatever has been near it: boots, bindings, the board, shins, and the backs of the gloves.
-  float cling = piece == 5 ? (vH.w > 0.5 && vH.w < 1.5 ? 0.30 : 0.0) : piece == 4 ? 0.36 : piece == 3 ? 0.26 : piece == 1 ? 0.40 * smoothstep(0.50, 0.12, vQ.y) + 0.10 : piece == 0 ? 0.08 : 0.05;
+  float cling = piece == 5 ? (vH.w > 0.5 && vH.w < 1.5 ? 0.30 : 0.0) : piece == 4 ? 0.36 : piece == 3 ? 0.26 : piece == 1 ? 0.40 * (1.0 - smoothstep(0.12, 0.50, vQ.y)) + 0.10 : piece == 0 ? 0.08 : 0.05;
   if (s.mirror > 0.0) cling = 0.0;
   vec4 flake = cloud(vQ, m, 7.3), fine = cloud(vQ, m, 23.0);
   float frost = smoothstep(1.00 - cling, 1.22 - cling, flake.r * 0.44 + fine.r * 0.30 + fine.a * 0.10 + 0.20 * m.y + 0.10);
