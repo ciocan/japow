@@ -2,11 +2,84 @@ in vec3 vD;
 out vec4 o;
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 
+#ifndef RESORT
+uniform sampler2D uPeak;
+vec3 highCountry(vec3 sky, vec3 d, float snow) {
+  // The volcano stays across the valley. The real mountains have
+  // their own survey and horizon.
+  float clear = 1.0 - smoothstep(0.04, 0.93, snow);
+  if (clear <= 0.0 || d.y > 0.24 || d.y < -0.48) return sky;
+  vec3 air = airCol(vec3(d.x, 0.0, d.z));
+  vec3 blue = dome(vec3(0.0, 1.0, 0.0));
+  vec2 ground = d.xz * 0.46;
+  vec3 wisps = texture(uVapour, ground + vec2(0.0, d.y * 1.63)).rgb;
+  clear *= 1.0 - smoothstep(0.19, 0.23, d.y);
+  vec3 c = sky;
+  if (d.z < -0.66) {
+    vec2 p = (d.xy / -d.z - vec2(0.055, -0.003)) * vec2(1.09, 1.12);
+    vec2 uv = vec2(p.x / 1.12 + 0.5, p.y / 0.21);
+    vec4 peak = texture(uPeak, uv);
+    float cover = peak.a * smoothstep(-0.02, -0.003, p.y) * (1.0 - smoothstep(0.44, 0.56, abs(p.x)));
+    if (cover > 0.0) {
+      vec2 side = vec2(2.0 * peak.r - 1.0, peak.g);
+      vec3 n = vec3(side.x, sqrt(max(1.0 - dot(side, side), 0.0)), side.y);
+      vec4 grain = texture(uVapour, p * vec2(3.9, 2.3));
+      float ridge = texture(uVapour, vec2(p.x / max(0.25 - p.y, 0.048), p.y) * vec2(0.81, 3.9)).b;
+      float nl = dot(n, sunDir.xyz);
+      float lit = max(nl + 0.06, 0.0) * (0.88 + 0.18 * ridge);
+      vec3 snowLight = blue * (1.0 + 0.23 * n.y) + horizon.rgb * 0.38 + sunCol.rgb * (0.06 + lit);
+      float thin = (1.0 - smoothstep(0.21, 0.74, n.y)) * (0.54 + 0.45 * grain.g);
+      vec3 ice = snowLight * vec3(0.95, 0.97, 1.0) * (0.85 + 0.17 * grain.b - 0.30 * thin);
+      float forest = clamp(peak.b + 0.62 * (grain.g - 0.58) + 0.48 * (grain.a - 0.5), 0.0, 1.0);
+      vec3 trees = (blue * 0.34 + sunCol.rgb * (0.13 * lit)) * (0.42 + 0.87 * grain.b + 0.28 * grain.a);
+      vec3 face = mix(trees, ice, forest);
+      float distanceFog = 0.13 + 0.028 * (1.0 - smoothstep(0.025, 0.135, p.y));
+      c = mix(c, mix(face, air, distanceFog), cover);
+    }
+    // A cap of blowing snow catches the wind on the ridge.
+    vec2 drift = p - vec2(0.021, 0.174);
+    float cap = 1.0 - smoothstep(0.24, 1.1, length(drift * vec2(9.4, 37.0)));
+    float plume = texture(uVapour, p * vec2(2.1, 4.7) - vec2(eye.w * 0.002, 0.0)).g;
+    c = mix(c, air * 1.14 + sunCol.rgb * 0.25, cap * plume * (0.48 + 0.25 * sunCol.w));
+  }
+  // Two overlapping shoulders. The lower one breaks into small
+  // snowfields where the valley opens.
+  vec3 hills = texture(uVapour, ground * 1.72 + vec2(0.0, d.y * 4.0)).rgb;
+  vec4 trees = texture(uVapour, ground * 5.7 + vec2(0.0, d.y * 9.0));
+  float high = 0.068 * wisps.r + 0.019 * hills.g + 0.006 * trees.r - 0.012;
+  float ridge = smoothstep(-0.0006, 0.002, high - d.y);
+  vec2 grove = vec2(d.x - d.z * 0.47, 2.8 * d.y);
+  vec4 branches = texture(uVapour, grove * vec2(5.5, 6.4));
+  float groveLight = clamp(0.45 * branches.g + 0.32 * branches.a + 0.37 * trees.b + 0.33 * hills.g, 0.0, 1.0);
+  vec3 rock = blue * (0.22 + 0.21 * trees.r + 0.14 * branches.b) + sunCol.rgb * (0.033 * groveLight * groveLight);
+  c = mix(c, mix(rock, air, 0.20), ridge);
+  float near = 0.063 * wisps.g + 0.020 * hills.r + trees.b * 0.001 - 0.063;
+  float wood = smoothstep(-0.002, 0.003, near - d.y);
+  float gap = smoothstep(0.66, 0.84, hills.g + 0.08 * trees.r + 0.077 * branches.g);
+  vec3 bank = blue * (0.2 + 0.115 * branches.b + 0.31 * gap) + sunCol.rgb * (0.016 * groveLight + 0.055 * gap);
+  c = mix(c, mix(bank, air, 0.155), wood);
+  // Cloud pools in the valley. Keep its top broken by the wind.
+  float sea = 1.0 - smoothstep(-0.165, 0.01, d.y + 0.03 * (wisps.g - 0.5) + 0.026 * hills.r + 0.009 * trees.r);
+  c = mix(c, sky, sea);
+  // A low wooded spur stands out of the mist. Fade it into the
+  // same air the course sees at the end of its longest sight line.
+  float shoulder = 0.109 * wisps.g + 0.021 * hills.g + trees.r * 0.0035 - 0.196;
+  float front = smoothstep(-0.006, 0.008, shoulder - d.y) * smoothstep(-0.39, -0.165, d.y);
+  float gullies = smoothstep(0.48, 0.92, 0.44 * hills.g + 0.50 * trees.r + 0.28 * branches.b);
+  vec3 spur = blue * (0.22 + 0.25 * groveLight) + sunCol.rgb * (0.020 + 0.066 * gullies);
+  float veil = 0.39 + 0.22 * wisps.b + 0.14 * hills.r;
+  c = mix(c, mix(spur, sky, veil), front);
+  return mix(sky, c, clear);
+}
+#endif
+
 void main() {
   vec3 d = normalize(vD);
   float night = sunDir.w, snow = zenith.w;
   vec3 c = airCol(d);
   float s = dot(d, sunDir.xyz);
+  // The key changes direction when both lights are out.
+  float sun = smoothstep(0.0, 0.24, max(sunCol.r, max(sunCol.g, sunCol.b)));
   if (d.y > 0.0) {
     if (night > 0.02) {
       vec2 g = vec2(atan(d.x, -d.z) * 70.0, d.y * 78.0);
@@ -14,9 +87,9 @@ void main() {
       float r = hash(cell);
       vec2 at = vec2(hash(cell + 7.1), hash(cell + 3.7)) * 0.7 + 0.15;
       float tw = 0.7 + 0.3 * sin(eye.w * (1.0 + r * 3.0) + r * 60.0);
-      c += vec3(0.8, 0.9, 1.0) * smoothstep(0.10, 0.0, length(fract(g) - at)) * step(0.80, r) * (r - 0.78) * 6.0 * tw * night * smoothstep(0.02, 0.25, d.y);
+      c += vec3(0.8, 0.9, 1.0) * (1.0 - smoothstep(0.0, 0.10, length(fract(g) - at))) * step(0.80, r) * (r - 0.78) * 6.0 * tw * night * smoothstep(0.02, 0.25, d.y);
       float moon = smoothstep(0.99935, 0.99945, s);
-      c = mix(c, vec3(1.25, 1.18, 1.0) * (0.8 + 0.35 * texture(uVapour, d.xy * 5.0).r), moon * night);
+      c = mix(c, vec3(1.25, 1.18, 1.0) * (0.8 + 0.35 * texture(uVapour, d.xy * 5.0).r), moon * night * sun);
     }
     // A camera never shows the disc of the sun. It burns out and bleeds into the sky around it.
     float off = max(1.0 - s, 0.0);
@@ -24,43 +97,18 @@ void main() {
     vec2 uv = d.xz / (d.y + 0.16) * 0.10 + vec2(eye.w * 0.0016, 0.0);
     float n = texture(uVapour, uv).r * 0.65 + texture(uVapour, uv * 2.7 + 0.31).g * 0.35;
     float cover = smoothstep(0.84 - sunCol.w * 0.66, 1.30 - sunCol.w * 0.52, n);
-    float thick = texture(uVapour, uv + sunDir.xz * 0.025).r;
+    float thick = texture(uVapour, uv + sunDir.xz * (0.025 * sun)).r;
     vec3 puff = mix(horizon.rgb * 0.95 + sunCol.rgb * 0.16, horizon.rgb * 0.62 + zenith.rgb * 0.30, clamp(thick * 1.2 - 0.1, 0.0, 1.0));
     c = mix(c, puff, cover * smoothstep(0.0, 0.16, d.y) * 0.9);
   }
-#ifndef RESORT
-  float haze = 1.0 - snow;
-  if (d.z < -0.15 && haze > 0.02) {
-    vec2 q = vec2(d.x, d.y) / -d.z;
-    const float H = 0.205;
-    vec2 m = vec2(q.x - 0.055, q.y);
-    if (m.y < H * 1.02 && m.y > -0.02) {
-      float x = abs(m.x);
-      float drop = max(H * 1.03 - m.y, 0.004);
-      float fan = m.x / drop;
-      float rough = texture(uVapour, vec2(fan * 0.045 + 0.13, drop * 1.3)).r;
-      float rough2 = texture(uVapour, vec2(fan * 0.045 + 0.138, drop * 1.3)).r;
-      float top = H * exp(-max(x - 0.018, 0.0) * 4.3) * (1.0 - smoothstep(0.55, 1.1, x)) + (rough - 0.5) * 0.010;
-      float mask = smoothstep(0.0, 0.0022, top - m.y);
-      float across = clamp(m.x / 0.10, -1.0, 1.0);
-      float face = 0.5 + 0.42 * across * sign(sunDir.x) * abs(sunDir.x) + (rough - rough2) * 5.5;
-      vec3 bright = (sunCol.rgb * 0.62 + skyLight(vec3(0.0, 1.0, 0.0)) * 0.55);
-      vec3 dim = zenith.rgb * 0.62 + horizon.rgb * 0.22;
-      vec3 rock = mix(dim, bright, clamp(face, 0.0, 1.0));
-      float woods = smoothstep(0.078, 0.028, m.y + (rough - 0.5) * 0.06);
-      rock = mix(rock, dim * 0.50, woods * 0.62);
-      float mist = clamp(0.24 + smoothstep(0.125, 0.0, m.y) * 0.72, 0.0, 1.0);
-      c = mix(c, mix(rock, airCol(vec3(d.x, 0.0, d.z)), mist), mask * haze);
-      float near = texture(uVapour, vec2(q.x * 0.33 + 0.6, 0.27)).r * 0.060 + texture(uVapour, vec2(q.x * 1.5, 0.61)).g * 0.012 - 0.006;
-      c = mix(c, mix(dim * 0.62, airCol(vec3(d.x, 0.0, d.z)), 0.42 + smoothstep(0.045, 0.0, m.y) * 0.5), smoothstep(0.0, 0.0018, near - m.y) * haze);
-    }
-  }
-#endif
   if (d.y < 0.0) {
     vec2 uv = d.xz / (0.03 - d.y) * 0.05;
     float n = texture(uVapour, uv + eye.w * 0.001).r;
     vec3 sea = horizon.rgb * (0.72 + 0.45 * n) + sunCol.rgb * 0.16 * n;
-    c = mix(c, sea, smoothstep(0.0, -0.10, d.y) * 0.85);
+    c = mix(c, sea, (1.0 - smoothstep(-0.10, 0.0, d.y)) * 0.85);
   }
+#ifndef RESORT
+  c = highCountry(c, d, snow);
+#endif
   o = vec4(finish(c), 1.0);
 }

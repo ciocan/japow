@@ -173,6 +173,7 @@ export class Renderer {
       uCover: 9,
       uAcross: 10,
       uScene: 11,
+      uPeak: 12,
     }
     for (const [name, p] of linked) {
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
@@ -212,6 +213,9 @@ export class Renderer {
       gl.generateMipmap(gl.TEXTURE_2D)
       if (aniso && kind === 0) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4)
     }
+    make(12, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR, gl.CLAMP_TO_EDGE)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 512, 128, 0, gl.RGBA, gl.UNSIGNED_BYTE, game.texture(2))
+    gl.generateMipmap(gl.TEXTURE_2D)
     const depth = (unit: number, size: number) => {
       const t = make(unit, gl.LINEAR, gl.LINEAR, gl.CLAMP_TO_EDGE)
       gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, size, size)
