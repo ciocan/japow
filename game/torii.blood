@@ -1,0 +1,118 @@
+namespace japow
+
+// Materials on the gate. The paper of the lantern is translucent.
+// The streamers carry their distance from the rope in the red channel.
+const PAINT: f32 = 9.0
+const PAPER: f32 = 10.0
+const STRAW: f32 = 11.0
+const FOLD: f32 = 12.0
+const TABLET: f32 = 13.0
+const VERMILION: V3 = V3 { x: 0.69, y: 0.047, z: 0.013 }
+
+/// A gate 5.2 metres between the centres of the posts.
+priv fn torii() -> Mesh {
+    let m = Mesh.new()
+    let sides: u32 = 12
+    for sign in [-1.0f32, 1.0] {
+        let x = sign * POST
+        // A little rake, with an iron sleeve at the foot. The other
+        // end reaches into the curved beam through a painted collar.
+        m.tube([v3(x*1.013,-1.05,0.0),v3(x*0.987,5.21,0.0)], [0.211,0.191], sides, VERMILION, PAINT, false)
+        m.tube([v3(x*1.015,-1.12,0.0),v3(x*1.007,0.58,0.0)], [0.258,0.238], sides, INK, GLOSS, false)
+        m.tube([v3(x*0.987,5.010,0.0),v3(x*0.987,5.22,0.0)],
+            [0.185,0.242], 10, VERMILION.mul(0.78), PAINT, false)
+        m.ball(v3(x*1.008,0.56,0.0), v3(0.31,0.109,0.31), 8, 2, 0.0, WHITE, SNOW)
+        // The small wedge that locks the crosspiece to the post.
+        m.slab(v3(x*0.994,4.145,0.0),v3(0.44,0.06,0.10),VERMILION.mul(0.9),PAINT)
+    }
+    m.slab(v3(0.0,3.95,0.0),v3(3.30,0.17,0.12),VERMILION,PAINT)
+    m.drift([v3(-2.39,4.102,0.0),v3(-1.6,4.102,0.0),v3(0.1,4.102,0.0),v3(1.7,4.102,0.0),v3(2.39,4.102,0.0)],0.137,0.149)
+    m.slab(v3(0.0,4.54,0.0),v3(0.124,0.513,0.088),VERMILION,PAINT)
+    // The tablet and the brass inlay share one face, even at a distance.
+    m.slab(v3(0.0,4.58,0.187),v3(0.309,0.553,0.110),INK,TABLET)
+    m.lintel()
+    m.rope()
+    for x in [-1.987f32, 1.987] { m.chochin(x) }
+    m
+}
+
+/// The lintel sweeps up at either end. The lower beam sits back a
+/// little under the black upper beam. Only the outer ends need caps.
+priv fn Mesh.lintel(mut m: Mesh) {
+    let top = [V3.default();9]
+    let snow = [V3.default();9]
+    for i in 0..9u64 {
+        let x = (i.to_f32()-4.0)*0.925
+        top[i] = v3(x,4.985+0.024*x*x,0.0)
+        snow[i] = v3(x*1.036,top[i].y+0.31,0.019*sin(2.3*x))
+    }
+    for i in 0..8u64 {
+        let a = top[i]
+        let b = top[i+1]
+        m.beam(a,b,0.19,0.19,VERMILION,PAINT,i)
+        m.beam(v3(a.x*1.027,a.y+0.19,0.0),v3(b.x*1.027,b.y+0.19,0.0),0.249,0.142,INK,GLOSS,i)
+    }
+    let start = m.count()
+    m.drift(snow,0.332,0.36)
+    // Vary the load along the beam and leave a lip over the front.
+    for i in 0..9u64 {
+        let x = snow[i].x
+        let lift = 1.0 + 0.18*sin(x*1.49+1.6) + 0.085*sin(x*3.1)
+        for j in 0..7u64 {
+            let at = (start.to_u64()+7*i+j)*FLOATS
+            let z = m.v[at+2]
+            let outer = if j == 0 { 0.07 } else if j == 6 { 0.038 } else { 0.0 }
+            m.v[at+1] = snow[i].y + (m.v[at+1]-snow[i].y)*lift - outer * (0.50+noise(x*1.8,z))
+        }
+    }
+    // Round off the two cut ends.
+    for j in 1..6u32 {
+        m.tri(start,start+j,start+j+1)
+        m.tri(start+56,start+57+j,start+56+j)
+    }
+}
+
+priv fn Mesh.beam(mut m: Mesh, a: V3, b: V3, half: f32, high: f32, col: V3, mat: f32, i: u64) {
+    let z = v3(0.0,0.0,half)
+    let up = UP.mul(high)
+    m.panel(a.add(z),b.add(z),b.add(z).add(up),a.add(z).add(up),col,mat)
+    m.panel(b.sub(z),a.sub(z),a.sub(z).add(up),b.sub(z).add(up),col,mat)
+    m.panel(a.sub(z),b.sub(z),b.add(z),a.add(z),col.mul(0.80),mat)
+    if i == 0 { m.panel(a.sub(z),a.add(z),a.add(z).add(up),a.sub(z).add(up),col,mat) }
+    if i == 7 { m.panel(b.add(z),b.sub(z),b.sub(z).add(up),b.add(z).add(up),col,mat) }
+}
+
+/// A straw rope with folded paper. Only the free ends move.
+priv fn Mesh.rope(mut m: Mesh) {
+    let p = [V3.default();7]
+    for i in 0..7u64 {
+        let x = (i.to_f32()-3.0)*0.829
+        p[i] = v3(x,3.474+0.051*x*x,0.0)
+    }
+    m.tube(p,[0.033,0.059,0.076,0.084,0.076,0.059,0.033],6,v3(0.45,0.28,0.092),STRAW,false)
+    for i in 0..4u64 {
+        let x = (i.to_f32()-1.5)*0.931
+        let y = 3.46+0.051*x*x
+        // A zigzag seen from both sides. Share the motion along a fold.
+        for j in 0..3u32 {
+            let k = j.to_f32()
+            let a = v3(x+0.071*k-0.09,y-0.155*k,0.024+0.024*k)
+            let b = a.add(v3(0.016,-0.155,0.024))
+            let e = v3(0.105,0.0,0.0)
+            let first = m.count().to_u64()
+            m.panel(b,b.add(e),a.add(e),a,v3(k/3.0,0.89,0.94),FOLD)
+            for h in first..first+2 { m.v[h*FLOATS+6] = (k+1.0)/3.0 }
+        }
+    }
+}
+
+/// A ribbed paper lantern hung from the crosspiece.
+priv fn Mesh.chochin(mut m: Mesh, x: f32) {
+    let o = v3(x,3.424,0.106)
+    m.tube([o.madd(UP,0.235),o.madd(UP,0.419)],[0.012,0.012],4,INK,MATTE,false)
+    m.slab(o.madd(UP,0.231),v3(0.110,0.028,0.104),INK,GLOSS)
+    m.slab(o.madd(UP,-0.231),v3(0.110,0.028,0.104),INK,GLOSS)
+    let sides: u32 = 8
+    m.tube([o.madd(UP,-0.224),o.madd(UP,-0.15),o,o.madd(UP,0.15),o.madd(UP,0.224)],
+        [0.101,0.181,0.207,0.181,0.101],sides,v3(1.0,0.221,0.045),PAPER,false)
+}

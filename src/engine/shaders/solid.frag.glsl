@@ -81,6 +81,43 @@ void main() {
       }
       col = mix(col, vec3(0.9), paw);
     }
+  } else if (vMat == 9.0) {                            // vermilion lacquer
+    float wet = 1.0-smoothstep(0.52,1.52,vQ.y);
+    float close = 1.0-smoothstep(6.0,28.0,dist);
+    float streak = texture(uVapour, vec2((vQ.x+vQ.z)*2.7, vQ.y*0.24)).g - 0.5;
+    col *= (1.0 + 0.21*streak*close) * (1.0 - 0.27*wet);
+    gloss = 0.18 + 0.20*wet;
+    sheen = 54.0;
+  } else if (vMat == 10.0) {                           // light inside a paper lantern
+    float h = vQ.y-3.424;
+    float phase = h * 202.0;
+    float rib = (1.0-smoothstep(1.0, 3.8, fwidth(phase)))*cos(phase);
+    float core = 1.0-smoothstep(0.05,0.245,abs(h));
+    col *= (0.50 + 0.33*core + 0.15*rib);
+    emit = vec3(1.0,0.315,0.054) * (0.08 + 2.45*night) * (0.44 + 0.56*core + 0.10*rib);
+    wrap = 0.38;
+  } else if (vMat == 11.0) {                           // plaited straw
+    float phase = vQ.x*38.0;
+    float twist = dot(vN.yz, vec2(cos(phase),sin(phase)));
+    col *= 1.0 + 0.42*twist*(1.0-smoothstep(0.73,2.5,fwidth(phase)));
+    wrap = 0.26;
+  } else if (vMat == 12.0) {
+    wrap = 0.48;
+  } else if (vMat == 13.0 && vQ.z > 0.296) {           // a snow crystal set in brass
+    vec2 p = abs(vQ.xy-vec2(0.0,4.58));
+    float brass = abs(max(p.x-0.276,p.y-0.513))-0.011;
+    float ring = abs(length(p)-0.201)-0.009;
+    // Fold six arms into one. Keep the forks clear of the ring.
+    vec2 a = p;
+    if (p.y*1.732 > p.x) a = vec2(dot(p,vec2(0.5,0.866)),abs(dot(p,vec2(-0.866,0.5))));
+    float stem = max(a.y-0.013,a.x-0.164);
+    float fork = max(abs(a.x-a.y-0.080)-0.014,a.x-0.134);
+    float mark = min(min(stem,fork),min(ring,brass));
+    float aa = max(0.002,0.57*fwidth(mark));
+    float gold = (1.0-smoothstep(-aa,aa,mark))*(1.0-smoothstep(0.014,0.058,aa));
+    col = mix(col,vec3(0.81,0.46,0.115),gold);
+    gloss = 0.13+0.38*gold;
+    sheen = 40.0;
   }
   // Trees on a real mountain carry a mark. Frozen fog makes every twig of the high ones white, and the others are the
   // brown that a birch wood is in winter.
@@ -121,6 +158,17 @@ void main() {
       float face = 1.0 - smoothstep(-0.10, 0.02, vQ.z);
       c += night * vec3(0.057, 0.065, 0.089) * col * (1.0 + 0.14 * face);
     }
-  } else if (vI.x > -4.0) c += col * (vI.x > 0.0 ? vec3(1.0, 0.50, 0.18) * vI.x * (0.08 + 0.75 * night) : vec3(1.0, 0.93, 0.82) * -1.6 * vI.x * night) + emit;
+  } else if (vI.x > -4.0) {
+    float power = vI.x;
+    if (vI.y >= 2.0 && power > 0.0) {
+      // The ground holds the pool below the gate. On the gate itself,
+      // light falls away from the nearer of the two paper lanterns.
+      vec3 bulb = vec3(sign(vQ.x)*1.987,3.424,0.106)-vQ;
+      float rr = dot(bulb,bulb);
+      float face = max(0.0,dot(n,bulb)*inversesqrt(max(rr,0.001)));
+      power *= (0.073 + 0.095*face) / (0.15+rr);
+    }
+    c += col * (power > 0.0 ? vec3(1.0, 0.50, 0.18) * power * (0.08 + 0.75 * night) : vec3(1.0, 0.93, 0.82) * -1.6 * power * night) + emit;
+  }
   o = vec4(finish(withFog(c, vP)), 1.0);
 }

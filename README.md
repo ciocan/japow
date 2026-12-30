@@ -185,6 +185,7 @@ Tests that need long rides use `PRACTICE` mode, where fences do not stop the rid
 - `tests/others.test.ts` checks how other riders glide, sit on chairs and stop. `tests/clock.test.ts` checks that two pages have the same chairs in the same places.
 - Run `node tools/browser/smoke.mjs crest` to watch both sides of the nose break the surface in three deep cuts. Measure the rider’s contrast with and without the spray.
 - Run `node tools/browser/smoke.mjs pillows` to compare the light on the lip of a deep track with the slope of the snow mesh. Follow it through a storm, a turn between two firs and a jump.
+- Run `node tools/browser/smoke.mjs torii` to check the opening, the join between each post and the beam, the flags in a gust and the fall of light from the lanterns.
 - Run `node tools/browser/smoke.mjs grove trees` to compare each pair of tree meshes at the change of distance. Watch the boughs move aside as a rider cuts between firs in a storm.
 - Run `node tools/browser/smoke.mjs birds` to measure the difference between a bird and the snow behind it from 50 m to 12 m. Inspect the wings through the beat and glide from six other views.
 - Run `node tools/browser/smoke.mjs horizon` to check the gullies and tree line, cloud drift and the handover from the sun to the moon. Keep the chase view next to each fixed camera.

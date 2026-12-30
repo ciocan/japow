@@ -55,8 +55,21 @@ void main() {
       p.xy = shoulder + stroke * (p.xy - shoulder);
       n.xy = stroke * n.xy;
     } else {
-      p.z += sin(t * 5.0 + p.y * 4.0 + p.x * 3.0 + iHow.w * 20.0) * 0.07;
+      // Fix the hem to the bamboo and let the gust reach the tip.
+      float loose = smoothstep(0.01, 0.77, p.x);
+      float gust = t*5.0 + p.y*3.1 - p.x*5.2 + iHow.w*20.0;
+      p.z += loose * sin(gust) * 0.088;
+      n.xy += loose * cos(gust) * vec2(0.46,-0.27);
     }
+  } else if (aCol.w == 12.0) {
+    // All corners of one fold share the same gust.
+    float hang = aCol.x;
+    float gust = t*4.3 + iHow.w*20.0 + floor(p.x/0.931)*0.68 - hang*1.1;
+    float rise = 0.27*sin(gust);
+    p.xz += vec2(0.048*cos(gust), 0.47*rise)*hang;
+    p.y += 0.24 * hang * rise*rise;
+    n.y += rise;
+    vC = vec3(0.86, 0.89, 0.94);
   }
   float c = cos(iHow.x), s = sin(iHow.x);
   if (aCol.w == 4.0 || aCol.w == 6.0) {
@@ -74,7 +87,8 @@ void main() {
   p.y += p.z * iHow.z * uTilt;
   // Use the same wind phase when a survey tree joins the ride.
   float seed = aCol.w == 4.0 || aCol.w == 6.0 ? fract(iHow.x) : iHow.w;
-  float sway = (1.0 - uTilt) * iHow.z * sin(t * 30.0 + seed * 9.0) * 0.045 + (1.0 - uTilt) * sin(t * 1.3 + seed * 30.0) * 0.004;
+  float sway = (1.0 - uTilt) * iHow.z * sin(t * 30.0 + seed * 9.0) * 0.045;
+  if (aCol.w == 4.0 || aCol.w == 6.0) sway += sin(t * 1.3 + seed * 30.0) * 0.004;
   p.x += sway * max(p.y - 0.6, 0.0) * (1.0 - uFlap);
   float grow = iAt.w * (1.0 - smoothstep(uFar * 0.86, uFar, range));
   vQ = uFlap > 0.0 ? aPos : p;

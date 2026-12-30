@@ -617,8 +617,9 @@ priv fn bulk(p: Prop) -> (f32, f32) {
     match p.kind {
         0 => (4.6 * p.scale, 5.45 * p.scale),
         1 => (4.6 * p.scale, 5.90 * p.scale),
-        3 => (2.7 * p.scale, 4.8 * p.scale),
+        3 => (2.6 * p.scale, 5.06 * p.scale),
         5 => (2.6, 6.0),
+        6 => (1.0, 1.56),
         8 => (3.2 * p.scale, 4.05 * p.scale),
         9 => (0.3, 9.6 * p.scale),
         10 => (0.3, 9.6 * p.scale),
@@ -699,9 +700,14 @@ priv fn Game.place(mut g: Game, pose: Pose, mut inst: [f32], mut draws: [i32], o
         let tag = g.lods[i]
         let p = g.grove.all[(tag >> 9).to_u64()]
         let q = p.p.sub(org)
-        let seed = p.yaw - floor(p.yaw)
+        // The gate and pennants face uphill. Vary their wind by place.
+        let phase = if p.kind == TORII || p.kind == FLAG { p.s * 0.031 + p.p.x * 0.013 } else { p.yaw }
+        // The extra two tell the shader to light the gate from its two lamps.
+        let seed = phase - floor(phase) + (if p.kind == TORII { 2.0 } else { 0.0 })
         // Things laid along a slope send its tilt where trees send their shake.
-        let shake = if (p.kind >= RAIL && p.kind <= LIP) || p.kind == CAT || p.kind == FENCE { p.tilt } else { p.shake }
+        let shake = if (p.kind >= RAIL && p.kind <= LIP) || p.kind == CAT || p.kind == FENCE {
+            p.tilt
+        } else if woody(p.kind) { p.shake } else { 0.0 }
         if (tag & 255) != 0 {
             let b = ((tag & 255) - 1).to_u64()
             put_inst(mut inst, place[b], q, p.scale, p.yaw, p.glow, shake, seed)
