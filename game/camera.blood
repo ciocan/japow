@@ -5,7 +5,8 @@ priv fn glide(snap: bool, dt: f32, rate: f32) -> f32 { if snap { 1.0 } else { ea
 
 // Look over one shoulder on an approach to a rail. Use the same
 // straight chord as the pipe on the page, including around a bend.
-priv fn Game.rail_view(g: Game, want: V3, far: f32) -> (V3, f32, f32) {
+priv fn Game.rail_view(g: Game, mut c: Camera, want: V3, far: f32) -> (V3, f32, f32) {
+    c.across = V3.default()
     if !g.run() || g.mode != RIDING { return (want, 0.0, 0.0) }
     let here = g.r.p
     let first = floor((-here.z - 23.0) / STRIP_M).to_i32()
@@ -18,6 +19,8 @@ priv fn Game.rail_view(g: Game, want: V3, far: f32) -> (V3, f32, f32) {
             let left = bar.s + here.z
             if left < -23.0 || left > 69.0 { continue }
             let side = v3(cos(bar.yaw), 0.0, -sin(bar.yaw))
+            c.entry = bar.p
+            c.across = side
             let path = v3(side.z, 0.0, -side.x)
             let across = here.sub(bar.p).dot(side)
             let near = ramp(15.0, 5.0, abs(across)) * ramp(69.0, 35.0, left) * ramp(-23.0, -7.0, left)
@@ -52,7 +55,7 @@ pub fn Game.film(mut g: Game, dt: f32, aspect: f32, snap: bool) {
     let yaw = r.dir * (if g.hill() { 1.0 } else { mix(0.72, 0.46, show) }) + swing + (if g.hill() { g.lift.look } else { 0.0 })
     let far = (if aspect < 1.0 { 5.1 } else { 4.6 }) + 0.7 * quick + min(r.air, 1.0) * 1.0 + c.orbit * 0.4 - 0.5 * show - (if g.mode == OVER { 0.7 } else { 0.0 })
     let want = v3(-sin(yaw) * far, 0.0, cos(yaw) * far)
-    let (angle, rail, rise) = g.rail_view(want, far)
+    let (angle, rail, rise) = g.rail_view(mut c, want, far)
     angle.y = c.back.y * rail
     c.back = c.back.mix(angle, glide(snap, dt, 5.0))
 

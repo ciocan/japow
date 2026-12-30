@@ -32,6 +32,7 @@ vec3 shadeSnow(vec3 p, vec3 n, float baked, float ao, float glow, float churn, f
   vec2 d = bump(w / 16.0) * 0.70 + bump(w / 4.0 + 0.37) * 0.72 * close;
   d += bump(w / 1.0) * (0.42 + churn * 1.1) * exp(-dist * 0.12);
   float whole = groom * (1.0 - smoothstep(0.10, 0.45, churn));
+  vec2 crust = d;
   d *= 1.0 - 0.80 * groom * (1.0 - 0.6 * smoothstep(0.1, 0.6, churn));
   n = normalize(n + vec3(d.x, 0.0, d.y));
   float tint = 1.0;
@@ -72,6 +73,20 @@ vec3 shadeSnow(vec3 p, vec3 n, float baked, float ao, float glow, float churn, f
   c += sunCol.rgb * s * through * through * through * (0.10 + 0.22 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0));
   // Lanterns glow orange. Floodlights are baked as negative values and are close to white.
   c += (glow > 0.0 ? vec3(1.0, 0.36, 0.08) * (0.03 + 0.48 * sunDir.w) * glow : vec3(1.0, 0.93, 0.82) * -1.6 * sunDir.w * glow) * (0.75 + 0.35 * n.y);
+
+  // Two short strokes of blue dye either side of the ramp. Fade them
+  // where the board has dug up the snow. Keep the edges soft over a rise.
+  if (dye.z > 0.0) {
+    vec2 delta = w - dye.xy;
+    float back = dot(delta, vec2(-dye.w, dye.z));
+    float side = abs(dot(delta, dye.zw)) - (0.95 + 0.041 * back);
+    float width = clamp(fwidth(side) * 0.62, 0.075, 0.28);
+    float band = abs(side + crust.x * 0.20);
+    float ink = 1.0 - smoothstep(0.066 - width, 0.14 + width, band);
+    float reach = min(min(back - 0.4, 12.5 - back), abs(back - 7.0) - 0.60);
+    ink *= smoothstep(-0.12, 0.22, reach + 0.65 * crust.y) * (1.0 - smoothstep(41.0, 55.0, dist));
+    c *= mix(vec3(1.0), vec3(0.08, 0.36, 0.76), ink * clamp(0.77 + crust.y - 0.53 * churn, 0.04, 0.98));
+  }
 
   // Ice crystals. Two layers of noise slide past each other as the eye moves, so grains wink.
   if (dist < 34.0) {

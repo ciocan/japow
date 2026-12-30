@@ -81,6 +81,7 @@ export const U = {
   hole: 72,
   misc: 76,
   deck: 80,
+  dye: 96,
   fox: 284,
   strips: 448,
   hud: 520,

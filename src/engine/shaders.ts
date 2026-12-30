@@ -1,4 +1,4 @@
-// GLSL for every pass. `Frame` matches the first 80 floats of the uniform block Blood fills.
+// GLSL for every pass. `Frame` matches the start of the uniform block Blood fills.
 
 import HEAD from './shaders/frame.glsl?raw'
 import LIGHT from './shaders/light.glsl?raw'

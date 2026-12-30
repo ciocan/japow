@@ -21,6 +21,7 @@ const U_PATCH: u64 = 68
 const U_HOLE: u64 = 72
 const U_MISC: u64 = 76
 const U_DECK: u64 = 80
+const U_DYE: u64 = 96
 const U_FOX: u64 = 284
 const U_STRIPS: u64 = 448
 const U_HUD: u64 = 520
@@ -411,6 +412,7 @@ priv fn Game.show(
     put3(mut uni, U_BASIS + 4, c.u, c.aspect)
     put3(mut uni, U_BASIS + 8, c.f, 0.0)
     put3(mut uni, U_ORG, org, s)
+    put3(mut uni, U_DYE, v3(c.entry.x - org.x, c.entry.z - org.z, c.across.x), c.across.z)
     put3(mut uni, U_MISC, v3(g.dust, sqrt(r.v.dot(r.v)), r.lean), if g.hill() { g.lift.clock } else { g.fox.trust })
 
     if g.hill() { g.show_patch(mut uni, mut patch, org) } else {

@@ -124,8 +124,17 @@ async (page) => {
           const k = index * 8 + 3,
             scale = g.inst[k],
             rider = r.drawRider
-          let visible, open
+          let visible, open, ink
           try {
+            const dye = g.uni.slice(U.dye, U.dye + 4)
+            if (
+              Math.hypot(dye[0] - g.inst[k - 3], dye[1] - g.inst[k - 1]) > 0.01 ||
+              Math.hypot(dye[2] - Math.cos(g.inst[k + 1]), dye[3] + Math.sin(g.inst[k + 1])) > 0.0001
+            )
+              throw Error('mark off line')
+            g.uni.fill(0, U.dye, U.dye + 4)
+            ink = count(shown, pixels())
+            g.uni.set(dye, U.dye)
             g.inst[k] = 0
             visible = count(shown, pixels())
             r.drawRider = (pass, game) => {
@@ -139,9 +148,14 @@ async (page) => {
             g.inst[k] = scale
           }
           if (!g.uni.every(Number.isFinite) || gl.isContextLost() || gl.getError()) throw Error('invalid frame')
-          shots.push({ seed, left, frame: i, visible, open, w, h, png })
+          shots.push({ seed, left, frame: i, visible, open, ink, w, h, png })
         }
       }
+      // Starting well before the first feature must clear the dye.
+      g.start(routes[0].seed, routes[0].mode)
+      for (let j = 0; build(64) !== -2; j++) if (j > 5000) throw Error('no reset')
+      g.frame(1 / 60, 0, 0, 0, r.aspect, r.quality.far, r.quality.detail)
+      if (g.uni[U.dye + 2] || g.uni[U.dye + 3]) throw Error('mark after reset')
       return { shots, motion }
     })
     await writeFile('motion-' + width + 'x' + height + '.json', JSON.stringify(frames.motion))
@@ -160,6 +174,7 @@ async (page) => {
       if (png) await writeFile('tools/shots/' + name + '.png', Buffer.from(png.split(',')[1], 'base64'))
       report.push({ name, ...m })
       checked.push(name)
+      if (!(m.ink >= 35)) problems.push(name + ' mark missing ' + m.ink)
       if (m.visible < 6 || m.visible < 0.5 * m.open) problems.push(name + ' ' + m.visible + '/' + m.open)
     }
   }
