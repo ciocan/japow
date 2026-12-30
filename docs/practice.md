@@ -13,6 +13,14 @@ Positions are in metres, time in seconds and angles in radians. A positive turn 
 - `push` is the signal used by the pose. In the original ride it can go negative to hold the board down on a roll. `normal` measures available compressive support. All loads are divided by mass, in m/s². Energy is in J/kg.
 - The four `rise` columns give the relief at the contact points relative to a tangent. `load` gives the reaction at the same four points. `boot` gives the two loads at the bindings. The original ride does not solve for these loads. Its trace shows the distribution that would support the existing ride.
 
+## Binding angles
+
+Use the same 157 cm deck and 52 cm between the bindings. The original duck stance points both feet out about 15°. `FORWARD_STANCE` points both toward the nose, 27° at the front and 9° at the rear. These are comparison settings for this rider. See the [riding notes](riding-reference.md#forward-stance-technical-carving), [Yukikaze on the back foot](https://www.ykhokkaido.com/en/blog/carving-lab-11-duck-or-forward-stance/) and [Burton on binding angles](https://www.burton.com/en-nz/blogs/the-burton-blog/snowboard-stance-angles).
+
+The ankle follows the binding. Turn the rear knee in and open the hips a little. On a long heel edge with the front foot leading, let the shoulders follow through toward the nose after setting the edge. Keep the free hand clear of the legs and let the other brush the snow diagonally forward. Limit that turn of the shoulders in switch. The setting does not change the edge limit or give the board a different path by itself.
+
+The soft pad bends at its new position. Check each quarter of the pad against the top sheet, then take the lower hull of each boot against the actual edge. On a plane the steel must get to the maximum roll of 1.222 radians before a toe or heel touches down. Check how far the snow yields in a separate test.
+
 ## Board and snow
 
 Measure at the ends of the running length, 55.5 cm from the waist, and under the binding centres, 26 cm to either side. Read the actual height field under the edge. For each cross section, a short spring can push up. Solve for heave and pitch so that the four forces sum to the support and give the requested moment about the waist. Drop a spring that would have to pull and solve again. The desired centre stays between the feet so two stations suffice. The boot loads give the same total and moment. The checks allow 0.001 m/s² and 0.001 m²/s² for rounding, under one part in 9,000 of gravity and its moment at one metre.

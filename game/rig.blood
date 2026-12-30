@@ -197,6 +197,7 @@ priv fn Game.off_snow(g: Game, l: Lay, p: V3, lift: f32) -> V3 {
 /// Every joint of the rider. Sides are 0 for the front foot and 1 for the back one.
 @derive(Copy)
 struct Pose {
+    setup: Setup,
     o: V3, m: M3,
     hips: V3, pelvis: M3,
     belly: V3, waist: M3,
@@ -276,7 +277,11 @@ priv fn Game.posture(g: Game) -> Pose {
     // Upside down the back is round over the knees for a front flip, and long at the start of a back one.
     spine = spine.madd(m.z, 0.5 * front_flip - 0.30 * back_flip * ramp(0.45, 0.10, turned) + 0.30 * back_flip * ramp(0.2, 0.45, turned))
     // In duck stance the hips and shoulders stay near the line of the board, a little open to the nose.
-    let ahead = 0.24 * open - 0.12 * r.lean + (if suspended { 0.26 * counter } else { -0.16 * y.hips })
+    let drive = if r.setup.forward { 0.21 * y.down * (1.0 - press) * (1.0 - rail) } else { 0.0 }
+    // With the nose leading, the rear knee can turn in under the
+    // body. Open further on the heel edge only after it has set.
+    let open_heel = r.setup.forward && lead > 0.0 && !l.toe
+    let ahead = drive + 0.24 * open - 0.12 * r.lean + (if suspended { 0.26 * counter } else { -0.16 * y.hips })
     // On a boardslide the legs turn under the trunk. Keep the shoulders
     // open to the exit and carry a quarter of that turn through the hips.
     let unwind = ramp(0.1, 0.95, abs(slide))
@@ -296,9 +301,9 @@ priv fn Game.posture(g: Game) -> Pose {
     if l.k > 0.001 {
         let down = if l.toe { g.off_snow(l, l.at.add(l.dir(0.66, 0.0, -0.05)), 0.268) } else { g.off_snow(l, l.at.add(l.dir(0.60, 0.0, -0.07)), 0.285) }
         let seat = if l.toe {
-            twist(frame_y(l.dir(0.93, 0.13, 0.22), l.up.mul(-1.0)), 0.20 * l.lead)
+            twist(frame_y(l.dir(0.93, 0.13, 0.22), l.up.mul(-1.0)), 0.20 * l.lead + drive)
         } else {
-            twist(frame_y(l.dir(0.52, 0.84, 0.08), m.z), 0.22 * l.lead)
+            twist(frame_y(l.dir(0.52, 0.84, 0.08), m.z), 0.22 * l.lead + drive + (if open_heel { 0.31 } else { 0.0 }))
         }
         hips = hips.mix(down, l.k)
         pelvis = pelvis.blend(seat, l.k)
@@ -309,8 +314,7 @@ priv fn Game.posture(g: Game) -> Pose {
     let hip = [V3.default(); 2]
     for i in 0..2u64 {
         let sgn: f32 = if i == 0 { 1.0 } else { -1.0 }
-        let foot = twist(m, DUCK * sgn)
-        ankle[i] = b.o.madd(m.x, STANCE * sgn).add(foot.apply(v3(0.0, ANKLE.y, ANKLE.z)))
+        ankle[i] = r.setup.ankle(b.o, m, sgn)
     }
     for _ in 0..3u32 {
         for i in 0..2u64 {
@@ -330,6 +334,9 @@ priv fn Game.posture(g: Game) -> Pose {
         // Knees go out over the toes. On the toe edge the back one drives in toward the front.
         let rear = sgn != lead
         let out = 0.46 - (if rear { 0.42 * toe * deep } else { 0.10 * toe * deep }) + 0.10 * heel - 0.20 * grab
+        // Follow the toe of the boot, except when the knees open
+        // to make room for a hand on the board.
+        if r.setup.forward { out += (r.setup.angle(sgn) * sgn - DUCK) * 0.96 * (1.0 - grab) }
         if heel_grab && sgn == reach { out = mix(out,0.25,hook) }
         if r.grab_kind == 1 || r.grab_kind == 2 { out = mix(out,0.84,ramp(0.06,0.68,grab)) }
         if i == 0 { out = mix(out,0.014,japan) }
@@ -349,7 +356,7 @@ priv fn Game.posture(g: Game) -> Pose {
     }
     // A landing folds it over the legs for a moment.
     chest_up = chest_up.madd(m.z, 0.9 * clamp(y.jolt, -0.2, 0.6))
-    let turn = 0.50 * open - 0.16 * r.lean - (0.44 - 0.10 * change) * (if suspended { 0.0 } else { y.lead }) + 0.85 * y.wind + 0.35 * r.loose * r.skid_on + calm
+    let turn = 0.86 * drive + 0.50 * open - 0.16 * r.lean - (0.44 - 0.10 * change) * (if suspended { 0.0 } else { y.lead }) + 0.85 * y.wind + 0.35 * r.loose * r.skid_on + calm
         + 0.05 * shake
     if grab > 0.0 { turn = mix(turn, reach * (if heel_grab { 0.32 } else { -0.66 }), grab) }
     let chest = twist(frame_y(chest_up, m.z), turn * (1.0 - unwind) + counter)
@@ -363,9 +370,9 @@ priv fn Game.posture(g: Game) -> Pose {
     }
     if l.k > 0.001 {
         let laid = if l.toe {
-            twist(frame_y(l.dir(0.74, 0.40, 0.44), l.up.mul(-1.0)), 0.40 * l.lead)
+            twist(frame_y(l.dir(0.74, 0.40, 0.44), l.up.mul(-1.0)), 0.40 * l.lead + 0.86 * drive)
         } else {
-            twist(frame_y(l.dir(0.34, 0.90, 0.20), m.z), 0.38 * l.lead)
+            twist(frame_y(l.dir(0.34, 0.90, 0.20), m.z), 0.38 * l.lead + 0.86 * drive + (if open_heel { 0.76 } else { 0.0 }))
         }
         chest = chest.blend(laid, l.k)
     }
@@ -389,6 +396,7 @@ priv fn Game.posture(g: Game) -> Pose {
     let head = frame_z(eyes, chest.y.mul(mix(0.55, 1.6, flips)).madd(UP, 0.75))
 
     let p = Pose {
+        setup: r.setup,
         o: b.o, m, hips, pelvis, belly, waist, ribs, chest, neck, head, hip, knee, ankle,
         clav: [chest, chest], shoulder: [V3.default(); 2], elbow: [Bend.default(); 2], wrist: [V3.default(); 2], hand: [chest, chest],
     }
@@ -502,6 +510,9 @@ priv fn grip_at(kind: u32, hand: u64) -> (bool, V3) {
 
 /// Where the inside hand meets the snow in a laid-out carve.
 priv fn Game.palm_at(g: Game, l: Lay, shoulder: V3) -> V3 {
+    if g.r.setup.forward && l.lead > 0.0 && !l.toe {
+        return g.off_snow(l, shoulder.add(l.dir(0.30, 0.0, 0.22)), 0.064)
+    }
     g.off_snow(l, shoulder.add(if l.toe { l.dir(0.26, 0.0, 0.20) } else { l.dir(0.34, 0.0, -0.02) }), 0.045)
 }
 

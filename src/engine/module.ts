@@ -177,6 +177,7 @@ interface Exports {
   jp_voice: (kind: number, hz: number, rate: number, at: number, n: number) => void
   jp_decay: (rate: number, at: number, n: number) => void
   jp_prop: (kind: number, lod: number, ...out: number[]) => void
+  jp_fit_gear: (mode: number, v: number, length: number) => number
   jp_body: (who: number, ...out: number[]) => void
 }
 
@@ -658,6 +659,21 @@ export class Game {
   /** 0 is the rider and 1 the fox. */
   body(who: 0 | 1) {
     return this.model((...out) => this.e.jp_body(who, ...out), who === 0 ? RIDER_FLOATS : 13)
+  }
+
+  /** Replace the boots and deck only. The stock mesh stays available for a reset. */
+  fit(stock: Floats, mode: number) {
+    const at = this.alloc(stock.byteLength)
+    try {
+      const v = new Float32Array(this.e.memory.buffer, at, stock.length)
+      v.set(stock)
+      const offset = this.e.jp_fit_gear(mode, at, v.length)
+      if (!offset || offset >= v.length || offset % RIDER_FLOATS) throw new Error('incomplete rider model')
+      return v.slice(offset)
+    } finally {
+      this.e.blood_free(at, stock.byteLength)
+      this.refresh()
+    }
   }
 
   private model(call: (...out: number[]) => void, floats: number): Model {

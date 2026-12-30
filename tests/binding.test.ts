@@ -1,21 +1,21 @@
 // The deck has camber at rest and bends under a press. Measure the actual
 // triangles by cross section against the bottom of each binding in both poses.
 import { expect, test } from 'bun:test'
-import { RIDER_FLOATS } from '../src/engine/module'
+import { FORWARD_STANCE, RIDER_FLOATS, RUN, TRAINING } from '../src/engine/module'
 import { simplify } from '../src/engine/simple'
 import { loadGame } from './ride'
 
 const game = await loadGame()
 const skin = game.body(0)
-const { v } = skin
+const { v: stock } = skin
 const boot: number[] = []
 const ribs = new Map<number, number>()
-for (let i = 0; i < v.length; i += RIDER_FLOATS) {
-  if (v[i + 6] === 4 && v[i + 1] < 0.025) boot.push(i)
-  if (v[i + 6] === 5 && v[i + 9] === 1) ribs.set(v[i], i)
+for (let i = 0; i < stock.length; i += RIDER_FLOATS) {
+  if (stock[i + 6] === 4 && stock[i + 1] < 0.025) boot.push(i)
+  if (stock[i + 6] === 5 && stock[i + 9] === 1) ribs.set(stock[i], i)
 }
 
-function at(i: number, angle: number) {
+function at(v: Float32Array, i: number, angle: number) {
   // The hinges stay at the centres of the bindings. The plate can flex with the deck.
   const x = Math.abs(v[i]),
     y = v[i + 1]
@@ -29,30 +29,34 @@ function at(i: number, angle: number) {
   ]
 }
 
-for (const angle of [0, -0.062, 0.21, 0.51])
-  test('the footbeds meet the deck at ' + angle + ' rad', () => {
-    const deck = [...ribs]
-      .filter(([x]) => x >= 0)
-      .map(([, i]) => at(i, angle))
-      .sort((a, b) => a[0] - b[0])
-    expect(deck.length).toBeGreaterThan(20)
-    const contact = [new Set<number>(), new Set<number>()]
-    let through = 0
-    for (const i of boot) {
-      const [x, y] = at(i, angle)
-      const j = deck.findIndex(([a]) => a >= x)
-      const [a, u] = deck[j - 1],
-        [b, w] = deck[j]
-      const height = y - u - ((w - u) * (x - a)) / (b - a)
-      through = Math.max(through, -height)
-      // Each binding needs support across the width of the plate and from heel to toe.
-      if (Math.abs(height) < 0.001 && Math.abs(x - 0.26) > 0.012 && Math.abs(v[i + 2]) > 0.033) {
-        contact[v[i] < 0 ? 1 : 0].add((x > 0.26 ? 1 : 0) + (v[i + 2] > 0 ? 2 : 0))
+for (const flags of [0, FORWARD_STANCE])
+  for (const angle of [0, -0.062, 0.21, 0.51])
+    test('the footbeds meet the deck at ' + angle + ' rad' + (flags ? ' facing forward' : ''), () => {
+      const v = stock.slice(),
+        kit = game.fit(stock, RUN + TRAINING + flags)
+      v.set(kit, v.length - kit.length)
+      const deck = [...ribs]
+        .filter(([x]) => x >= 0)
+        .map(([, i]) => at(v, i, angle))
+        .sort((a, b) => a[0] - b[0])
+      expect(deck.length).toBeGreaterThan(20)
+      const contact = [new Set<number>(), new Set<number>()]
+      let through = 0
+      for (const i of boot) {
+        const [x, y] = at(v, i, angle)
+        const j = deck.findIndex(([a]) => a >= x)
+        const [a, u] = deck[j - 1],
+          [b, w] = deck[j]
+        const height = y - u - ((w - u) * (x - a)) / (b - a)
+        through = Math.max(through, -height)
+        // Each binding needs support across the width of the plate and from heel to toe.
+        if (Math.abs(height) < 0.001 && Math.abs(x - 0.26) > 0.012 && Math.abs(v[i + 2]) > 0.033) {
+          contact[v[i] < 0 ? 1 : 0].add((x > 0.26 ? 1 : 0) + (v[i + 2] > 0 ? 2 : 0))
+        }
       }
-    }
-    expect(through).toBeLessThan(0.001)
-    expect(contact.map((q) => q.size)).toEqual([4, 4])
-  })
+      expect(through).toBeLessThan(0.001)
+      expect(contact.map((q) => q.size)).toEqual([4, 4])
+    })
 
 // The strips between the top sheet and the base need both their lips even
 // when the simplifier's cells are six times deeper than the board.

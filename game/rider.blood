@@ -231,11 +231,11 @@ priv fn glove_field(p: V3) -> f32 {
 priv fn boot_field(p: V3) -> f32 {
     let q = v3(abs(p.x), p.y, p.z)
     // The sole, a rounded plank a little wider at the ball of the foot.
-    let t = sat((p.z + 0.092) / 0.196)
-    let plan = v3(p.x, 0.0, p.z - mix(-0.092, 0.104, t)).len() - mix(0.043, 0.051, t)
-    // The last 3 cm of rubber sweep up into the toe bumper.
-    let kick = ramp(0.113, 0.156, p.z)
-    let sole = max(plan, abs(p.y - 0.031 - 0.012 * kick) - 0.013)
+    let t = sat((p.z + 0.092) / 0.188)
+    let plan = v3(p.x, 0.0, p.z - mix(-0.092, 0.096, t)).len() - mix(0.043, 0.051, t)
+    // Lift the last 4 cm of rubber clear of a fully loaded edge.
+    let kick = ramp(0.107, 0.148, p.z)
+    let sole = max(plan, abs(p.y - 0.031 - 0.016 * kick) - 0.013)
     let foot = capsule(p, v3(0.0, 0.074, -0.074), v3(0.0, 0.062, 0.096), 0.050, 0.043)
     foot = fuse(foot, capsule(p, v3(0.0, 0.140, -0.044), v3(0.0, 0.076, 0.062), 0.052, 0.045), 0.03)
     foot = fuse(foot, capsule(p, v3(0.0, 0.130, -0.046), v3(0.0, 0.290, -0.024), 0.058, 0.066), 0.03)
@@ -522,6 +522,56 @@ priv fn Skin.snowboard(mut s: Skin) {
     let tip = (RIBS - 1) * 2
     s.quad(wall, far, far + 1, wall + 1)
     s.quad(wall + tip, wall + tip + 1, far + tip + 1, far + tip)
+}
+
+/// The angles of the two bindings. In the forward stance the front foot
+/// opens to 27 degrees and the other points nine degrees toward the nose.
+pub fn Setup.angle(s: Setup, side: f32) -> f32 {
+    if !s.forward { return DUCK * side }
+    (if side > 0.0 { 27.0 } else { 9.0 }) * (PI / 180.0)
+}
+
+pub fn Setup.ankle(s: Setup, o: V3, m: M3, side: f32) -> V3 {
+    let foot = twist(m, s.angle(side))
+    o.madd(m.x, STANCE * side).add(foot.apply(v3(0.0, ANKLE.y, ANKLE.z)))
+}
+
+// The last two pieces of the model are the boots and the board. Work
+// from the stock mesh on each change. Never turn a boot twice.
+@export("jp_fit_gear")
+pub fn fit_gear(mode: u32, mut v: [f32]) -> u32 {
+    let setup = setup_for(mode)
+    let change = [
+        twist(STILL, setup.angle(1.0) - DUCK),
+        twist(STILL, setup.angle(-1.0) + DUCK),
+    ]
+    let i = v.len()
+    while i >= RIDER_FLOATS {
+        let j = i - RIDER_FLOATS
+        if v[j + 6] < 4.0 { break }
+        i = j
+        if v[j + 6] != 4.0 || !setup.forward { continue }
+        let back = v[j] < 0.0
+        let side: f32 = if back { -1.0 } else { 1.0 }
+        let seat = STANCE * side
+        let m = change[if back { 1 } else { 0 }]
+        let p = m.apply(v3(v[j] - seat, v[j + 1], v[j + 2]))
+        let n = m.apply(v3(v[j + 3], v[j + 4], v[j + 5]))
+        // The soft pad still bends on the camber under its new position.
+        let x = p.x + seat
+        let flat = p.y <= board_rise(v[j]) + 0.00001
+        let pad = (1.0 - ramp(0.005, 0.032, p.y)) * board_hold(x).w[1]
+        v[j] = x
+        v[j + 1] = if flat { board_rise(x) } else { max(p.y, board_rise(x)) }
+        v[j + 2] = p.z
+        v[j + 3] = n.x
+        v[j + 4] = n.y
+        v[j + 5] = n.z
+        v[j + 8] = setup.angle(side) - DUCK * side
+        v[j + 13] = 1.0 - pad
+        v[j + 14] = pad
+    }
+    i.to_u32()
 }
 
 /// The whole rider with their board.

@@ -236,13 +236,13 @@ Skin glove(vec3 p, vec3 m) {
 }
 
 Skin boot(vec3 p, vec3 m) {
-  float side = p.x < 0.0 ? -1.0 : 1.0, a = 0.26 * side;
+  float side = p.x < 0.0 ? -1.0 : 1.0, a = 0.26 * side + vH.z;
   vec3 c = p - vec3(0.26 * side, 0.0, 0.0);
   vec3 q = vec3(c.x * cos(a) - c.z * sin(a), c.y, c.z * cos(a) + c.x * sin(a));
   // Leather, a stitched rubber toe and a dark outsole below a strip of foam.
   Skin s = Skin(vec3(0.034, 0.032, 0.031), 0.68, 0.11, 0.0, 0.0, 0.0);
-  float kick = smoothstep(0.113, 0.156, q.z);
-  float sole = q.y - 0.012 * kick;
+  float kick = smoothstep(0.107, 0.148, q.z);
+  float sole = q.y - 0.016 * kick;
   float bumper = q.y - 0.048 - 0.11 * smoothstep(0.105, 0.20, q.z);
   s.col = mix(s.col, COAL * 0.54, 1.0 - past(bumper));
   s.col *= 1.0 + 1.7 * stitch(bumper, q.x + q.z);

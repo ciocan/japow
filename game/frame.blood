@@ -110,7 +110,7 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
     let lane = if g.seed == RAIL_SEED { 4.60 } else { flow(g.seed, s) }
     let x = valley(s) + lane
     let y = row_at(g.seed, s).height(lane) - 0.15
-    g.r = Rider { p: v3(x, y, -s), v: v3(0.0, -2.5, -7.0), up: UP, squat: 0.4, safe: 2.0, pace: CRUISE, ..Rider.default() }
+    g.r = Rider { setup: setup_for(mode), p: v3(x, y, -s), v: v3(0.0, -2.5, -7.0), up: UP, squat: 0.4, safe: 2.0, pace: CRUISE, ..Rider.default() }
     if g.training { g.load_board() }
     g.start = s
     g.old = g.r.p
@@ -259,7 +259,7 @@ const MOVE: u64 = 4
 @export("jp_replay")
 pub fn replay(mut g: Game, mut px: [f32], mut stage: [f32], seed: u32, mode: u32, moves: [u8], mut out: [f32]) -> u32 {
     if px.len() < (TRAIL_N * TRAIL_N * 2).to_u64() || stage.len() < STRIP_FLOATS * 2 || out.len() < 5 { return 0 }
-    if (mode & (TRAINING | BANK_LINE | RAIL_LINE)) != 0 {
+    if (mode & (TRAINING | BANK_LINE | RAIL_LINE | FORWARD_STANCE)) != 0 {
         for i in 0..5u64 { out[i] = 0.0 }
         return 0
     }

@@ -20,6 +20,19 @@ pub const TRAINING: u32 = 128
 pub const BANK_LINE: u32 = 256
 /// Start practice above the first rail.
 pub const RAIL_LINE: u32 = 512
+/// Both bindings point down the board. Only in practice.
+pub const FORWARD_STANCE: u32 = 1024
+
+@derive(Copy, Default)
+@repr(C)
+pub struct Setup {
+    forward: bool
+}
+
+pub fn setup_for(mode: u32) -> Setup {
+    if (mode & TRAINING) == 0 || (mode & RUN) == 0 || (mode & RESORT) != 0 { return Setup.default() }
+    Setup { forward: (mode & FORWARD_STANCE) != 0 }
+}
 
 // What ended a run.
 pub const WASHED: u32 = 1       // held a deep lean through a skid
@@ -36,6 +49,7 @@ pub const EVENTS: u64 = 12
 @derive(Copy, Default)
 @repr(C)
 pub struct Rider {
+    setup: Setup
     p: V3           // centre of the board's running surface
     v: V3
     up: V3          // smoothed snow normal

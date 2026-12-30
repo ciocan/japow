@@ -6,6 +6,7 @@ import { drawMarks, riderFs, riderVs } from './rider'
 import { JACKETS } from './jackets'
 import * as S from './shaders'
 import {
+  FORWARD_STANCE,
   STRIP_FLOATS,
   INST,
   INST_MAX,
@@ -68,6 +69,8 @@ export class Renderer {
   private puffV!: WebGLBuffer
   private props!: Mesh[]
   private bodies!: Mesh[]
+  private riderV!: WebGLBuffer
+  private fitted = 0
   /** The player's model, for the ones that the others get. */
   body!: Model
   private puffVao!: WebGLVertexArrayObject
@@ -268,6 +271,17 @@ export class Renderer {
     gl.bindVertexArray(null)
   }
 
+  /** The index buffer and all other clothing are shared between setups. */
+  equip(mode: number) {
+    const changed = mode & FORWARD_STANCE
+    if (this.fitted === changed) return
+    const v = this.game.fit(this.body.v, mode),
+      gl = this.gl
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.riderV)
+    gl.bufferSubData(gl.ARRAY_BUFFER, this.body.v.byteLength - v.byteLength, v)
+    this.fitted = changed
+  }
+
   private models(game: Game) {
     const gl = this.gl
     this.instV = this.buffer(gl.ARRAY_BUFFER, INST_MAX * INSTANCE_BYTES)
@@ -298,7 +312,8 @@ export class Renderer {
         floats = who === 0 ? RIDER_FLOATS : 13
       const vao = gl.createVertexArray()
       gl.bindVertexArray(vao)
-      this.buffer(gl.ARRAY_BUFFER, m.v)
+      const vertices = this.buffer(gl.ARRAY_BUFFER, m.v)
+      if (who === 0) this.riderV = vertices
       this.attrib(0, 3, floats, 0)
       this.attrib(1, 3, floats, 3)
       this.attrib(2, 4, floats, 6)

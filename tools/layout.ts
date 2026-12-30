@@ -52,6 +52,7 @@ export function layout() {
     'TRAINING',
     'BANK_LINE',
     'RAIL_LINE',
+    'FORWARD_STANCE',
     'MOTION',
     'MOVE',
     'DAY_S',

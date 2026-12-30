@@ -215,7 +215,9 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
       game.startHill()
       hill.scenery.reset()
     } else {
-      game.start(practice ? PRACTICE_SEED : seed, how + RULES[mode].flag + startFlag)
+      const flags = how + RULES[mode].flag + startFlag
+      game.start(practice ? PRACTICE_SEED : seed, flags)
+      if (practice) renderer.equip(flags)
       for (;;) {
         const k = game.prepare(true)
         if (k === -2) break
