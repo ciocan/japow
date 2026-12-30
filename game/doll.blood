@@ -93,6 +93,7 @@ pub fn Game.go_limp(mut g: Game, was: V3, how: u32) {
         g.body.doll[i] = at[i]
         g.body.was[i] = at[i].madd(v, -STEP)
     }
+    if g.training { g.dyn.last_fall_step = STEP }
     g.body.limp = 1.0
 }
 
@@ -156,6 +157,10 @@ pub fn Game.tumble_on(mut g: Game, dt: f32) {
     }
     if g.body.limp <= 0.0 { return }
     let y = g.body
+    // Practice divides a frame by distance as well as time. Read the
+    // old displacement with the step which produced it, even on impact.
+    let was = if g.training && g.dyn.last_fall_step > 0.0 { g.dyn.last_fall_step } else { dt }
+    if g.training { g.dyn.last_fall_step = dt }
     // The body as a whole goes where the ride goes.
     let mid = V3.default()
     let going = V3.default()
@@ -163,7 +168,7 @@ pub fn Game.tumble_on(mut g: Game, dt: f32) {
     for i in 0..POINTS {
         let w = 1.0 / LIGHT[i]
         mid = mid.madd(y.doll[i], w)
-        going = going.madd(y.doll[i].sub(y.was[i]), w / dt)
+        going = going.madd(y.doll[i].sub(y.was[i]), w / was)
         sum += w
     }
     mid = mid.mul(1.0 / sum)
@@ -172,7 +177,7 @@ pub fn Game.tumble_on(mut g: Game, dt: f32) {
     let tow = v3(off.x, 0.0, off.z).mul(9.0).add(v3(r.v.x - going.x, 0.0, r.v.z - going.z).mul(5.0))
     let pace = sqrt(going.x * going.x + going.z * going.z)
     for i in 0..POINTS {
-        let v = y.doll[i].sub(y.was[i]).mul(1.0 / dt).mul(1.0 - 0.25 * dt)
+        let v = y.doll[i].sub(y.was[i]).mul(1.0 / was).mul(1.0 - 0.25 * dt)
         let a = tow.add(v3(0.0, -9.81, 0.0))
         // Muscles still try to hold the arms in and the legs together, a little.
         y.was[i] = y.doll[i]

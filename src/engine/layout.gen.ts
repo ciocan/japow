@@ -8,7 +8,7 @@ export const COURSE = 16
 export const RUN = 32
 export const RESORT = 64
 export const TRAINING = 128
-export const MOTION = 68
+export const MOTION = 74
 export const MOVE = 4
 export const DAY_S = 84
 export const JUMP = 1
@@ -195,4 +195,10 @@ export const M = {
   predicted: 65,
   twist: 66,
   pop: 67,
+  com_x: 68,
+  com_y: 69,
+  com_z: 70,
+  deck_x: 71,
+  deck_y: 72,
+  deck_z: 73,
 } as const

@@ -6,6 +6,10 @@ namespace japow
 @derive(Copy, Default)
 @repr(C)
 pub struct Dynamics {
+    seat: V3             // hips and board at the last airborne step
+    foot: V3
+    settle: f32
+    last_fall_step: f32
     roll: f32             // edge angle, independent of body inclination
     roll_v: f32
     drift: f32            // yaw of the board relative to the track

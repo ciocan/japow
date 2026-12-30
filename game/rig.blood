@@ -481,8 +481,11 @@ pub fn Game.figure(g: Game) -> Pose {
     let p = g.meant()
     if g.body.ready > 0 {
         let h = g.body.held
-        h.follow(mut p, g.r, g.body.limp, STEP)
+        // Practice already stepped the joints in settle. An extra step
+        // here would jump the wrist ahead at the instant of a fall.
+        h.follow(mut p, g.r, g.body.limp, if g.training { 0.0 } else { STEP })
     }
+    if g.training { g.balance_pose(mut p) }
     p
 }
 

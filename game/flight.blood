@@ -12,6 +12,7 @@ const PITCH_GAIN: f32 = 0.78
 @repr(C)
 pub struct Flight {
     armed: bool
+    origin: V3
     turn: f32
     over: f32
     carry: f32
@@ -113,6 +114,8 @@ pub fn Game.free_flight(mut g: Game, mut r: Rider, dt: f32) {
     if g.flight.length <= 0.0 {
         // A stale request cannot start spinning after contact has gone.
         if !g.flight.armed { g.flight = Flight.default() }
+        let previous = g.figure()
+        g.flight.origin = previous.mass(r.p)
         let duration = g.hang_time(r)
         g.flight.launch(mut r,duration)
     }

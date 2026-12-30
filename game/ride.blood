@@ -31,6 +31,11 @@ pub fn Game.ride(mut g: Game, mut px: [f32], dt: f32) {
     g.combo_t = max(g.combo_t - dt, 0.0)
     if g.combo_t == 0.0 { g.combo = 0.0 }
     r.clear = max(r.clear - dt, 0.0)
+    // A missed landing still has to release the last airborne pose.
+    if g.training && g.dyn.settle > 0.0 {
+        g.dyn.settle *= std.f32.exp(-14.0*dt)
+        if g.dyn.settle < 0.001 { g.dyn.settle = 0.0 }
+    }
     if g.training && (r.grind > 0.0 || r.tumble > 0.0) { g.drop_edge() }
     if r.grind > 0.0 {
         g.slide(mut r, dt)
@@ -58,6 +63,7 @@ pub fn Game.ride(mut g: Game, mut px: [f32], dt: f32) {
 
     if g.training && r.tumble <= 0.0 {
         let on = g.practice_step(mut r, spot, dt, mut px)
+        if r.tumble > 0.0 { r.p = r.p.madd(r.v,dt) }
         g.finish_step(mut r, spot, climb, on, r.groom * g.piste, dt, mut px)
         return
     }

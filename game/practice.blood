@@ -130,6 +130,10 @@ pub fn Game.practice_step(mut g: Game, mut r: Rider, spot: Spot, dt: f32, mut px
         return false
     }
     if r.air > 0.0 {
+        let previous = g.figure()
+        g.dyn.seat = previous.hips.sub(r.p)
+        g.dyn.foot = previous.o.sub(r.p)
+        g.dyn.settle = 1.0
         g.land(mut r,max(0.0,-vn),mut px)
         g.flight = Flight.default()
         r.spin_v = 0.0

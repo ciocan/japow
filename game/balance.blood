@@ -1,0 +1,67 @@
+namespace japow
+
+// A mass estimate at the actual posed joints. Work relative to the board
+// to keep millimetres near the bottom of a long run. The deck and boots
+// have the remaining six percent at the centre of the board.
+pub fn Pose.mass(p: Pose, origin: V3) -> V3 {
+    let c = p.hips.sub(p.o).mul(0.20).madd(p.ribs.sub(p.o),0.28)
+    c = c.madd(p.neck.sub(p.o).madd(p.head.y,0.11),0.08)
+    for i in 0..2u64 {
+        c = c.madd(p.hip[i].sub(p.o),0.045)
+        c = c.madd(p.knee[i].at.sub(p.o),0.070)
+        c = c.madd(p.ankle[i].sub(p.o),0.025)
+        c = c.madd(p.shoulder[i].sub(p.o),0.0135)
+        c = c.madd(p.elbow[i].at.sub(p.o),0.025)
+        c = c.madd(p.wrist[i].sub(p.o),0.0115)
+    }
+    c.add(p.o.sub(origin))
+}
+
+priv fn Pose.upper(mut p: Pose, delta: V3) {
+    p.belly = p.belly.add(delta)
+    p.ribs = p.ribs.add(delta)
+    p.neck = p.neck.add(delta)
+    for i in 0..2u64 {
+        p.shoulder[i] = p.shoulder[i].add(delta)
+        p.elbow[i].at = p.elbow[i].at.add(delta)
+        p.wrist[i] = p.wrist[i].add(delta)
+    }
+}
+
+priv fn Pose.translate(mut p: Pose, delta: V3) {
+    p.o = p.o.add(delta)
+    p.hips = p.hips.add(delta)
+    p.upper(delta)
+    for i in 0..2u64 {
+        p.hip[i] = p.hip[i].add(delta)
+        p.knee[i].at = p.knee[i].at.add(delta)
+        p.ankle[i] = p.ankle[i].add(delta)
+    }
+}
+
+// As the board comes down, let the legs reach for contact. Keep each
+// ankle in its binding and the upper body over the same moving centre.
+priv fn Pose.reach(mut p: Pose, delta: V3) {
+    let hips = p.hips
+    p.hips = p.hips.add(delta)
+    p.stand()
+    p.upper(p.hips.sub(hips))
+    for i in 0..2u64 {
+        p.knee[i] = joint(p.hip[i],p.ankle[i],THIGH,SHIN,p.knee[i].side)
+    }
+}
+
+pub fn Game.balance_pose(g: Game, mut p: Pose) {
+    let r = g.r
+    if r.air > 0.0 && g.flight.length > 0.0 {
+        let c = g.flight.origin
+        let extend = ramp(0.38,0.07,r.eta) * ramp(0.90,0.18,r.grab)
+        if extend > 0.0 { p.reach(c.sub(p.mass(r.p)).mul(1.23*extend)) }
+        p.translate(c.sub(p.mass(r.p)))
+    } else if g.dyn.settle > 0.001 {
+        let t = g.dyn.settle
+        let shift = g.dyn.foot.sub(p.o.sub(r.p)).mul(t)
+        p.translate(shift)
+        p.reach(g.dyn.seat.sub(p.hips.sub(r.p)).mul(t))
+    }
+}

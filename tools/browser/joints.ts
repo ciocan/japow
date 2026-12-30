@@ -1,0 +1,147 @@
+// Sample the posed rider at 120 Hz, in a frame which translates with the ride.
+// The contact sheet runner can draw any recorded frame, including a failed landing.
+import assert from 'node:assert/strict'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { BACK, FRONT, JUMP, LAB, M, PRACTICE, RUN, SPIN_LEFT, TRAINING, U } from '../../src/engine/module'
+import { loadGame, start, clamp } from '../../tests/ride'
+const game = await loadGame()
+const folder = Bun.argv[2] ?? 'tools/shots/joints'
+mkdirSync(folder, { recursive: true })
+const hz = 120
+const dt = 1 / hz
+const captures = []
+const point = (b: number, x: number, y: number, z: number, origin: number[]) =>
+  [0, 1, 2].map((k) => {
+    const o = U.rider + b * 12 + 4 * k,
+      u = game.uni
+    return u[U.org + k] - origin[k] + u[o] * x + u[o + 1] * y + u[o + 2] * z + u[o + 3]
+  })
+const rate = (a: number[], b: number[]) => a.map((x, k) => (x - b[k]) * hz)
+function skeleton(m: Float32Array) {
+  const o = [m[M.x], m[M.y], m[M.z]]
+  const joints: Record<string, number[]> = {
+    board: point(16, 0, 0, 0, o),
+    nose: point(17, 0.78, 0.05, 0, o),
+    tail: point(18, -0.78, 0.05, 0, o),
+    seat: point(0, 0, 0.893, 0, o),
+    belly: point(13, 0, 0.985, 0, o),
+    chest: point(1, 0, 1.105, 0, o),
+    neck: point(2, 0, 1.44, -0.01, o),
+    head: point(2, 0, 1.55, -0.01, o),
+  }
+  for (const s of [1, -1]) {
+    const k = 1 - s,
+      key = s === 1 ? 'Front' : 'Rear'
+    joints['hip' + key] = point(7 + k, 0.09 * s, 0.843, 0, o)
+    joints['knee' + key] = point(8 + k, 0.2419 * s, 0.4842, 0.1571, o)
+    joints['ankle' + key] = point(8 + k, 0.26 * s, 0.133, -0.02, o)
+    joints['shoulder' + key] = point(3 + k, 0.185 * s, 1.338, 0, o)
+    joints['elbow' + key] = point(4 + k, 0.401 * s, 1.131, 0.015, o)
+    joints['wrist' + key] = point(4 + k, 0.532 * s, 0.974, 0.178, o)
+  }
+  return joints
+}
+
+function play(name: string, flag: number, lip = false, seed = 4242) {
+  const mode = TRAINING + PRACTICE + (name === 'wash' ? LAB : RUN)
+  start(game, seed, mode)
+  const moves: number[][] = []
+  let last: Record<string, number[]> = {},
+    lastRate: Record<string, number[]> = {}
+  const peak: Record<string, { v: number; at: number; a: number; when: number }> = {}
+  const marks: Record<string, number> = {}
+  const rows = ['frame,metres,air,tumble,part,x,y,z,speed,acceleration']
+  const stop = lip ? 1640 : name === 'wash' ? 1820 : 780
+  let seen = false,
+    down = false
+  for (let i = 0; i < stop; i++) {
+    game.build(3)
+    game.build(3)
+    const h = game.hud
+    const steer =
+      name === 'wash' && i > 1200
+        ? 1
+        : lip && i > 0
+          ? clamp(game.aim(13, true) * 3.2)
+          : name === 'turn'
+            ? 0.77 * (Math.sin(i / 41) > 0 ? 1 : -1)
+            : 0
+    const hold = name === 'grab' && h.air > 0 ? 1 : 0
+    const fire = lip ? (i === 1203 ? flag : 0) : i === 344 && name !== 'wash' && name !== 'turn' ? JUMP | flag : 0
+    moves.push([steer, hold, fire])
+    game.frame(dt, steer, hold, fire, 1.6, 330, 1)
+    const m = game.motion(),
+      now = game.hud
+    if (now.air > 0) {
+      marks.air ??= i
+      seen = true
+    }
+    if (seen && now.air === 0) marks.land ??= i
+    if (now.tumble > 0) {
+      marks.fall ??= i
+      down = true
+    }
+    if (down && now.tumble <= 0) marks.up ??= i
+    if (now.skid > 0) marks.skid ??= i
+    if (now.lean < -0.7) marks.left ??= i
+    if (now.lean > 0.7) marks.right ??= i
+    const pose = skeleton(m)
+    const next: Record<string, number[]> = {}
+    for (const [part, xyz] of Object.entries(pose)) {
+      const v = last[part] ? rate(xyz, last[part]) : [0, 0, 0]
+      const a = i > 1 ? Math.hypot(...rate(v, lastRate[part])) : 0
+      const speed = Math.hypot(...v)
+      next[part] = v
+      assert(Number.isFinite(a + speed), name + ' ' + part)
+      const best = (peak[part] ??= { v: 0, at: 0, a: 0, when: 0 })
+      if (speed > best.v) {
+        best.at = i
+        best.v = speed
+      }
+      if (a > best.a) {
+        best.when = i
+        best.a = a
+      }
+      rows.push(
+        [i, now.metres, now.air, now.tumble, part, ...xyz, speed, a]
+          .map((x) => (typeof x === 'number' ? +x.toFixed(5) : x))
+          .join(','),
+      )
+    }
+    last = pose
+    lastRate = next
+  }
+  if (name === 'short' || name === 'wash') assert(marks.up > marks.fall, 'Missing recovery in ' + name)
+  else if (name !== 'turn') assert(marks.land > marks.air, 'Missing landing in ' + name)
+  writeFileSync(folder + '/' + name + '.csv', rows.join('\n') + '\n')
+  if (marks.air) marks.top = Math.round((marks.land + marks.air) / 2)
+  captures.push({ name, mode, seed, marks, peak, moves })
+  const fastest = Object.entries(peak).sort((a, b) => b[1].v - a[1].v)[0]
+  const kick = Object.entries(peak).sort((a, b) => b[1].a - a[1].a)[0]
+  console.log(
+    name,
+    JSON.stringify(marks),
+    fastest[0],
+    fastest[1].v.toFixed(1),
+    fastest[1].at,
+    kick[0],
+    kick[1].a.toFixed(0),
+    kick[1].when,
+  )
+}
+
+play('coast', 0, true)
+play('front', FRONT, true)
+play('back', BACK, true)
+play('spin', SPIN_LEFT)
+play('grab', 0)
+play('short', BACK)
+play('wash', 0)
+play('turn', 0)
+writeFileSync(folder + '/poses.json', JSON.stringify({ hz, captures }) + '\n')
+for (const scene of captures)
+  for (const [part, peak] of Object.entries(scene.peak)) {
+    // One half a shin in a single 120 Hz picture is already a visible jump.
+    assert(peak.v < hz * 0.393 * 0.5, scene.name + ' ' + part + ' jumped at ' + peak.at)
+    assert(peak.a < hz * hz * 0.393 * 0.5, scene.name + ' ' + part + ' reversed at ' + peak.when)
+  }
