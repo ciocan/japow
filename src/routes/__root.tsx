@@ -43,7 +43,10 @@ export const Route = createRootRoute({
       { rel: 'apple-touch-icon', href: '/icon-180.png' },
       { rel: 'manifest', href: '/manifest.webmanifest' },
       { rel: 'stylesheet', href: styles },
-      { rel: 'preload', href: pop, as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' },
+      // In dev, reloading the head preloads the font a second time after the title already uses it.
+      ...(import.meta.env.PROD
+        ? [{ rel: 'preload', href: pop, as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' as const }]
+        : []),
     ],
   }),
   shellComponent: Shell,

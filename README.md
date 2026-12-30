@@ -133,6 +133,8 @@ If a phone cannot hold 60 frames a second, Blood lowers the resolution and detai
 
 ## Tests
 
+The [realism plan](docs/realism-plan.md) gives the order of work and the checks for movement, models, lighting and phone performance. With Playwright and local Chrome, `node tools/browser/smoke.mjs pose engine` runs the first browser checks against `bun dev`. Each run keeps its pictures and results in a new folder under `tools/shots/`.
+
 Tests that need long rides use `PRACTICE` mode, where fences do not stop the rider and falls get back up. The game itself never does.
 
 - `blood test` covers the terrain, course, tracks, models and sounds. Run it in `resort/` for the trees, ground and camera of a real mountain. `bun run wasm` runs both and gives the native terrain test 16 MiB of stack where the default is smaller.

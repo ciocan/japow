@@ -33,6 +33,14 @@ async (page) => {
     await page.setViewportSize(path === 'rusutsu' ? { width: 844, height: 390 } : { width: 390, height: 844 })
     await page.goto(origin + '/' + path)
     await screen(path ? 'above' : 'title')
+    if (!path) {
+      const titleFont = await page.evaluate(() => {
+        const links = document.querySelectorAll('link[rel="preload"][as="font"][type="font/woff2"]')
+        return links.length === 1 && [...document.fonts].some((face) =>
+          face.family.includes('Mochiy Pop One') && face.status === 'loaded')
+      })
+      if (!titleFont) problems.push('Missing title font or preload')
+    }
     await frame(name + '-start')
     await page.click(path ? '#drop' : '#go')
     await screen('riding')
