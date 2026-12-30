@@ -150,7 +150,8 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
     let quick = sat((speed - 7.0) / 17.0)
 
     // On the piste the rider is the show: come in low and close, and keep the whole body in the frame.
-    let show = g.piste * r.groom * (1.0 - c.orbit)
+    let chair = if g.hill() { g.lift.seated() } else { 0.0 }
+    let show = g.piste * r.groom * (1.0 - c.orbit) * (1.0 - chair)
 
     // The rider's height, without the bobbing.
     c.y += (if snap { 0.0 } else { r.v.y * dt })
@@ -159,7 +160,7 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
     c.orbit += ((if g.mode == TITLE { 1.0 } else if g.mode == OVER { 0.55 } else { 0.0 }) - c.orbit) * glide(snap, dt, 1.3)
     let swing = c.orbit * (0.98 + 0.24 * sin(g.time * 0.17))
     // The valley has one way down, so there the view may lag behind the turns. On a hill it has to come round.
-    let yaw = r.dir * (if g.hill() { 1.0 } else { mix(0.72, 0.46, show) }) + swing + (if g.hill() { g.lift.look } else { 0.0 })
+    let yaw = r.dir * (if g.hill() { 1.0 } else { mix(0.72, 0.46, show) }) + swing + chair * g.lift.look
     // On a narrow screen, look through the turn. At 42 metres both
     // lines should be visible, even as the rider changes sides.
     let heading = r.dir
@@ -177,7 +178,7 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
     }
     let (angle, rail, rise) = g.rail_view(mut c, want, far)
     // Keep the vertical spring independent of side to side movement.
-    angle.y = if g.mode == TITLE || g.hill() { 0.0 } else { c.back.y }
+    angle.y = if g.mode == TITLE { 0.0 } else if g.hill() { c.back.y * chair } else { c.back.y }
     c.back = c.back.mix(angle, glide(snap, dt, 5.0))
 
     let p = v3(r.p.x + c.back.x, 0.0, r.p.z + c.back.z)
@@ -194,7 +195,7 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
     c.ridge += (ridge - c.ridge) * glide(snap, dt, if ridge > c.ridge { 8.0 } else { 3.2 })
     high += c.ridge
     // On a chair the ground is far below, so the view keeps to the chair: over its back, looking on past the rider.
-    if g.hill() && g.chair() >= 0.0 { high = c.y + 2.5 }
+    if g.hill() && g.lift.ride >= 0.0 { high = mix(high, c.y + 1.68, chair) }
     c.back.y += (high - c.y - c.back.y) * glide(snap, dt, 7.0)
     p.y = max(c.y + c.back.y, ground + 0.75)
 
@@ -215,6 +216,7 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
         look = look.madd(across, -0.84 * far * c.tall * aspect * ramp(1.0, 1.5, aspect))
     }
     look.y -= 2.15 * rail + 1.80 * rise + 0.4 * c.ridge
+    if chair > 0.0 { look = look.mix(v3(0.0, 0.69, 0.0), chair) }
     c.aim = c.aim.mix(look, glide(snap, dt, if g.mode == OVER { 3.2 } else { 6.5 }))
     let aim = c.aim
     // Letting go of the carving view all at once would be a cut.

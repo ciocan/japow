@@ -1,7 +1,7 @@
 // Compare the measured cable with the snow on the passenger side.
 // A chair must not lift the rider a metre in the first tick.
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { BOARD_M, OFF_M, CHAIR_CM, CABIN_CM } from '../src/engine/layout.gen'
+import { U, BOARD_M, OFF_M, CHAIR_CM, CABIN_CM } from '../src/engine/layout.gen'
 import { CABIN, heightAt } from '../src/engine/resort'
 import { mountain, rusutsu, toward } from './hill'
 
@@ -83,6 +83,34 @@ for (const hill of [rusutsu, await mountain('hirafu')]) {
         expect(Math.abs(p.top - height)).toBeLessThan(0.005)
         expect(Math.abs(p.ground - heightAt(resort, p.x, p.z))).toBeLessThan(0.01)
       }
+    })
+    test('resumes with the camera on the new chair', () => {
+      const [x, z] = beside(-2)
+      g.startHill(x, z, angle)
+      g.setLifts(0, true)
+      const steer = toward(...beside(24))
+      const advance = () => {
+        g.fillHill()
+        g.frame(1 / 60, 0, 0, 0, 390 / 844, 300, 1)
+      }
+      for (let i = 0; i < 2400 && (i === 0 || g.hud.chair < 0); i++) {
+        const [turn, brake] = steer(g.hud)
+        g.fillHill()
+        g.frame(1 / 60, turn, brake ? 2 : 0, 0, 390 / 844, 300, 1)
+      }
+      expect(g.hud.lift).toBe(resort.lifts.indexOf(lift))
+      const u = g.uni
+      const gap = () => Math.hypot(u[U.eye] + u[U.org] - g.hud.x, u[U.eye + 2] + u[U.org + 2] - g.hud.z)
+      // On return from a pause the shared clock chooses another
+      // chair. A short change can take it into the previous camera.
+      for (let i = 0; i < 120; i++) advance()
+      const now = u[U.misc + 3]
+      g.setLifts((now - 0.44 * lift.every) * 1000, true)
+      advance()
+      expect(gap()).toBeGreaterThan(3.2)
+      expect(gap()).toBeLessThan(5.8)
+      for (let i = 0; i < 120; i++) advance()
+      expect(gap()).toBeGreaterThan(3.2)
     })
     test('leaves no step between the platform and the chair', () => {
       const [x, z] = beside(-2)

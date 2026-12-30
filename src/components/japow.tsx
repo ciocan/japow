@@ -223,7 +223,7 @@ export function Japow({ real }: { real?: Place }) {
           id="skip"
           type="button"
           onClick={() => controls.current?.skipLift()}
-          className={`${SMALL} absolute bottom-[calc(var(--bottom)+24px)] left-1/2 hidden -translate-x-1/2 group-data-chair/app:group-data-[screen=riding]/app:block short:bottom-[calc(var(--bottom)+62px)]`}
+          className={`${SMALL} absolute bottom-[calc(var(--bottom)+12px)] left-1/2 hidden min-h-11 -translate-x-1/2 group-data-chair/app:group-data-[screen=riding]/app:block short:bottom-(--bottom) short:min-[740px]:left-[32%]`}
         >
           Skip to the top
           <span className="ml-2 opacity-60 group-data-touched/app:hidden pointer-coarse:hidden">Enter</span>

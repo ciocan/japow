@@ -148,6 +148,15 @@ async (page) => {
           return skip.height > 0 && speed.height > 0 && (skip.bottom <= speed.top || speed.bottom <= skip.top)
         })
         if (!clear) problems.push('lift button covers speed at ' + name + ' ' + width)
+        const thumb = await page.evaluate(() => {
+          const box = document.querySelector('#skip').getBoundingClientRect()
+          if (box.height < 44 || box.bottom > innerHeight || box.left < 0 || box.right > innerWidth) return false
+          return [...document.querySelectorAll('#pads>div')].every((pad) => {
+            const b = pad.getBoundingClientRect()
+            return !b.width || box.right <= b.left || box.left >= b.right || box.bottom <= b.top || box.top >= b.bottom
+          })
+        })
+        if (!thumb) problems.push('lift button too small or on a thumb at ' + name + ' ' + width)
         await check(name + '-chair')
         await page.click('#skip')
         await page.evaluate(() => {

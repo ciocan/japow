@@ -136,6 +136,7 @@ pub fn hill_clock(mut g: Game, unix: f64, jump: u32) {
     let beat = g.lift.all[g.lift.at].beat(g.lift.clock)
     g.lift.beats = max(floor((g.lift.ride - beat) / every + 0.5), 0.0)
     g.lift.ride = beat + g.lift.beats * every
+    g.move_chair()
 }
 
 /// Go straight to the top station.
@@ -149,6 +150,11 @@ pub fn hill_skip(mut g: Game) {
     let count = floor(left / every)
     g.lift.beats += count
     g.lift.ride += count * every
+    g.move_chair()
+}
+
+// After a pause the same view could be inside the next chair.
+priv fn Game.move_chair(mut g: Game) {
     // Move before the page asks for the next window of snow. On
     // a downhill trip the old window can be 25 m above this chair.
     let at = g.lift.at
@@ -156,6 +162,7 @@ pub fn hill_skip(mut g: Game) {
     let (p, _) = g.lift.all[at].place(gone)
     g.r.p = v3(p.x, p.y - g.lift.all[at].drop(), p.z)
     g.old = g.r.p
+    g.lift.look = g.lift.all[at].view_from(gone, g.steer)
     g.cam.aspect = 0.0
 }
 
@@ -174,6 +181,21 @@ priv fn Game.waits(g: Game, r: Rider) -> u64 {
         if sin(r.dir) * on.x - cos(r.dir) * on.z >= 0.5 { return k }
     }
     LIFTS
+}
+
+// Look in from outside the cable, away from towers and returning
+// chairs. Leave 5 m for the camera beyond the longest station (47 m).
+priv fn Cable.view_from(l: Cable, gone: f32, steer: f32) -> f32 {
+    let open = ramp(53.0, 73.0, min(gone, l.long() - gone))
+    -sign(l.gauge) * mix(0.55, 1.94, open) + steer * mix(0.12, 1.60, open)
+}
+
+/// Let the camera follow the rider on and off the bench.
+pub fn Lift.seated(l: Lift) -> f32 {
+    if l.ride < 0.0 || l.count == 0 { return 0.0 }
+    let from = l.ride - BOARD_M / l.all[l.at].creep
+    let left = l.all[l.at].takes() - OFF_M / l.all[l.at].creep - l.ride
+    ramp(0.0, 1.90, min(from, left))
 }
 
 /// Run the lifts for one step. Returns whether the rider is on one, and then nothing else moves them.
@@ -206,7 +228,9 @@ pub fn Game.take_lift(mut g: Game, mut r: Rider, dt: f32) -> bool {
         let ahead = off.dot(on)
         let aside = off.dot(v3(-on.z, 0.0, on.x))
         // Stand there until the next chair comes round.
-        let hold = ease(9.0, dt)
+        // Slide the last two metres at a walking pace. Pulling
+        // all the way in at once used to drag the camera at 10 m/s.
+        let hold = min(ease(6.0, dt), 2.45 * dt / max(0.01, sqrt(ahead * ahead + aside * aside)))
         r.p.x -= on.x * ahead * hold - on.z * aside * hold
         r.p.z -= on.z * ahead * hold + on.x * aside * hold
         r.p.y = g.ground.height(g.seed, r.p.x, r.p.z)
@@ -253,8 +277,8 @@ pub fn Game.take_lift(mut g: Game, mut r: Rider, dt: f32) -> bool {
     r.push = G
     r.hand = 0.0
     r.laid = 0.0
-    // Seen from behind and to one side, so that the back of the chair is not in the way. The thumb looks around.
-    g.lift.look += (1.4 + g.steer * 1.9 - g.lift.look) * ease(3.0, dt)
+    let angle = g.lift.all[at].view_from(gone, g.steer)
+    g.lift.look += clamp(angle - g.lift.look, -0.5, 0.5) * ease(2.0, dt)
     if g.lift.ride >= g.lift.all[at].takes() - OFF_M / g.lift.all[at].creep {
         // Up, and straight on, out of the way of the next ones.
         g.lift.ride = -1.0

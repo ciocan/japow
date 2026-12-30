@@ -182,6 +182,7 @@ Tests that need long rides use `PRACTICE` mode, where fences do not stop the rid
 - `tests/sound.test.ts` compares the valley reverb with its original envelope at three sample rates.
 - `tests/replay.test.ts` plays 32 runs the way the page does, by thumb and by keys at four frame rates. It fails if riding a recording again gives another score.
 - `tests/platform.test.ts` measures the step onto and off each lift, the bends at the ends, the clearance of each side and the height of the wheels on every tower. It checks a transfer after the gondola and a ride past the same queue.
+- `bun tools/browser/lift-views.ts` follows every lift at five sizes. It checks both tips, the helmet, the height of the camera and how fast the view turns and moves. It rides all the way at 30 Hz and skips at 60 and 120 Hz.
 - `tests/resort.test.ts` checks the map of the real mountain against published figures, then rides it: braking on the steep, skating on the flat, the edge of the map and the lift. It skips itself without the map.
 - `tests/wire.test.ts` reads every example out of `live/PROTOCOL.md`. It fails if the page and the live server no longer speak the same language.
 - `tests/live.test.ts` runs the connection with a made-up socket and clock: every way it can end, the pings, the pauses and the server's time.
