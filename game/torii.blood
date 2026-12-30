@@ -9,6 +9,11 @@ const FOLD: f32 = 12.0
 const TABLET: f32 = 13.0
 const VERMILION: V3 = V3 { x: 0.69, y: 0.047, z: 0.013 }
 
+// The same positions light the ground.
+const HANG_X: f32 = 1.987
+const HANG_Y: f32 = 3.424
+const HANG_Z: f32 = 0.106
+
 /// A gate 5.2 metres between the centres of the posts.
 priv fn torii() -> Mesh {
     let m = Mesh.new()
@@ -32,7 +37,7 @@ priv fn torii() -> Mesh {
     m.slab(v3(0.0,4.58,0.187),v3(0.309,0.553,0.110),INK,TABLET)
     m.lintel()
     m.rope()
-    for x in [-1.987f32, 1.987] { m.chochin(x) }
+    for x in [-HANG_X, HANG_X] { m.chochin(x) }
     m
 }
 
@@ -108,7 +113,7 @@ priv fn Mesh.rope(mut m: Mesh) {
 
 /// A ribbed paper lantern hung from the crosspiece.
 priv fn Mesh.chochin(mut m: Mesh, x: f32) {
-    let o = v3(x,3.424,0.106)
+    let o = v3(x,HANG_Y,HANG_Z)
     m.tube([o.madd(UP,0.235),o.madd(UP,0.419)],[0.012,0.012],4,INK,MATTE,false)
     m.slab(o.madd(UP,0.231),v3(0.110,0.028,0.104),INK,GLOSS)
     m.slab(o.madd(UP,-0.231),v3(0.110,0.028,0.104),INK,GLOSS)

@@ -1,0 +1,86 @@
+namespace japow
+
+priv fn lamp_field(kind: u32, at: V3, scale: f32, k: i32) -> Grove {
+    let grove = Grove { n: [0; 32], key: [-99; 32], all: [Prop.default(); 3584] }
+    let slot = ring(k)
+    grove.key[slot] = k
+    grove.n[slot] = 1
+    grove.all[slot*PER] = Prop { kind, p: at, s: -at.z, scale, ..Prop.default() }
+    grove
+}
+
+test "two gate lamps share a wide pool with no hot spot in the middle" {
+    for scale in [0.86f32,1.0,1.49,2.1] {
+        let a = lamp_field(TORII,v3(0.0,0.0,-32.0),scale,2)
+        let z = -32.0 + 0.106*scale
+        let mid = glow_on(a,2,v3(0.0,0.0,z))
+        let left = glow_on(a,2,v3(-1.987*scale,0.0,z))
+        let right = glow_on(a,2,v3(1.987*scale,0.0,z))
+        assert left > 0.08 && left < 0.60
+        assert abs(right-left) < 0.0001
+        assert mid > 0.86*left && mid < 1.13*left
+        let past = glow_on(a,2,v3(0.0,0.0,z-3.424*scale))
+        assert past > 0.19*mid && past < 0.51*mid
+        assert glow_on(a,2,v3(0.0,0.0,z-29.0)) == 0.0
+    }
+}
+
+test "the lantern base shades the snow and the light fades with distance" {
+    let a = lamp_field(LANTERN,v3(0.0,0.0,-6.0),1.0,0)
+    let side = glow_on(a,0,v3(0.88,0.0,-6.0))
+    let centre = glow_on(a,0,v3(0.0,0.0,-6.0))
+    assert side > 0.42 && side < 1.0
+    assert centre < side*0.52
+    assert glow_on(a,0,v3(3.8,0.0,-6.0)) < side*0.1
+}
+
+test "a floodlight reaches past the next strip and loses no light at the seam" {
+    let a = lamp_field(FLOOD,v3(0.0,0.0,-33.0),1.0,2)
+    let last = glow_on(a,0,v3(0.0,0.0,-15.99))
+    let first = glow_on(a,1,v3(0.0,0.0,-16.01))
+    assert last < -0.02
+    assert abs(first-last) < 0.005
+    assert glow_on(a,0,v3(0.0,0.0,-1.0)) == 0.0
+}
+
+test "a row of lamps gives the same light at a grid point and on the frame" {
+    let g = Ground {
+        grade: Grade.default(), rails: false, next: 0, probe: [0.0;567], sun: [0.0;189], ao: [0.0;189], glow: [0.0;189], groom: [0.0;567],
+        nodes: [Node.default();164864], hill: Hill.default(),
+    }
+    let grove = lamp_field(TORII,v3(2.0,2.4,-30.0),1.2,1)
+    for k in 0..5i32 {
+        if k == 1 { continue }
+        let slot = ring(k)
+        grove.key[slot] = k
+        grove.n[slot] = 2
+        let z = -STRIP_M*k.to_f32()-0.52
+        for j in 0..2u64 {
+            let at = v3((j.to_f32()*2.0-1.0)*12.0,0.0,z)
+            let kind = if j == 0 { LANTERN } else if k == 2 { FLOOD } else { HUT }
+            grove.all[slot*PER+j] = Prop { kind, p:at, scale:0.97, s: -z, ..Prop.default() }
+        }
+    }
+    let stage = Vec.filled(STRIP_FLOATS*2,0.0f32)
+    g.reset(77,0)
+    let cold: u32 = 0
+    let warm: u32 = 0
+    for row in 0..155i32 {
+        let s = row.to_f32()*CELL
+        let k = row / CELLS
+        let cx = valley(s)
+        let first = probe_at(row)
+        for i in 0..COLS { g.probe[first+i] = 0.21*column(i) + cos(s*0.47) }
+        g.build(mut grove,mut stage,77,5,1)
+        let half: u64 = if k%2 == 0 { 0 } else { STRIP_FLOATS }
+        let line = (row-k*CELLS).to_u64()
+        for i in WING..WING+INNER {
+            let at = v3(cx+column(i),g.probe[first+i],-s)
+            let sample = glow_on(grove,k,at)
+            if sample < -0.02 { cold += 1 }
+            if sample > 0.02 { warm += 1 }
+            assert abs(stage[half+(line*COLS+i)*VERT+8]-sample) < 0.00001
+        }
+    }
+    assert warm > 500 && cold > 500
+}

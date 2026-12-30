@@ -146,31 +146,60 @@ pub fn Ground.reset(mut g: Ground, seed: i32, first: i32, rails: bool = false) {
 
 priv fn shines(kind: u32) -> bool { (kind >= TORII && kind <= HUT) || kind == FLOOD }
 
-/// Lantern light reaching (x, z) from the props of strips k-1..k+1. Where floodlights are stronger
-/// the result is negative, which the shaders read as white light instead of orange.
-priv fn glow_on(grove: Grove, k: i32, x: f32, z: f32) -> f32 {
-    let sum: f32 = 0.0
+// The source covers a small area. Soften the nearest samples and
+// let both distance and the angle to the snow weaken the light.
+priv fn lamp_fall(d2: f32, h: f32, drop: f32) -> f32 {
+    let high = max(h+drop,0.0)
+    let spread = h*h
+    let ratio = min(1.25,spread/(0.18*spread+0.82*(d2+high*high)))
+    ratio*sqrt(ratio)
+}
+
+priv fn pool(p: Prop, dx: f32, dz: f32, drop: f32) -> f32 {
+    let d2 = dx*dx + dz*dz
+    if p.kind == TORII {
+        // Both lanterns hang on the uphill side of the beam.
+        if d2 >= 256.0 { return 0.0 }
+        let arm = HANG_X*p.scale
+        let z = dz + HANG_Z*p.scale
+        let h = HANG_Y*p.scale
+        let side = lamp_fall((dx+arm)*(dx+arm)+z*z,h,drop) + lamp_fall((dx-arm)*(dx-arm)+z*z,h,drop)
+        return 0.209*side*(1.0-ramp(100.0,256.0,d2))
+    }
+    if p.kind == LANTERN {
+        // The plinth and the sill shade the base.
+        if d2 >= 144.0 { return 0.0 }
+        let sill = 0.16 + 0.84*ramp(0.13,0.68,d2/(p.scale*p.scale))
+        return 1.24*sill*lamp_fall(d2,1.24*p.scale,drop)*(1.0-ramp(64.0,144.0,d2))
+    }
+    if p.kind == HUT {
+        return 2.4 * max(0.0,1.0-d2/200.0) / (14.0+d2*0.42)
+    }
+    // Floodlights throw their light across the run.
+    let across = dx*dx*0.36 + dz*dz
+    34.0*max(0.0,1.0-across/570.0)/(48.0+across*0.42)
+}
+
+priv fn brighter(warm: f32, flood: f32) -> f32 {
+    if flood > warm { -min(flood,2.0) } else { min(warm,2.0) }
+}
+
+/// Light at the foot of a prop. A negative value means that a
+/// white floodlight is stronger than the light from the lanterns.
+priv fn glow_on(grove: Grove, k: i32, at: V3) -> f32 {
+    let warm: f32 = 0.0
     let flood: f32 = 0.0
-    for d in -1i32..2 {
-        let slot = ring(k + d)
+    for d in -2i32..3 {
+        let slot = ring(k+d)
+        if grove.key[slot] != k+d { continue }
         for i in 0..grove.n[slot].to_u64() {
-            let p = grove.all[slot * PER + i]
-            if shines(p.kind) {
-                let dx = p.p.x - x
-                let dz = p.p.z - z
-                // Floodlights throw their light across the run.
-                let d2 = dx * dx * (if p.kind == FLOOD { 0.36 } else { 1.0 }) + dz * dz
-                let reach: f32 = if p.kind == FLOOD { 570.0 } else { 200.0 }
-                if d2 < reach {
-                    let power: f32 = if p.kind == HUT { 2.4 } else if p.kind == FLOOD { 34.0 } else if p.kind == TORII { 0.8 } else { 1.0 }
-                    let core: f32 = if p.kind == HUT { 14.0 } else if p.kind == FLOOD { 48.0 } else { 0.5 }
-                    let got = power * (1.0 - d2 / reach) / (core + d2 * 0.42)
-                    if p.kind == FLOOD { flood += got } else { sum += got }
-                }
-            }
+            let p = grove.all[slot*PER+i]
+            if !shines(p.kind) { continue }
+            let got = pool(p,p.p.x-at.x,p.p.z-at.z,p.p.y-at.y)
+            if p.kind == FLOOD { flood += got } else { warm += got }
         }
     }
-    if flood > sum { -min(flood, 2.0) } else { min(sum, 2.0) }
+    brighter(warm,flood)
 }
 
 /// Shadows, contact shade and lantern pools for one row, from every tree that can reach it.
@@ -190,12 +219,33 @@ priv fn Ground.light(mut g: Ground, grove: Grove, seed: i32, row: i32) {
     let fall = max(sky.dir.y / flat + 0.38 * dz, 0.16)
     let k = floor(s / STRIP_M).to_i32()
     let lit = false
+    let flood = [0.0f32;189]
     for step in -2i32..3 {
         let slot = ring(k + step)
         if grove.key[slot] != k + step { continue }
         for n in 0..grove.n[slot].to_u64() {
             let p = grove.all[slot * PER + n]
-            if shines(p.kind) { lit = true }
+            if shines(p.kind) {
+                // Add one source to the span it can reach. Looking up
+                // all the lamps for each of the 161 columns costs more.
+                let lamp_z = p.p.z-z
+                let white = p.kind == FLOOD
+                let reach = if white { 570.0f32 } else { 256.0f32 }
+                let room = reach-lamp_z*lamp_z
+                if room <= 0.0 { continue }
+                let spread = sqrt(room/(if white { 0.36f32 } else { 1.0f32 }))
+                let centre = p.p.x-cx
+                let lo = column_near(centre-spread)
+                let from = if lo > WING { lo } else { WING }
+                let to = min_u64(column_near(centre+spread)+2,WING+INNER)
+                let here = probe_at(row)
+                for i in from..to {
+                    let got = pool(p,p.p.x-(cx+column(i)),lamp_z,p.p.y-g.probe[here+i])
+                    if white { flood[i] += got } else { g.glow[i] += got }
+                }
+                lit = true
+                continue
+            }
             if p.kind != FIR && p.kind != BIRCH && p.kind != GHOST { continue }
             let tall = if p.kind == FIR { 9.0 * p.scale } else if p.kind == GHOST { 6.2 * p.scale } else { 7.5 * p.scale }
             let wide = if p.kind == FIR { 1.9 * p.scale } else if p.kind == GHOST { 1.7 * p.scale } else { 1.3 * p.scale }
@@ -223,7 +273,7 @@ priv fn Ground.light(mut g: Ground, grove: Grove, seed: i32, row: i32) {
         }
     }
     if lit {
-        for i in WING..WING + INNER { g.glow[i] = glow_on(grove, k, cx + column(i), z) }
+        for i in WING..WING + INNER { g.glow[i] = brighter(g.glow[i],flood[i]) }
     }
 }
 
@@ -260,8 +310,11 @@ pub fn Ground.build(mut g: Ground, mut grove: Grove, mut stage: [f32], seed: i32
             let slot = ring(k - 1)
             if grove.key[slot] == k - 1 {
                 for i in 0..grove.n[slot].to_u64() {
-                    let p = grove.all[slot * PER + i].p
-                    grove.all[slot * PER + i].glow = glow_on(grove, k - 1, p.x, p.z)
+                    let p = grove.all[slot*PER+i]
+                    // The gate and lantern shade their own stone and wood in the shader.
+                    let light = if p.kind == TORII { 1.6f32 } else if p.kind == LANTERN { 2.0f32 }
+                        else { glow_on(grove,k-1,p.p) }
+                    grove.all[slot*PER+i].glow = light
                 }
             }
             return k - 1
