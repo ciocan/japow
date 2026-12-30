@@ -119,6 +119,25 @@ async (page) => {
       if (!samples.some((s) => s.hold === command) || samples.some((s) => s.air > 0 || s.flags))
         problems.push(end + ' input')
     }
+    for (const end of ['Nollie', 'Ollie']) {
+      await start()
+      if (end === 'Nollie') {
+        await touch(1, l, y)
+        await touch(1, l, y - 55)
+      } else await page.keyboard.down('ArrowDown')
+      await page.waitForFunction(() => window.japow.game.hud.press > 0.96, null, { timeout: 2000 })
+      if (end === 'Nollie') {
+        await touch(2, r, y)
+        await up(2)
+      } else await page.keyboard.press('Space')
+      await air()
+      await shot(end.toLowerCase())
+      const text = await page.locator('#run-calls').textContent()
+      if (!text.includes(end)) problems.push(end + ' not called')
+      if (end === 'Nollie') await up(1)
+      else await page.keyboard.up('ArrowDown')
+      await watch(1, end, (s) => s.flags === 1 && s.hold === (end === 'Nollie' ? 3 : 2) && !s.air)
+    }
     await start()
     await page.keyboard.press('Space')
     await air()

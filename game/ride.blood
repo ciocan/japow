@@ -33,7 +33,7 @@ pub fn Game.ride(mut g: Game, mut px: [f32], dt: f32) {
     r.clear = max(r.clear - dt, 0.0)
     // A missed landing still has to release the last airborne pose.
     if g.training && g.dyn.settle > 0.0 {
-        g.dyn.settle *= std.f32.exp(-14.0*dt)
+        g.dyn.settle *= std.f32.exp(-10.0*dt)
         if g.dyn.settle < 0.001 { g.dyn.settle = 0.0 }
     }
     if g.training && (r.grind > 0.0 || r.tumble > 0.0) { g.drop_edge() }
@@ -596,7 +596,8 @@ priv fn Game.link(mut g: Game, mut r: Rider, dt: f32) {
 /// Score a press or butter as the board comes back down.
 priv fn Game.end_press(mut g: Game, mut r: Rider) {
     let half = floor(abs(r.twirl) / PI + 0.35)
-    if !g.hill() && (half >= 1.0 || r.pressed > 0.7) {
+    let jump = g.training && g.run() && (g.jump > 0.0 || r.kick > 0.0 || r.since < 0.0)
+    if !g.hill() && (half >= 1.0 || (!jump && r.pressed > 0.7)) {
         let got = g.trick(half * 65.0 + min(r.pressed, 4.0) * 45.0)
         g.tell(BUTTER, if r.twirl < 0.0 { -half } else { half }, if r.nose_load { -r.pressed } else { r.pressed }, got)
     }

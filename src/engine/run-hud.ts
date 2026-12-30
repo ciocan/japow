@@ -86,6 +86,9 @@ export class RunHud {
 
   event([code, a, b, points]: GameEvent) {
     switch (code) {
+      case E.pop:
+        if (a) this.call(a > 0 ? 'Nollie' : 'Ollie')
+        break
       case E.trick:
         this.call(nameTrick(a, b), points)
         replay(this.tally)

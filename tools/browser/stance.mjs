@@ -2,7 +2,7 @@
 async (page) => {
   const { readFile, mkdir, writeFile } = await import('node:fs/promises')
   const { hz, captures } = JSON.parse(await readFile('../joints/poses.json', 'utf8'))
-  if (hz !== 120 || captures.length !== 20) throw Error('Run joints.ts first')
+  if (hz !== 120 || captures.length !== 26) throw Error('Run joints.ts first')
   const problems = [],
     checked = [],
     report = []
@@ -14,6 +14,20 @@ async (page) => {
   await page.goto('http://localhost:4173/?edge=run')
   await page.waitForFunction(() => window.japow, null, { polling: 100, timeout: 15000 })
   const frames = {
+    nollie: [
+      ['extend', 0],
+      ['air', 2],
+      ['top', 0],
+      ['land', 5],
+    ],
+    ollie: [
+      ['air', 2],
+      ['top', 0],
+    ],
+    hop: [['top', 0]],
+    late: [['top', 0]],
+    early: [['extend', 0]],
+    nudge: [['extend', 0]],
     nose: [['nose', 19]],
     tail: [['tail', 19]],
     transfer: [

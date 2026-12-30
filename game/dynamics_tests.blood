@@ -1,7 +1,7 @@
 namespace japow
 
 priv fn energy(r: Rider, d: Dynamics) -> f32 {
-    0.5 * r.v.dot(r.v) + G*r.p.y + d.stored + d.wind + d.snow + d.impact + d.damper + d.brake - d.work
+    0.5 * r.v.dot(r.v) + G*r.p.y + d.stored + d.coiled + d.wind + d.snow + d.impact + d.damper + d.brake - d.work
 }
 
 test "glide at rest, near rest and on a constant incline" {
@@ -211,5 +211,43 @@ test "a rut, a change in snow, a landing and braking never create speed" {
         assert abs(r.v.z) < 0.00001
         assert d.impact > 0.0 && d.damper > 0.0 && d.wind > 0.0
         if speed > 3.0 { assert d.snow > 0.0 && d.brake > 0.0 }
+    }
+}
+
+test "either end returns at most the energy in the press and only once" {
+    for s in [-1.0f32,1.0] {
+        let c = Contact.flat()
+        let p = c.pressure(G, s*STANCE, 1.0)
+        let r = Rider { press: 1.0, pressed: 0.75, nose_load: s>0.0, ..Rider.default() }
+        let d = Dynamics { normal: G, spring_end: s, ..Dynamics.default() }
+        for _ in 0..120u32 { d.preload(p,r) }
+        let limit = 0.5*G*(END_RUN-STANCE)*sin(PRESS_BEND)
+        assert abs(d.work-limit)<0.00001
+        assert d.damper==0.0
+        let lift = d
+        let speed = lift.unwind(p, 2.4)
+        assert abs(0.5*(speed*speed-2.4*2.4)-limit)<0.00001
+        assert lift.coiled==0.0 && lift.unwind(p,speed)==speed
+        assert abs(lift.rebound-limit)<0.00001
+
+        let light = d
+        light.normal = 0.0
+        assert light.unwind(p,2.4)==2.4
+        light.unload()
+        assert light.coiled==0.0 && abs(light.damper-limit)<0.00001
+        let other = d
+        assert other.unwind(c.pressure(G,-s*STANCE,1.0),2.4)==2.4
+        assert other.rebound==0.0
+
+        r.pressed = 0.0
+        r.press = 0.3
+        d.preload(p,r)
+        r.press = 1.0
+        let left = d.coiled
+        d.preload(p,r)
+        assert d.coiled==left && abs(d.work-d.damper-left)<0.00001
+        r.press = 0.0
+        d.preload(p,r)
+        assert d.coiled==0.0 && abs(d.damper-limit)<0.00001
     }
 }

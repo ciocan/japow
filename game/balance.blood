@@ -59,7 +59,9 @@ pub fn Game.balance_pose(g: Game, mut p: Pose) {
         if extend > 0.0 { p.reach(c.sub(p.mass(r.p)).mul(1.23*extend)) }
         p.translate(c.sub(p.mass(r.p)))
     } else if g.dyn.settle > 0.001 {
-        let t = g.dyn.settle
+        // Ease into the recovery. Starting the exponential at its full
+        // speed snapped the knee after a press on a single foot.
+        let t = ramp(0.0,1.0,g.dyn.settle)
         let shift = g.dyn.foot.sub(p.o.sub(r.p)).mul(t)
         p.translate(shift)
         p.reach(g.dyn.seat.sub(p.hips.sub(r.p)).mul(t))

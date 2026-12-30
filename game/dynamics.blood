@@ -23,6 +23,9 @@ pub struct Dynamics {
     lateral: f32
     compression: f32
     stored: f32           // recoverable energy in the board and snow
+    coiled: f32          // work still held in the loaded end of a press
+    rebound: f32         // total returned to jumps, already in the velocity
+    spring_end: f32      // binding loaded when the rider began to extend
     damper: f32
     wind: f32
     snow: f32
@@ -62,8 +65,37 @@ priv fn travel(mut r: Rider, before: V3, after: V3, dt: f32) {
 }
 
 pub fn Dynamics.unload(mut d: Dynamics) {
-    d.damper += d.stored
+    d.damper += d.stored + d.coiled
     d.stored = 0.0
+    d.coiled = 0.0
+    d.spring_end = 0.0
+}
+
+// A bend stores half the force difference at the bindings times the
+// travel at the running end. Only a press can wind it up. Easing off
+// without jumping lets the snow absorb the work.
+pub fn Dynamics.preload(mut d: Dynamics, p: Pressure, r: Rider) {
+    if r.press <= 0.0 && d.coiled == 0.0 { return }
+    let travel = (END_RUN-STANCE)*sin(PRESS_BEND*r.press)
+    let force = clamp((p.front-p.rear)*r.loaded_end(),0.0,G)
+    let held = 0.5*force*travel
+    if r.kick > 0.0 || r.pressed <= 0.0 { held = min(held,d.coiled) }
+    d.work += max(0.0,held-d.coiled)
+    d.damper += max(0.0,d.coiled-held)
+    d.coiled = held
+}
+
+// Return at most what was stored. The board must still be pushing
+// against the snow under the same boot at the end of the extension.
+pub fn Dynamics.unwind(mut d: Dynamics, p: Pressure, speed: f32) -> f32 {
+    if d.spring_end == 0.0 || d.coiled <= 0.0 || speed <= 0.0 || d.normal <= 0.0 || d.spring_end*p.centre < 0.70*STANCE {
+        d.spring_end = 0.0
+        return speed
+    }
+    let out = sqrt(speed*speed+2.0*d.coiled)
+    d.rebound += d.coiled
+    d.coiled = 0.0
+    out
 }
 
 // Yield in metres under one gravity. Float increases with speed. Cutting

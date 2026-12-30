@@ -104,3 +104,13 @@ Slide up on the left or hold Up to load the nose. Slide down or hold Down to loa
 Both bindings are 26 cm from the waist. The free half lifts through 0.30 radians at full load. Take its rise out of the relief under the free boot and far end before solving the four reactions. The board bends across the mesh weights between 22 and 74 cm. Its lowest part lies about 12 cm beyond the binding. Use that point to seat the board. Let the legs absorb four fifths of the angle so the weight of the torso balances the lifted leg.
 
 Reconstruct the centre of mass along the tangent from the joints. At steady load it must fall within 2 cm of the loaded binding. On the packed opening the low half can sink as far as twice the static compression, about 4 cm. The free half must clear the snow by at least 4 cm. Measure each in regular and switch, including the command that comes right after a jump.
+
+## Rebound
+
+Hold the press and jump. The nose gives a nollie, the tail an ollie. The jump and flick controls work as before. Let go to level out. A release on the snow without a jump still counts as a press.
+
+The model treats the bend as a spring. The travel is the distance from the binding to the end of the running length, 29.5 cm, times the sine of the bend. The force is the difference between the two boot loads, limited to one gravity. Work by the legs stores half the force times that travel. This gives a ceiling of 0.428 J/kg for the 157 cm board. A press that ends without a jump or loses contact transfers the unused work into damping.
+
+The centre of pressure must travel at least 85% of the way from waist to binding when the legs start extending. At release it must still be at least 70% of the way to that same binding. Allow a small shift as the rider rises. Add the remaining energy once along the snow normal. The readout includes `coiled` in `stored`. The amount already delivered, `rebound`, is part of the rider's motion. Counting it again as work would hide an energy gain.
+
+Compare the same flat hop with both loaded jumps, an early release, a short push and a second tap in the air. Include every step from the approach through landing. Compare peak height and time off the snow at six rates from 30 to 240 Hz. Check the first knee movement after contact at 120 Hz too.

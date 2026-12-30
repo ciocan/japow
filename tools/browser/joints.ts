@@ -64,6 +64,7 @@ function play(name: string, flag: number, lip = false, seed = 4242, drill?: Flat
   start(game, seed, mode)
   const grasp = ['indy', 'mute', 'stalefish', 'melon'].includes(name)
   const moves: number[][] = []
+  const trace = ['frame,metres,air,press,front,rear,normal,coiled,rebound,stored,work,grip,skid,spin,roll']
   tape.reset()
   let last: Record<string, number[]> = {},
     lastRate: Record<string, number[]> = {}
@@ -103,8 +104,28 @@ function play(name: string, flag: number, lip = false, seed = 4242, drill?: Flat
     const m = game.motion(),
       now = game.hud
     if (drill) {
+      trace.push(
+        [
+          i,
+          now.metres,
+          now.air,
+          now.press,
+          m[M.boot_front],
+          m[M.boot_rear],
+          m[M.normal],
+          m[M.coiled],
+          m[M.rebound],
+          m[M.stored],
+          m[M.work],
+          m[M.grip],
+          now.skid,
+          now.spin,
+          m[M.roll],
+        ].join(','),
+      )
+      if (m[M.pop] > 0) marks.extend ??= i
       if (hold >= 2) marks.begin ??= i
-      if (now.press > 0.99) {
+      if (now.press > 0.99 && m[M.normal] > 0) {
         if (m[M.centre] > 0) marks.nose ??= i
         else marks.tail ??= i
       }
@@ -130,6 +151,16 @@ function play(name: string, flag: number, lip = false, seed = 4242, drill?: Flat
       const v = last[part] ? rate(xyz, last[part]) : [0, 0, 0]
       const a = i > 1 ? Math.hypot(...rate(v, lastRate[part])) : 0
       const speed = Math.hypot(...v)
+      if (
+        drill &&
+        (name === 'nollie' || name === 'ollie' || name === 'nudge') &&
+        i === marks.land + 1 &&
+        part.startsWith('knee')
+      ) {
+        // A knee cannot jump a twentieth of a shin in the first
+        // eight milliseconds of loading on a jump of this height.
+        assert(speed < 0.05 * hz * 0.393, name + ' first contact ' + part + ' ' + speed.toFixed(2))
+      }
       next[part] = v
       assert(Number.isFinite(a + speed), name + ' ' + part)
       const best = (peak[part] ??= { v: 0, at: 0, a: 0, when: 0 })
@@ -150,8 +181,10 @@ function play(name: string, flag: number, lip = false, seed = 4242, drill?: Flat
     last = pose
     lastRate = next
   }
-  if (drill) assert(!tape.moves && !game.hud.how)
-  else if (name === 'short' || name === 'wash') assert(marks.up > marks.fall, 'Missing recovery in ' + name)
+  if (drill) {
+    assert(!tape.moves && !game.hud.how)
+    writeFileSync(folder + '/' + name + '-board.csv', trace.join('\n') + '\n')
+  } else if (name === 'short' || name === 'wash') assert(marks.up > marks.fall, 'Missing recovery in ' + name)
   else if (name !== 'turn') assert(marks.land > marks.air, 'Missing landing in ' + name)
   writeFileSync(folder + '/' + name + '.csv', rows.join('\n') + '\n')
   if (grasp) assert(marks.grip > marks.air && marks.grip < marks.land, 'No grip for ' + name)

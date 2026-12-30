@@ -86,6 +86,7 @@ priv fn Game.rolling(mut g: Game, mut r: Rider, patch: Contact, spot: Spot, v: V
     let p = base.pressure(g.dyn.normal,if g.hill() && g.hold > 1.5 { 0.0 } else { balance_along(r) },r.groom)
     g.pressure = p
     g.dyn.flex(p,dt)
+    if g.run() { g.dyn.preload(p,r) }
     g.dyn.arc(p,r,speed,guide,dt)
     let weight = g.dyn.normal
     let trench = mix(0.0014 + 0.030 * min(g.dyn.compression,0.42),0.0040,r.groom)
@@ -119,6 +120,7 @@ priv fn Game.rolling(mut g: Game, mut r: Rider, patch: Contact, spot: Spot, v: V
 // A tap starts an extension. Only a loaded edge can finish it.
 priv fn Game.spring_up(mut g: Game, mut r: Rider, n: V3, dt: f32) {
     if g.jump > 0.0 && r.kick <= 0.0 && r.since >= 0.0 && g.dyn.normal > 0.0 {
+        g.dyn.spring_end = if g.dyn.coiled > 0.0 && g.pressure.centre*r.loaded_end() >= 0.85*STANCE { r.loaded_end() } else { 0.0 }
         r.kick = KICK
         r.crouch = r.squat
         g.jump = 0.0
@@ -131,11 +133,13 @@ priv fn Game.spring_up(mut g: Game, mut r: Rider, n: V3, dt: f32) {
     let speed = if g.run() { 2.3 + 0.5 * sat(r.crouch) } else { 3.9 + 1.5 * sat(r.crouch) + 1.1 * r.press }
     let impulse = max(0.0,speed - max(vn,0.0))
     g.dyn.work += impulse * (vn + 0.5*impulse)
+    let before = g.dyn.rebound
+    if g.dyn.spring_end != 0.0 { impulse = g.dyn.unwind(g.pressure,vn+impulse) - vn }
     r.v = r.v.madd(n,impulse)
     r.off = 1.0
     r.since = -0.12
     r.squat_v -= 3.0
-    g.tell(POP,0.0,0.0,0.0)
+    g.tell(POP,g.dyn.spring_end,g.dyn.rebound-before,0.0)
     g.burst(r.p,v3(r.v.x*0.5,0.5,r.v.z*0.5),if r.groom > 0.5 { 4 } else { 9 },1.6,0.24)
 }
 
