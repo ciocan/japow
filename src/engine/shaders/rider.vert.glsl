@@ -1,6 +1,6 @@
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNorm;
-layout(location = 2) in vec4 aHow;    // piece, open sky, looseness, side or face
+layout(location = 2) in vec4 aHow;    // piece, open sky, looseness or distance from the edge, side or face
 layout(location = 3) in vec3 aBone;
 layout(location = 4) in vec2 aWeight;
 #ifdef OTHER
@@ -34,7 +34,7 @@ void main() {
   float wind = misc.y;
 #endif
   float gust = aHow.z * smoothstep(3.0, 26.0, wind);
-  if (gust > 0.0) {
+  if (gust > 0.0 && aHow.x < 1.5) {
     float t = eye.w;
     float wave = sin(aPos.y * 34.0 + aPos.x * 21.0 + t * 31.0) * 0.6 + sin(aPos.y * 19.0 - aPos.z * 27.0 + t * 47.0 + 1.3) * 0.4;
     p.xyz += aNorm * gust * wave * 0.0075;

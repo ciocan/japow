@@ -2,10 +2,12 @@
 // triangles by cross section against the bottom of each binding in both poses.
 import { expect, test } from 'bun:test'
 import { RIDER_FLOATS } from '../src/engine/module'
+import { simplify } from '../src/engine/simple'
 import { loadGame } from './ride'
 
 const game = await loadGame()
-const { v } = game.body(0)
+const skin = game.body(0)
+const { v } = skin
 const boot: number[] = []
 const ribs = new Map<number, number>()
 for (let i = 0; i < v.length; i += RIDER_FLOATS) {
@@ -51,3 +53,40 @@ for (const angle of [0, -0.062, 0.21, 0.51])
     expect(through).toBeLessThan(0.001)
     expect(contact.map((q) => q.size)).toEqual([4, 4])
   })
+
+// The strips between the top sheet and the base need both their lips even
+// when the simplifier's cells are six times deeper than the board.
+test('the sidewall reaches both edges on every model', () => {
+  let original = 0
+  for (const size of [0, 0.02, 0.04, 0.06]) {
+    const model = size ? simplify(skin.v, skin.ix, size) : skin
+    const { v, ix } = model
+    const faces = [new Set<string>(), new Set<string>()]
+    // The positions must agree after bending too. Include all three bones and the two stored weights.
+    const key = (i: number) => [v[i], v[i + 1], v[i + 2], ...v.subarray(i + 10, i + 15)].join(',')
+    for (let i = 0; i < v.length; i += RIDER_FLOATS) {
+      if (v[i + 6] === 5 && v[i + 9] < 2) faces[v[i + 9]].add(key(i))
+    }
+    let ends = 0,
+      area = 0,
+      detached = 0
+    for (let i = 0; i < ix.length; i += 3) {
+      const a = ix[i] * RIDER_FLOATS,
+        b = ix[i + 1] * RIDER_FLOATS,
+        c = ix[i + 2] * RIDER_FLOATS
+      if (v[a + 6] !== 5 || v[a + 9] < 2) continue
+      if (v[a] === v[b] && v[b] === v[c]) ends++
+      for (const h of [a, b, c]) if (!faces[3 - v[h + 9]]?.has(key(h))) detached++
+      const [x, y, z] = [0, 1, 2].map((k) => v[b + k] - v[a + k])
+      const [u, t, w] = [0, 1, 2].map((k) => v[c + k] - v[a + k])
+      area += Math.hypot(y * w - z * t, z * u - x * w, x * t - y * u) / 2
+    }
+    if (!size) original = area
+    // At least the two straight runs and the thinnest 5 mm of wall.
+    expect(original).toBeGreaterThan(2 * 1.11 * 0.005)
+    // Allow at most a cell at each end of the effective edge.
+    expect(Math.abs(original - area) / original).toBeLessThanOrEqual((2 * size) / 1.11)
+    expect(ends).toBe(4)
+    expect(detached).toBe(0)
+  }
+})

@@ -9,8 +9,19 @@ priv fn model_key(v: [f32], o: u64, size: f64) -> u64 {
     let index: u64 = if a >= b && a >= c { 0 } else if b >= c { 1 } else { 2 }
     let bone = v[o+10+index].to_u64()
     let part = std.f64.floor(v[o+6].to_f64()+0.5).to_u64()
-    let face: u64 = if part == 5 { std.num.min(std.f64.floor(v[o+9].to_f64()+0.5).to_u64(),2) }
+    let face: u64 = if part == 5 { std.f64.floor(v[o+9].to_f64()+0.5).to_u64() }
         else if v[o+9] > 0.0 { 1 } else { 0 }
+    // The top and base are closer than one cell. Keep a separate row for
+    // each lip with the same stations along it as its side of the board.
+    if part == 5 {
+        let x = v[o].to_f64()
+        // The last 5 cm curl round too quickly for the wider cells.
+        let rib = if std.f64.abs(x) > 0.735 {
+            128u64 + (std.f64.floor(x * 120.0) + 128.0).to_u64()
+        } else { (std.f64.floor(x/size+0.5)+64.0).to_u64() }
+        let across = if v[o+2] > 0.0 { 2u64 } else if v[o+2] < 0.0 { 0u64 } else { 1u64 }
+        return (((rib*3+across)*32+bone)*8+part)*4+face
+    }
     let key: u64 = 0
     for i in o..o+3 {
         let cell = std.f64.floor(v[i].to_f64()/size+0.5)+64.0

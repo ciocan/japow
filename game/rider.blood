@@ -442,7 +442,8 @@ priv fn Skin.carve_piece(mut s: Skin, piece: u32, lo: V3, nx: u64, ny: u64, nz: 
 
 pub const BOARD_LONG: f32 = 0.785      // half its length
 const RIBS: u32 = 57             // cross-sections of the board, and points across each
-const ACROSS: u32 = 9
+// A cross section is flat. Only the two edges and the centre need a vertex.
+const ACROSS: u32 = 3
 
 /// Half the width of the board at `x`: a waist of 25 cm that widens to 30 at the feet of its round ends.
 priv fn board_half(x: f32) -> f32 {
@@ -476,12 +477,15 @@ priv fn Skin.snowboard(mut s: Skin) {
             let x = BOARD_LONG * (t * 1.35 - t * t * t * 0.35)
             let half = max(board_half(x), 0.0005)
             let y = board_rise(x)
+            let run = (board_half(min(x + 0.004, BOARD_LONG)) - board_half(max(x - 0.004, -BOARD_LONG))) / 0.008
             let slope = (board_rise(x + 0.005) - board_rise(x - 0.005)) / 0.010
             let thick = mix(0.0115, 0.0050, ramp(0.40, 0.76, abs(x)))
             for j in 0..ACROSS {
-                let w = j.to_f32() / 4.0 - 1.0
+                let w = j.to_f32() - 1.0
                 let n = if top { v3(-slope, 1.0, 0.0) } else { v3(slope, -1.0, 0.0) }
-                s.rider_vertex(v3(x, y - (if top { 0.0 } else { thick }), w * half), n.norm(), P_BOARD, 1.0, 0.0, if top { 1.0 } else { 0.0 }, board_hold(x))
+                // The board needs no flutter. Its place holds metres in from the steel.
+                let inside = (half - abs(w * half)) / sqrt(1.0 + run * run)
+                s.rider_vertex(v3(x, y - (if top { 0.0 } else { thick }), w * half), n.norm(), P_BOARD, 1.0, inside, if top { 1.0 } else { 0.0 }, board_hold(x))
             }
         }
         for i in 0..RIBS - 1 {
@@ -492,6 +496,7 @@ priv fn Skin.snowboard(mut s: Skin) {
         }
     }
     // Sidewalls, with the steel edge along the bottom.
+    let wall = (s.v.len() / RIDER_FLOATS).to_u32()
     for side in 0..2u32 {
         let out: f32 = if side == 0 { 1.0 } else { -1.0 }
         let first = (s.v.len() / RIDER_FLOATS).to_u32()
@@ -512,6 +517,11 @@ priv fn Skin.snowboard(mut s: Skin) {
             if side == 0 { s.quad(a, a + 1, a + 3, a + 2) } else { s.quad(a, a + 2, a + 3, a + 1) }
         }
     }
+    // Close the last millimetre where the two sides meet.
+    let far = wall + RIBS * 2
+    let tip = (RIBS - 1) * 2
+    s.quad(wall, far, far + 1, wall + 1)
+    s.quad(wall + tip, wall + tip + 1, far + tip + 1, far + tip)
 }
 
 /// The whole rider with their board.

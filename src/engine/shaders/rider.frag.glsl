@@ -302,28 +302,42 @@ Skin boot(vec3 p, vec3 m) {
 Skin board(vec3 p, float face) {
   Skin s = Skin(vec3(0.0), 0.22, 0.55, 0.0, 0.0, 0.0);
   float edge = abs(p.z);
+  float inset = vH.z;
+  float footprint = max(fwidth(inset), 0.00001);
+  // Average the strip over the pixel when the edge narrows in the chase view.
+  float lip = clamp((0.0022 - inset) / footprint + 0.5, 0.0, 1.0) * min(1.0, 0.0044 / footprint);
   if (face > 1.5) {
-    float steel = smoothstep(2.70, 2.76, face);
-    s.col = mix(vec3(0.016, 0.018, 0.024), STEEL, steel);
-    s.gloss = mix(0.3, 0.9, steel);
-    s.rough = 0.3;
+    float steel = past(face - 2.76);
+    float core = line(face - 2.38, 0.17) * 0.45;
+    s.col = mix(mix(vec3(0.015, 0.020, 0.031), RUST, core), STEEL, steel);
+    s.gloss = mix(0.18, 0.87, steel);
+    s.rough = mix(0.53, 0.32, steel);
   } else if (face > 0.5) {
     // Waves that fade into deep blue, a red sun under the front foot, and the name by the tail.
     vec2 g = vec2(p.x * 17.0, p.z * 28.0);
+    float span = length(fwidth(g));
     g.x += mod(floor(g.y), 2.0) * 0.5;
     float ring = sin(length(vec2(fract(g.x) - 0.5, fract(g.y))) * 25.0);
     vec3 deep = mix(vec3(0.010, 0.026, 0.082), vec3(0.016, 0.060, 0.150), smoothstep(-0.8, 0.8, p.x));
-    s.col = mix(deep, vec3(0.44, 0.55, 0.66), smoothstep(0.35, 0.65, ring) * (1.0 - smoothstep(-0.05, 0.30, p.x)) * smoothstep(-0.75, -0.30, p.x));
+    s.col = mix(deep, vec3(0.44, 0.55, 0.66), mix(smoothstep(0.35, 0.65, ring), 0.33, smoothstep(0.06, 0.30, span)) * (1.0 - smoothstep(-0.05, 0.30, p.x)) * smoothstep(-0.75, -0.30, p.x));
     s.col = mix(s.col, vec3(0.66, 0.045, 0.018), 1.0 - past(length(p.xz - vec2(0.56, 0.0)) - 0.088));
     s.col = mix(s.col, CREAM, mark(vec2((p.x + 0.72) / 0.24, (0.056 - p.z) / 0.112), WORD) * 0.95);
     s.col = mix(s.col, CREAM * 0.8, line(p.x, 0.0010) * step(edge, 0.09));
+    // A strip of exposed laminate and scuffs where the top sheet meets the wall.
+    s.col = mix(s.col, vec3(0.095, 0.12, 0.16), lip);
+    s.rough += (1.0 - smoothstep(0.0, 0.022, inset)) * 0.15;
   } else {
     s.col = vec3(0.60, 0.050, 0.020);
     s.col = mix(s.col, CREAM, mark(vec2((0.60 - p.x) / 1.20, (0.115 - p.z) / 0.23), WORD));
-    s.rough = 0.30; s.gloss = 0.40;
-    // Hairline scratches from the length of the board.
-    float scratch = texture(uVapour, vec2(p.z * 5.0, p.x * 0.05)).a;
-    s.col *= 0.92 + 0.10 * scratch;
+    // Wax rubbed thin along the steel. The grooves run down the length of the base.
+    float wax = texture(uVapour, vec2(p.z * 6.5, p.x * 0.13)).a;
+    float cut = texture(uVapour, vec2(p.z * 23.0, p.x * 0.21)).r;
+    float worn = (1.0 - smoothstep(0.002, 0.024, inset)) * (0.32 + 0.68 * wax);
+    s.col = mix(s.col * (0.88 + 0.13 * wax + 0.08 * cut), CREAM, 0.19 * worn);
+    s.col = mix(s.col, COAL, line(inset - 0.0033, 0.001) * min(1.0, 0.002 / footprint));
+    s.col = mix(s.col, STEEL, lip);
+    s.gloss = mix(0.40, 0.88, lip);
+    s.rough = 0.31 + 0.14 * worn;
   }
   return s;
 }
@@ -363,7 +377,7 @@ void main() {
   if (dot(n, v) < 0.0) n = normalize(n - 1.02 * dot(n, v) * v);
 
   // Snow sticks to whatever has been near it: boots, bindings, the board, shins, and the backs of the gloves.
-  float cling = piece == 5 ? (vH.w > 0.5 && vH.w < 1.5 ? 0.30 : 0.0) : piece >= 3 ? 0.26 : piece == 1 ? 0.40 * (1.0 - smoothstep(0.12, 0.50, vQ.y)) + 0.10 : piece == 0 ? 0.08 : 0.05;
+  float cling = piece == 5 ? (vH.w > 0.5 && vH.w < 1.5 ? 0.25 : 0.0) : piece >= 3 ? 0.26 : piece == 1 ? 0.40 * (1.0 - smoothstep(0.12, 0.50, vQ.y)) + 0.10 : piece == 0 ? 0.08 : 0.05;
   if (s.mirror > 0.0) cling = 0.0;
   vec4 flake = cloud(vQ, m, 7.3), fine = cloud(vQ, m, 23.0);
   float frost = smoothstep(1.00 - cling, 1.22 - cling, flake.r * 0.44 + fine.r * 0.30 + fine.a * 0.10 + 0.20 * m.y + 0.10);
