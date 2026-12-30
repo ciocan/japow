@@ -175,6 +175,7 @@ pub fn Game.practice_step(mut g: Game, mut r: Rider, spot: Spot, dt: f32, mut px
         g.dyn.foot = previous.o.sub(r.p)
         g.dyn.settle = 1.0
         g.land(mut r,max(0.0,-vn),mut px)
+        if r.rail_metres > 0.0 { g.finish_rail(mut r) }
         g.flight = Flight.default()
         r.spin_v = 0.0
         r.flip_v = 0.0

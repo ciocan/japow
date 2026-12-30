@@ -36,9 +36,9 @@ pub fn Game.ride(mut g: Game, mut px: [f32], dt: f32) {
         g.dyn.settle *= std.f32.exp(-10.0*dt)
         if g.dyn.settle < 0.001 { g.dyn.settle = 0.0 }
     }
-    if g.training && (r.grind > 0.0 || r.tumble > 0.0) { g.drop_edge() }
+    if g.training && r.tumble > 0.0 { g.drop_edge() }
     if r.grind > 0.0 {
-        g.slide(mut r, dt)
+        if g.training { g.slide_rail(mut r, dt) } else { g.slide(mut r, dt) }
         g.r = r
         g.old = r.p
         g.settle(dt)
@@ -641,7 +641,9 @@ priv fn Game.meet_rails(mut g: Game, mut r: Rider, dt: f32) {
         // Anywhere else it has to be above the top.
         let ramp_end = on < 1.2 && up > -0.40 && abs(cross) < 0.36 * pace
         let above = up > -0.12 && abs(cross) < 0.7 * pace
-        if r.clear <= 0.0 && r.tumble <= 0.0 && on < RAIL_M - 1.0 && abs(out) < 0.95 && up < 0.42 && (ramp_end || above)
+        if g.training {
+            if g.try_rail(mut r, k.jib, a, b) { return }
+        } else if r.clear <= 0.0 && r.tumble <= 0.0 && on < RAIL_M - 1.0 && abs(out) < 0.95 && up < 0.42 && (ramp_end || above)
             && r.v.y < r.v.dot(along) * along.y + (if ramp_end { 7.5 } else { 2.6 }) {
             g.lock_on(mut r, k.jib, a, b)
             return
@@ -663,7 +665,7 @@ priv fn Game.meet_rails(mut g: Game, mut r: Rider, dt: f32) {
     }
 }
 
-priv fn Game.lock_on(mut g: Game, mut r: Rider, jib: u32, a: V3, b: V3) {
+pub fn Game.lock_on(mut g: Game, mut r: Rider, jib: u32, a: V3, b: V3) {
     if r.pressed > 0.0 { g.end_press(mut r) }
     r.grind = 0.001
     r.slid = 0.0
@@ -736,7 +738,6 @@ priv fn Game.slide(mut g: Game, mut r: Rider, dt: f32) {
     let got = g.trick(50.0 + metres * 12.0 + r.slid * 160.0)
     g.tell(GRIND, (if r.slid > 0.18 { 1.0 } else { 0.0 }) + 10.0 * r.jib.to_f32(), metres, got)
     r.v.y += if pop { 4.6 } else { 1.3 }
-    if g.training { g.wind_up(r) }
     r.grind = 0.0
     r.clear = 0.5
     // Long enough to be clear of the rail. On the run a trick off its end has to land like any other.
@@ -857,6 +858,7 @@ pub fn Game.wipe_out(mut g: Game, mut r: Rider, keep: f32, how: u32) {
     r.skid = 0.0
     r.loose = 0.0
     r.pace = CRUISE
+    r.rail_metres = 0.0
     g.combo = 0.0
     g.combo_t = 0.0
     g.scatter(lost)

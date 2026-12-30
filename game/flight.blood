@@ -93,6 +93,12 @@ pub fn Flight.launch(mut f: Flight, mut r: Rider, duration: f32) {
     f.tuck = 0.0
 }
 
+// A little momentum coming off a rail does not call for a full tuck.
+pub fn Flight.turning(f: Flight, r: Rider) -> bool {
+    if r.rail_metres > 0.0 && f.turn == 0.0 && f.over == 0.0 { return false }
+    f.pitch != 0.0 || f.yaw != 0.0
+}
+
 // Share the turn between the board, trunk and free arms. These are
 // shares of the open yaw inertia in square metres per kg of rider.
 // The boot centres are 26 cm out. The wrists can be 65 cm out.
@@ -125,7 +131,7 @@ priv fn Flight.counter(mut f: Flight, want: f32, held: f32, left: f32, dt: f32) 
 pub fn Flight.turn_body(mut f: Flight, mut r: Rider, want: f32, held: bool, dt: f32, reach: bool = false) {
     let phase = sat((r.air - 0.5*dt) / max(STEP,f.length))
     let gather = 0.5 - 0.5*cos(TAU*phase)
-    let intent = if f.pitch != 0.0 || f.yaw != 0.0 { 1.0 } else { 0.35 }
+    let intent = if f.turning(r) { 1.0 } else { 0.35 }
     f.tuck = max(gather*intent,r.grab)
     f.spin_i = YAW_I / (1.0 + YAW_GAIN*f.tuck)
     f.flip_i = PITCH_I / (1.0 + PITCH_GAIN*f.tuck)

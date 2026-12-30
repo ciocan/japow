@@ -86,6 +86,11 @@ pub fn Game.go_limp(mut g: Game, was: V3, how: u32) {
             let over = p.m.z.mul(r.flip_v)
             let round = r.up.mul(-r.spin_v)
             v = was.mul(mix(0.45, 1.0, high)).add(over.add(round).cross(arm).mul(0.8)).madd(UP, 0.3)
+        } else if g.training && r.grind > 0.0 {
+            // The feet run off the side with most of their speed.
+            // The upper body tips the other way over the pipe.
+            let toward = sign(r.p.sub(r.rail_a).dot(side))
+            v = was.mul(mix(0.82, 0.93, high)).madd(side, toward * mix(1.6, -0.5, high))
         } else {
             // Whatever it was stops the board and the front of the body first.
             v = was.mul(mix(0.10, 0.62, high)).madd(side, g.wild() * 1.6).madd(UP, 1.2 * (1.0 - high))

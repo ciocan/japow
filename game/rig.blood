@@ -83,6 +83,12 @@ pub fn Game.stance(g: Game) -> Stance {
     let loaded = g.training && r.tumble <= 0.0 && r.grind <= 0.0
     let path = v3(sin(r.dir), 0.0, -cos(r.dir))
     let along = path.madd(r.up, -path.dot(r.up)).norm()
+    if g.training && r.grind > 0.0 {
+        // Both bindings stay flat on the steel, even when the shoulders turn.
+        let nose = rotate(along, r.up, -r.spin)
+        let m = M3 { x: nose, y: r.up, z: nose.cross(r.up) }
+        return Stance { m, o: r.p.madd(r.up, 0.0095), path: along }
+    }
     let shake = chatter(r)
     // Practice solves the edge separately and already includes drift in
     // the heading. The original ride estimates both from the lean.
@@ -234,10 +240,12 @@ priv fn Game.posture(g: Game) -> Pose {
     let japan = if g.training && r.grab_kind == 5 { ramp(0.25,0.95,grab) } else { 0.0 }
     let hook = if r.grab_kind >= 1 && r.grab_kind <= 4 { ramp(0.20,0.94,grab) } else { 0.0 }
     let suspended = g.training && r.air > 0.0 && r.grind == 0.0 && r.tumble <= 0.0
-    let counter = if suspended { g.flight.waist } else { 0.0 }
+    let leaving = if g.training && r.rail_metres > 0.0 { ramp(0.24, 0.0, r.air) } else { 0.0 }
+    let slide = if g.training { clamp(r.spin - r.rail_spin, -1.57, 1.57) * (if r.grind > 0.0 { 1.0 } else { leaving }) } else { 0.0 }
+    let counter = (if suspended { g.flight.waist } else { 0.0 }) + RAIL_TWIST * slide
     let heel_grab = r.grab_kind == 3 || r.grab_kind == 4
     let reach = if r.grab_kind == 1 || r.grab_kind == 3 { -1.0 } else { 1.0 }
-    let rail = sat(r.grind * 6.0)
+    let rail = max(sat(r.grind * 6.0), leaving)
     let change = ramp(1.0, 5.0, abs(r.lean_v)) * ramp(1.12, 0.20, deep) * y.down * (1.0 - r.loose) * (1.0 - rail) * (1.0 - r.press)
     let calm = sin(g.time * 2.1) * 0.012 + sin(g.time * 3.7 + 1.0) * 0.008
 
@@ -257,7 +265,11 @@ priv fn Game.posture(g: Game) -> Pose {
     // Weight moves toward the nose to start a turn and settles back as it ends. Powder is ridden off the back foot.
     let press = if g.hill() { 0.0 } else { r.press }
     let fore = lead * (0.045 * ramp(0.7, 0.2, deep) * sat(abs(y.lead) * 1.5) * y.down - 0.075 * soft + 0.02) + r.loaded_end() * 0.20 * press
-    if g.training && r.tumble <= 0.0 && r.grind == 0.0 { fore = mix(fore,g.dyn.fore,0.78*y.down) }
+    if g.training && r.tumble <= 0.0 {
+        // Keep the seat between the bindings as the board passes
+        // through a right angle. Either end can become the leading one.
+        fore = mix(fore, g.dyn.fore, 0.78 * y.down) * (1.0 - rail)
+    }
     let hips = b.o.madd(line, tall).madd(m.z, across).madd(m.x, fore)
     let spine = line.madd(m.z, 0.06 + 0.42 * low * (1.0 - 0.7 * loft) - 0.34 * toe * deep + 0.18 * heel * deep)
         .madd(r.up, 0.42 * deep * y.down * (1.0 - 0.6 * toe))
@@ -265,7 +277,10 @@ priv fn Game.posture(g: Game) -> Pose {
     spine = spine.madd(m.z, 0.5 * front_flip - 0.30 * back_flip * ramp(0.45, 0.10, turned) + 0.30 * back_flip * ramp(0.2, 0.45, turned))
     // In duck stance the hips and shoulders stay near the line of the board, a little open to the nose.
     let ahead = 0.24 * open - 0.12 * r.lean + (if suspended { 0.26 * counter } else { -0.16 * y.hips })
-    let pelvis = twist(frame_y(spine, m.z), ahead + 0.35 * y.wind)
+    // On a boardslide the legs turn under the trunk. Keep the shoulders
+    // open to the exit and carry a quarter of that turn through the hips.
+    let unwind = ramp(0.1, 0.95, abs(slide))
+    let pelvis = twist(frame_y(spine, m.z), mix(ahead, 0.26 * counter, unwind) + 0.35 * y.wind)
     if hook > 0.0 {
         // Make room between the knees on the toe edge. A hand on the
         // heel edge has to go around the outside of the back of the leg.
@@ -337,7 +352,7 @@ priv fn Game.posture(g: Game) -> Pose {
     let turn = 0.50 * open - 0.16 * r.lean - (0.44 - 0.10 * change) * (if suspended { 0.0 } else { y.lead }) + 0.85 * y.wind + 0.35 * r.loose * r.skid_on + calm
         + 0.05 * shake
     if grab > 0.0 { turn = mix(turn, reach * (if heel_grab { 0.32 } else { -0.66 }), grab) }
-    let chest = twist(frame_y(chest_up, m.z), turn + counter)
+    let chest = twist(frame_y(chest_up, m.z), turn * (1.0 - unwind) + counter)
     if hook > 0.0 {
         let over = if heel_grab { v3(1.25*reach,1.0,-0.16) } else { v3(0.47*reach,1.0,1.01) }
         let yaw: f32 = if heel_grab { 0.27 } else { -0.78 }
@@ -460,8 +475,8 @@ priv fn Game.posture(g: Game) -> Pose {
             let sweep = g.flight.sweep*free_hand
             // The arm starts in the frame of the deck. Carry the
             // shoulder round with the chest before swinging about it.
-            if counter != 0.0 {
-                rest = shoulder.add(rotate(rest.sub(shoulder),r.up,counter*(1.0-grab)))
+            if g.flight.waist != 0.0 {
+                rest = shoulder.add(rotate(rest.sub(shoulder),r.up,g.flight.waist*(1.0-grab)))
             }
             if sweep != 0.0 {
                 let centre = ribs.madd(chest.y,SHOULDER.y-CHEST.y)
@@ -688,7 +703,7 @@ pub fn Game.settle(mut g: Game, dt: f32) {
     let tuck = 0.34 + 0.76 * r.grab + 0.16 * sat(abs(r.spin_v) * 0.2)
     let aloft = tuck * ramp(0.03, 0.30, r.air) * ramp(0.05, 0.34, left)
     if flips > 0.0 { aloft = mix(aloft, 0.98 * ramp(0.10, 0.32, turned) * ramp(0.96, 0.72, turned) + 0.10, flips) }
-    if g.training && (g.flight.yaw != 0.0 || g.flight.pitch != 0.0) {
+    if g.training && g.flight.turning(r) {
         // Match the extra rotation in the middle to an actual tuck.
         aloft = max(aloft,0.84*g.flight.tuck)
     }
@@ -702,6 +717,11 @@ pub fn Game.settle(mut g: Game, dt: f32) {
     let travel: f32 = if y.link > 0.0 { 0.34 } else { 0.20 }
     let under = travel * y.link * ramp(1.05, 0.14, abs(r.lean)) * (0.26 + 0.74 * r.groom)
     let rise = 0.13 * sat(abs(r.lean_v) * 0.16) * ramp(0.75, 0.15, abs(r.lean))
+    // Wait until the trailing foot is free before extending the legs.
+    if r.rail_metres > 0.0 && !on {
+        let clear = clamp(BOARD_LONG / max(1.0, speed), 0.035, 0.16)
+        aloft = mix(0.52, aloft, ramp(clear, clear + 0.13, r.air))
+    }
     let fold = if on { max(r.squat - rise + under, 0.0) } else { aloft }
     y.fold_v += ((fold - y.fold) * (if on { 900.0 } else { 260.0 }) - y.fold_v * (if on { 54.0 } else { 26.0 })) * dt
     y.fold = clamp(y.fold + y.fold_v * dt, 0.0, 1.06)
@@ -861,7 +881,10 @@ pub fn Game.pose_rider(g: Game, mut out: [f32], o: u64, org: V3) {
     let press = if g.hill() { 0.0 } else { r.press }
     let up_front = load + (if front > 0.0 { float } else { 0.0 }) + (if r.nose_load { PRESS_BEND } else { -0.05 }) * press
     let up_back = load + (if front < 0.0 { float } else { 0.0 }) + (if r.nose_load { -0.05 } else { PRESS_BEND }) * press
-    if g.training && r.air == 0.0 {
+    if g.training && r.grind > 0.0 {
+        up_front = 0.0
+        up_back = 0.0
+    } else if g.training && r.air == 0.0 {
         up_front += g.dyn.tip
         up_back += g.dyn.tail
     }

@@ -53,6 +53,7 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
     g.mode = mode & 7
     g.training = (mode & TRAINING) != 0
     if g.training && g.run() && (mode & BANK_LINE) != 0 { g.seed = BANK_SEED }
+    if g.training && g.run() && (mode & RAIL_LINE) != 0 { g.seed = RAIL_SEED }
     g.dyn = Dynamics.default()
     g.flight = Flight.default()
     g.pressure = Pressure.none()
@@ -105,8 +106,10 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
     g.ground.reset(g.seed, 0)
 
     let s = if g.course() { COURSE_S } else { 42.0 }
-    let x = valley(s) + flow(g.seed, s)
-    let y = row_at(g.seed, s).height(flow(g.seed, s)) - 0.15
+    // Start ten centimetres outside the line. The approach bends to the left.
+    let lane = if g.seed == RAIL_SEED { 4.60 } else { flow(g.seed, s) }
+    let x = valley(s) + lane
+    let y = row_at(g.seed, s).height(lane) - 0.15
     g.r = Rider { p: v3(x, y, -s), v: v3(0.0, -2.5, -7.0), up: UP, squat: 0.4, safe: 2.0, pace: CRUISE, ..Rider.default() }
     if g.training { g.load_board() }
     g.start = s
@@ -256,7 +259,7 @@ const MOVE: u64 = 4
 @export("jp_replay")
 pub fn replay(mut g: Game, mut px: [f32], mut stage: [f32], seed: u32, mode: u32, moves: [u8], mut out: [f32]) -> u32 {
     if px.len() < (TRAIL_N * TRAIL_N * 2).to_u64() || stage.len() < STRIP_FLOATS * 2 || out.len() < 5 { return 0 }
-    if (mode & (TRAINING | BANK_LINE)) != 0 {
+    if (mode & (TRAINING | BANK_LINE | RAIL_LINE)) != 0 {
         for i in 0..5u64 { out[i] = 0.0 }
         return 0
     }

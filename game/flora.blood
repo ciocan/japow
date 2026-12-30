@@ -483,7 +483,7 @@ priv fn pipe_rail() -> Mesh {
         let z0 = -1.5 * i.to_f32()
         m.tube([v3(0.0, top, z0), v3(0.0, top, z0 - 1.5)], [0.055, 0.055], 9, if i % 2 == 0 { SHU } else { WHITE.mul(0.9) }, GLOSS, false)
     }
-    for end in [0.06f32, -9.06] { m.ball(v3(0.0, top, end), v3(0.075, 0.075, 0.075), 8, 6, -1.0, YUZU, GLOSS) }
+    for end in [0.0f32, -9.0] { m.ball(v3(0.0, top, end), v3(0.055, 0.055, 0.055), 8, 6, -1.0, YUZU, GLOSS) }
     for z in [-0.9f32, -3.3, -5.7, -8.1] {
         m.slab(v3(0.0, top * 0.5 - 0.32, z), v3(0.035, top * 0.5 + 0.30, 0.05), STEEL, GLOSS)
         m.ball(v3(0.0, -0.06, z), v3(0.34, 0.17, 0.42), 8, 3, 0.0, WHITE, SNOW)

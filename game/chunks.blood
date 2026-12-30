@@ -40,6 +40,7 @@ pub fn on_run(seed: i32) -> bool { seed <= -2000 }
 // Outside the range of ordinary course seeds. Use one fixed opening
 // for practice. The usual waves continue after the first gate.
 pub const BANK_SEED: i32 = -5001
+pub const RAIL_SEED: i32 = -5002
 
 // Blend a shelf into the piste at both ends. Leave the centre and the
 // whole left side untouched, even when the bank reaches full height.
@@ -132,6 +133,7 @@ priv fn planned(seed: i32, k: i32) -> Chunk {
 /// The chunk at place `k`, where 1 is the first. In step 2 every fourth is an open slope to rest on, and between
 /// rests no chunk comes twice in a row.
 pub fn chunk_in(seed: i32, k: i32) -> Chunk {
+    if seed == RAIL_SEED && k == 1 { return Chunk { k, from: CHUNK_M, kind: JIB, side: 1.0, ease: 1.0 } }
     if seed == BANK_SEED && k == 1 { return Chunk { k, from: CHUNK_M, kind: SIDEWALL, side: 1.0, ease: 1.0 } }
     if on_run(seed) { return planned(seed, k) }
     let lead = wrap_cell(k - 1, 4)

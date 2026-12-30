@@ -120,6 +120,24 @@ priv fn Pose.reach(mut p: Pose, delta: V3) {
 
 pub fn Game.balance_pose(g: Game, mut p: Pose) {
     let r = g.r
+    let leaving = r.rail_metres > 0.0 && r.air > 0.0
+    if r.grind > 0.0 || leaving {
+        // Keep the mass over the rail by moving the hips between the
+        // planted boots. There is only 11 cm of steel under the base.
+        // On the last airborne step the board can be behind the mass.
+        // Let it catch up along the top without moving through the steel.
+        let along = r.rail_b.sub(r.rail_a).norm()
+        let side = along.cross(UP).norm()
+        let t = if leaving { 0.0 } else { ramp(0.19, 0.0, r.grind) }
+        if t > 0.0 {
+            let foot = g.dyn.foot.sub(p.o.sub(r.p))
+            p.translate(along.mul(t * foot.dot(along)))
+            p.reach(g.dyn.seat.sub(p.hips.sub(r.p)).mul(t))
+        }
+        let offset = p.mass(r.rail_a).dot(side)
+        let balance = if leaving { ramp(0.20, 0.0, r.air) } else { ramp(0.0, 0.16, r.grind) }
+        p.reach(side.mul(clamp(-1.22 * offset, -0.115, 0.115) * balance))
+    }
     if r.air > 0.0 && g.flight.length > 0.0 {
         let c = g.flight.origin
         let extend = ramp(0.38,0.07,r.eta) * ramp(0.90,0.18,r.grab)

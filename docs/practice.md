@@ -136,3 +136,13 @@ The steering changes from tipping the edge to turning on the loaded foot. Fricti
 The sequence saved as `link` goes from a nollie to a tail press, butter, switch carve and next edge. `reverse` mirrors the turn. Compare the release with `shortfall`, `overturn` and `rush`. In the first two, the rider eases off. In the last the rider keeps pushing.
 
 On the toe edge, measure the clothing against the actual snow. Hold each ankle in its binding. The knee can move around a circle fixed by the hip, ankle and both bone lengths. Let the rider reach further across the slope, then turn the knee out just enough to clear the snow. The motion carries through the next frame. The old ride still begins a fall from the original joints so that its board coordinates stay the same.
+
+## From the ramp to the landing
+
+Keep a flat base on the pipe. A 50-50 runs along it. A boardslide turns the board across it while the shoulders stay open toward the exit. Compare [Snowboard Addiction on the 50-50](https://snowboardaddiction.com/blogs/training-education/how-to-50-50-on-a-training-board), [their boardslide lesson](https://snowboardaddiction.com/en-gb/blogs/training-education/58592964-improve-your-backside-boardslides) and [the rail demonstration](https://www.youtube.com/watch?v=Zs17ykkm33c). The numbers below are game settings.
+
+The ramp rises half a metre. The pipe is 11 cm across. Measure the sloping length as well as the nine metres on the map. A board arriving beside the pipe carries on past it. On top, pressure holds the base flat. Friction slows forward and sideways motion. The hips can move between the boots to balance over the steel. Too much speed across the pipe carries the board off the side.
+
+Let gravity take the board off the end, or push off with the same leg extension as a jump. The remaining yaw comes from the legs and the turning trunk. Keep the legs folded while the tail clears the end. Count a slide once at a clean landing, after at least two metres. The board must stay within 15 degrees of straight or spend over 0.18 seconds within about 15 degrees of sideways. A crooked landing can still be saved, but loses the slide.
+
+Run `bun test tests/rail.test.ts` at the six input rates. The tests cut through the drawn triangles of the base in the plane of the pipe. Check the nose on approach and the tail after leaving, as well as the boots, chest and mass while sliding. Inspect the nine `rail-*` recordings from `bun tools/browser/joints.ts`, including the bypass, the sideways fall and both ways to miss the landing.

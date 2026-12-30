@@ -18,6 +18,8 @@ pub const RUN: u32 = 32
 pub const TRAINING: u32 = 128
 /// An opening for riding a side bank. Only changes a practice run.
 pub const BANK_LINE: u32 = 256
+/// Start practice above the first rail.
+pub const RAIL_LINE: u32 = 512
 
 // What ended a run.
 pub const WASHED: u32 = 1       // held a deep lean through a skid
@@ -86,6 +88,9 @@ pub struct Rider {
     jib: u32        // 1 rail, 2 box
     rail_a: V3
     rail_b: V3
+    rail_metres: f32  // a pending slide has to land before it can count
+    rail_across: f32  // furthest angle turned from the entry
+    rail_in: f32    // distance along the feature at first contact
     rail_spin: f32  // board angle it was caught at
     clear: f32      // seconds before another rail can catch
     wear: f32       // 0 a fresh edge, 1 one that lets go

@@ -21,6 +21,7 @@ import {
 } from '../../src/engine/module'
 import { Recorder } from '../../src/engine/recording'
 import { flat, flatMove, turns, type Flat } from '../../tests/flat'
+import { slides, recordRail } from '../../tests/rail'
 import { banks, recordBank } from '../../tests/drills'
 import { loadGame, start, clamp } from '../../tests/ride'
 const game = await loadGame()
@@ -62,6 +63,76 @@ function skeleton(m: Float32Array) {
   return joints
 }
 
+function watch(name: string, marks: Record<string, number>, drill?: Flat) {
+  let last: Record<string, number[]> = {},
+    lastRate: Record<string, number[]> = {}
+  const peak: Record<string, { v: number; at: number; a: number; when: number }> = {}
+  const rows = ['frame,metres,air,tumble,part,x,y,z,speed,acceleration']
+  function at(i: number, m: Float32Array) {
+    const now = game.hud
+    const pose = skeleton(m)
+    const next: Record<string, number[]> = {}
+    for (const [part, xyz] of Object.entries(pose)) {
+      const v = last[part] ? rate(xyz, last[part]) : [0, 0, 0]
+      const a = i > 1 ? Math.hypot(...rate(v, lastRate[part])) : 0
+      const speed = Math.hypot(...v)
+      if (
+        name.startsWith('rail-') &&
+        name !== 'rail-slip' &&
+        i === marks.entry &&
+        (part === 'head' || part === 'seat')
+      ) {
+        // Absorb the last centimetres of the ramp without a jump at the hips.
+        assert(speed < 0.035 * hz, name + ' first support ' + part + ' ' + speed.toFixed(2))
+      }
+      if (
+        drill &&
+        (name === 'nollie' || name === 'ollie' || name === 'nudge') &&
+        i === marks.land + 1 &&
+        part.startsWith('knee')
+      ) {
+        // A knee cannot jump a twentieth of a shin in the first
+        // eight milliseconds of loading on a jump of this height.
+        assert(speed < 0.05 * hz * 0.393, name + ' first contact ' + part + ' ' + speed.toFixed(2))
+      }
+      next[part] = v
+      assert(Number.isFinite(a + speed), name + ' ' + part)
+      const best = (peak[part] ??= { v: 0, at: 0, a: 0, when: 0 })
+      if (speed > best.v) {
+        best.at = i
+        best.v = speed
+      }
+      if (a > best.a) {
+        best.when = i
+        best.a = a
+      }
+      rows.push(
+        [i, now.metres, now.air, now.tumble, part, ...xyz, speed, a]
+          .map((x) => (typeof x === 'number' ? +x.toFixed(5) : x))
+          .join(','),
+      )
+    }
+    last = pose
+    lastRate = next
+  }
+  function finish() {
+    writeFileSync(folder + '/' + name + '.csv', rows.join('\n') + '\n')
+    const fastest = Object.entries(peak).sort((a, b) => b[1].v - a[1].v)[0]
+    const kick = Object.entries(peak).sort((a, b) => b[1].a - a[1].a)[0]
+    console.log(
+      name,
+      JSON.stringify(marks),
+      fastest[0],
+      fastest[1].v.toFixed(1),
+      fastest[1].at,
+      kick[0],
+      kick[1].a.toFixed(0),
+      kick[1].when,
+    )
+  }
+  return { at, finish, peak }
+}
+
 function play(name: string, flag: number, lip = false, seed = 4242, drill?: Flat) {
   const swing = ['shifty', 'indy-turn', 'japan-turn'].includes(name)
   const japan = name === 'japan' || name === 'japan-turn'
@@ -71,11 +142,8 @@ function play(name: string, flag: number, lip = false, seed = 4242, drill?: Flat
   const moves: number[][] = []
   const trace = ['frame,metres,air,press,front,rear,normal,coiled,rebound,stored,work,grip,skid,spin,roll']
   tape.reset()
-  let last: Record<string, number[]> = {},
-    lastRate: Record<string, number[]> = {}
-  const peak: Record<string, { v: number; at: number; a: number; when: number }> = {}
   const marks: Record<string, number> = {}
-  const rows = ['frame,metres,air,tumble,part,x,y,z,speed,acceleration']
+  const { at, finish, peak } = watch(name, marks, drill)
   const stop = turns.some((t) => t === name)
     ? name === 'rush'
       ? 424
@@ -176,48 +244,14 @@ function play(name: string, flag: number, lip = false, seed = 4242, drill?: Flat
     if (now.skid > 0) marks.skid ??= i
     if (now.lean < -0.7) marks.left ??= i
     if (now.lean > 0.7) marks.right ??= i
-    const pose = skeleton(m)
-    const next: Record<string, number[]> = {}
-    for (const [part, xyz] of Object.entries(pose)) {
-      const v = last[part] ? rate(xyz, last[part]) : [0, 0, 0]
-      const a = i > 1 ? Math.hypot(...rate(v, lastRate[part])) : 0
-      const speed = Math.hypot(...v)
-      if (
-        drill &&
-        (name === 'nollie' || name === 'ollie' || name === 'nudge') &&
-        i === marks.land + 1 &&
-        part.startsWith('knee')
-      ) {
-        // A knee cannot jump a twentieth of a shin in the first
-        // eight milliseconds of loading on a jump of this height.
-        assert(speed < 0.05 * hz * 0.393, name + ' first contact ' + part + ' ' + speed.toFixed(2))
-      }
-      next[part] = v
-      assert(Number.isFinite(a + speed), name + ' ' + part)
-      const best = (peak[part] ??= { v: 0, at: 0, a: 0, when: 0 })
-      if (speed > best.v) {
-        best.at = i
-        best.v = speed
-      }
-      if (a > best.a) {
-        best.when = i
-        best.a = a
-      }
-      rows.push(
-        [i, now.metres, now.air, now.tumble, part, ...xyz, speed, a]
-          .map((x) => (typeof x === 'number' ? +x.toFixed(5) : x))
-          .join(','),
-      )
-    }
-    last = pose
-    lastRate = next
+    at(i, m)
   }
   if (drill) {
     assert(!tape.moves && game.hud.how === (name === 'rush' ? FALL.wash : 0))
     writeFileSync(folder + '/' + name + '-board.csv', trace.join('\n') + '\n')
   } else if (name === 'short' || name === 'wash') assert(marks.up > marks.fall, 'Missing recovery in ' + name)
   else if (name !== 'turn') assert(marks.land > marks.air, 'Missing landing in ' + name)
-  writeFileSync(folder + '/' + name + '.csv', rows.join('\n') + '\n')
+
   if (swing) {
     assert(marks.unwind > marks.across && marks.unwind < marks.land && !game.hud.skid && !game.hud.how)
     assert(tape.moves === null)
@@ -225,18 +259,7 @@ function play(name: string, flag: number, lip = false, seed = 4242, drill?: Flat
   if (grasp) assert(marks.grip > marks.air && marks.grip < marks.land, 'No grip for ' + name)
   if (marks.air) marks.top = Math.round((marks.land + marks.air) / 2)
   captures.push({ name, mode, seed, marks, peak, moves })
-  const fastest = Object.entries(peak).sort((a, b) => b[1].v - a[1].v)[0]
-  const kick = Object.entries(peak).sort((a, b) => b[1].a - a[1].a)[0]
-  console.log(
-    name,
-    JSON.stringify(marks),
-    fastest[0],
-    fastest[1].v.toFixed(1),
-    fastest[1].at,
-    kick[0],
-    kick[1].a.toFixed(0),
-    kick[1].when,
-  )
+  finish()
 }
 
 play('coast', 0, true)
@@ -256,6 +279,22 @@ play('short', BACK)
 play('wash', 0)
 play('turn', 0)
 for (const name of flat) play(name, 0, false, 4242, name)
+// A slide must agree with the rail on the page even when it ends in a fall.
+for (const slide of slides) {
+  const name = 'rail-' + slide
+  const { path, moves, seed, mode, marks } = recordRail(game, tape, slide, hz)
+  assert(tape.moves === null)
+  writeFileSync(folder + '/' + name + '-board.csv', path.join('\n') + '\n')
+  start(game, seed, mode)
+  const { at, finish, peak } = watch(name, marks)
+  for (const [i, [steer, hold, flags, time]] of moves.entries()) {
+    game.build(6)
+    game.frame(time, steer, hold, flags, 1.6, 330, 1)
+    at(i, game.motion())
+  }
+  finish()
+  captures.push({ name, mode, seed, marks, peak, moves })
+}
 for (const scene of captures)
   for (const [part, peak] of Object.entries(scene.peak)) {
     // One half a shin in a single 120 Hz picture is already a visible jump.

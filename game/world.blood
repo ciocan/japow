@@ -391,7 +391,10 @@ pub fn Row.height(r: Row, u: f32) -> f32 {
             let side = 1.0 - ramp(k.wide * 0.8, k.wide * 1.5, abs(u - k.u))
             if side > 0.0 {
                 let t = min((r.s - k.s + k.len) / k.len, 1.0)
-                y += k.h * t * t * side * (1.0 - ramp(0.0, tail, r.s - k.s))
+                // Round the lip on the first practice rail. A quadratic
+                // ramp alone drives the nose through the end cap.
+                let rise = if r.seed == RAIL_SEED && k.jib > 0 { k.h * mix(t * t, ramp(0.0, 1.0, t), 0.86) } else { k.h * t * t }
+                y += rise * side * (1.0 - ramp(0.0, tail, r.s - k.s))
             }
         }
     }

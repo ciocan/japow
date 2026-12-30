@@ -9,6 +9,7 @@ export const RUN = 32
 export const RESORT = 64
 export const TRAINING = 128
 export const BANK_LINE = 256
+export const RAIL_LINE = 512
 export const MOTION = 86
 export const MOVE = 4
 export const DAY_S = 84

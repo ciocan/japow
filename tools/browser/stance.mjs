@@ -2,7 +2,7 @@
 async (page) => {
   const { readFile, mkdir, writeFile } = await import('node:fs/promises')
   const { hz, captures } = JSON.parse(await readFile('../joints/poses.json', 'utf8'))
-  if (hz !== 120 || captures.length !== 35) throw Error('Run joints.ts first')
+  if (hz !== 120 || captures.length !== 44) throw Error('Run joints.ts first')
   const problems = [],
     checked = [],
     report = []
@@ -14,6 +14,41 @@ async (page) => {
   await page.goto('http://localhost:4173/?edge=run')
   await page.waitForFunction(() => window.japow, null, { polling: 100, timeout: 15000 })
   const frames = {
+    'rail-straight': [
+      ['entry', 0],
+      ['balance', 0],
+      ['exit', 0],
+      ['land', 0],
+    ],
+    'rail-across': [
+      ['entry', 0],
+      ['balance', 2],
+      ['exit', 3],
+      ['land', 0],
+    ],
+    'rail-other': [
+      ['balance', 3],
+      ['land', 3],
+    ],
+    'rail-pop': [
+      ['balance', 0],
+      ['exit', 16],
+      ['land', 0],
+    ],
+    'rail-hang': [
+      ['exit', 1],
+      ['fall', 0],
+    ],
+    'rail-miss': [['approach', 25]],
+    'rail-slip': [
+      ['entry', 0],
+      ['fall', 0],
+    ],
+    'rail-diagonal': [['balance', 2]],
+    'rail-late': [
+      ['exit', -2],
+      ['land', 0],
+    ],
     link: [
       ['tail', 0],
       ['side', 0],
