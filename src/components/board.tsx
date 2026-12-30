@@ -13,7 +13,7 @@ export function BoardButton({ onOpen }: { onOpen: () => void }) {
       id="top"
       type="button"
       onClick={onOpen}
-      className="focus-ring absolute top-[calc(var(--top)-4px)] left-[calc(var(--side)-6px)] hidden h-12 cursor-pointer touch-manipulation items-center gap-1.5 px-1.5 text-[17px] font-black text-white ink-[4.5px] group-data-[screen=over]/app:flex group-data-[screen=title]/app:flex"
+      className="focus-ring absolute top-[calc(var(--top)-4px)] left-[calc(var(--side)-6px)] hidden h-12 min-w-11 cursor-pointer touch-manipulation items-center justify-center gap-1.5 px-1.5 text-[17px] font-black text-white ink-[4.5px] group-data-[screen=over]/app:flex group-data-[screen=title]/app:flex"
     >
       <svg viewBox="0 0 24 24" aria-hidden="true" className={`size-[26px] line-[2.4] ${EDGE}`}>
         <path d="M7.5 4.5h9v5a4.5 4.5 0 0 1-9 0zM7.5 6H4.2c0 3 1.2 4.6 3.6 4.9M16.5 6h3.3c0 3-1.2 4.6-3.6 4.9M12 14v3.4M8.4 19.5h7.2" />
