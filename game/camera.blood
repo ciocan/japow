@@ -3,6 +3,35 @@ namespace japow
 /// How far a spring moves this frame; all the way when the view cuts.
 priv fn glide(snap: bool, dt: f32, rate: f32) -> f32 { if snap { 1.0 } else { ease(rate, dt) } }
 
+// Look over one shoulder on an approach to a rail. Use the same
+// straight chord as the pipe on the page, including around a bend.
+priv fn Game.rail_view(g: Game, want: V3, far: f32) -> (V3, f32, f32) {
+    if !g.run() || g.mode != RIDING { return (want, 0.0, 0.0) }
+    let here = g.r.p
+    let first = floor((-here.z - 23.0) / STRIP_M).to_i32()
+    for k in first..first+7 {
+        let slot = ring(k)
+        if g.grove.key[slot] != k { continue }
+        for i in 0..g.grove.n[slot].to_u64() {
+            let bar = g.grove.all[slot * PER + i]
+            if bar.kind != RAIL && bar.kind != BOX { continue }
+            let left = bar.s + here.z
+            if left < -23.0 || left > 69.0 { continue }
+            let side = v3(cos(bar.yaw), 0.0, -sin(bar.yaw))
+            let path = v3(side.z, 0.0, -side.x)
+            let across = here.sub(bar.p).dot(side)
+            let near = ramp(15.0, 5.0, abs(across)) * ramp(69.0, 35.0, left) * ramp(-23.0, -7.0, left)
+            let shift = sign(bar.p.x - valley(bar.s)) * 1.36
+            // Extend the top of the rail back to the rider. If the
+            // slope rolls over, rise just enough to see over the lip.
+            let h = bar.p.y + bar.scale * RAIL_UP - bar.tilt * here.sub(bar.p).dot(path)
+            let rise = clamp(h - here.y - 0.10, 0.0, 4.5)
+            return (want.mix(path.mul(-far).madd(side, shift), near), near, rise * near)
+        }
+    }
+    (want, 0.0, 0.0)
+}
+
 /// A chase camera on springs: low, close to the snow, looking down the mountain.
 pub fn Game.film(mut g: Game, dt: f32, aspect: f32, snap: bool) {
     let c = g.cam
@@ -23,7 +52,9 @@ pub fn Game.film(mut g: Game, dt: f32, aspect: f32, snap: bool) {
     let yaw = r.dir * (if g.hill() { 1.0 } else { mix(0.72, 0.46, show) }) + swing + (if g.hill() { g.lift.look } else { 0.0 })
     let far = (if aspect < 1.0 { 5.1 } else { 4.6 }) + 0.7 * quick + min(r.air, 1.0) * 1.0 + c.orbit * 0.4 - 0.5 * show - (if g.mode == OVER { 0.7 } else { 0.0 })
     let want = v3(-sin(yaw) * far, 0.0, cos(yaw) * far)
-    c.back = c.back.mix(want, glide(snap, dt, 5.0))
+    let (angle, rail, rise) = g.rail_view(want, far)
+    angle.y = c.back.y * rail
+    c.back = c.back.mix(angle, glide(snap, dt, 5.0))
 
     let p = v3(r.p.x + c.back.x, 0.0, r.p.z + c.back.z)
     let ground = max(
@@ -33,7 +64,7 @@ pub fn Game.film(mut g: Game, dt: f32, aspect: f32, snap: bool) {
     // High enough above the slope to see the line ahead; low and close on the title.
     // A hard turn presses the one who films as well.
     let heavy = 0.20 * sat(abs(r.lean) - 0.4) * (if r.air > 0.0 { 0.0 } else { 1.0 })
-    let lift = mix(2.15 - 0.45 * show - heavy, 1.15, c.orbit)
+    let lift = mix(2.15 - 0.45 * show - heavy, 1.15, c.orbit) + 0.45 * rail + 1.32 * rise
     let high = max(mix(ground + lift, c.y + lift + 2.1 * (1.0 - c.orbit) + 0.3, 0.45), ground + 0.95)
     // On a chair the ground is far below, so the view keeps to the chair: over its back, looking on past the rider.
     if g.hill() && g.chair() >= 0.0 { high = c.y + 2.5 }
@@ -55,6 +86,7 @@ pub fn Game.film(mut g: Game, dt: f32, aspect: f32, snap: bool) {
         let across = v3(-c.back.x, 0.0, -c.back.z).norm().cross(UP)
         look = look.madd(across, -0.84 * far * c.tall * aspect * ramp(1.0, 1.5, aspect))
     }
+    look.y -= 2.15 * rail + 1.80 * rise
     c.aim = c.aim.mix(look, glide(snap, dt, if g.mode == OVER { 3.2 } else { 6.5 }))
     let aim = c.aim
     // Letting go of the carving view all at once would be a cut.
@@ -84,6 +116,17 @@ pub fn Game.film(mut g: Game, dt: f32, aspect: f32, snap: bool) {
     let most = std.f32.atan(0.66 * c.tall * aspect)
     let swung = (slant - clamp(slant, -most, most)) * (1.0 - c.orbit)
     c.f = c.f.mul(cos(swung)).madd(beside, sin(swung)).norm()
+    if rail > 0.0 {
+        // Leave room under the board, including in short landscape
+        // windows. Ease into the limit so the horizon cannot kick.
+        let flat = v3(c.f.x, 0.0, c.f.z).norm()
+        let to_board = v3(r.p.x - p.x, c.y - p.y, r.p.z - p.z)
+        let feet = std.f32.atan2(to_board.y, max(0.1, to_board.dot(flat)))
+        let pitch = std.f32.asin(clamp(c.f.y, -1.0, 1.0))
+        let over = pitch - feet - std.f32.atan(0.49 * c.tall)
+        let lower = 0.5 * (over + sqrt(over * over + 0.0016)) * ramp(0.0, 0.50, rail)
+        c.f = flat.mul(cos(pitch - lower)).madd(UP, sin(pitch - lower))
+    }
     let tip = sin(t * 1.7) * 0.007 + sin(t * 3.1 + 2.0) * 0.005
     c.roll += ((r.lean * 0.13 + tip) * (1.0 - c.orbit) - c.roll) * glide(snap, dt, 4.5)
     let right = c.f.cross(UP).norm()
