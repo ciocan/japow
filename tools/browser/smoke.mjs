@@ -103,7 +103,7 @@ async function inspect(name, result) {
     return result
   }
   assert.deepEqual(result.problems, [], name + ' reported a problem')
-  const count = { stance: 45, crowd: 54, outfit: 50, gear: 11, look: 18, engine: 45, together: 4, production: 9 }[name]
+  const count = { stance: 57, crowd: 54, outfit: 50, gear: 11, look: 18, engine: 45, together: 4, production: 9 }[name]
   if (count) {
     assert.equal(result.checked.length, count)
     assert.equal(new Set(result.checked).size, count)

@@ -1,7 +1,20 @@
 // Measure a real glove against the curved sidecut in the board's own frame.
 // The label on a trick does not prove that the hand reached it.
 import { expect, test } from 'bun:test'
-import { BACK, E, FRONT, JUMP, PRACTICE, RIDER_FLOATS, RUN, SPIN_LEFT, SPIN_RIGHT, U } from '../src/engine/module'
+import {
+  BACK,
+  E,
+  FRONT,
+  JUMP,
+  M,
+  PRACTICE,
+  RIDER_FLOATS,
+  RUN,
+  SPIN_LEFT,
+  SPIN_RIGHT,
+  TRAINING,
+  U,
+} from '../src/engine/module'
 import { Recorder } from '../src/engine/recording'
 import { clamp, loadGame, start } from './ride'
 
@@ -165,3 +178,59 @@ test('the gauntlet stays inside the sleeve when the wrist bends', () => {
     expect(count).toBeGreaterThan(20)
   }
 })
+
+// The trial ride has to earn the grab through contact. A hold without
+// a reach can still make a landing awkward.
+function reach(turn: number, hand: number, side: number, half = false, from = 0, release = 1.1, tiny = false) {
+  start(game, 4242, TRAINING + RUN + PRACTICE)
+  let kind = 0,
+    held = 0
+  const frames = []
+  for (let i = 0; i < 3300; i++) {
+    const h = game.hud,
+      alt = !tiny && i < 2400
+    const flag = (i === 688 && (half || tiny) ? JUMP + (half ? SPIN_LEFT : 0) : 0) | (i === 2406 && !tiny ? turn : 0)
+    const hold = !alt && h.air > from && h.air < release ? 1 : 0
+    game.build(3)
+    game.build(3)
+    game.frame(1 / 240, !tiny && h.air === 0 ? clamp(game.aim(13, true) * 3.2) : 0, hold, flag, 1.6, 330, 1)
+    if (i > 300 && !alt && game.hud.air > 0) {
+      const p = grip(hand, side)
+      const now = game.motion()[M.held]
+      frames.push({ paid: now > held, ...p })
+      held = now
+    } else if (frames.length) {
+      for (const [code, , b] of game.events) if (code === E.trick) kind = ((b % 10) + 10) % 10
+      break
+    }
+  }
+  return { frames, kind }
+}
+
+test('holding through a short jump cannot earn a grab without touching the edge', () => {
+  const { kind, frames } = reach(0, 1, 1, false, 0, 1.1, true)
+  expect(frames.length).toBeGreaterThan(30)
+  expect(frames.some((f) => f.gap < 0.008 && f.above && f.below)).toBe(false)
+  expect(frames.some((f) => f.paid)).toBe(false)
+  expect(kind).toBe(0)
+})
+
+for (const [name, flick, hand, side, expected] of cases) {
+  test('an actual hold in practice earns ' + name + ' and a late reach does not', () => {
+    for (const [from, release, intended] of [
+      [0, 0.93, true],
+      [0.2, 1.1, true],
+      [0.4, 1.34, true],
+      [0.97, 1.1, false],
+    ] as const) {
+      const { kind, frames } = reach(flick, hand, side, expected === 4, from, release)
+      const held = frames.filter((f) => f.gap < 0.008 && f.above && f.below)
+      expect(Math.max(...frames.map((f) => f.overlap))).toBeLessThan(0.004)
+      // Check every step. At 120 Hz a release can occur between two pictures.
+      expect(frames.every((f) => !f.paid || (f.gap < 0.008 && f.above && f.below))).toBe(true)
+      expect(held.length / 240 > 0.18).toBe(intended)
+      expect(kind).toBe(intended ? expected : 0)
+      expect(frames.at(-1)?.gap ?? 0).toBeGreaterThan(0.09)
+    }
+  })
+}

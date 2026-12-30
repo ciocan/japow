@@ -476,6 +476,22 @@ priv fn Game.arms(g: Game, mut p: Pose) {
     }
 }
 
+// Count only the time the posed hand holds the edge. A short reach
+// can leave the wrist above it even when the thumb is still down.
+priv fn Pose.holds(p: Pose, kind: u32) -> bool {
+    for i in 0..2u64 {
+        let (own, at) = grip_at(kind,i)
+        if own {
+            let from = p.wrist[i].sub(p.o)
+            let inside = if at.z < 0.0 { p.m.z } else { p.m.z.mul(-1.0) }
+            // Half the glove sampling interval is 4 mm. A further 0.03
+            // radians amounts to about 3 mm at the fingertips.
+            return p.m.of(from).sub(at).len() < 0.004 && p.hand[i].y.dot(p.m.y) < -0.9995 && p.hand[i].z.dot(inside) > 0.9995
+        }
+    }
+    false
+}
+
 /// The rider as drawn. `Held` keeps any joint from jumping between two frames.
 pub fn Game.figure(g: Game) -> Pose {
     let p = g.meant()
@@ -601,6 +617,11 @@ pub fn Game.settle(mut g: Game, dt: f32) {
     g.tumble_on(dt)
     let now = g.meant()
     g.body.held.follow(mut now, r, g.body.limp, if snap { 1000.0 } else { dt })
+    if g.training && r.air > 0.0 && r.grab > 0.60 && r.tumble <= 0.0 {
+        // Use the same wrist and shoulder as the hand the player sees.
+        g.balance_pose(mut now)
+        if now.holds(r.grab_kind) { g.r.held += dt }
+    }
     g.body.ready = 1
 }
 

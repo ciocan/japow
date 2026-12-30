@@ -2,7 +2,7 @@
 // The contact sheet runner can draw any recorded frame, including a failed landing.
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { BACK, FRONT, JUMP, LAB, M, PRACTICE, RUN, SPIN_LEFT, TRAINING, U } from '../../src/engine/module'
+import { BACK, FRONT, JUMP, LAB, M, PRACTICE, RUN, SPIN_LEFT, SPIN_RIGHT, TRAINING, U } from '../../src/engine/module'
 import { loadGame, start, clamp } from '../../tests/ride'
 const game = await loadGame()
 const folder = Bun.argv[2] ?? 'tools/shots/joints'
@@ -45,6 +45,7 @@ function skeleton(m: Float32Array) {
 function play(name: string, flag: number, lip = false, seed = 4242) {
   const mode = TRAINING + PRACTICE + (name === 'wash' ? LAB : RUN)
   start(game, seed, mode)
+  const grasp = ['indy', 'mute', 'stalefish', 'melon'].includes(name)
   const moves: number[][] = []
   let last: Record<string, number[]> = {},
     lastRate: Record<string, number[]> = {}
@@ -66,13 +67,23 @@ function play(name: string, flag: number, lip = false, seed = 4242) {
           : name === 'turn'
             ? 0.77 * (Math.sin(i / 41) > 0 ? 1 : -1)
             : 0
-    const hold = name === 'grab' && h.air > 0 ? 1 : 0
-    const fire = lip ? (i === 1203 ? flag : 0) : i === 344 && name !== 'wash' && name !== 'turn' ? JUMP | flag : 0
+    const hold = (name === 'grab' && h.air > 0) || (grasp && i >= 1200 && h.air > 0.15 && h.air < 1.1) ? 1 : 0
+    const fire =
+      name === 'melon' && i === 344
+        ? JUMP | SPIN_LEFT
+        : lip
+          ? i === 1203
+            ? flag
+            : 0
+          : i === 344 && name !== 'wash' && name !== 'turn'
+            ? JUMP | flag
+            : 0
     moves.push([steer, hold, fire])
     game.frame(dt, steer, hold, fire, 1.6, 330, 1)
     const m = game.motion(),
       now = game.hud
-    if (now.air > 0) {
+    if (grasp && m[M.held] > 0.18) marks.grip ??= i
+    if (now.air > 0 && (!lip || i >= 1200)) {
       marks.air ??= i
       seen = true
     }
@@ -114,6 +125,7 @@ function play(name: string, flag: number, lip = false, seed = 4242) {
   if (name === 'short' || name === 'wash') assert(marks.up > marks.fall, 'Missing recovery in ' + name)
   else if (name !== 'turn') assert(marks.land > marks.air, 'Missing landing in ' + name)
   writeFileSync(folder + '/' + name + '.csv', rows.join('\n') + '\n')
+  if (grasp) assert(marks.grip > marks.air && marks.grip < marks.land, 'No grip for ' + name)
   if (marks.air) marks.top = Math.round((marks.land + marks.air) / 2)
   captures.push({ name, mode, seed, marks, peak, moves })
   const fastest = Object.entries(peak).sort((a, b) => b[1].v - a[1].v)[0]
@@ -135,6 +147,10 @@ play('front', FRONT, true)
 play('back', BACK, true)
 play('spin', SPIN_LEFT)
 play('grab', 0)
+play('indy', 0, true)
+play('mute', SPIN_LEFT, true)
+play('stalefish', SPIN_RIGHT, true)
+play('melon', 0, true)
 play('short', BACK)
 play('wash', 0)
 play('turn', 0)
