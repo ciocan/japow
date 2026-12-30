@@ -69,7 +69,7 @@ async (page) => {
   await title()
   await page.evaluate(() =>
     localStorage.setItem(
-      'japow-records',
+      'japow-records-2',
       JSON.stringify({ best: 45, far: 23, runs: 6, day: '2026-03-16', dayBest: 90 }),
     ),
   )

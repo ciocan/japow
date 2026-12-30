@@ -23,20 +23,24 @@ Clean carves build speed. The course comes in pieces of 60 m, each with a safe l
 
 Hold the phone in both hands. The left thumb has the snow and the right thumb has the air.
 
-|       | Touch                                     | Keys                       |
-| ----- | ----------------------------------------- | -------------------------- |
-| Lean  | Slide the left thumb                      | Arrows or A, D             |
-| Jump  | Touch with the right thumb                | Up, W or space             |
-| Flip  | Flick the right thumb up or down          | Up or down in the air      |
-| Spin  | Flick the right thumb left or right       | Left or right in the air   |
-| Grab  | Keep the right thumb down, let go to land | Hold shift, let go to land |
-| Pause | The button in the corner                  | Escape or P                |
+| Move               | Touch                               | Keys                      |
+| ------------------ | ----------------------------------- | ------------------------- |
+| Lean               | Slide the left thumb                | Left, right or A, D       |
+| Press nose or tail | Slide the left thumb up or down     | Up, down or W, S          |
+| Butter             | Slide sideways during a press       | Lean during a press       |
+| Brake              | Pull farther down on the left       | Hold B                    |
+| Jump               | Tap with the right thumb            | Space                     |
+| Flip               | Flick the right thumb up or down    | I or K                    |
+| Spin               | Flick the right thumb left or right | J or L                    |
+| Grab               | Hold the right thumb in the air     | Hold Shift                |
+| Japan grab         | Swipe up on the right in the air    | Hold Shift, then press Up |
+| Pause              | The button in the corner            | Escape or P               |
 
-A flick always starts the trick, whether or not there is time to finish it. Flips need a kicker or a drop.
+The controls are the same in every mode. Start a trick before takeoff. A flick always starts the trick, whether or not there is time to finish it. Flips need a kicker or a drop.
 
-Choose **Practice** on the title or open `/?practice` for the [new board physics](docs/practice.md). Choose Full mountain, Side bank or Rail. Tap the board beside it to choose Twin or Powder, your lead foot and a duck or forward stance. You keep the setup on a retry. Try the bank to the right of the piste, then turn back through the gate. The middle stays open. For a 50-50, ride straight onto the rail. For a boardslide, start leaning once on the rail and let go halfway along. Tap to jump off early. The same mountain starts again after a fall or with Start over on pause. Your score stays off the leaderboard and your records stay as they were.
+Choose **Practice** on the title or open `/?practice` to [ride the same line again](docs/practice.md). Choose Full mountain, Side bank or Rail. Tap the board beside it to choose Twin or Powder, your lead foot and a duck or forward stance. You keep the setup on a retry. Try the bank to the right of the piste, then turn back through the gate. The middle stays open. For a 50-50, ride straight onto the rail. For a boardslide, start leaning once on the rail and let go halfway along. Tap to jump off early. The same mountain starts again after a fall or with Start over on pause. Your score stays off the leaderboard and your records stay as they were.
 
-In practice, the left thumb can keep steering through a jump. Tap with the right thumb or press Space to jump straight. Flick left or right to spin, up or down to flip. A flick includes the jump. In the air, steer after a straight jump to twist the board under the shoulders. It comes back in line to land. On a keyboard use J and L to spin, I and K to flip. Hold the right thumb or Shift to grab, then let go before landing. For a Japan grab, start a new touch in the air and swipe up on the right, or hold Shift and press Up. Keep holding until the front hand hooks the toe edge. Slide the left thumb up to press the nose, down to press the tail. The up and down keys do the same. Jump while you hold a nose press for a nollie or a tail press for an ollie. While pressing, slide sideways to butter. Let go as the board comes round. Half a turn puts you in switch. Pause to see the controls.
+The left thumb can keep steering through a jump. Tap with the right thumb or press Space to jump straight. Flick left or right for a 180, up or down for a flip. A flick includes the jump. In the air, steer after a straight jump to twist the board under the shoulders. It comes back in line to land. On a keyboard use J and L to spin, I and K to flip. Hold the right thumb or Shift to grab, then let go before landing. For a Japan grab, start a new touch in the air and swipe up on the right, or hold Shift and press Up. Keep holding until the front hand hooks the toe edge. Slide the left thumb up to press the nose, down to press the tail. The up and down keys do the same. Jump while you hold a nose press for a nollie or a tail press for an ollie. While pressing, slide sideways to butter. Let go as the board comes round. Half a turn puts you in switch. Pause to see the controls.
 
 Every ranked mountain is new, except the daily one. That is the same for everyone who shares the date, and keeps its own best.
 
@@ -46,11 +50,11 @@ The rules and the reasons for them are in [docs/game-design.md](docs/game-design
 
 ### The gates game
 
-[japow.run/?old](https://japow.run/?old) still plays the game this one replaced. Torii gates come every two or three seconds with a fence on each side, and the result is the number you passed. A lap is 4.5 km through nine zones, with a fun park, a carving piste, a gully and a half-pipe. Tricks landed within 4 seconds of each other build a combo, and riding near the fox earns three birds. Its rider can also butter and ride switch: pull the left thumb down to press the tail, and slide it to turn.
+[japow.run/?old](https://japow.run/?old) still plays the game this one replaced. Torii gates come every two or three seconds with a fence on each side, and the result is the number you passed. A lap is 4.5 km through nine zones, with a fun park, a carving piste, a gully and a half-pipe. Tricks landed within 4 seconds of each other build a combo, and riding near the fox earns three birds. Use the same presses to butter and ride switch.
 
 ### Real mountains
 
-`/rusutsu` is a real place: all three mountains of [Rusutsu](docs/resorts/rusutsu.md), with their fourteen chairlifts and four gondolas to take you back up. `/hirafu` is [Grand Hirafu](docs/resorts/hirafu.md) in Niseko, with seven chairlifts and two gondolas. Each opens on the resort from above. Click any place or name to ride from there, and press O to come back to it. The home page leads to both through `/resorts`. Pull the left thumb down, or hold the down arrow, to brake. There is no score, and falls get back up. Pick a lift name in the view from above to start at its queue. To reach a lift on the board, ride slowly into the queue at the bottom, facing the way the chairs leave. The rider skates out at the top. Steer or brake to join another queue.
+`/rusutsu` is a real place: all three mountains of [Rusutsu](docs/resorts/rusutsu.md), with their fourteen chairlifts and four gondolas to take you back up. `/hirafu` is [Grand Hirafu](docs/resorts/hirafu.md) in Niseko, with seven chairlifts and two gondolas. Each opens on the resort from above. Click any place or name to ride from there, and press O to come back to it. The home page leads to both through `/resorts`. Pull the left thumb farther down or hold B to brake. There is no score, and falls get back up. Pick a lift name in the view from above to start at its queue. To reach a lift on the board, ride slowly into the queue at the bottom, facing the way the chairs leave. The rider skates out at the top. Steer or brake to join another queue.
 
 The small map in the corner shows where you are, with north up. The map button or Tab goes from 300 m across to 620 m, to the whole mountain, and then off. The mountain button or O stops the ride and shows the mountain from above, with the names of the pistes. The arrows turn it, + and - zoom, W, A, S and D move across it, and Esc goes back.
 
@@ -75,7 +79,7 @@ The physics are forces, checked by `tests/physics.test.ts`:
 
 - The snow pushes square to its surface. That one force pulls the board down the hill, slows it up a kicker and turns a drop onto a steep landing into speed.
 - The edge pushes sideways only as hard as the lean can balance, so a turn at 60 km/h is wider than one at 30. In powder the board drifts a little, and the drift costs speed. At full lock you slow to about 9 m/s.
-- In the air there is only gravity and wind. A flick makes the jump higher and throws a whole flip or spin. In the air it only works if there is time to bring it round. The rider tucks or opens up so that it ends as the snow comes. You cannot steer in the air, so line up the next gate before you jump.
+- In the air there is only gravity and wind. The rider starts a half turn or a full flip while the board can still push against the snow. Tucking speeds up the turn. Opening up slows it. A short jump can leave too little time to finish. A twist in the air changes where the board points. It cannot change where the rider lands.
 - The legs carry the body. They straighten to jump, reach for the snow before it comes, and fold by about 30 cm on landing. A jump from bent legs goes higher.
 - Rails and boxes are solid, and so are the sides of the jumps in the park. Get on from the ramp or from above. Running into the side is a fall.
 
@@ -116,7 +120,7 @@ The page records the time step, steering and buttons of every frame, and the ser
 - Names and scores are in the D1 database `japow`. Recordings are in the R2 bucket `japow-runs`, about 3 to 6 KB for each minute, next to every module they were ridden on.
 - `bun run board` counts the games played on japow.run, and lists the entries with the server's marks. `slow` means that far more time passed than the run lasted, and `jitter` that the steering turned back faster than a thumb does. Honest players can earn both.
 - `bun run board hide <id>` takes an entry off, and `show` puts it back.
-- After a change to the ride or the points, raise `SEASON` in `src/server/board.ts`. Both lists start again.
+- After a change to the ride or the points, raise `SEASON` in `src/server/board.ts`. Both lists start again. Give local bests the same season number in `src/engine/records.ts`. Earlier rows and local bests stay in place.
 - A new file in `migrations/` has to be applied before the code that needs it is pushed: `bun run db:live`.
 
 ## Where things are
@@ -159,6 +163,7 @@ Tests that need long rides use `PRACTICE` mode, where fences do not stop the rid
 - `tests/flat.test.ts` switches the load from one foot to the other. `tests/contact.test.ts` compares both bent halves of the board with the snow. `joints.ts` saves the nose, tail, transfer and a short touch for `smoke.mjs stance`. For an ollie or nollie compare the jump with the takeoff and landing in `tools/shots/joints/*-board.csv`. The same tests follow a nollie through a butter into two linked switch carves. They also stop short, turn too far, save a skid and hold through one.
 - `tests/bank.test.ts` rides the bank high and low, passes it by and misses the return at six input rates. Run `bun tools/browser/joints.ts` then `node tools/browser/smoke.mjs stance` for the marked frames and the gate.
 - `tests/side-bank.test.ts` checks two continuous banks on the baked survey grids, with nearby trees and real clearance. `node tools/browser/smoke.mjs banks` saves 30 views and the inputs for each crossing.
+- `tests/lineup.test.ts` checks the same keys against the board, pressure, brakes and rotation in all modes, the daily mountain and both real resorts.
 - `tests/paused.test.ts` turns a phone during a paused jump. It checks the projection and the exact next frames on a run and in practice. A direct `game.frame` with zero time redraws an existing frame. The recorder always supplies a positive time.
 - `bun tools/browser/waves.ts /tmp/original.wasm` compares the whole readout and events at every ranked step, then scores the same recording on both builds. It checks every pair of chunks through twelve waves, both practice openings and all six orders of the old gates game. See [the long rides](docs/practice.md#long-rides).
 - `tests/motion.test.ts` checks the optional [force readout](docs/practice.md) and keeps local practice recordings off the leaderboard. After `lines.ts`, run `bun tools/browser/forces.ts` for two sets of traces in `tools/shots/lines/`. Each uses the recorded inputs. The first uses the original rules of the line, the second adds `TRAINING`. A blank radius means a straight path. Heights at the nose and tail are taken before the ends bend.

@@ -124,10 +124,11 @@ async (page) => {
               const walk = () => {
                 const h = g.hud
                 const d = Math.atan2(x + 24 * Math.sin(a) - h.x, h.z - z + 24 * Math.cos(a)) - h.dir
+                const brake = h.speed > 2.5
                 return {
                   steer: Math.max(-1, Math.min(1, Math.atan2(Math.sin(d), Math.cos(d)) * 2)),
-                  hold: h.speed > 2.5 ? 2 : 0,
-                  flags: 0,
+                  hold: brake ? 2 : 0,
+                  flags: brake ? 32 : 0,
                 }
               }
               window.moveChair = (phase) => {

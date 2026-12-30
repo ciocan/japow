@@ -247,10 +247,11 @@
       input.take = () => {
         const h = game.hud
         const a = Math.atan2(x + Math.sin(dir) * 24 - h.x, h.z - z + Math.cos(dir) * 24) - h.dir
+        const brake = h.speed > 2.5
         return {
           steer: Math.max(-1, Math.min(1, Math.atan2(Math.sin(a), Math.cos(a)) * 2)),
-          hold: h.speed > 2.5 ? 2 : 0,
-          flags: 0,
+          hold: brake ? 2 : 0,
+          flags: brake ? 32 : 0,
         }
       }
       try {

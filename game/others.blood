@@ -32,6 +32,13 @@ priv fn whole(list: [f32]) -> bool {
     true
 }
 
+// A remote pose gives the top of the tilted board. Subtract the sideways
+// shift in Game.stance before placing its lower edge on the snow.
+priv fn from_deck(lean: f32, groom: f32) -> f32 {
+    let shift = EDGE * groom * (1.0-cos(lean))
+    sign(lean) * (mark_out(lean,groom) - shift) - BOARD_UP * sin(lean)
+}
+
 /// Cut up to 32 pieces of the others' tracks: from x and z to x and z, then the lean, how pressed the snow is, how deep
 /// the board sinks, how far it is turned across its way as a sine, for a dent its radius and its depth, and the lean at
 /// the start. Call it after `jp_frame`. Returns a bit for each piece that it has cut, with the first one lowest. The rest
@@ -56,7 +63,7 @@ pub fn other_tracks(mut g: Game, mut px: [f32], pieces: [f32], mut draws: [i32])
             continue
         }
         let across = clamp(pieces[o + 7], 0.0, 1.0)
-        // Only a rider who presses the tail turns the board that far.
+        // A rider braking or pressing can turn the board across the track.
         let press = ramp(0.22, 0.6, across)
         let lean = clamp(pieces[o + 4], -1.2, 1.2)
         let was = clamp(pieces[o + 10], -1.2, 1.2)
@@ -64,7 +71,7 @@ pub fn other_tracks(mut g: Game, mut px: [f32], pieces: [f32], mut draws: [i32])
         // To the right of the way from one to the other, where the lower edge is in a turn to the right.
         let l = max(b.sub(a).len(), 0.0001)
         let right = v3((a.z - b.z) / l, 0.0, (b.x - a.x) / l)
-        g.trail.board(mut px, a.madd(right, sign(was) * mark_out(was, groom)), b.madd(right, sign(lean) * mark_out(lean, groom)), lean, groom, pieces[o + 6], press, std.f32.asin(across), 0.0, 1.0)
+        g.trail.board(mut px, a.madd(right, from_deck(was,groom)), b.madd(right, from_deck(lean,groom)), lean, groom, pieces[o + 6], press, std.f32.asin(across), 0.0, 1.0)
     }
     g.trail.list(mut draws)
     done

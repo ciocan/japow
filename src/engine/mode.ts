@@ -4,6 +4,8 @@
 import {
   BANK_LINE,
   COURSE,
+  CONTACT,
+  RIDING,
   POWDER_NOSE,
   RIGHT_FOOT,
   FORWARD_STANCE,
@@ -39,17 +41,20 @@ export const OPENINGS = [
 
 export type Mode = 'play' | 'practice' | 'old' | 'resort' | 'edge' | 'ask' | 'course' | 'run'
 
+/** The same starting mode on the page and when the server rides a recording. */
+export const RANKED = RIDING + RUN + CONTACT
+
 /** What each mode adds to the number the module starts with, and what the page shows for it. */
-export const RULES: Record<Mode, { flag: number; score: boolean; jumps: boolean }> = {
-  play: { flag: RUN, score: true, jumps: true },
-  practice: { flag: RUN + TRAINING, score: true, jumps: true },
-  old: { flag: 0, score: true, jumps: true },
-  edge: { flag: LAB, score: false, jumps: false },
-  ask: { flag: LAB, score: false, jumps: false },
-  course: { flag: COURSE, score: true, jumps: false },
-  run: { flag: RUN, score: true, jumps: true },
+export const RULES: Record<Mode, { flag: number; score: boolean }> = {
+  play: { flag: RUN + CONTACT, score: true },
+  practice: { flag: RUN + TRAINING, score: true },
+  old: { flag: CONTACT, score: true },
+  edge: { flag: LAB + CONTACT, score: false },
+  ask: { flag: LAB + CONTACT, score: false },
+  course: { flag: COURSE + CONTACT, score: true },
+  run: { flag: RUN + CONTACT, score: true },
   // A real mountain, which needs the map that tools/resort/bake.ts makes.
-  resort: { flag: RESORT, score: false, jumps: true },
+  resort: { flag: RESORT + CONTACT, score: false },
 }
 
 export function readMode(search: string): Mode {

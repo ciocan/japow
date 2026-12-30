@@ -261,6 +261,8 @@ pub fn Game.take_lift(mut g: Game, mut r: Rider, dt: f32) -> bool {
         r.dir += wrap_angle(std.f32.atan2(on.x, -on.z) - r.dir) * hold
         r.lean += (0.0 - r.lean) * hold
         r.spin += (0.0 - r.spin) * hold
+        r.stopping = false
+        r.press_v = 0.0
         r.press = 0.0
         r.pressed = 0.0
         // A chair is here when one that left the end of the cable a while ago has come this far.

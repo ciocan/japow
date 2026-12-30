@@ -53,7 +53,7 @@ priv fn Game.incline(mut g: Game, mut r: Rider, speed: f32, dt: f32) -> f32 {
     // When the boot takes over as the pivot the thumb turns the board.
     // Continuing to roll it around the direction of travel lifts the
     // pivot off the surface halfway through a butter.
-    let edge = if g.run() { 1.0 - ramp(0.0,0.94,r.press) } else { 1.0-0.75*r.press }
+    let edge = if !r.stopping { 1.0 - ramp(0.0,0.94,r.press) } else { 1.0-0.75*r.press }
     let deepest = limit * edge
     let want = if r.air == 0.0 { g.steer*deepest } else { 0.0 }
     let (lean, rate) = follow_angle(r.lean, r.lean_v, want, 10.0, dt)
@@ -87,19 +87,29 @@ priv fn Game.rolling(mut g: Game, mut r: Rider, patch: Contact, spot: Spot, v: V
     let speed = t.len()
     let heading = if speed > 0.2 { std.f32.atan2(t.x,-t.z) } else { r.dir }
     let guide = g.guide(r,spot,heading,speed)
-    let base = if g.run() && r.press > 0.001 { patch.pressed(r) } else { patch }
-    let p = base.pressure(g.dyn.normal,if g.hill() && g.hold > 1.5 { 0.0 } else { balance_along(r) },r.groom)
+    let base = if !r.stopping && r.press > 0.001 { patch.pressed(r) } else { patch }
+    let p = base.pressure(g.dyn.normal,if r.stopping { 0.0 } else { balance_along(r) },r.groom)
     g.pressure = p
     g.dyn.flex(p,dt,r.setup)
-    if g.run() { g.dyn.preload(p,r) }
+    if !r.stopping { g.dyn.preload(p,r) }
     g.dyn.arc(p,r,speed,guide,dt)
+    // At walking speed the rider can step the board around. The boot
+    // pushes across the slope, still limited by grip on the snow.
+    if g.hill() && speed < 5.8 && speed > 0.2 && !r.stopping {
+        let step = ramp(5.8,2.2,speed) * (1.0-r.press)
+        let across = G * t.cross(n).y/speed
+        let want = guide + 2.2 * g.steer*speed + across
+        let cap = g.dyn.grip
+        g.dyn.demand = mix(g.dyn.demand,want,step)
+        g.dyn.lateral = mix(g.dyn.lateral,clamp(want,-cap,cap),step)
+    }
     let weight = g.dyn.normal
     let trench = mix(0.0014 + 0.030 * min(g.dyn.compression,0.42),0.0040,r.groom)
     let across = sin(r.spin) * sin(r.spin) * (1.0-r.press)
     let skid = 0.48 * abs(sin(g.dyn.drift)) + 0.70 * r.loose + 0.42 * across
     let plough = trench * speed * speed * sat(weight/G)
     let drag = (0.03 + skid) * weight + plough + 0.045 * r.press * speed
-    let brake = if g.hill() && g.hold > 1.5 { BRAKE * sat(r.press*1.4) * sat(weight/G) } else { 0.0 }
+    let brake = if g.braking { BRAKE * sat(r.press*1.4) * sat(weight/G) } else { 0.0 }
     let after = g.dyn.glide(v,n,drag,brake,dt)
     let along = after.madd(n,-after.dot(n))
     if along.len() > 0.2 {
@@ -135,7 +145,7 @@ priv fn Game.spring_up(mut g: Game, mut r: Rider, n: V3, dt: f32) {
     r.kick = max(0.0,r.kick-dt)
     if r.kick > 0.0 || g.dyn.normal <= 0.0 { return }
     let vn = r.v.dot(n)
-    let speed = if g.run() { 2.3 + 0.5 * sat(r.crouch) } else { 3.9 + 1.5 * sat(r.crouch) + 1.1 * r.press }
+    let speed = 2.3 + 0.5 * sat(r.crouch)
     let impulse = max(0.0,speed - max(vn,0.0))
     g.dyn.work += impulse * (vn + 0.5*impulse)
     let before = g.dyn.rebound

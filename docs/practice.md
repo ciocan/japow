@@ -4,6 +4,12 @@ The second season adds `CONTACT` to the ordinary run. The two ends of the board 
 
 The page asks for no ticket in practice. Blood discards the recording from the first step. The judge rejects every practice flag, even one used alone. Raw thumb positions have no rules attached. If someone copies them, the server can only replay the ordinary ride on the assigned mountain. `tests/board.test.ts` copies the inputs from the practice rail to a local daily mountain and checks the score on both lists.
 
+## Controls in every mode
+
+The page sends the same keys and gestures on every mountain. The left thumb steers. Move it 34 pixels up or down to press. Pull down to 78 pixels to brake. A brake holds both bindings down. It cannot bank the spring of a press or earn butter points. At walking speed a rider can step the board around, up to the grip the snow will hold.
+
+The fourth byte of a recording still has two bits for the hold and six for the buttons. Hold 2 alone is a tail press. With the grab bit it is a brake. Grabs always use hold 1. B has its own bit while the key is held. Only the combined brake goes into the recording. The same bytes must give the same board load and the same result in the judge.
+
 ## Read the trace
 
 Run `bun tools/browser/lines.ts /tmp/original.wasm` with the original build, then `bun tools/browser/forces.ts`. Each CSV in `tools/shots/lines/standard/` has a companion under `practice/` with the same controls. `forces.json` identifies both builds and the frames to inspect. Use the same input time for a replay and the same feature and entry speed to compare a changed line. After the paths diverge, a frame number alone does not match the terrain.
@@ -145,11 +151,11 @@ Start at rest 37 m above the middle of the profile. Ride into it with the same s
 
 ## Controls
 
-Practice reads two thumbs separately. The left thumb steers. The right thumb taps for a straight jump, even in a turn. A flick on the snow jumps and sets the direction of a spin or flip at once. There is no second push in the air. Hold through takeoff or touch again in the air to reach for the board. Let go before landing.
+All rides read the two thumbs separately. The left thumb steers. The right thumb taps for a straight jump, even in a turn. A flick on the snow jumps and sets the direction of a spin or flip at once. There is no second push in the air. Hold through takeoff or touch again in the air to reach for the board. Let go before landing.
 
 A flick must travel 26 to 30 CSS pixels within 155 ms. The distance on its main axis must be at least 2.2 times that on the other. A tap can move 12 pixels, or stray to 15 and finish within 9. A hold can jump at 120 ms within 3 pixels, at 180 ms within 6.5, or at 240 ms within 9. A release checks the last position too. The browser may have sent no movement in between. Cancel and pause clear the pending gesture.
 
-Space jumps. J and L spin. I and K flip. Shift grabs. The normal run keeps its original controls. A script can test the separation of these commands. It cannot say how quickly a new player understands them.
+Space jumps. J and L start a 180. I and K start a flip. Shift grabs. Up and Down press the nose and tail. Hold B or pull the left thumb down 78 pixels to brake. A script can test the separation of these commands. It cannot say how quickly a new player understands them.
 
 ## Nose and tail
 

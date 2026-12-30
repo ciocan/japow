@@ -72,6 +72,7 @@ export function layout() {
     'SPIN_LEFT',
     'SPIN_RIGHT',
     'GRAB',
+    'STOP',
     'MAX_FRAMES',
     'GREAT_M',
     'TICK',

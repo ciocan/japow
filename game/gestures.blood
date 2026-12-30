@@ -1,6 +1,6 @@
 namespace japow
 
-// In practice a spin must start while there is still snow to push
+// A spin must start while there is still snow to push
 // against. Keep one decision per touch, even on a long grab.
 @derive(Default)
 @repr(C)
@@ -85,7 +85,7 @@ pub fn hold_action(mut c: Controls, dt: f64, air: u32) {
     }
 }
 
-pub fn practice_buttons(mut c: Controls, right: u32, air: u32) -> u32 {
+pub fn ride_buttons(mut c: Controls, right: u32, air: u32) -> u32 {
     let keys = c.keys
     let hand = (keys & GRAB) != 0
     let grabbing = hand || (right != 0 && c.action.grab)
@@ -96,6 +96,7 @@ pub fn practice_buttons(mut c: Controls, right: u32, air: u32) -> u32 {
         if reach { flags = flags | GRAB }
         return (flags << 2) | (if grabbing { 1 } else { 0 })
     }
+    if c.stop || (keys & STOP) != 0 { return (GRAB << 2) | 2 }
     let hold: u32 = if c.pull { if c.nose { 3 } else { 2 } }
         else if (keys & (BACK|FRONT)) == BACK { 3 }
         else if (keys & (BACK|FRONT)) == FRONT { 2 }

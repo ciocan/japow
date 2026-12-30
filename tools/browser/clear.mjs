@@ -73,8 +73,9 @@ async (page) => {
           async ({ scene, hz, moments, practice }) => {
             const { game: g, renderer: r } = window.japow
             localStorage.removeItem('japow-coach')
+            const { RANKED } = await import('/src/engine/mode.ts')
             const { RunHud } = await import('/src/engine/run-hud.ts')
-            const hud = practice ? window.japow.hud : new RunHud(g, document.querySelector('#app'), true, false)
+            const hud = practice ? window.japow.hud : new RunHud(g, document.querySelector('#app'), true)
             const { gl, canvas } = r
             const w = canvas.width,
               h = canvas.height,
@@ -177,7 +178,7 @@ async (page) => {
             const { name, mode, moves, seed, marks } = scene
             const at = Object.fromEntries(moments[name].map((label) => [marks[label], label]))
             hud.reset(0, 0)
-            g.start(seed, practice ? mode : 33)
+            g.start(seed, practice ? mode : RANKED)
             for (let i = 0; i < 5000; i++) {
               const k = g.build(64)
               if (k === -2) break

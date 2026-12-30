@@ -44,11 +44,12 @@ async (page) => {
       while (bot.k < way.length - 1 && Math.hypot(way[bot.k][0] - h.x, way[bot.k][1] - h.z) < (close ? 4 : 16)) bot.k++
       const [x, z] = way[bot.k],
         off = Math.atan2(x - h.x, h.z - z) - h.dir
+      const brake = h.speed > Math.min(15, Math.max(2.6, Math.hypot(lift[0] - h.x, lift[1] - h.z) * 0.2))
       return {
         steer: Math.max(-1, Math.min(1, Math.atan2(Math.sin(off), Math.cos(off)) * 2)),
         // Slower the closer the lift is.
-        hold: h.speed > Math.min(15, Math.max(2.6, Math.hypot(lift[0] - h.x, lift[1] - h.z) * 0.2)) ? 2 : 0,
-        flags: 0,
+        hold: brake ? 2 : 0,
+        flags: brake ? 32 : 0,
       }
     }
   })

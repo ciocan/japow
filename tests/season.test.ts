@@ -1,10 +1,10 @@
 // The same mountain, input and board must give the same run in Practice and on the leaderboard.
 // A new round of the leaderboard needs matching scores even when a wrist or a boot decides the points.
 import { expect, test } from 'bun:test'
+import { RANKED } from '../src/engine/mode'
 import {
   BACK,
   BANK_LINE,
-  CONTACT,
   FORWARD_STANCE,
   FRONT,
   GRAB,
@@ -27,19 +27,18 @@ const page = await loadGame(),
   server = await loadGame()
 const tape = new Recorder(page),
   local = new Recorder(other)
-const ranked = RIDING + RUN + CONTACT
 
 test('only the stock ride can reach this leaderboard', () => {
   const move = new Uint8Array([166, 0, 0, 0])
   for (const extra of [TRAINING, BANK_LINE, RAIL_LINE, RIGHT_FOOT, FORWARD_STANCE])
-    expect(server.replay(4242, ranked + extra, move).frames).toBe(0)
-  expect(server.replay(4242, ranked, move).frames).toBe(1)
+    expect(server.replay(4242, RANKED + extra, move).frames).toBe(0)
+  expect(server.replay(4242, RANKED, move).frames).toBe(1)
 })
 
 function ride(seed: number, hz: number, kind: number) {
   const rand = dice(seed + hz * 31),
     takeoff = [0, SPIN_LEFT, SPIN_RIGHT, BACK, FRONT][kind % 5]
-  start(page, seed, ranked)
+  start(page, seed, RANKED)
   start(other, seed, RIDING + RUN + TRAINING)
   tape.reset()
   local.reset()
@@ -88,10 +87,10 @@ for (const hz of [30, 60, 90, 120])
     const packed = await Promise.all(runs.map(({ bytes }) => pack(page, bytes)))
     const inputs = await Promise.all(packed.map((data) => unpack(server, data)))
     for (const [i, { seed, end }] of runs.entries()) {
-      expect(server.replay(seed, ranked, inputs[i])).toEqual(end)
+      expect(server.replay(seed, RANKED, inputs[i])).toEqual(end)
       // The judge may still have the previous season in memory.
       server.replay(seed, RUN + RIDING, inputs[i].subarray(0, 40))
-      expect(server.replay(seed, ranked, inputs[i])).toEqual(end)
+      expect(server.replay(seed, RANKED, inputs[i])).toEqual(end)
     }
     console.log(
       hz,

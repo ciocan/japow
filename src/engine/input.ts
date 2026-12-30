@@ -1,8 +1,8 @@
-// Two thumbs. The left one has the snow: slide to steer, pull down to press the tail. The right one has the
+// Two thumbs. The left one has the snow: slide to steer, pull down to press the tail, farther to brake. The right one has the
 // air: touch to jump, flick to flip or spin, keep it down to grab. Keys do the same.
 
 import type { Device } from './board'
-import { BACK, FRONT, GRAB, JUMP, SPIN_LEFT, SPIN_RIGHT, type Game } from './module'
+import { BACK, FRONT, GRAB, JUMP, SPIN_LEFT, SPIN_RIGHT, STOP, type Game } from './module'
 
 type Key = 'left' | 'right' | 'up' | 'down' | 'grab'
 const KEYS: Record<string, Key | undefined> = {
@@ -25,14 +25,15 @@ const BUTTONS: Record<Key, number> = { up: BACK, down: FRONT, left: SPIN_LEFT, r
 
 const AIR: Record<string, number | undefined> = {
   ' ': JUMP,
+  b: STOP,
   i: JUMP | BACK,
   k: JUMP | FRONT,
   j: JUMP | SPIN_LEFT,
   l: JUMP | SPIN_RIGHT,
 }
 
-export function button(key: string, practice: boolean) {
-  const jump = practice ? AIR[key.toLowerCase()] : undefined
+export function button(key: string, separate = true) {
+  const jump = separate ? AIR[key.toLowerCase()] : undefined
   if (jump) return jump
   const k = KEYS[key]
   return k ? BUTTONS[k] : undefined
@@ -63,10 +64,9 @@ export class Input {
     target: HTMLElement,
     signal: AbortSignal,
     private readonly game: Game,
-    private readonly practice = false,
   ) {
     this.controls = game.reserve(game.e.jp_controls_size())
-    game.e.jp_setup_controls(this.controls, Number(practice))
+    game.e.jp_setup_controls(this.controls, 1)
     const bytes = game.e.jp_thumb_size()
     this.thumbs = { left: game.reserve(bytes), right: game.reserve(bytes) }
     target.addEventListener('pointerdown', (e) => this.down(e), { signal })
@@ -101,7 +101,7 @@ export class Input {
     } catch {
       /* a synthetic pointer cannot be captured */
     }
-    // Practice chooses tap or flick before takeoff. Other rides jump on touch.
+    // Choose tap or flick before takeoff.
     this.game.e.jp_down(
       this.controls,
       this.thumbs[side],
@@ -137,21 +137,20 @@ export class Input {
       this.game.e.jp_touch(this.controls, 0, 0)
     }
     if (this.right?.id === e.pointerId) {
-      if (this.practice)
-        this.game.e.jp_right_up(
-          this.controls,
-          e.clientX,
-          e.clientY,
-          e.timeStamp,
-          Number(this.air),
-          Number(e.type !== 'pointerup'),
-        )
+      this.game.e.jp_right_up(
+        this.controls,
+        e.clientX,
+        e.clientY,
+        e.timeStamp,
+        Number(this.air),
+        Number(e.type !== 'pointerup'),
+      )
       this.right = null
     }
   }
 
   private key(e: KeyboardEvent, on: boolean) {
-    const k = button(e.key, this.practice)
+    const k = button(e.key)
     if (!k || typing(e) || (e.target instanceof HTMLButtonElement && e.key === ' ')) return
     e.preventDefault()
     this.device = 'desktop'

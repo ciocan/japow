@@ -2,7 +2,7 @@
 // Tests of a map that is not here skip themselves. tools/resort/bake.ts makes the maps.
 
 import { gunzipSync } from 'node:zlib'
-import type { Readout } from '../src/engine/module'
+import { GRAB, type Readout } from '../src/engine/module'
 import { readResort, type Resort } from '../src/engine/resort'
 import { loadGame } from './ride'
 
@@ -30,7 +30,7 @@ export async function mountain(name: string, survey?: Resort) {
     for (let i = 0; i < seconds * 60; i++) {
       const [steer, brake] = thumb(ride.hud, i / 60)
       ride.fillHill()
-      ride.frame(1 / 60, steer, brake ? 2 : 0, 0, 0.46, 300, 1)
+      ride.frame(1 / 60, steer, brake ? 2 : 0, brake ? GRAB : 0, 0.46, 300, 1)
       each?.(ride.hud)
     }
     return ride.hud

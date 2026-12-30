@@ -27,7 +27,7 @@ async (page) => {
       for (const training of [false, true]) {
         const { png, ...summary } = await page.evaluate(async (training) => {
           const { game: g, renderer: r, input, step, U } = window.japow
-          const { M, E, TRAINING, PRACTICE, RESORT } = await import('/src/engine/module.ts')
+          const { M, E, GRAB, TRAINING, PRACTICE, RESORT } = await import('/src/engine/module.ts')
           const { gl, canvas } = r
           r.level = 0
           r.resize()
@@ -50,7 +50,7 @@ async (page) => {
             return 0.5 + (0.5 * axis(1)) / axis(3)
           }
           const run = (frames, hold) => {
-            input.take = () => ({ steer: 0, hold, flags: 0 })
+            input.take = () => ({ steer: 0, hold, flags: hold === 2 ? GRAB : 0 })
             for (let i = 0; i < frames; i++) {
               step(1 / 60)
               margin = Math.min(margin, room(17, 0.78), room(18, -0.78))

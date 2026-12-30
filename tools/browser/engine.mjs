@@ -130,7 +130,8 @@ async (page) => {
         input.take = () => {
           const h = game.hud
           const a = Math.atan2(x + Math.sin(dir) * 24 - h.x, h.z - z + Math.cos(dir) * 24) - h.dir
-          return {steer: Math.max(-1, Math.min(1, Math.atan2(Math.sin(a), Math.cos(a)) * 2)), hold: h.speed > 2.5 ? 2 : 0, flags: 0}
+          const brake = h.speed > 2.5
+          return {steer: Math.max(-1, Math.min(1, Math.atan2(Math.sin(a), Math.cos(a)) * 2)), hold: brake ? 2 : 0, flags: brake ? 32 : 0}
         }
         try {
           for (let i = 0; i < 2400 && game.hud.chair < 0; i++) step(1 / 60)

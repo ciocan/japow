@@ -159,7 +159,6 @@ export function Japow({ real }: { real?: Place }) {
       data-fills={fills ? '' : undefined}
       data-lab={mode === 'old' ? undefined : ''}
       data-bare={rules.score ? undefined : ''}
-      data-still={rules.jumps ? undefined : ''}
       className="group/app fixed inset-0 touch-none font-text text-base leading-[1.4] font-bold text-ai select-none"
     >
       <canvas

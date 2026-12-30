@@ -93,6 +93,8 @@ priv fn chatter(r: Rider) -> f32 {
     r.wear * r.wear * (0.7 * sin(t * 75.0) + 0.3 * sin(t * 121.0 + 1.0)) * (1.0 - 0.6 * r.loose)
 }
 
+priv fn Game.stopped(g: Game, r: Rider) -> bool { if g.contact { r.stopping } else { g.hill() } }
+
 pub fn Game.stance(g: Game) -> Stance {
     let r = g.r
     let y = g.body
@@ -106,7 +108,7 @@ pub fn Game.stance(g: Game) -> Stance {
         return Stance { m, o: r.p.madd(r.up, 0.0095), path: along }
     }
     let shake = chatter(r)
-    // Practice solves the edge separately and already includes drift in
+    // The second season solves the edge separately and already includes drift in
     // the heading. The original ride estimates both from the lean.
     let over = g.dyn.roll
     let yaw = -r.spin
@@ -128,7 +130,7 @@ pub fn Game.stance(g: Game) -> Stance {
     let low: f32 = if over > 0.0 { 1.0 } else { -1.0 }
     let flat = axis.cross(r.up).mul(low)
     let o = r.p.madd(flat.sub(rotate(flat, axis, over)), EDGE * r.groom).madd(up, BOARD_UP + 0.014 * abs(shake) + buzz(r, y))
-    if g.hill() && r.press > 0.0 && r.air == 0.0 {
+    if g.stopped(r) && r.press > 0.0 && r.air == 0.0 {
         // The spring includes compression below the base. Show the top
         // of a stopped board on hard snow, with 2 mm of edge still in it.
         let rest = r.press * ramp(2.0,0.15,r.v.len()) * ramp(0.78,0.95,r.groom)
@@ -155,7 +157,7 @@ pub fn Game.stance(g: Game) -> Stance {
         nose = rotate(nose, toe, a)
         up = rotate(up, toe, a)
         o = hips.madd(up, -0.70)
-    } else if (r.press > 0.01 || (loaded && r.press > 0.0)) && !g.hill() {
+    } else if (r.press > 0.01 || (loaded && r.press > 0.0)) && !g.stopped(r) {
         // Bend the loaded end back into the plane of the snow.
         // The middle and end bones blend between 22 and 74 cm.
         // The low point falls 12 cm beyond the binding in a full press.
@@ -187,7 +189,7 @@ priv fn buzz(r: Rider, y: Body) -> f32 {
 }
 
 /// Height of the top of the board over the snow it rides on.
-const BOARD_UP: f32 = 0.012
+pub const BOARD_UP: f32 = 0.012
 
 // A laid-out carve, after Miratori's duck-stance riding. On the toe edge the hips skim the snow, the chest arches
 // up off it on the back hand, and the front arm folds back. On the heel edge the rider sits just off the
@@ -290,7 +292,7 @@ priv fn Game.posture(g: Game, picture: bool) -> Pose {
     // A turn is in radians. A blend past one would throw the hips beyond the nose as a flip comes round.
     let follow = sat(max(1.0, abs(r.flip - r.rolls) * 4.0) * loft)
     let line = rotate(r.up, b.path, r.lean * 1.03).mix(m.y, follow).norm()
-    if g.contact && g.run() && r.rolls == 0.0 && r.press > 0.0 {
+    if g.contact && !r.stopping && r.rolls == 0.0 && r.press > 0.0 {
         // Let the deck turn under the legs. A fifth of the tilt at the
         // trunk balances the mass of the leg coming off the snow.
         let balance = rotate(m.y,m.z,0.8*r.loaded_end()*first*r.bend()*r.press)
@@ -300,7 +302,7 @@ priv fn Game.posture(g: Game, picture: bool) -> Pose {
     // Sitting back loads the heel edge, and driving the hips and knees over the toes loads the other one.
     let across = -0.030 - 0.115 * low * (1.0 - 0.6 * loft) + 0.120 * toe * deep - 0.085 * heel * deep - (if heel_grab { 0.066 } else { 0.0 }) * grab
     // Weight moves toward the nose to start a turn and settles back as it ends. Powder is ridden off the back foot.
-    let press = if g.hill() { 0.0 } else { r.press }
+    let press = if g.stopped(r) { 0.0 } else { r.press }
     let fore = lead * (0.045 * ramp(0.7, 0.2, deep) * sat(abs(y.lead) * 1.5) * y.down - 0.075 * soft + 0.02) + r.loaded_end() * first * 0.20 * press + r.setup.mid()
     if g.contact && r.tumble <= 0.0 {
         // Keep the seat between the bindings as the board passes
@@ -490,7 +492,7 @@ priv fn Game.posture(g: Game, picture: bool) -> Pose {
     let inn = side.mul(r.lean)
     let floaty = loft * (1.0 - grab)
     // The arms balance a slide but settle at the sides when stopped.
-    let spread_press = if g.hill() { r.press * ramp(0.3,6.0,r.v.len()) } else { r.press }
+    let spread_press = if g.stopped(r) { r.press * ramp(0.3,6.0,r.v.len()) } else { r.press }
     let spread = 0.10 * soft + 0.30 * floaty * (1.0 - 0.6 * sat(abs(y.wind) * 2.0)) + 0.34 * rail + 0.30 * spread_press + 0.5 * r.loose + 0.24 * r.wear * r.wear
     let lift = 0.10 * soft + 0.20 * floaty + 0.26 * rail + 0.24 * spread_press + 0.46 * r.loose + 0.30 * r.wear * r.wear * (0.7 + 0.3 * sin(r.wear_t * 9.0))
     for i in 0..2u64 {
@@ -1174,7 +1176,7 @@ pub fn Game.pose_rider(g: Game, p: Pose, mut out: [f32], o: u64, org: V3) {
     let left = STANCE + r.setup.mid()
     let right = -STANCE + r.setup.mid()
     // A brake lays the whole edge down. A press bends only the loaded end.
-    let press = if g.hill() { 0.0 } else { r.press }
+    let press = if g.stopped(r) { 0.0 } else { r.press }
     let up_front = load + (if front > 0.0 { float } else { 0.0 }) + (if r.nose_load != r.setup.right { r.bend() } else { -0.05 }) * press
     let up_back = load + (if front < 0.0 { float } else { 0.0 }) + (if r.nose_load != r.setup.right { -0.05 } else { r.bend() }) * press
     if g.contact && r.grind > 0.0 {

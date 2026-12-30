@@ -1,6 +1,7 @@
 // Loads the Blood module and gives its buffers names. Shared by the game and the tests.
 
 import {
+  CONTACT,
   DAY_S,
   DRAWS,
   INST,
@@ -92,7 +93,7 @@ interface Exports {
   jp_simplifies: (kind: number) => number
   jp_prepare: (state: number, stage: number, n: number) => number
   jp_controls_size: () => number
-  jp_setup_controls: (c: number, practice: number) => void
+  jp_setup_controls: (c: number, separate: number) => void
   jp_right_up: (c: number, x: number, y: number, time: number, air: number, cancelled: number) => void
   jp_clear: (c: number) => void
   jp_touch: (c: number, right: number, air: number) => void
@@ -415,7 +416,7 @@ export class Game {
   /** Start a ride on the map, from its own start or from anywhere on it. */
   startHill(x = this.map!.start.x, z = this.map!.start.z, dir = this.map!.start.dir) {
     this.setHill(this.map!, x, z, dir)
-    this.start(1, PRACTICE + RESORT)
+    this.start(1, PRACTICE + RESORT + CONTACT)
     this.fillHill()
   }
 

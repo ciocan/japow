@@ -27,7 +27,7 @@ async (page) => {
   page.on('pageerror', (err) => problems.push(err.message))
   await mkdir('tools/shots', { recursive: true })
   await page.addInitScript(() => {
-    localStorage.setItem('japow-records', JSON.stringify({ best: 123456, far: 90, runs: 6 }))
+    localStorage.setItem('japow-records-2', JSON.stringify({ best: 123456, far: 90, runs: 6 }))
     const raf = window.requestAnimationFrame
     window.requestAnimationFrame = () => 1
     window.resumeBrowser = () => {
@@ -38,7 +38,7 @@ async (page) => {
     page.screenshot({ path: 'tools/shots/' + key + '.png' }).then(() => {}),
   )
   for (const [name, mode, index] of [
-    ['ordinary', 32, -1],
+    ['ordinary', 0, -1],
     ['practice', 160, 0],
     ['bank', 416, 1],
     ['rail', 672, 2],
@@ -94,7 +94,8 @@ async (page) => {
             boxes.push({ id: el.id || 'hint', left, right, top: el.id === 'go' ? top - 13 : top, bottom })
           }
           if (!boxes.some((b) => b.id === 'go') || !boxes.some((b) => b.id === 'logo')) throw Error('Missing title')
-          g.start(4242, mode)
+          const { RULES } = await import('/src/engine/mode.ts')
+          g.start(4242, mode || RULES.play.flag)
           for (let i = 0; ; i++) {
             const k = g.build(64)
             if (k === -2) break

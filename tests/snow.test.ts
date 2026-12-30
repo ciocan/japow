@@ -1,7 +1,7 @@
 // The tracks and the spray of the others on a resort.
 
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { CUTS, D, PIECE, TRAIL_N, U, type Game } from '../src/engine/module'
+import { GRAB, CUTS, D, PIECE, TRAIL_N, U, type Game } from '../src/engine/module'
 import { Others } from '../src/engine/others'
 import { pack } from '../src/engine/pose'
 import { Workspace } from '../src/engine/resort-module'
@@ -98,7 +98,7 @@ function stand(snow: Snow, others: Others, x: number, z: number, dir: number, no
   other.put(x, z, dir)
   for (let i = 0; i < 30; i++) {
     g.fillHill()
-    g.frame(1 / 60, 0, 2, 0, 0.46, 300, 1)
+    g.frame(1 / 60, 0, 2, GRAB, 0.46, 300, 1)
     snow.step(others, now + i * 16, 16, g.hud.x, g.hud.z, 0)
   }
 }

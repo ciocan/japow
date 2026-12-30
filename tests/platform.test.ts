@@ -1,7 +1,7 @@
 // Compare the measured cable with the snow on the passenger side.
 // A chair must not lift the rider a metre in the first tick.
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { U, BOARD_M, OFF_M, CHAIR_CM, CABIN_CM } from '../src/engine/layout.gen'
+import { GRAB, U, BOARD_M, OFF_M, CHAIR_CM, CABIN_CM } from '../src/engine/layout.gen'
 import { CABIN, heightAt } from '../src/engine/resort'
 import { mountain, rusutsu, toward } from './hill'
 
@@ -96,7 +96,7 @@ for (const hill of [rusutsu, await mountain('hirafu')]) {
       for (let i = 0; i < 2400 && (i === 0 || g.hud.chair < 0); i++) {
         const [turn, brake] = steer(g.hud)
         g.fillHill()
-        g.frame(1 / 60, turn, brake ? 2 : 0, 0, 390 / 844, 300, 1)
+        g.frame(1 / 60, turn, brake ? 2 : 0, brake ? GRAB : 0, 390 / 844, 300, 1)
       }
       expect(g.hud.lift).toBe(resort.lifts.indexOf(lift))
       const u = g.uni
@@ -124,7 +124,7 @@ for (const hill of [rusutsu, await mountain('hirafu')]) {
         const h = g.hud
         const [turn, brake] = start < 0 ? steer(h) : ([0, false] as const)
         g.fillHill()
-        g.frame(1 / 60, turn, brake ? 2 : 0, 0, 844 / 390, 300, 1)
+        g.frame(1 / 60, turn, brake ? 2 : 0, brake ? GRAB : 0, 844 / 390, 300, 1)
         const after = g.hud
         if (start < 0 && after.chair >= 0) {
           expect(after.lift).toBe(resort.lifts.indexOf(lift))

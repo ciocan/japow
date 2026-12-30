@@ -52,7 +52,8 @@ export function settle(game: Game, was: Records, run: Run): { records: Records; 
   }
 }
 
-const KEY = 'japow-records'
+// Keep earlier bests on the device. Only compare scores from this season.
+const KEY = 'japow-records-2'
 
 /** What the phone has kept, or `known` where it keeps nothing. Another tab may have added to it since the last look. */
 export function readRecords(known: Records = NOTHING): Records {

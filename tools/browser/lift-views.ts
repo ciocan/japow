@@ -2,7 +2,7 @@
 // past a tower or sets them back on snow. Check every frame before
 // and after a skip. Ride the full length at 30 Hz.
 import assert from 'node:assert/strict'
-import { U, RIDER_BONES, type Game } from '../../src/engine/module'
+import { GRAB, U, RIDER_BONES, type Game } from '../../src/engine/module'
 import { heightAt } from '../../src/engine/resort'
 import { mountain, rusutsu, toward } from '../../tests/hill'
 
@@ -69,7 +69,7 @@ for (const [w, h, hz, look] of sizes) {
         const around = hz === 30 ? [1, -1, 0][Math.floor((i - start) / (6 * hz)) % 3] : look
         const [side, brake] = start < 0 ? steer(g.hud) : ([end < 0 ? around : 0, false] as const)
         g.fillHill()
-        g.frame(1 / hz, side, brake ? 2 : 0, 0, w / h, 300, 1)
+        g.frame(1 / hz, side, brake ? 2 : 0, brake ? GRAB : 0, w / h, 300, 1)
         const u = g.uni,
           read = g.hud
         if (start < 0 && read.chair >= 0) {

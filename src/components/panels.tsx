@@ -92,36 +92,30 @@ export function PracticeEnd({ attempt: a, onAgain }: { attempt: Attempt; onAgain
 }
 
 const KEYS = [
-  ['Left, right', 'Steer, or look around on the lift'],
-  ['Down', 'Brake'],
-  ['Space', 'Jump'],
-  ['Arrows, Shift', 'Tricks and grabs in the air'],
-  ['Tab', 'Small map: closer, further, off'],
-  ['O', 'See the mountain from above, and ride from any place on it'],
-  ['Enter', 'Skip the rest of the lift'],
-  ['M', 'Sound'],
-  ['F', 'Full screen'],
-  ['P or Esc', 'Pause'],
-  ['H', 'All resorts, from this screen'],
+  ['Left, right', 'Look around on the lift'],
+  ['Enter', 'Skip to the top'],
+  ['Tab', 'Change the small map'],
+  ['O', 'See the mountain from above'],
 ]
 
-const PRACTICE_KEYS = [
+const MOVES = [
   ['Slide left thumb', 'Left, right', 'Lean'],
   ['Tap right thumb', 'Space', 'Jump'],
   ['Flick across', 'J, L', 'Spin'],
   ['Flick up, down', 'I, K', 'Flip'],
   ['Hold right thumb', 'Shift', 'Grab'],
   ['Swipe up in air', 'Shift then Up', 'Japan grab'],
-  ['Left thumb up, down', 'Up, down', 'Press'],
+  ['Left thumb up, down', 'Up, down', 'Press nose, tail'],
+  ['Pull farther down', 'B', 'Brake'],
 ]
 
-function PracticeKeys() {
+function Guide() {
   return (
     <dl
       id="guide"
-      className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1 text-[17px] font-black text-white ink-[4.5px] short:gap-y-0.5 short:text-[16px]"
+      className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1 text-[17px] font-black text-white ink-[4.5px] short:gap-y-0.5 short:text-[16px] short:leading-[1.24] max-[370px]:text-[15px]"
     >
-      {PRACTICE_KEYS.map(([touch, keys, does]) => (
+      {MOVES.map(([touch, keys, does]) => (
         <Fragment key={does}>
           <dt className="text-right text-yuzu">
             <span className="hidden group-data-touched/app:inline pointer-coarse:inline">{touch}</span>
@@ -149,15 +143,15 @@ export function Paused({
   return (
     <section
       id="paused"
-      className={`panel justify-center gap-10 bg-ai-deep/42 ${onRetry ? 'short:flex-row short:justify-evenly short:gap-2 short:pt-8' : ''}`}
+      className="panel justify-center gap-8 bg-ai-deep/50 short:flex-row short:justify-evenly short:gap-2 short:pt-6"
     >
-      <div className="flex flex-col items-center gap-8 short:gap-4">
+      <div className="flex flex-col items-center gap-6 short:gap-3">
         <h2 className={HEADING}>Paused</h2>
-        {onRetry && <PracticeKeys />}
+        <Guide />
         {real && (
           <dl
             id="keys"
-            className="grid grid-cols-[auto_auto] gap-x-5 gap-y-1.5 text-[16px] text-white ink-[4.5px] group-data-touched/app:hidden pointer-coarse:hidden short:hidden"
+            className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1 text-[16px] text-white ink-[4.5px] group-data-touched/app:hidden pointer-coarse:hidden short:hidden"
           >
             {KEYS.map(([key, does]) => (
               <Fragment key={key}>
@@ -168,7 +162,7 @@ export function Paused({
           </dl>
         )}
       </div>
-      <div className="flex flex-col items-center gap-10 short:gap-8">
+      <div className="flex flex-col items-center gap-7 short:gap-5">
         <BigButton id="resume" onClick={onResume}>
           Keep riding
         </BigButton>

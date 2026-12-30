@@ -3,7 +3,8 @@
 import { getRequestHeader } from '@tanstack/react-start/server'
 import { env, waitUntil } from 'cloudflare:workers'
 import wasmUrl from '../engine/japow.wasm?url'
-import { open, RIDING, RUN, type Game } from '../engine/module'
+import { RANKED } from '../engine/mode'
+import { open, type Game } from '../engine/module'
 import type { Server } from './board'
 import compiled from './judge.wasm'
 import { makeKey } from './tickets'
@@ -38,7 +39,7 @@ export async function server(): Promise<Server> {
     key,
     build: __BUILD__,
     game,
-    replay: (seed, moves) => game.replay(seed, RIDING + RUN, moves),
+    replay: (seed, moves) => game.replay(seed, RANKED, moves),
     now: Date.now,
   }
 }

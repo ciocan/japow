@@ -18,10 +18,14 @@ function Part({ id, title, children }: { id: string; title: string; children: Re
 
 const MOVES = [
   ['Lean', 'Slide the left thumb', 'Left and right, or A and D'],
-  ['Jump', 'Touch with the right thumb', 'Space, up or W'],
-  ['Flip', 'Flick the right thumb up or down', 'Up or down in the air'],
-  ['Spin', 'Flick the right thumb left or right', 'Left or right in the air'],
-  ['Grab', 'Keep the right thumb down, let go to land', 'Hold shift, let go to land'],
+  ['Press', 'Slide the left thumb up for nose or down for tail', 'Up and down, or W and S'],
+  ['Butter', 'Slide sideways during a press', 'Lean during a press'],
+  ['Brake', 'Pull farther down on the left', 'Hold B'],
+  ['Jump', 'Tap with the right thumb', 'Space'],
+  ['Flip', 'Flick up or down on the right', 'I or K'],
+  ['Spin', 'Flick left or right on the right', 'J or L'],
+  ['Grab', 'Hold the right thumb in the air', 'Hold Shift'],
+  ['Japan grab', 'Swipe up on the right in the air', 'Hold Shift, then press Up'],
 ]
 
 const FALLS = [
@@ -34,7 +38,9 @@ const FALLS = [
 const POINTS = [
   ['Every metre', '1'],
   ['Clean carve', '25, or 40 for a very deep one'],
-  ['Whole spin', '100'],
+  ['Half spin', '25 for a 180, 100 for a 360'],
+  ['Press', '45 a second for up to four seconds'],
+  ['Butter', '65 per half turn plus the press'],
   ['Flip', '250'],
   ['Grab', '120 a second'],
 ]
@@ -72,6 +78,7 @@ export function About() {
         </header>
 
         <Part id="ride" title="How to ride">
+          <p>Every mode uses the same controls. Pause with P or Esc to see them while you ride.</p>
           <table className="w-full border-t-2 border-ai/15 text-left align-top text-[16px] leading-normal">
             <thead className="sr-only">
               <tr>
@@ -86,8 +93,8 @@ export function About() {
                   <th scope="row" className="py-2.5 pr-4 font-black">
                     {move}
                   </th>
-                  <td className="w-1/2 py-2.5 pr-4">{touch}</td>
-                  <td className="w-2/5 py-2.5">{keys}</td>
+                  <td className="w-[45%] py-2.5 pr-4">{touch}</td>
+                  <td className="w-[32%] py-2.5">{keys}</td>
                 </tr>
               ))}
             </tbody>
@@ -98,7 +105,8 @@ export function About() {
             board skids, with a moment left to save it.
           </p>
           <p>
-            Clean carves make you faster. A hop on the flat is too short for a flip, so save those for a ramp or a drop.
+            Start a spin or flip on the snow. It includes the jump. A hop on the flat is too short for a flip, so save
+            it for a ramp or a drop. Let go of a grab before you land.
           </p>
         </Part>
 
@@ -140,7 +148,7 @@ export function About() {
         <Part id="leaderboard" title="The leaderboard">
           <p>
             There are two lists of {TOP}. <b className="font-black">Today</b> ranks the daily mountain and starts empty
-            each day. <b className="font-black">All-time</b> ranks every run on any mountain. Make either one and you
+            each day. <b className="font-black">All-time</b> ranks the best runs this season. Make either one and you
             can leave a nickname. Each score shows whether it was ridden on mobile or desktop.
           </p>
           <p>Without a connection the game still plays, but the run is not ranked.</p>

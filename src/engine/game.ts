@@ -167,9 +167,9 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     together = new Together(resort, game, map, renderer, renderer.hill, overview, find('tags'), host.onNote)
   }
   const { hill } = renderer
-  const input = new Input(view, signal, game, practice),
+  const input = new Input(view, signal, game),
     old = mode === 'old' ? new Hud(game, signal) : null,
-    now = old ? null : new RunHud(game, host.app, mode === 'play', practice),
+    now = old ? null : new RunHud(game, host.app, mode === 'play'),
     hud = (old ?? now)!,
     pads = new Pads(),
     sound = new Sound(game),
@@ -209,10 +209,8 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   function begin(how: number, seed = Math.floor(Math.random() * 1e9)) {
     recorder.reset()
     // A retry can leave the old airborne picture on screen for a frame.
-    if (practice) {
-      input.air = false
-      rail = false
-    }
+    input.air = false
+    rail = false
     if (hill) {
       game.startHill()
       hill.scenery.reset()
@@ -475,17 +473,14 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
       const k = game.prepare()
       if (k >= 0) renderer.strip(k, game.stage)
     }
-    if (!practice) input.air = game.air > 0
     const c = input.take(dt),
       l = renderer.quality
     game.frame(dt, c.steer, c.hold, c.flags, renderer.aspect, l.far, l.detail, recorder.at)
     const h = game.hud
     // Events between pictures need the contact just drawn.
-    if (practice) {
-      input.air = h.air > 0
-      // Keep the last support through takeoff and a missed landing.
-      if (h.mode === RIDING && !input.air) rail = h.grind > 0
-    }
+    input.air = h.air > 0
+    // Keep the last support through takeoff and a missed landing.
+    if (practice && h.mode === RIDING && !input.air) rail = h.grind > 0
     for (const e of game.events) {
       const [code, a, b] = e
       hud.event(e)

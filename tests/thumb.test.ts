@@ -122,6 +122,41 @@ test('a long hold commits once and a cancelled tap never becomes a jump', () => 
   }
 })
 
+test('B and a long pull set the board across the slope. A short pull loads only the tail', () => {
+  reset()
+  key('b')
+  expect(read(1 / 60)).toEqual({ steer: 0, hold: 2, flags: GRAB })
+  key('Shift')
+  key('Shift', false)
+  expect(read(1 / 60)).toEqual({ steer: 0, hold: 2, flags: GRAB })
+  expect(read(1 / 60, false, false, true)).toEqual({ steer: 0, hold: 0, flags: 0 })
+  key('B', false)
+  expect(read(1 / 60)).toEqual({ steer: 0, hold: 0, flags: 0 })
+  for (const hz of [30, 60, 90, 120, 240]) {
+    const p: Point[] = [
+      [0, 85, 110],
+      [60, 85, 162],
+      [150, 85, 201],
+      [260, 85, 199],
+      [340, 85, 130],
+      [460, 85, 110],
+    ]
+    const { events, holds } = pointer(p, hz, 0.7, false)
+    expect(holds).toEqual([0, 2, 0])
+    expect(events.length).toBeGreaterThan(1)
+    expect(events.every((x) => x === GRAB)).toBe(true)
+    expect(pointer(p, hz, 0.7, false, true).events).toEqual([])
+    expect(
+      pointer(
+        p.map(([t, x, y]) => [t, x, 220 - y]),
+        hz,
+        0.7,
+        false,
+      ).events,
+    ).toEqual([])
+  }
+})
+
 test('the original brake, jump and aerial arrow survive a fresh control layout', () => {
   reset(false)
   key('ArrowDown', true, false, false, false)

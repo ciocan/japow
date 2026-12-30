@@ -3,12 +3,12 @@
 import { Database } from 'bun:sqlite'
 import { afterEach, expect, setDefaultTimeout, spyOn, test } from 'bun:test'
 import { ordinal, placeOn, standing, type Boards } from '../src/engine/board'
-import { POWDER_BOARD } from '../src/engine/mode'
+import { POWDER_BOARD, RANKED } from '../src/engine/mode'
 import { FORWARD_STANCE, OVER, RAIL_LINE, RIDING, RIGHT_FOOT, RUN, TRAINING } from '../src/engine/module'
 import { nickname } from '../src/engine/nickname'
 import { pack, Recorder } from '../src/engine/recording'
 import { dailySeed } from '../src/engine/records'
-import { begin, boards, finish, isDay, name, type Run, type Server, type Statement } from '../src/server/board'
+import { SEASON, begin, boards, finish, isDay, name, type Run, type Server, type Statement } from '../src/server/board'
 import { KEEPS, makeKey, read } from '../src/server/tickets'
 import { clamp, loadGame, start } from './ride'
 
@@ -44,7 +44,7 @@ async function setUp() {
     game: judge,
     replay: (seed, moves) => {
       replays++
-      return judge.replay(seed, RIDING + RUN, moves)
+      return judge.replay(seed, RANKED, moves)
     },
     now: () => clock.now,
   }
@@ -55,7 +55,7 @@ type Set = Awaited<ReturnType<typeof setUp>>
 /** Ride a mountain for a while, and then fall. */
 function ride(seed: number, secs: number) {
   const recorder = new Recorder(page)
-  start(page, seed, RIDING + RUN)
+  start(page, seed, RANKED)
   for (let t = 0; t < 60 * 200; t++) {
     const h = page.hud
     let s = clamp(page.aim(h.speed * 0.75, false) * 2.6, -0.6, 0.6)
@@ -92,6 +92,15 @@ async function honest({ server, clock }: Set, secs = 8, day: string | null = nul
 
 const warn = spyOn(console, 'warn').mockImplementation(() => {})
 afterEach(() => void warn.mockClear())
+
+test('starting the season leaves old runs in place and out of both lists', async () => {
+  const { db, server } = await setUp()
+  db.run(
+    "INSERT INTO runs (id, at, season, build, seed, device, secs, shown, score, name, day) VALUES ('before', 1, 1, 'then', 1, 'desktop', 9, 90000, 90000, 'First', '2026-12-26')",
+  )
+  expect(await boards(server, '2026-12-26')).toMatchObject({ today: [], ever: [] })
+  expect(db.query('SELECT score FROM runs WHERE season=1').get()).toEqual({ score: 90000 })
+})
 
 test('an honest run is checked, named and listed', async () => {
   const all = await setUp(),
@@ -151,7 +160,7 @@ test('copying the thumbs from practice can earn only the ordinary daily score', 
   const shown = Math.floor(page.hud.score)
   const moves = thumbs.moves!
   expect(judge.replay(seed, mode, moves)).toMatchObject({ ended: false, score: 0, frames: 0 })
-  const ranked = judge.replay(seed, RIDING + RUN, moves)
+  const ranked = judge.replay(seed, RANKED, moves)
   expect(ranked.ended).toBe(true)
   expect(Math.floor(ranked.score)).not.toBe(shown)
   clock.now += 10500
@@ -224,7 +233,7 @@ test('only runs that could place are replayed, and every run is kept', async () 
     { server, db, kept } = all
   for (let i = 0; i < 10; i++)
     db.run(
-      `INSERT INTO runs (id, at, season, build, seed, device, secs, shown, score, name) VALUES ('${i}', ${i}, 1, 'now', 1, 'desktop', 9, 9, ${90000 + i}, 'Bot ${i}')`,
+      `INSERT INTO runs (id, at, season, build, seed, device, secs, shown, score, name) VALUES ('${i}', ${i}, ${SEASON}, 'now', 1, 'desktop', 9, 9, ${90000 + i}, 'Bot ${i}')`,
     )
   const { run } = await honest(all)
   expect(await finish(server, run)).toEqual({ place: { today: null, ever: null } })

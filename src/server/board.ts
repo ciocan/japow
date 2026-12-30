@@ -19,7 +19,7 @@ import { dailySeed } from '../engine/records'
 import { issue, read, sign } from './tickets'
 
 /** Goes up when a change to the ride or the points makes old scores unfair. Both lists then start again. */
-export const SEASON = 1
+export const SEASON = 2
 
 /** The largest recording taken, in bytes. The longest run that ranks is about a quarter of it. */
 export const MOST = 400_000
