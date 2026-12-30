@@ -160,7 +160,7 @@ pub fn picture(mut m: Drift, f: [f32], d: [i32], dt: f64, cut: u32, flakes: f64,
     for i in 0..3u64 { out[PIC_RIDER+i] = f[U_RIDER+192+i*4+3] }
     out[PIC_RIDER+3] = air
     out[PIC_BLUR] = (0.007 + 0.014*std.num.min(air.to_f64(),2.0)).to_f32()
-    out[PIC_GLOW] = f[U_SKY+3]*0.1
+    out[PIC_GLOW] = f[U_LAMP+8] // The fox can be several gates ahead.
     out[PIC_FLAKES] = std.f64.floor((160.0+1500.0*f[U_SKY+11].to_f64())*flakes+0.5).to_f32()
     out[PIC_LENS] = if f[U_MISC].to_f64() > 0.02 { 1.0 } else { 0.0 }
     let first: i32 = 0

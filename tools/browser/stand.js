@@ -38,7 +38,7 @@ export function stand() {
     aim(g, U, [0, height, d], [0, to, 0], tall, r.aspect)
     u[U.basis + 11] = detail
     gl.bindBuffer(gl.UNIFORM_BUFFER, r.frameBuffer)
-    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, u, 0, U.slope + 4)
+    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, u, 0, U.lamp + 8)
     gl.bindBuffer(gl.ARRAY_BUFFER, instance)
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([...at, 1, yaw, glow, tilt, seed]), gl.STREAM_DRAW)
   }

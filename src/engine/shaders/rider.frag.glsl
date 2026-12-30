@@ -1,7 +1,6 @@
 in vec3 vP; in vec3 vN; in vec3 vQ; in vec3 vM; in vec4 vH; in float vBend;
 out vec4 o;
 uniform vec4 uRider;
-uniform float uGlow;
 uniform sampler2D uMarks;   // lettering and badges, white on black
 #ifdef OTHER
 in vec3 vJacket[2];
@@ -433,7 +432,25 @@ void main() {
     vec3 shine = sun * shade * (pow(glint, 900.0) * 5.0 + pow(glint, 80.0) * 0.18);
     c = mix(c, (around(r, 0.038) + shine) * tint + vec3(0.001, 0.002, 0.005), s.mirror);
   }
-  float night = sunDir.w;
-  c += s.col * (uGlow > 0.0 ? vec3(1.0, 0.50, 0.18) * uGlow * (0.08 + 0.75 * night) : vec3(1.0, 0.93, 0.82) * -1.6 * uGlow * night);
+#ifndef OTHER
+  for (int i = 0; i < 2; i++) {
+    vec4 beam = poolLight[i];
+    if (beam.w <= 0.0) continue;
+    vec3 power = i == 0 ? vec3(1.0, 0.36, 0.08) * (0.03 + 0.48 * sunDir.w)
+                        : vec3(1.0, 0.93, 0.82) * (1.6 * sunDir.w);
+    // Opposite lights, such as a pair of masts, fill in each other's shade.
+    float narrow = min(1.0, length(beam.xyz));
+    float face = max(0.0, (dot(n, beam.xyz) + wrap) / (1.0 + wrap));
+    vec3 body = s.col * (face + (1.0 - narrow) * 0.25) * (1.0 - steel) * (1.0 - s.mirror);
+    // Broaden the reflection to the size of the lamp.
+    vec3 ray = v + beam.xyz / max(0.001, narrow);
+    vec3 midway = ray * inversesqrt(max(dot(ray, ray), 1e-6));
+    float toward = max(dot(n, midway), 0.0);
+    float width = a2 + 0.018 + 0.06 * (1.0 - narrow);
+    float spread = toward * toward * (width - 1.0) + 1.0;
+    float flash = min(4.0, 0.28 * width / (spread * spread));
+    c += power * beam.w * open * (body + coat * flash * face * narrow);
+  }
+#endif
   o = vec4(finish(withFog(c, vP)), 1.0);
 }

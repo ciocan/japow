@@ -185,7 +185,7 @@ Tests that need long rides use `PRACTICE` mode, where fences do not stop the rid
 - `tests/others.test.ts` checks how other riders glide, sit on chairs and stop. `tests/clock.test.ts` checks that two pages have the same chairs in the same places.
 - Run `node tools/browser/smoke.mjs crest` to watch both sides of the nose break the surface in three deep cuts. Measure the rider’s contrast with and without the spray.
 - Run `node tools/browser/smoke.mjs pillows` to compare the light on the lip of a deep track with the slope of the snow mesh. Follow it through a storm, a turn between two firs and a jump.
-- Run `node tools/browser/smoke.mjs pools` to compare the same snow with the lamps on and off, under a gate, around a lantern and in the floodlit park.
+- Run `node tools/browser/smoke.mjs pools` to compare the same snow with the lamps on and off, under a gate, around a lantern and in the floodlit park. Turn the light round on the coat to check that the bright shoulder changes with it.
 - Run `node tools/browser/smoke.mjs lantern` to check the stone lantern from four sides through morning, dusk and night. Look for light leaking through the roof.
 - Run `node tools/browser/smoke.mjs fence` to compare each bamboo panel at the two changes of detail. Count the uprights, look both ways across the slope and check both rails.
 - Run `node tools/browser/smoke.mjs torii` to check the opening, the join between each post and the beam, the flags in a gust and the fall of light from the lanterns.

@@ -24,4 +24,5 @@ layout(std140) uniform Frame {
   vec4 dye;       // start of a rail in xz, then the unit vector across it
   vec4 groundLight;    // light from the snow around the rider, then open sky
   vec4 groundPlane;     // normal of the same patch, then sun visibility
+  vec4 poolLight[2];   // light reaching the rider from lanterns and floodlights
 };

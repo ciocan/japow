@@ -44,7 +44,7 @@ async (page) => {
       const sky = () => {
         u.set([1, 0, 0, tall, 0, 1, 0, w / h, 0, 0.065, -1, 0], U.basis)
         gl.bindBuffer(gl.UNIFORM_BUFFER, r.frameBuffer)
-        gl.bufferSubData(gl.UNIFORM_BUFFER, 0, u, 0, U.slope + 4)
+        gl.bufferSubData(gl.UNIFORM_BUFFER, 0, u, 0, U.lamp + 8)
         gl.bindFramebuffer(gl.FRAMEBUFFER, r.film.target)
         gl.disable(gl.DEPTH_TEST)
         gl.disable(gl.BLEND)

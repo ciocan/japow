@@ -81,6 +81,26 @@ async (page) => {
           const lit = pixels(),
             png = canvas.toDataURL(),
             glow = g.picture[PIC.glow]
+          // Check direct light separately from the colour of the snow.
+          // Turn each source through half a turn to expose flat shading.
+          const at = U.lamp
+          const beams = Array.from(u.subarray(at, at + 8))
+          u.fill(0, at, at + 8)
+          const ambient = pixels()
+          u.set(beams, at)
+          for (const i of [0, 2, 4, 6]) u[at + i] *= -1
+          const reversed = pixels()
+          u.set(beams, at)
+          const coat = { count: 0, turn: 0, added: [0, 0, 0], max: [0, 0, 0], tops: 0 }
+          for (let j = 0; j < lit.length; j += 4) {
+            if (lit[j] - ambient[j] >= 5) coat.count++
+            if (Math.abs(lit[j] - reversed[j]) >= 5) coat.turn++
+            if (lit[j] >= 253 && ambient[j] < 253) coat.tops++
+            for (let c = 0; c < 3; c++) {
+              coat.added[c] += lit[j + c] - ambient[j + c]
+              coat.max[c] = Math.max(coat.max[c], lit[j + c] - ambient[j + c])
+            }
+          }
           const keep = p.slice()
           for (let j = 4096; j < p.length; j += 4) p[j] = 0
           const unlit = pixels()
@@ -92,7 +112,22 @@ async (page) => {
             if (delta >= 7) seen++
             total += delta
           }
-          rows.push({ key: target, mode, night: u[U.sky + 3], low, high, points, glow, seen, total, w, h, png })
+          rows.push({
+            key: target,
+            mode,
+            night: u[U.sky + 3],
+            low,
+            high,
+            points,
+            glow,
+            coat,
+            beams,
+            seen,
+            total,
+            w,
+            h,
+            png,
+          })
         }
       }
       return rows
@@ -101,6 +136,16 @@ async (page) => {
       const name = 'pools-' + r.key + '-' + width + 'x' + height
       rows.push({ name, ...r })
       checked.push(name)
+      const [red, green, blue] = r.coat.max
+      if (r.key === 4860 && (r.beams[7] <= 0.05 || blue < 0.36 * red || green < 0.64 * red))
+        problems.push(name + ' no floodlight on coat')
+      if ([3068, 3604, 13232, 13777].includes(r.key) && (r.beams[3] <= 0.015 || red < 1.6 * green))
+        problems.push(name + ' no lantern on coat')
+      if ([4860, 3068, 3604, 13232].includes(r.key) && r.coat.count < 8) problems.push(name + ' no side light on coat')
+      if ([3068, 3604, 13184, 13777, 5156].includes(r.key) && r.coat.turn < 140) problems.push(name + ' coat is flat')
+      if (r.key === 3436 && (r.beams[3] > 0.005 || r.beams[7] > 0.005 || r.glow > 0.005 || r.coat.count > 0))
+        problems.push(name + ' lit in the dark')
+      if (r.coat.tops > r.coat.count * 0.01 + 1) problems.push(name + ' highlights clip')
       if (r.key === 4860 && (r.low > -0.3 || r.high > 0)) problems.push(name + ' stray warmth')
       if (r.key === 3436 && (r.high > 0.01 || r.seen > 0.001 * r.w * r.h)) problems.push(name + ' stray lamp')
       if ([4860, 5156, 3068, 3604, 13320, 13777].includes(r.key) && r.seen < r.w * r.h * 0.001)

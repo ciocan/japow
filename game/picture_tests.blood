@@ -131,7 +131,7 @@ test "snow reflects light up the bank and keeps a soft boundary under the trees"
     let prev: f32 = 0.0
     for i in 0..321u64 {
         let p = v3(i.to_f32()*0.05,0.0,-7.25)
-        snow_light(mut f,patch,p,sky)
+        snow_light(mut f,patch,p,sky,true)
         let s = f[U_SLOPE+3]
         assert abs(f[U_SLOPE+1]-0.8)<0.00001
         assert abs(f[U_SLOPE+2]+0.6)<0.00001
@@ -144,11 +144,101 @@ test "snow reflects light up the bank and keeps a soft boundary under the trees"
     // A needle-sized hole in the canopy cannot light the whole coat.
     for i in 0..1024u64 { patch[i*4+4097]=0.0 }
     patch[(16*32+16)*4+4097]=1.0
-    snow_light(mut f,patch,v3(8.0,0.0,-8.0),sky)
+    snow_light(mut f,patch,v3(8.0,0.0,-8.0),sky,true)
     assert f[U_SLOPE+3]>0.0 && f[U_SLOPE+3]<0.061
     let before = f[U_BOUNCE]
     for i in 0..1024u64 { patch[i*4+4098]+=32.0 }
     f[U_PATCH+2]=-32.0
-    snow_light(mut f,patch,v3(40.0,0.0,-40.0),sky)
+    snow_light(mut f,patch,v3(40.0,0.0,-40.0),sky,true)
     assert abs(f[U_BOUNCE]-before)<0.00001
+}
+
+test "the coat takes the colour of the snow lit by lamps" {
+    let patch = [0.0f32;8192]
+    let f = [0.0f32;904]
+    for j in 0..32u64 {
+        for i in 0..32u64 {
+            let at = (j*32+i)*4
+            patch[at+3] = 1.0
+            patch[at+4098] = i.to_f32()*CELL
+        }
+    }
+    let sky = Sky {
+        sun: v3(0.0,0.0,0.0), zenith: v3(0.0,0.0,0.0), horizon: v3(0.0,0.0,0.0), dir: UP,
+        fog: 0.0, snowfall: 0.0, cloud: 0.0, night: 1.0,
+    }
+    let p = v3(8.0,0.0,-8.0)
+    for i in 0..1024u64 { patch[i*4+4096]=0.3 }
+    snow_light(mut f,patch,p,sky,true)
+    assert f[U_BOUNCE]>0.12 && f[U_BOUNCE+2]<0.02
+    let red = f[U_BOUNCE]
+    for i in 0..1024u64 { patch[i*4+4096]=-0.3 }
+    snow_light(mut f,patch,p,sky,true)
+    assert f[U_BOUNCE]>0.40 && f[U_BOUNCE+2]>0.32
+    let blue = f[U_BOUNCE+2]
+    for i in 0..1024u64 {
+        if i%2 == 0 { patch[i*4+4096]=0.3 }
+    }
+    snow_light(mut f,patch,p,sky,true)
+    assert f[U_BOUNCE]>red && f[U_BOUNCE+2]>0.3*blue && f[U_BOUNCE+2]<0.7*blue
+    snow_light(mut f,patch,p,sky,false)
+    assert f[U_BOUNCE]==0.0 && f[U_BOUNCE+2]==0.0
+}
+
+test "the fox gets its light from the lamps it passes" {
+    let lattice = Lattice { ready: 0, column: 0, row: 0, words: [0u64;4096] }
+    let m = Drift { lattice, eye: [0.0f64;3], rush: [0.0f64;3], blow: [0.0f64;3] }
+    let f = [0.0f32;904]
+    let out = [0.0f32;288]
+    f[U_SKY+3] = 1.0
+    f[U_LAMP+3] = 1.0
+    picture(mut m,f,[0i32;448],0.016,1,1.0,mut out,[0u64;4096])
+    assert out[PIC_GLOW] == 0.0
+    f[U_LAMP+8] = -0.5
+    picture(mut m,f,[0i32;448],0.016,1,1.0,mut out,[0u64;4096])
+    assert out[PIC_GLOW] == -0.5
+}
+
+test "the coat takes light on the side facing each lamp" {
+    let a = lamp_field(TORII,v3(0.0,0.0,-32.0),1.0,2)
+    let f = [0.0f32;904]
+    coat_light(mut f,a,v3(0.0,0.90,-32.0+HANG_Z))
+    assert f[U_LAMP+1] > 0.70 && f[U_LAMP+1] < 0.90
+    assert abs(f[U_LAMP]) < 0.00001
+    assert f[U_LAMP+3] > 0.32 && f[U_LAMP+3] < 0.66
+    assert f[U_LAMP+7] == 0.0
+    let prev: f32 = 0.0
+    for i in 0..641u64 {
+        let z = -16.0-i.to_f32()*0.05
+        coat_light(mut f,a,v3(-2.3,0.90,z))
+        let w = f[U_LAMP+3]
+        assert abs(w-prev)<0.02
+        if w > 0.001 {
+            assert f[U_LAMP] > 0.0
+            assert f[U_LAMP+2]*(z+32.0-HANG_Z) <= 0.00001
+        }
+        prev = w
+    }
+    let slot = ring(1)
+    a.key[slot]=1
+    a.n[slot]=1
+    a.all[slot*PER] = Prop { kind: FLOOD, p: v3(-7.0,0.0,-30.0), scale: 1.0, ..Prop.default() }
+    coat_light(mut f,a,v3(0.0,0.90,-32.0))
+    assert f[U_LAMP+3]>0.1 && f[U_LAMP+7]>0.1
+    assert f[U_LAMP+4] < -0.4 && f[U_LAMP+5]>0.4 && f[U_LAMP+6]>0.0
+    coat_light(mut f,a,v3(0.0,0.90,-60.0))
+    for j in 0..8u64 { assert f[U_LAMP+j]==0.0 }
+}
+
+test "the coat takes less light as the board rises above a lantern" {
+    let a = lamp_field(LANTERN,v3(0.0,0.0,-32.0),1.0,2)
+    let f = [0.0f32;904]
+    coat_light(mut f,a,v3(-1.0,1.24,-32.0))
+    let level = f[U_LAMP+3]
+    assert level>0.75
+    coat_light(mut f,a,v3(-1.0,4.24,-32.0))
+    assert f[U_LAMP+3]<level*0.18
+    assert f[U_LAMP+1] < -0.84
+    coat_light(mut f,a,v3(-1.0,7.24,-32.0))
+    assert f[U_LAMP+3]<level*0.05
 }

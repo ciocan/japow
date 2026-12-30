@@ -32,7 +32,7 @@ import {
 
 const FAR_LOD = 2
 const INSTANCE_BYTES = INST * 4,
-  FRAME_FLOATS = U.slope + 4 // the part of the uniform block the shaders read
+  FRAME_FLOATS = U.lamp + 8 // the part of the uniform block the shaders read
 const STRIDE = 10
 const SHADOW = 1024
 
