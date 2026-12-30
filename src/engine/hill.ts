@@ -12,6 +12,8 @@ import type { Resort } from './resort'
 import type { Renderer } from './render'
 import * as S from './shaders'
 
+import carrierVert from './shaders/carrier.vert.glsl?raw'
+import carrierFrag from './shaders/carrier.frag.glsl?raw'
 import mapSource from './shaders/map.glsl?raw'
 import road from './shaders/road.glsl?raw'
 import groundVert from './shaders/ground.vert.glsl?raw'
@@ -48,7 +50,7 @@ export class Hill {
   private readonly houses: Part[]
   private readonly buffer: WebGLBuffer
   private readonly lifts: { seat: number; stands: Part }[]
-  private readonly seats: (Part | null)[][]
+  private readonly seats: ({ near: Part; far?: Part } | null)[][]
   private readonly hooks: WebGLBuffer
   private readonly corner: [number, number]
 
@@ -69,6 +71,7 @@ export class Hill {
     this.scenery = new Scenery(new WebAssembly.Instance(resortModule), map, capacities)
     const gl = (this.gl = r.gl)
     r.add({
+      carrier: [S.HEAD + carrierVert, S.HEAD + S.LIGHT + carrierFrag],
       ground: [GROUND_VS, GROUND_FS],
       far: [FAR_VS, FAR_FS],
       hillPatch: [PATCH_VS, PATCH_FS],
@@ -117,7 +120,9 @@ export class Hill {
       }
       return { vao, count: ix.length }
     }
-    this.seats = kinds.map((kind) => kind.map((shape) => shape && part(shape)))
+    this.seats = kinds.map((kind) =>
+      kind.map((model) => model && { near: part(model.near), far: model.far && part(model.far) }),
+    )
     this.lifts = map.lifts.map((l, i) => {
       const n = l.line.length,
         middle = [0, 1, 2].map((a) => (l.line[a] + l.line[n - 3 + a]) / 2),
@@ -283,11 +288,19 @@ export class Hill {
     this.seats.forEach((kind, k) =>
       kind.forEach((shape, which) => {
         const i = k * 2 + which
-        const n = scene.hanging[i]
-        if (!shape || !n) return
-        scene.hooks.copyWithin(used * INST, scene.starts[i] * INST, (scene.starts[i] + n) * INST)
-        draws.push([shape, used, n])
-        used += n
+        if (!shape) return
+        const n = scene.hanging[4 * k + which],
+          far = scene.hanging[4 * k + 2 + which]
+        if (!n && !far) return
+        if (n) scene.hooks.copyWithin(used * INST, scene.starts[i] * INST, (scene.starts[i] + n) * INST)
+        if (far)
+          scene.hooks.copyWithin((used + n) * INST, (scene.starts[i + 1] - far) * INST, scene.starts[i + 1] * INST)
+        if (!shape.far) draws.push([shape.near, used, n + far])
+        else {
+          if (n) draws.push([shape.near, used, n])
+          if (far) draws.push([shape.far, used + n, far])
+        }
+        used += n + far
       }),
     )
     gl.bindBuffer(gl.ARRAY_BUFFER, this.hooks)
@@ -296,7 +309,13 @@ export class Hill {
     gl.uniform1f(u.uFar, 1e6)
     gl.uniform1f(u.uFlap, 0)
     gl.uniform1f(u.uTilt, 1)
+    let hanging = false
     for (const [{ vao, count }, first, n] of draws) {
+      // The first instance is for the valley, towers and stations.
+      if (first && !hanging) {
+        use('carrier')
+        hanging = true
+      }
       gl.bindVertexArray(vao)
       gl.bindBuffer(gl.ARRAY_BUFFER, this.hooks)
       gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 32, first * 32)

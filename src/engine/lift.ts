@@ -2,6 +2,7 @@
 // The shapes and colours come from photos and videos of each lift, see
 // docs/resorts/rusutsu.md.
 
+import { chair } from './carrier'
 import { Workspace } from './resort-module'
 import { RIDER_FLOATS } from './layout.gen'
 import { CABIN, type LiftMap, type Look, type Shed } from './resort'
@@ -418,70 +419,6 @@ function cover(m: Shape, { x, z, floor, long }: Shed, on: number[], right: numbe
   m.box([x, floor + 5.95, z], v(W * 0.86, right), up(0.22), v(l * 0.95, on), SNOW, 0.85)
 }
 
-/** One chair, hanging from the cable at 0 and facing north. `W` is half its width. */
-function chair(W: number) {
-  const m = new Shape()
-  // The hanger bends down behind the seat.
-  m.bar(
-    [
-      [0, 0.1, 0],
-      [0, -0.75, 0.05],
-      [0, -1.35, 0.42],
-      [0, -1.78, 0.62],
-    ],
-    0.05,
-    FRAME,
-    6,
-  )
-  m.box([0, 0.02, 0], [0.07, 0, 0], [0, 0.12, 0], [0, 0, 0.28], STEEL)
-  // One bent tube runs across the back and under the cushions.
-  const side = W + 0.024
-  m.bar(
-    [
-      [-side + 0.13, -1.78, 0.62],
-      [side - 0.13, -1.78, 0.62],
-    ],
-    0.032,
-    FRAME,
-    6,
-  )
-  for (const s of [-1, 1]) {
-    const x = s * side
-    m.bar(
-      [
-        [s * (side - 0.13), -1.78, 0.62],
-        [s * (side - 0.04), -1.82, 0.62],
-        [x, -1.91, 0.62],
-        [x, -2.72, 0.595],
-        [x, -3.36, 0.47],
-        [x, -3.448, 0.4],
-        [x, -3.455, 0.01],
-      ],
-      0.025,
-      FRAME,
-      6,
-    )
-    m.bar(
-      [
-        [x, -2.95, 0.55],
-        [x, -2.95, -0.035],
-        [x, -3.02, -0.065],
-        [x, -3.455, 0.01],
-      ],
-      0.016,
-      FRAME,
-      5,
-    )
-  }
-  m.box([0, -3.458, 0.04], [side, 0, 0], [0, 0.016, 0], [0, 0, 0.02], FRAME)
-  // A low cushion and a separate pad for the small of the back.
-  // Leave the opening between them. The shin passes the front lip.
-  m.box([0, -3.418, 0.214], [W - 0.03, 0, 0], [0, 0.037, 0], [0, 0.006, -0.204], SEAT)
-  m.box([0, -3.124, 0.479], [W - 0.03, 0, 0], [0, 0.045, 0.011], [0, 0, 0.028], SEAT)
-  m.box([0, -3.12, 0.51], [W, 0, 0], [0, 0.025, 0.005], [0, 0, 0.018], STEEL)
-  return m
-}
-
 /** Its bubble, closed: dark above and white below. A smoked one is all dark, and you can see in from the sides. */
 function bubble(shell: Paint, W: number) {
   const m = new Shape(),
@@ -662,15 +599,19 @@ const name = ({ seat, look }: LiftMap) => `${seat} ${seat === CABIN ? (look.cabi
 /** Everything that hangs from the cables: a model for each kind, first what the rider sits in and then what closes it, and
  *  which kind each lift has. */
 export function seats(lifts: LiftMap[]) {
+  type Model = { near: Shape; far?: Shape }
   const names = [...new Set(lifts.map(name))]
-  const kinds = names.map((n): [Shape, Shape | null] => {
+  const kinds = names.map((n): [Model, Model | null] => {
     const { seat, look } = lifts.find((l) => name(l) === n)!
     if (seat === CABIN) {
       const cabin = CABINS[look.cabin ?? 'red']
-      return [frame(cabin), walls(cabin)]
+      return [{ near: frame(cabin) }, { near: walls(cabin) }]
     }
     const W = bench.e.jp_width(seat)
-    return [chair(W), look.hood === 'none' ? null : bubble(HOODS[look.hood], W + 0.08)]
+    return [
+      { near: chair(W, seat, true), far: chair(W, seat, false) },
+      look.hood === 'none' ? null : { near: bubble(HOODS[look.hood], W + 0.08) },
+    ]
   })
   return { kinds, of: lifts.map((l) => names.indexOf(name(l))) }
 }

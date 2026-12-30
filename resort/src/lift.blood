@@ -6,6 +6,10 @@ namespace resort
 pub fn hooks(s: Scene, px: f64, py: f64, pz: f64, chairs: [f32], mut seats: [f32], mut covers: [f32], mut counts: [u32]) {
     let n = counts[0].to_u64()
     let m = counts[1].to_u64()
+    // Fill each list from both ends. The close models go first. Both
+    // ranges fit in the old allocation even when the lift is full.
+    let far = counts[2].to_u64()
+    let hoods = counts[3].to_u64()
     for i in 0..chairs.len() / 6 {
         let j = i * 6
         let x = chairs[j].to_f64()
@@ -17,9 +21,11 @@ pub fn hooks(s: Scene, px: f64, py: f64, pz: f64, chairs: [f32], mut seats: [f32
         let dz = z - s.ez
         // Let the rider see the arriving seat before they sit.
         // Leave out only a chair crossing the lens at either end.
-        if !own && dx * dx + dy * dy + dz * dz < 6.25 { continue }
+        let range = dx*dx + dy*dy + dz*dz
+        if !own && range < 6.25 { continue }
         if seen(s, x - s.ox, y - 2.0 - s.oy, z - s.oz, 4.0) == 0 { continue }
-        let o = n * 8
+        let close = own || range < 38.0 * 38.0
+        let o = if close { n * 8 } else { seats.len() - (far + 1) * 8 }
         seats[o] = (x - s.ox).to_f32()
         seats[o + 1] = (y - s.oy).to_f32()
         seats[o + 2] = (z - s.oz).to_f32()
@@ -28,25 +34,28 @@ pub fn hooks(s: Scene, px: f64, py: f64, pz: f64, chairs: [f32], mut seats: [f32
         seats[o + 5] = 0.0
         seats[o + 6] = 0.0
         seats[o + 7] = 0.0
-        n += 1
+        if close { n += 1 } else { far += 1 }
         // Keep the hood up until the passenger is clear. The
         // signal that they got off arrives before they move away.
         let a = x - s.ox - px
         let b = y - s.oy - 2.7 - py
         let c = z - s.oz - pz
         if !own && covers.len() != 0 && a*a + b*b + c*c > 6.25 {
-            for k in 0..8u64 { covers[m * 8 + k] = seats[o + k] }
-            m += 1
+            let j = if close { m * 8 } else { covers.len() - (hoods + 1) * 8 }
+            for k in 0..8u64 { covers[j + k] = seats[o + k] }
+            if close { m += 1 } else { hoods += 1 }
         }
     }
     counts[0] = n.to_u32()
     counts[1] = m.to_u32()
+    counts[2] = far.to_u32()
+    counts[3] = hoods.to_u32()
 }
 
 test "the chair behind the rider is still there before they sit" {
     let s = Scene { x0: 0.0, z0: 0.0, width: 0.0, depth: 0.0, planes: [Plane.default(); 4],
         ox: 0.0, oy: 0.0, oz: 0.0, ex: 0.0, ey: 2.1, ez: 4.1, planted: false, x: 0.0, z: 0.0 }
-    let counts = [0u32; 2]
+    let counts = [0u32; 4]
     let seats = [0.0f32; 16]
     let covers = [0.0f32; 16]
     let cable = [0.0f32, 3.74, 0.85, 0.0, 0.0, 0.0, 0.0, 3.74, 3.6, 0.0, 0.0, 0.0]
@@ -57,7 +66,7 @@ test "the chair behind the rider is still there before they sit" {
 test "the player's own chair stays open" {
     let s = Scene { x0: 0.0, z0: 0.0, width: 0.0, depth: 0.0, planes: [Plane.default(); 4],
         ox: 0.0, oy: 0.0, oz: 0.0, ex: 0.0, ey: 0.0, ez: 0.0, planted: false, x: 0.0, z: 0.0 }
-    let counts = [0u32; 2]
+    let counts = [0u32; 4]
     let seats = [0.0f32; 16]
     let covers = [0.0f32; 16]
     let cable = [0.0f32, 3.0, 0.0, 0.0, 0.0, 1.0, 10.0, 3.0, 0.0, 0.1, 0.0, 0.0, 0.0, 3.0, 0.0, 0.0, 0.0, 0.0]
@@ -68,12 +77,30 @@ test "the player's own chair stays open" {
 test "the cabin is still open while a rider steps out" {
     let s = Scene { x0: 0.0, z0: 0.0, width: 0.0, depth: 0.0, planes: [Plane.default(); 4],
         ox: 256.0, oy: 0.0, oz: 0.0, ex: 261.0, ey: 2.2, ez: 0.0, planted: false, x: 266.0, z: 0.0 }
-    let counts = [0u32; 2]
+    let counts = [0u32; 4]
     let seats = [0.0f32; 16]
     let covers = [0.0f32; 16]
     let cable = [266.0f32, 3.02, 0.0, 0.0, 0.0, 0.0, 279.0, 3.02, 0.0, 0.1, 0.0, 0.0]
     hooks(s, 10.1, 0.90, 0.0, cable, mut seats, mut covers, mut counts)
     assert counts[0] == 2 && counts[1] == 1 && covers[0] == 23.0
+}
+
+test "two cables share the same close and distant chairs" {
+    let s = Scene { x0: 0.0, z0: 0.0, width: 0.0, depth: 0.0, planes: [Plane.default(); 4],
+        ox: 0.0, oy: 0.0, oz: 0.0, ex: 0.0, ey: 0.0, ez: 0.0, planted: false, x: 0.0, z: 0.0 }
+    let counts = [0u32; 4]
+    let seats = [0.0f32; 32]
+    let covers = [0.0f32; 32]
+    for k in 1..3u64 {
+        let x = k.to_f32()
+        let cable = [x*50.0, 3.74, 0.0, 0.0, 0.0, 0.0, x*6.0, 3.74, 0.0, 0.0, 0.0, 0.0]
+        hooks(s, 0.0, 0.5, 0.0, cable, mut seats, mut covers, mut counts)
+    }
+    for i in 0..4u64 {
+        assert counts[i] == 2
+        assert seats[i*8] == covers[i*8]
+    }
+    assert seats[0] == 6.0 && seats[8] == 12.0 && seats[16] == 100.0 && seats[24] == 50.0
 }
 
 // A chair fills from the middle. Leave a place for the player on their own chair.

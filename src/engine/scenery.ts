@@ -123,7 +123,7 @@ export class Scenery {
       riders = reserve(Uint32Array, NEIGHBOURS * 4),
       cable = reserve(Float32Array, Math.max(0, ...capacities) * 6),
       hooks = reserve(Float32Array, places * INST),
-      hanging = reserve(Uint32Array, capacities.length),
+      hanging = reserve(Uint32Array, capacities.length * 2),
       view = reserve(Float32Array, 16),
       bounds = reserve(Float64Array, total * 2),
       first = reserve(Uint32Array, squares + 1),
@@ -241,8 +241,8 @@ export class Scenery {
       (starts[i + 1] - starts[i]) * INST,
       hooks.byteOffset + starts[i + 1] * INST * 4,
       (starts[i + 2] - starts[i + 1]) * INST,
-      hanging.byteOffset + i * 4,
-      2,
+      hanging.byteOffset + i * 8,
+      4,
     )
   }
 
