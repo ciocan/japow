@@ -16,13 +16,27 @@ import type { Overview } from './overview'
 import type { Start } from './resort'
 import { Pads } from './pads'
 import { Recorder } from './recording'
-import { dailySeed, readRecords, settle, today, writeRecords, type Ending, type Records } from './records'
+import { dailySeed, NOTHING, readRecords, settle, today, writeRecords, type Ending, type Records } from './records'
 import type { Note } from './live'
 import { Renderer } from './render'
 import { RunHud } from './run-hud'
 import type { Together } from './together'
 
 export type Screen = keyof typeof SCREEN
+
+/** The same start after a fall or a pause, even on another day. */
+const PRACTICE_SEED = 4242
+
+export interface Attempt {
+  practice: true
+  metres: number
+  how: number
+  kmh: number
+  saves: number
+  skids: number
+}
+
+export type Outcome = Result | Fall | Ending | Attempt
 
 /** Where the last run stands on the leaderboard, and what to say instead when it cannot go there. */
 export interface Rank {
@@ -37,7 +51,7 @@ export interface Host {
   logo: HTMLCanvasElement
   cover: HTMLElement
   onScreen: (screen: Screen) => void
-  onResult: (result: Result | Fall | Ending) => void
+  onResult: (result: Outcome) => void
   onRecords: (records: Records) => void
   onRank: (rank: Rank) => void
   onBoards: (boards: Boards) => void
@@ -125,7 +139,8 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   const [game] = await Promise.all([fetchGame(), document.fonts.load('40px "Mochiy Pop One"').catch(() => [])])
   if (signal.aborted) return null
   const { view } = host,
-    test = mode === 'play' || mode === 'old' || mode === 'resort' ? null : new EdgeLog(game, mode)
+    practice = mode === 'practice',
+    test = practice || mode === 'play' || mode === 'old' || mode === 'resort' ? null : new EdgeLog(game, mode)
   const renderer = new Renderer(view, game)
   let overview: Overview | null = null,
     minimap: Minimap | null = null,
@@ -170,7 +185,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     audible = true,
     hints = 0,
     runs = 0,
-    records = readRecords(),
+    records = practice ? NOTHING : readRecords(),
     day: string | null = null // the daily mountain being ridden
   host.onRecords(records)
   host.onMinimap(minimap?.size ?? null)
@@ -190,7 +205,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
       game.startHill()
       hill.scenery.reset()
     } else {
-      game.start(seed, how + RULES[mode].flag)
+      game.start(practice ? PRACTICE_SEED : seed, how + RULES[mode].flag)
       for (;;) {
         const k = game.prepare(true)
         if (k === -2) break
@@ -205,7 +220,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   /** Clear the readout for a new run. */
   function fresh() {
     runs = game.e.jp_fresh(session)
-    records = readRecords(records)
+    if (!practice) records = readRecords(records)
     old?.reset()
     now?.reset(
       records.far,
@@ -241,10 +256,11 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     // The name of the place gets in the way when runs last seconds, so later runs start without it.
     const go = () => {
       show('riding')
+      restartFrames()
       test?.reset()
       if (old && hints & 2) old.place(game.hud.zone)
     }
-    if (actions & CAN.join && !day && game.dropIn()) {
+    if (actions & CAN.join && !day && !practice && game.dropIn()) {
       fresh()
       go()
     } else
@@ -259,8 +275,15 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
 
   function choose(daily: boolean) {
     if (!(actions & CAN.ride)) return
-    day = daily ? today() : null
+    day = daily && !practice ? today() : null
     ride()
+  }
+
+  function restartFrames() {
+    if (!paused) return
+    paused = false
+    last = 0
+    requestAnimationFrame(frame)
   }
 
   /** Leave a run that is paused or over, and show the title with a new mountain behind it. */
@@ -272,15 +295,16 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
       input.clear()
       begin(TITLE)
       show('title')
-      if (!paused) return
-      paused = false
-      last = 0
-      requestAnimationFrame(frame)
+      restartFrames()
     })
   }
 
   /** What the end screen says about the run, and keep its records. */
-  function finish(h: Readout): Result | Fall | Ending {
+  function finish(h: Readout): Outcome {
+    if (practice) {
+      const { metres, how, saves, skids } = h
+      return { practice: true, metres: Math.floor(metres), how, kmh: game.e.jp_kmh(h.fell), saves, skids }
+    }
     if (old) return old.result(h)
     if (test) return test.end(h)
     const run = settle(game, readRecords(records), {
@@ -506,7 +530,10 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
         resizeMinimap()
       } else if (key === 'Escape' || key === 'p') pause(!paused)
       else if (key === 'Enter' && screen === 'riding') skipLift()
-      else if ((key === 'Enter' || key === ' ') && !(e.target instanceof HTMLButtonElement)) {
+      else if (
+        (key === 'Enter' || key === ' ') &&
+        !(e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement)
+      ) {
         if ((screen === 'title' && !held()) || again()) ride()
         else if (screen === 'paused') pause(false)
       }

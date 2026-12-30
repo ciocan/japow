@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { Coach, LESSONS } from '../src/engine/coach'
-import { readMode } from '../src/engine/mode'
-import { FALL, type Readout } from '../src/engine/module'
+import { readMode, RULES } from '../src/engine/mode'
+import { FALL, RUN, TRAINING, type Readout } from '../src/engine/module'
 import {
   boast,
   dailySeed,
@@ -30,6 +30,11 @@ const ride = (over: Partial<Run> = {}): Run => ({
 test('the address picks the game', () => {
   expect(readMode('')).toBe('play')
   expect(readMode('?utm_source=x')).toBe('play')
+  expect(readMode('?practice')).toBe('practice')
+  expect(readMode('?practice&edge=run')).toBe('practice')
+  expect(readMode('?resort&practice')).toBe('resort')
+  expect(RULES.practice.flag).toBe(RUN + TRAINING)
+  expect(RULES.play.flag).toBe(RUN)
   expect(readMode('?old')).toBe('old')
   expect(readMode('?edge')).toBe('edge')
   expect(readMode('?edge=ask')).toBe('ask')

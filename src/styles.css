@@ -175,9 +175,10 @@
 @media (orientation: landscape) and (max-height: 340px) {
   #title > h1 {
     width: min(35vw, 186px);
-    margin-top: 15px;
+    margin-top: 32px;
   }
   #title > h1,
+  #unranked,
   #best {
     margin-right: 44%;
   }

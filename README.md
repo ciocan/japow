@@ -34,7 +34,9 @@ Hold the phone in both hands. The left thumb has the snow and the right thumb ha
 
 A flick always starts the trick, whether or not there is time to finish it. Flips need a kicker or a drop.
 
-Every mountain is new, except the daily one. That is the same for everyone who shares the date, and keeps its own best.
+Choose **Practice** on the title or open `/?practice` for the [new board physics](docs/practice.md). The same mountain starts again after a fall or with Start over on pause. Your score stays off the leaderboard and your records stay as they were. Try a flick as you jump. A flick in the air is too late.
+
+Every ranked mountain is new, except the daily one. That is the same for everyone who shares the date, and keeps its own best.
 
 A run that makes the top 10 asks for a nickname. "Today" ranks the daily mountain and starts empty each day. "All-time" ranks every run.
 
@@ -145,6 +147,7 @@ Tests that need long rides use `PRACTICE` mode, where fences do not stop the rid
 - `tests/layout.test.ts` checks that the page has the current buffer sizes and offsets. `tests/resort.test.ts` also checks the lists that pass between Blood and WebGL.
 - `tests/soak.test.ts` rides with nine kinds of player for 12 simulated minutes each. It fails on traps, NaNs, a rider who stops making progress, a flock count that does not match the birds in the air, a park player who never slides a rail, or a carver who cannot link four carves.
 - `tests/contact.test.ts` measures the gap between each part of the rider and the drawn snow through hard carves: from the start, right after a flip, and riding switch. It fails if the board, hand, hips or chest is not where it should be, or if the rider leaves the pressed snow for over 2% of the time.
+- `node tools/browser/smoke.mjs practice` goes from the title through a pause, a retry, a fall and another retry. It checks the mountain, the records, the network and the way back in 31 views.
 - `tests/motion.test.ts` checks the optional [force readout](docs/practice.md) and keeps local practice recordings off the leaderboard. After `lines.ts`, run `bun tools/browser/forces.ts` for two sets of traces in `tools/shots/lines/`. Each uses the recorded inputs. The first uses the original rules of the line, the second adds `TRAINING`. A blank radius means a straight path. Heights at the nose and tail are taken before the ends bend.
 - `tests/dynamics.test.ts` checks loading, energy, a save and the two ways out of a skid. `tests/flight.test.ts` checks the last loaded step and angular momentum at five frame rates. `tests/balance.test.ts` reconstructs the centre of mass from the matrices that draw the rider. Run `bun tools/browser/joints.ts` for joint speed and acceleration on twelve lines, then `node tools/browser/smoke.mjs stance` for 57 views of the same poses.
 - `tests/hill-force.test.ts` stops on surveyed slopes on both mountains, stays still for ten seconds and rides away. `node tools/browser/smoke.mjs brake` checks both the ordinary brake and the practice solver in twelve views.

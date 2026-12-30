@@ -1,5 +1,8 @@
 import { Link } from '@tanstack/react-router'
 import { Fragment } from 'react'
+import type { Attempt } from '../engine/game'
+import { FALL } from '../engine/module'
+import { FALLS } from '../engine/records'
 import type { Result } from '../engine/hud'
 import { BigButton } from './big-button'
 import { SMALL } from './small-button'
@@ -49,6 +52,39 @@ export function Over({ result: r, onAgain }: { result: Result; onAgain: () => vo
   )
 }
 
+const ADVICE: Record<number, string> = {
+  [FALL.wash]: 'Ease off as the edge starts to chatter.',
+  [FALL.edge]: 'Let the board run flat before changing edges.',
+  [FALL.landing]: 'Start the trick on the snow. Let go before landing.',
+  [FALL.hit]: 'Look for the wider gap. Start the turn sooner.',
+}
+
+/** Give one way to ride the same spot on the next try. */
+export function PracticeEnd({ attempt: a, onAgain }: { attempt: Attempt; onAgain: () => void }) {
+  return (
+    <section
+      id="practice-end"
+      className="panel animate-rise justify-end gap-2 pb-[calc(var(--bottom)+5vh)] text-center text-white short:pb-(--bottom)"
+    >
+      <p className="text-[17px] font-black text-yuzu ink-[4.5px]">
+        Practice · {a.metres} m · {a.kmh} km/h
+      </p>
+      <h2 className={HEADING}>{FALLS[a.how]?.name}</h2>
+      <p className="max-w-[360px] text-[19px] font-black text-balance ink-[5px]">{ADVICE[a.how]}</p>
+      {a.skids > 0 && (
+        <p className="ink-[4px] short:hidden">
+          Saved {a.saves} of {a.skids} {a.skids === 1 ? 'skid' : 'skids'}
+        </p>
+      )}
+      <div className="mt-8 short:mt-4">
+        <BigButton id="again" onClick={onAgain}>
+          Try again
+        </BigButton>
+      </div>
+    </section>
+  )
+}
+
 const KEYS = [
   ['Left, right', 'Steer, or look around on the lift'],
   ['Down', 'Brake'],
@@ -64,7 +100,17 @@ const KEYS = [
 ]
 
 /** A real mountain also has a list of its keys, which phones leave out, and a way back to the other resorts. */
-export function Paused({ real, onResume, onHome }: { real: boolean; onResume: () => void; onHome: () => void }) {
+export function Paused({
+  real,
+  onResume,
+  onHome,
+  onRetry,
+}: {
+  real: boolean
+  onResume: () => void
+  onHome: () => void
+  onRetry?: () => void
+}) {
   return (
     <section id="paused" className="panel justify-center gap-10 bg-ai-deep/42">
       <h2 className={HEADING}>Paused</h2>
@@ -89,10 +135,17 @@ export function Paused({ real, onResume, onHome }: { real: boolean; onResume: ()
           All resorts
         </Link>
       ) : (
-        <button id="leave" type="button" aria-keyshortcuts="H" onClick={onHome} className={SMALL}>
-          Home
-          <span className="ml-2 opacity-60 group-data-touched/app:hidden pointer-coarse:hidden">H</span>
-        </button>
+        <div className="flex gap-3">
+          {onRetry && (
+            <button id="retry" type="button" onClick={onRetry} className={SMALL}>
+              Start over
+            </button>
+          )}
+          <button id="leave" type="button" aria-keyshortcuts="H" onClick={onHome} className={SMALL}>
+            Home
+            <span className="ml-2 opacity-60 group-data-touched/app:hidden pointer-coarse:hidden">H</span>
+          </button>
+        </div>
       )}
     </section>
   )

@@ -1,13 +1,14 @@
 // Which game the address asks for. Nothing means the game itself. `?old` is the gates game it replaced, and `?edge`,
 // `?edge=ask`, `?edge=course` and `?edge=run` are the playtest builds of docs/greybox.md.
 
-import { COURSE, LAB, RESORT, RUN } from './module'
+import { COURSE, LAB, RESORT, RUN, TRAINING } from './module'
 
-export type Mode = 'play' | 'old' | 'resort' | 'edge' | 'ask' | 'course' | 'run'
+export type Mode = 'play' | 'practice' | 'old' | 'resort' | 'edge' | 'ask' | 'course' | 'run'
 
 /** What each mode adds to the number the module starts with, and what the page shows for it. */
 export const RULES: Record<Mode, { flag: number; score: boolean; jumps: boolean }> = {
   play: { flag: RUN, score: true, jumps: true },
+  practice: { flag: RUN + TRAINING, score: true, jumps: true },
   old: { flag: 0, score: true, jumps: true },
   edge: { flag: LAB, score: false, jumps: false },
   ask: { flag: LAB, score: false, jumps: false },
@@ -21,6 +22,7 @@ export function readMode(search: string): Mode {
   const asked = new URLSearchParams(search)
   if (asked.has('old')) return 'old'
   if (asked.has('resort')) return 'resort'
+  if (asked.has('practice')) return 'practice'
   const step = asked.get('edge')
   if (step === null) return 'play'
   return step === 'ask' || step === 'course' || step === 'run' ? step : 'edge'

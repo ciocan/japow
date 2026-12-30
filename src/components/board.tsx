@@ -18,7 +18,7 @@ export function BoardButton({ onOpen }: { onOpen: () => void }) {
       <svg viewBox="0 0 24 24" aria-hidden="true" className={`size-[26px] line-[2.4] ${EDGE}`}>
         <path d="M7.5 4.5h9v5a4.5 4.5 0 0 1-9 0zM7.5 6H4.2c0 3 1.2 4.6 3.6 4.9M16.5 6h3.3c0 3-1.2 4.6-3.6 4.9M12 14v3.4M8.4 19.5h7.2" />
       </svg>
-      Top {TOP}
+      <span className="max-[365px]:sr-only">Top {TOP}</span>
     </button>
   )
 }

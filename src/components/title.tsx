@@ -53,6 +53,15 @@ export function Title({ logo, mode, records, day, onGo, onDaily }: Props) {
       id="title"
       className="panel invisible -translate-y-3.5 opacity-0 transition-[opacity,translate,visibility] duration-350 group-data-[screen=title]/app:visible group-data-[screen=title]/app:translate-y-0 group-data-[screen=title]/app:opacity-100"
     >
+      {(mode === 'play' || mode === 'practice') && (
+        <a
+          id="practice-link"
+          href={mode === 'play' ? '/?practice' : '/'}
+          className={`focus-ring pointer-events-auto absolute top-[calc(var(--top)-4px)] flex h-12 touch-manipulation items-center px-1.5 text-[17px] font-black text-white ink-[4.5px] ${mode === 'play' ? 'left-[calc(var(--side)+88px)] max-[365px]:left-[calc(var(--side)+36px)]' : 'left-[calc(var(--side)-6px)]'}`}
+        >
+          {mode === 'play' ? 'Practice' : 'Back to Japow'}
+        </a>
+      )}
       <Link
         id="about-link"
         to="/about"
@@ -63,6 +72,11 @@ export function Title({ logo, mode, records, day, onGo, onDaily }: Props) {
       <h1 aria-label="Japow" className="mt-[7.5vh] w-[min(92vw,60vh,560px)] short:mt-[1vh] short:w-[min(46vw,78vh)]">
         <canvas id="logo" ref={logo} className="w-full" />
       </h1>
+      {mode === 'practice' && (
+        <p id="unranked" className="font-pop text-[19px] text-yuzu ink-[4.5px]">
+          Practice · Unranked
+        </p>
+      )}
       {mode === 'play' && records.best > 0 && (
         <p id="best" className="font-pop text-[19px] text-yuzu ink-[4.5px]">
           Best {records.best.toLocaleString('en')}
@@ -76,8 +90,8 @@ export function Title({ logo, mode, records, day, onGo, onDaily }: Props) {
               <How path="M32 50V20M21 29l11-11 11 11" y={52} touch="Right thumb jumps" keys="Space jumps" />
               <How
                 path="M47 41a18 18 0 1 1 1-15M50 14l-1 13-12-3"
-                touch="Flick it for tricks"
-                keys="Arrows in the air for tricks"
+                touch={mode === 'practice' ? 'Flick as you jump' : 'Flick it for tricks'}
+                keys={mode === 'practice' ? 'Hold Shift to grab' : 'Arrows in the air for tricks'}
               />
             </>
           )}

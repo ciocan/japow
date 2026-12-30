@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { NOWHERE, placed, type Boards } from '../engine/board'
-import { play, type Controls, type Rank, type Screen } from '../engine/game'
-import type { Fall } from '../engine/edge'
-import type { Result } from '../engine/hud'
+import { play, type Controls, type Outcome, type Rank, type Screen } from '../engine/game'
 import type { Note } from '../engine/live'
 import type { Size } from '../engine/minimap'
 import { readMode, RULES, type Mode } from '../engine/mode'
-import { NOTHING, today, type Ending, type Records } from '../engine/records'
+import { NOTHING, today, type Records } from '../engine/records'
 import { RUSUTSU, type Place } from '../resorts'
 import { BoardButton, BoardView } from './board'
 import { EndingView } from './ending'
@@ -15,7 +13,7 @@ import { FromIcon, immerse, useFullScreen } from './full-screen'
 import { HudView } from './hud'
 import { Arriving, Leave, Mountain } from './mountain'
 import { PadsView } from './pads'
-import { Over, Paused } from './panels'
+import { Over, Paused, PracticeEnd } from './panels'
 import { RunHudView } from './run-hud'
 import { SMALL } from './small-button'
 import { Title } from './title'
@@ -31,7 +29,7 @@ function explain(e: unknown) {
 const UNRANKED: Rank = { place: NOWHERE, note: '' }
 
 interface EndProps {
-  result: Result | Fall | Ending
+  result: Outcome
   rank: Rank
   onAgain: () => void
   onChoose: (daily: boolean) => void
@@ -40,6 +38,7 @@ interface EndProps {
 
 /** Each game has its own end screen. */
 function End({ result, rank, onAgain, onChoose, onSign }: EndProps) {
+  if ('practice' in result) return <PracticeEnd attempt={result} onAgain={onAgain} />
   if ('gates' in result) return <Over result={result} onAgain={onAgain} />
   if ('tally' in result) return <Fell fall={result} onAgain={onAgain} />
   const other = () => onChoose(result.day === null)
@@ -55,7 +54,7 @@ export function Japow({ real }: { real?: Place }) {
     cover = useRef<HTMLDivElement>(null)
   const controls = useRef<Controls>(null)
   const [screen, setScreen] = useState<Screen>('loading')
-  const [result, setResult] = useState<Result | Fall | Ending | null>(null)
+  const [result, setResult] = useState<Outcome | null>(null)
   const [records, setRecords] = useState<Records>(NOTHING)
   const [rank, setRank] = useState(UNRANKED)
   const [boards, setBoards] = useState<Boards | null>(null)
@@ -176,6 +175,14 @@ export function Japow({ real }: { real?: Place }) {
       />
       <HudView />
       <RunHudView />
+      {mode === 'practice' && screen === 'riding' && (
+        <span
+          id="practice"
+          className="pointer-events-none absolute top-[calc(var(--top)+35px)] left-(--side) text-[16px] font-black text-white ink-[4px]"
+        >
+          Practice
+        </span>
+      )}
       <PadsView />
       <Tools
         sound={sound}
@@ -227,7 +234,12 @@ export function Japow({ real }: { real?: Place }) {
       {telling && <FromIcon onClose={() => setTelling(false)} />}
       {mode === 'resort' && screen === 'loading' && !trouble && <Arriving place={place} share={share} />}
       {screen === 'paused' && (
-        <Paused real={mode === 'resort'} onResume={() => controls.current?.pause(false)} onHome={home} />
+        <Paused
+          real={mode === 'resort'}
+          onRetry={mode === 'practice' ? ride : undefined}
+          onResume={() => controls.current?.pause(false)}
+          onHome={home}
+        />
       )}
       {mode === 'resort' && trouble && <Leave />}
       {trouble && (
