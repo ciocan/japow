@@ -44,6 +44,15 @@ for (const name of ['japow', 'resort']) {
   if (!built) await matchBuild(name, origin + path)
 }
 
+if (!built) {
+  // Check the judge in the running server's checkout too.
+  const response = await fetch(origin + '/src/server/judge.wasm', { redirect: 'error' })
+  assert(response.ok, 'Missing the local judge')
+  const judge = Buffer.from(await response.arrayBuffer())
+  assert.equal(digest(judge.subarray(0, -8)), wasm.japow, 'The judge is stale. Restart bun dev.')
+  assert.equal(judge.subarray(-8).toString('latin1'), '\x00\x06\x05judge')
+}
+
 async function matchBuild(name, url) {
   assert.equal(new URL(url).origin, origin)
   const served = await fetch(url, { redirect: 'error' })

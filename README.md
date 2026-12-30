@@ -15,6 +15,8 @@ bun dev             # http://localhost:4173
 bun dev --host      # also for phones on your network
 ```
 
+If the ride changes while `bun dev` is running, the server restarts with a matching judge. Wait for the page to reconnect before starting another run.
+
 ## Play
 
 Lean to carve. The deeper you lean and the longer you hold it, the more the edge wears, and a worn edge chatters, sprays and then lets go. Ease off in time and you save it. Hold on, or yank to the other edge, and you fall. One fall ends the run, and one tap starts the next.
