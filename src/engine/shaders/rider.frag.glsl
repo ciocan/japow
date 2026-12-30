@@ -239,28 +239,62 @@ Skin boot(vec3 p, vec3 m) {
   float side = p.x < 0.0 ? -1.0 : 1.0, a = 0.26 * side;
   vec3 c = p - vec3(0.26 * side, 0.0, 0.0);
   vec3 q = vec3(c.x * cos(a) - c.z * sin(a), c.y, c.z * cos(a) + c.x * sin(a));
-  Skin s = Skin(vec3(0.030, 0.030, 0.034), 0.60, 0.12, 0.0, 0.0, 0.0);
-  float ankle = dot(q - vec3(0.0, 0.110, 0.004), vec3(0.0, -0.526, 0.850)), toe = dot(q - vec3(0.0, 0.060, 0.098), vec3(0.0, -0.25, 0.968));
-  // Sole, tread, panels.
-  s.col = mix(s.col, vec3(0.33, 0.31, 0.27), step(q.y, 0.046) * step(0.018, q.y));
-  s.height += 0.0010 * step(q.y, 0.045) * sin(q.z * 420.0);
-  s.height -= 0.0014 * max(line(q.z - 0.030, 0.0015) * step(0.05, q.y), line(q.y - 0.165, 0.0014));
-  s.col = mix(s.col, RUST * 0.8, line(q.y - 0.205, 0.006) * step(q.z, 0.0));
-  bool strap = (abs(ankle) < 0.022 && q.y > 0.030 && q.z < 0.10) || (abs(toe) < 0.014 && q.y > 0.030);
-  if (strap && q.y > 0.034) {
-    float e = abs(ankle) < 0.022 ? ankle / 0.022 : toe / 0.014;
-    s = Skin(vec3(0.050, 0.052, 0.058), 0.42, 0.28, 0.0, 0.0, 0.0);
-    s.height += 0.0012 * (1.0 - e * e);
-    // Ratchet and ladder on the outside.
-    if (q.x * side > 0.026) { s.col = mix(STEEL * 0.55, vec3(0.03), step(0.5, fract(q.y * 210.0))); s.gloss = 0.7; s.rough = 0.25; }
+  // Leather, a stitched rubber toe and a dark outsole below a strip of foam.
+  Skin s = Skin(vec3(0.034, 0.032, 0.031), 0.68, 0.11, 0.0, 0.0, 0.0);
+  float kick = smoothstep(0.113, 0.156, q.z);
+  float sole = q.y - 0.012 * kick;
+  float bumper = q.y - 0.048 - 0.11 * smoothstep(0.105, 0.20, q.z);
+  s.col = mix(s.col, COAL * 0.54, 1.0 - past(bumper));
+  s.col *= 1.0 + 1.7 * stitch(bumper, q.x + q.z);
+  s.height -= 0.0010 * line(bumper, 0.0013);
+  if (sole < 0.044) {
+    float tread = q.z * 68.0 + abs(q.x) * 32.0;
+    float lug = (0.5 + 0.5 * cos(6.283 * tread)) * (1.0 - smoothstep(0.14, 0.46, fwidth(tread)));
+    s.col = mix(COAL * (0.6 + 0.8 * lug), vec3(0.19, 0.16, 0.13), line(sole - 0.037, 0.0032));
+    s.height += 0.0011 * lug;
   }
-  if (q.y < 0.020) s = Skin(vec3(0.045, 0.047, 0.052), 0.38, 0.35, 0.0, 0.0, 0.0);
+  float seam = q.z + 0.11 * q.y - 0.05;
+  s.height -= 0.0007 * line(seam, 0.0015);
+  s.col *= 1.0 + stitch(seam, q.y - q.z) * 0.95;
+  float ankle = dot(q - vec3(0.0, 0.110, 0.004), vec3(0.0, -0.526, 0.850));
+  float toe = q.z + 6.0 * q.x * q.x - 0.123 - 0.46 * (q.y - 0.063);
+  bool rear = abs(ankle) < 0.023 && q.z < 0.09;
+  if ((rear || abs(toe) < 0.019) && q.y > 0.026) {
+    float e = rear ? ankle / 0.023 : toe / 0.019;
+    float rim = line(abs(e) - 0.78, 0.085);
+    s = Skin(mix(vec3(0.060, 0.064, 0.072), COAL * 0.48, rim), 0.63, 0.16, 0.0, 0.0, 0.0);
+    s.height += 0.0012 * (1.0 - e * e) - 0.0007 * rim;
+    // A raised seam around the padded centre.
+    float pad = (1.0 - smoothstep(0.026, 0.045, abs(q.x))) * smoothstep(0.055, 0.08, q.y);
+    s.col *= 1.0 - pad * (0.32 + line(e, 0.34) * 0.37);
+    s.height += pad * 0.0011 * line(e, 0.46);
+    // A metal lever on the outside and a row of short teeth up the ladder.
+    float station = q.y - (rear ? 0.081 : 0.059);
+    float across = q.x * side;
+    if (across > 0.039) {
+      float teeth = station * 158.0;
+      float tooth = (0.5 + 0.5 * cos(6.283 * teeth)) * (1.0 - smoothstep(0.14, 0.49, fwidth(teeth)));
+      s.col = mix(s.col, COAL * (0.65 + 1.55 * tooth), line(e, 0.48));
+      if (abs(station) < (rear ? 0.016 : 0.012)) {
+        float rail = max(line(abs(e) - 0.63, 0.105), line(station - 0.007, 0.0025));
+        s.col = mix(COAL, STEEL * 0.7, rail);
+        s.col = mix(s.col, RUST, line(station + 0.007, 0.0022) * line(e, 0.43));
+        s.rough = 0.32;
+        s.gloss = 0.58;
+      }
+    }
+  }
   float ax = q.z + 0.046 - 0.10 * q.y;
   if (length(vec2(q.x, ax)) > 0.0695 && ax < -0.012 && q.y > 0.018) {
     s = Skin(vec3(0.038, 0.040, 0.046), 0.35, 0.40, 0.0, 0.0, 0.0);
-    s.col = mix(s.col, RUST, mark(vec2((q.x * -1.0 + 0.030) / 0.06, (q.y - 0.150) / 0.07), PEAK) * step(q.z, -0.05));
+    s.col = mix(s.col, RUST, mark(vec2((0.030 - q.x) / 0.06, (q.y - 0.081) / 0.07), PEAK) * step(q.z, -0.05));
     s.height -= 0.0015 * line(abs(q.x) - 0.040, 0.003) * step(0.06, q.y);
+    float rib = line(abs(q.x) - 0.048, 0.004) * smoothstep(0.07, 0.11, q.y);
+    s.col *= 1.0 - 0.65 * rib;
+    float hub = length(q.yz - vec2(0.060, -0.081));
+    s.col = mix(s.col, STEEL, max(line(hub, 0.0036), line(hub - 0.009, 0.0008)));
   }
+  if (q.y < 0.020) s = Skin(mix(COAL, RUST, line(q.y - 0.012, 0.002)), 0.41, 0.35, 0.0, 0.0, 0.0);
   return s;
 }
 
@@ -329,7 +363,7 @@ void main() {
   if (dot(n, v) < 0.0) n = normalize(n - 1.02 * dot(n, v) * v);
 
   // Snow sticks to whatever has been near it: boots, bindings, the board, shins, and the backs of the gloves.
-  float cling = piece == 5 ? (vH.w > 0.5 && vH.w < 1.5 ? 0.30 : 0.0) : piece == 4 ? 0.36 : piece == 3 ? 0.26 : piece == 1 ? 0.40 * (1.0 - smoothstep(0.12, 0.50, vQ.y)) + 0.10 : piece == 0 ? 0.08 : 0.05;
+  float cling = piece == 5 ? (vH.w > 0.5 && vH.w < 1.5 ? 0.30 : 0.0) : piece >= 3 ? 0.26 : piece == 1 ? 0.40 * (1.0 - smoothstep(0.12, 0.50, vQ.y)) + 0.10 : piece == 0 ? 0.08 : 0.05;
   if (s.mirror > 0.0) cling = 0.0;
   vec4 flake = cloud(vQ, m, 7.3), fine = cloud(vQ, m, 23.0);
   float frost = smoothstep(1.00 - cling, 1.22 - cling, flake.r * 0.44 + fine.r * 0.30 + fine.a * 0.10 + 0.20 * m.y + 0.10);

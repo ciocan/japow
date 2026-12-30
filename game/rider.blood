@@ -233,19 +233,27 @@ priv fn boot_field(p: V3) -> f32 {
     // The sole, a rounded plank a little wider at the ball of the foot.
     let t = sat((p.z + 0.092) / 0.196)
     let plan = v3(p.x, 0.0, p.z - mix(-0.092, 0.104, t)).len() - mix(0.043, 0.051, t)
-    let sole = max(plan, abs(p.y - 0.031) - 0.014)
+    // The last 3 cm of rubber sweep up into the toe bumper.
+    let kick = ramp(0.113, 0.156, p.z)
+    let sole = max(plan, abs(p.y - 0.031 - 0.012 * kick) - 0.013)
     let foot = capsule(p, v3(0.0, 0.074, -0.074), v3(0.0, 0.062, 0.096), 0.050, 0.043)
     foot = fuse(foot, capsule(p, v3(0.0, 0.140, -0.044), v3(0.0, 0.076, 0.062), 0.052, 0.045), 0.03)
     foot = fuse(foot, capsule(p, v3(0.0, 0.130, -0.046), v3(0.0, 0.290, -0.024), 0.058, 0.066), 0.03)
-    foot = max(max(foot, 0.030 - p.y), p.y - 0.250)
+    foot = max(max(foot, 0.030 - p.y), p.y - 0.224)
     let d = fuse(sole, foot, 0.006)
     // Straps over the instep and the toe cap, each running down to the baseplate.
-    let s0 = max(foot - 0.0085, abs(p.sub(v3(0.0, 0.110, 0.004)).dot(v3(0.0, -0.526, 0.850))) - 0.022)
-    let s1 = max(min(foot, max(plan, p.y - 0.060)) - 0.0080, abs(p.sub(v3(0.0, 0.060, 0.098)).dot(v3(0.0, -0.25, 0.968))) - 0.014)
+    let s0 = max(foot - 0.0105, abs(p.sub(v3(0.0, 0.110, 0.004)).dot(v3(0.0, -0.526, 0.850))) - 0.022)
+    let rim = p.z + 6.0 * p.x * p.x - 0.123 - 0.46 * (p.y - 0.063)
+    let s1 = max(min(foot, max(plan, p.y - 0.056)) - 0.0085, abs(rim) - 0.018)
     d = min(d, max(min(s0, s1), 0.014 - p.y))
     // Baseplate and heel hoop, then a highback leaning forward behind the calf.
-    let plate = max(max(q.x - 0.060, abs(p.z + 0.004) - 0.122), abs(p.y - 0.009) - 0.009)
-    d = min(d, plate - 0.002)
+    let end = v3(p.x, 0.0, max(abs(p.z + 0.002) - 0.088, 0.0)).len()
+    let plate = max(max(end - 0.061, abs(p.z + 0.002) - 0.121), abs(p.y - 0.011) - 0.008)
+    d = min(d, plate - 0.001)
+    // An angled ladder buckle and its smaller partner beside the toe.
+    let ratchet = max(max(abs(p.x - 0.060) - 0.009, abs(p.y - 0.081) - 0.016), abs(p.z - 0.55 * p.y + 0.057) - 0.021)
+    let clasp = max(max(abs(p.x - 0.054) - 0.009, abs(p.y - 0.059) - 0.012), abs(rim) - 0.012)
+    d = fuse(d, min(ratchet, clasp), 0.005)
     let ax = p.z + 0.046 - 0.10 * p.y
     let ring = abs(sqrt(p.x * p.x + ax * ax) - 0.076) - 0.0068
     let back = max(max(ring, ax + 0.026), max(0.020 - p.y, p.y - (0.235 - 9.0 * p.x * p.x)))
@@ -394,7 +402,7 @@ priv fn Skin.carve_piece(mut s: Skin, piece: u32, lo: V3, nx: u64, ny: u64, nz: 
             // The field is a back hand. The front hand is its mirror image.
             seat = Seat { m: hand_seat(t == 1), at: v3(if t == 1 { -WRIST.x } else { WRIST.x }, WRIST.y, WRIST.z), flip: if t == 1 { 1.0 } else { -1.0 } }
         } else if piece == P_BOOT {
-            seat = Seat { m: boot_seat(t == 1), at: v3(if t == 1 { -STANCE } else { STANCE }, 0.0, 0.0), flip: 1.0 }
+            seat = Seat { m: boot_seat(t == 1), at: v3(if t == 1 { -STANCE } else { STANCE }, 0.0, 0.0), flip: if t == 0 { 1.0 } else { -1.0 } }
         }
         for i in 0..net.p.len() {
             let p = net.p[i]
@@ -408,7 +416,15 @@ priv fn Skin.carve_piece(mut s: Skin, piece: u32, lo: V3, nx: u64, ny: u64, nz: 
                 let fore = B_ARM + 1.0 + 2.0 * t.to_f32()
                 let turn = ramp(-0.056, -0.006, p.y)
                 Hold { bone: [wrist, fore, fore], w: [turn, 1.0 - turn, 0.0] }
-            } else if piece == P_BOOT { only(B_FOOT + t.to_f32()) } else { hold(piece, p) }
+            } else if piece == P_BOOT {
+                // A flat plate cuts through the camber. Seat the pad on the top
+                // sheet and let the soft rubber follow the bend under the boot.
+                let pad = 1.0 - ramp(0.005, 0.032, p.y)
+                at.y = max(at.y, board_rise(at.x))
+                let deck = board_hold(at.x)
+                let hinge = pad * deck.w[1]
+                Hold { bone: [B_FOOT + t.to_f32(), deck.bone[1], B_BOARD], w: [1.0 - hinge, hinge, 0.0] }
+            } else { hold(piece, p) }
             let loose: f32 = if piece == P_JACKET {
                 if abs(p.x) > 0.23 && p.y > 0.90 { 0.45 } else { 0.10 + 0.90 * ramp(1.05, 0.74, p.y) }
             } else if piece == P_PANTS { 0.25 + 0.60 * ramp(0.62, 0.20, p.y) } else { 0.0 }
