@@ -120,6 +120,12 @@ priv fn Pose.reach(mut p: Pose, delta: V3) {
 
 pub fn Game.balance_pose(g: Game, mut p: Pose) {
     let r = g.r
+    if g.body.limp > 0.0 && r.tumble <= 0.0 {
+        // A bump under a fallen rider is not a jump. Let the body
+        // finish getting up before reaching for a landing.
+        p.translate(UP.mul(g.support_fall(p) * ramp(0.0,0.12,g.body.limp)))
+        return
+    }
     let leaving = r.rail_metres > 0.0 && r.air > 0.0
     if r.grind > 0.0 || leaving {
         // Keep the mass over the rail by moving the hips between the
@@ -151,4 +157,5 @@ pub fn Game.balance_pose(g: Game, mut p: Pose) {
         p.translate(shift)
         p.reach(g.dyn.seat.sub(p.hips.sub(r.p)).mul(t))
     }
+    if g.body.limp > 0.0 { p.translate(UP.mul(g.support_fall(p))) }
 }

@@ -128,14 +128,38 @@ pub fn Pose.stand(mut p: Pose) {
 }
 
 /// Move from what is held toward the pose `p`, for `dt` seconds. Leaves in `p` what to draw.
-pub fn Held.follow(mut h: Held, mut p: Pose, r: Rider, limp: f32, dt: f32) {
+pub fn Held.follow(mut h: Held, mut p: Pose, r: Rider, limp: f32, practice: bool, dt: f32) {
     // A trick turns the board and everything on it as fast as it likes. Only what comes on top of that is held back.
     let turn = (16.0 + abs(r.spin_v) + abs(r.flip_v) + abs(r.lean_v)) * dt
     let part = (17.0 - 7.0 * limp) * dt
     let slide = (if r.air > 0.0 || limp > 0.0 { 9.0 } else { 5.0 }) * dt
+    let rise = practice && limp > 0.0 && r.tumble <= 0.0
+    if rise {
+        // Start gently. Leave time to turn through half a circle
+        // and plant both feet before handing back to the springs.
+        let moving = ramp(1.0,0.82,limp)
+        turn = 7.0 * dt * moving
+        part = 7.3 * dt * moving
+        slide = 2.4 * dt * moving
+    }
     let raw = p
     h.m = h.m.toward(raw.m, turn)
-    h.hips = go_toward(h.hips, raw.m.of(raw.hips.sub(raw.o)), slide)
+    let want = raw.m.of(raw.hips.sub(raw.o))
+    if rise {
+        // Go around the boots. A straight line can cross one ankle.
+        let feet = v3(0.0, ANKLE.y, ANKLE.z)
+        let a = h.hips.sub(feet)
+        let b = want.sub(feet)
+        let angle = std.f32.atan2(a.z,a.y)
+        let bend = std.f32.atan2(b.z*a.y-b.y*a.z,b.y*a.y+b.z*a.z)
+        let arc = angle + clamp(bend,-part,part)
+        let from = sqrt(a.y*a.y+a.z*a.z)
+        let to = sqrt(b.y*b.y+b.z*b.z)
+        let span = from + clamp(to-from,-slide,slide)
+        h.hips = feet.add(v3(a.x+clamp(b.x-a.x,-slide,slide),cos(arc)*span,sin(arc)*span))
+    } else {
+        h.hips = go_toward(h.hips, want, slide)
+    }
     h.pelvis = h.pelvis.toward(raw.m.seen(raw.pelvis), part)
     h.chest = h.chest.toward(STILL.toward(raw.pelvis.seen(raw.chest), SPINE), part)
     h.head = h.head.toward(STILL.toward(raw.chest.seen(raw.head), NECKED), part)

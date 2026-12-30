@@ -482,3 +482,38 @@ test('a linked toe carve keeps the legs above packed snow on both lead feet', ()
   expect(knee).toBeGreaterThan(-0.03)
   expect(boot).toBeGreaterThan(-0.03)
 })
+
+test('after leaving powder the edge still cuts the piste and the boots clear the hard layer', () => {
+  let low = 1,
+    boot = 1,
+    high = -1,
+    shin = 1,
+    count = 0
+  for (const hz of [30, 60, 120, 240]) {
+    for (const switched of [false, true]) {
+      start(g, seedOf(5), TRAINING + RUN + PRACTICE)
+      for (let i = 0; i < 10 * hz; i++) {
+        const j = (i * 60) / hz,
+          flags = switched && i === Math.round((hz * 72) / 60) ? JUMP | SPIN_LEFT : 0,
+          steer = j < 154 ? 0 : Math.floor((j - 154) / 63) % 2 === 0 ? 0.92 : -0.92
+        g.build(6)
+        g.frame(1 / hz, steer, 0, flags, 0.46, 300, 1)
+        if (j < 548 || i % (hz / 30)) continue
+        const h = g.hud
+        if (h.groom < 0.99 || h.tumble || h.air || h.loose > 0.06) continue
+        const gap = gaps()
+        count++
+        high = Math.max(high, gap.board)
+        low = Math.min(low, gap.board)
+        boot = Math.min(boot, gap['front boot'], gap['back boot'])
+        shin = Math.min(shin, gap['front shin'], gap['back shin'])
+      }
+    }
+  }
+  console.log('back to the piste', { low, high, boot, shin, count })
+  expect(count).toBeGreaterThan(160)
+  expect(low).toBeGreaterThan(-0.045)
+  expect(high).toBeLessThan(0)
+  expect(boot).toBeGreaterThan(-0.03)
+  expect(shin).toBeGreaterThan(0)
+})

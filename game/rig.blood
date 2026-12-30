@@ -650,7 +650,7 @@ pub fn Game.figure(g: Game, draw: bool = false) -> Pose {
         let h = g.body.held
         // Practice already stepped the joints in settle. An extra step
         // here would jump the wrist ahead at the instant of a fall.
-        h.follow(mut p, g.r, g.body.limp, if g.training { 0.0 } else { STEP })
+        h.follow(mut p, g.r, g.body.limp, g.training, if g.training { 0.0 } else { STEP })
     }
     if draw || g.training {
         let c = g.body.clear
@@ -801,7 +801,7 @@ pub fn Game.settle(mut g: Game, dt: f32) {
     g.body = y
     g.tumble_on(dt)
     let now = g.meant()
-    g.body.held.follow(mut now, r, g.body.limp, if snap { 1000.0 } else { dt })
+    g.body.held.follow(mut now, r, g.body.limp, g.training, if snap { 1000.0 } else { dt })
     let c = g.body.clear
     g.clear_legs(mut now,mut c,dt)
     g.body.clear = c

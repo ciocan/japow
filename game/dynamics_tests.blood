@@ -25,6 +25,38 @@ test "glide at rest, near rest and on a constant incline" {
     }
 }
 
+test "riding onto firmer snow spends speed along the slope and keeps the normal speed" {
+    let n = v3(0.0,0.8,-0.6)
+    let tangent = v3(0.0,-0.6,-0.8)
+    for step in [0.002f32, 0.004, STEP] {
+        for speed in [0.0f32, 0.005, 0.012, 1.0, 5.0, 15.0, 40.0] {
+            for depth in [0.0f32, 0.005, 0.018, 0.10, 0.25] {
+                for vn in [-1.6f32, 0.0, 0.52] {
+                    let v = tangent.mul(speed).madd(n,vn)
+                    let d = Dynamics.default()
+                    let first = d.climb(v,n,depth,0.21,step)
+                    assert first.sub(v).len() == 0.0
+                    let out = d.climb(v,n,depth,0.018,step)
+                    let available = 0.5*speed*speed
+                    let energy = 0.5*G*depth*depth*(1.0/0.018-1.0/0.21)
+                    let cost = if speed<0.01 { 0.0 } else { min(energy,min(available,0.25*G*speed*step)) }
+                    assert abs(d.stored-cost)<0.00001
+                    assert abs(d.rise_work-cost)<0.00001
+                    assert abs(out.dot(n)-vn)<0.00001
+                    assert out.dot(tangent)>-0.00001 && out.dot(tangent)<=speed+0.00001
+                    assert abs(0.5*out.dot(out)+d.stored-0.5*v.dot(v))<0.0003
+                    assert d.climb(out,n,depth,0.018,step).sub(out).len()==0.0
+                    assert d.climb(out,n,depth,0.10,step).sub(out).len()==0.0
+                    d.unload()
+                    assert d.stored==0.0 && abs(d.damper-cost)<0.00001
+                    assert d.climb(out,n,depth,0.018,step).sub(out).len()==0.0
+                    assert d.stored==0.0
+                }
+            }
+        }
+    }
+}
+
 test "loading either boot bends the matching end of the deck" {
     let c = Contact.flat()
     let a = Dynamics { normal: G, ..Dynamics.default() }

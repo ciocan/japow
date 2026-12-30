@@ -51,8 +51,8 @@ async (page) => {
             if (k >= 0) r.strip(k, g.stage)
             return k
           }
-          function ride(end, back = false) {
-            g.start(4242, mode)
+          function ride(end, back = false, seed = 4242) {
+            g.start(seed, mode)
             for (let j = 0; build(64) !== -2; j++) if (j > 5000) throw Error('Unfinished mountain')
             for (let i = 0; i <= end; i++) {
               build(3)
@@ -97,6 +97,13 @@ async (page) => {
           }
           ride(211, true)
           frame('switch')
+          // The shoulder goes from yielding powder to a firm piste.
+          const seed = 5 * 7717
+          ride(482, true, seed)
+          frame('soft')
+          ride(559, true, seed)
+          frame('packed')
+          if (close) frame('reset-edge', [0, 0.18, 0], [0.55, -1.32, 1.15], 0.66)
           return { shots, changes, bytes: tail.byteLength }
         },
         { name, close: width === 1440 },

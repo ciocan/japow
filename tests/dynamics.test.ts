@@ -1,7 +1,7 @@
 // Practice uses the same fixed input format on both sides of each edge change.
 import { expect, test } from 'bun:test'
-import { E, FALL, LAB, M, OVER, PRACTICE, RIDING, RUN, TRAINING } from '../src/engine/module'
-import { clamp, loadGame, quantile, start } from './ride'
+import { E, FALL, JUMP, LAB, M, SPIN_LEFT, OVER, PRACTICE, RIDING, RUN, TRAINING } from '../src/engine/module'
+import { clamp, loadGame, quantile, seedOf, start } from './ride'
 
 const game = await loadGame()
 
@@ -123,6 +123,62 @@ for (const seed of [4242, 125, 1337, 987, 256]) {
     for (const group of turns) {
       expect(group.length).toBeGreaterThan(30)
       expect(Math.abs(quantile(group) - 1)).toBeLessThan(0.15)
+    }
+  })
+}
+
+// Cross the soft shoulder of the piste and return on a deep edge.
+// The original board stayed at powder depth long after the change.
+for (const hz of [30, 60, 90, 120, 144, 240]) {
+  test('the board climbs back to the firm surface at ' + hz + ' Hz', () => {
+    for (const switched of [false, true]) {
+      start(game, seedOf(5), TRAINING + RUN + PRACTICE)
+      let last: number | undefined,
+        closure = 0,
+        from = 0,
+        laid = 0,
+        off = 0,
+        longest = 0,
+        current = 0,
+        marked = 0
+      const depths: number[] = []
+      for (let i = 0; i < 10 * hz; i++) {
+        const j = (i * 60) / hz,
+          flags = switched && i === Math.round((hz * 72) / 60) ? JUMP | SPIN_LEFT : 0,
+          steer = j < 154 ? 0 : Math.floor((j - 154) / 63) % 2 === 0 ? 0.92 : -0.92
+        game.build(6)
+        game.frame(1 / hz, steer, 0, flags, 0.46, 300, 1)
+        const h = game.hud,
+          p = game.motion()
+        const e = account(p)
+        if (last !== undefined && j > 165) closure = Math.max(closure, Math.abs(e - last))
+        last = e
+        if (j < 320) continue
+        if (h.tumble || h.grind) throw Error('interrupted approach')
+        if (h.groom < 0.65) {
+          if (p[M.compression] > 0.12) from = h.metres
+          marked = 0
+        }
+        if (!from || h.groom < 0.96) continue
+        if (!marked) marked = h.metres
+        if (h.air) off++
+        const deep = p[M.compression]
+        if (h.metres - marked >= 2.2) {
+          depths.push(deep)
+          if (h.laid > 0.85) laid++
+        }
+        current = deep > 0.048 ? current + 1 / hz : 0
+        longest = Math.max(longest, current)
+      }
+      expect(closure).toBeLessThan(0.02)
+      expect(laid).toBeGreaterThan(hz * 0.2)
+      expect(off).toBe(0)
+      // The firm spring yields 18 mm at rest. Allow the extra pressure
+      // in the turn for another two metres after the surface change.
+      expect(longest).toBeLessThan(0.12)
+      expect(Math.max(...depths)).toBeLessThan(0.035)
+      expect(quantile(depths)).toBeGreaterThan(0.011)
+      expect(quantile(depths)).toBeLessThan(0.023)
     }
   })
 }

@@ -52,6 +52,26 @@ priv fn rods() -> [Rod; 38] {
     ]
 }
 
+// The last stage of posing can move a joint below the point that
+// stopped in the snow. Let the lowest part support the whole rider.
+pub fn Game.support_fall(g: Game, p: Pose) -> f32 {
+    let point = points_of(p)
+    let low: f32 = -3.0
+    // TOES only holds the boots facing forward. It lies beyond the edge.
+    for i in 0..TOES {
+        let v = point[i]
+        low = max(low,g.ground.height(g.seed,v.x,v.z)+THICK[i]-v.y)
+    }
+    for i in 0..4u32 {
+        let v = p.o.madd(p.m.x, if i<2 { 0.65 } else { -0.65 }).madd(p.m.z,if i%2==0 { 0.125 } else { -0.125 })
+        low = max(low,g.ground.height(g.seed,v.x,v.z)-v.y)
+    }
+    // At first the body can bounce. Before the rider can get up,
+    // a hand, the jacket or the board must take the weight.
+    let gap = low - mix(0.16,0.015,g.r.groom)
+    mix(gap,max(0.0,gap),ramp(0.0,0.35,g.r.tumble))
+}
+
 /// The pose as points.
 priv fn points_of(p: Pose) -> [V3; 15] {
     let mid = p.ankle[0].mix(p.ankle[1], 0.5)
@@ -150,7 +170,7 @@ pub fn Game.tumble_on(mut g: Game, dt: f32) {
     let r = g.r
     if r.tumble <= 0.0 {
         // Back on the feet, or never off them.
-        g.body.limp = max(g.body.limp - dt * 2.8, 0.0)
+        g.body.limp = max(g.body.limp - dt * (if g.training { 1.35 } else { 2.8 }), 0.0)
         if g.body.limp > 0.0 {
             for i in 0..POINTS {
                 let step = r.v.mul(dt)
@@ -246,8 +266,11 @@ pub fn Game.flop(g: Game, mut p: Pose) {
     let toe = d[TOES].sub(feet)
     toe = toe.madd(nose, -toe.dot(nose)).norm()
     let m = M3 { x: nose, y: toe.cross(nose), z: toe }
-    p.m = p.m.blend(m, t)
     p.o = p.o.mix(feet.madd(m.y, -ANKLE.y).madd(m.z, -ANKLE.z), t)
+    // Rise from the last pose. Turning from the same fallen board
+    // every step can reverse a half turn as the rider changes edge.
+    if g.training && g.r.tumble <= 0.0 { return }
+    p.m = p.m.blend(m, t)
     p.pelvis = p.pelvis.blend(pelvis, t)
     p.chest = p.chest.blend(chest, t)
     p.waist = p.pelvis.blend(p.chest, 0.45)

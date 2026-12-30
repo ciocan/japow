@@ -1,9 +1,10 @@
-// Measure the manufactured boots, not just the angles selected in the menu.
+// Measure the boot mesh and the pose that goes with each binding angle.
 // Both setups use the same stance width and the same 157 cm deck.
 import { expect, test } from 'bun:test'
 import {
   FORWARD_STANCE,
   JUMP,
+  LAB,
   SPIN_LEFT,
   RIDER_FLOATS,
   PRACTICE,
@@ -211,3 +212,60 @@ for (const flag of [0, FORWARD_STANCE])
     expect(Math.min(...samples)).toBeGreaterThan(2000)
     expect(Math.min(...low)).toBeGreaterThan(1.3 * 0.94)
   })
+
+// The rider can end a fall with the feet higher than the head.
+// A brief bounce while standing up must not undo the leg constraints.
+function recover(seed: number, delay = 0, side = 1) {
+  const hz = 120
+  start(game, seed, TRAINING + PRACTICE + LAB)
+  let down = false,
+    up = -1,
+    fast = 0,
+    helmet = 1,
+    hands = 1,
+    bounce = false
+  let prev: number[][] = []
+  for (let i = 0; i < 16 * hz; i++) {
+    game.build(3)
+    game.build(3)
+    game.frame(1 / hz, i / hz > 10 + delay ? side : 0, 0, 0, 1.6, 330, 1)
+    if (game.hud.tumble) down = true
+    else if (down && up < 0) up = i
+    if (!down) continue
+    if (up > 0 && i - up > hz) break
+    const m = game.motion()
+    const joint = (b: number, x: number, y: number, z: number) =>
+      bone(b, x, y, z).map((q, k) => q + game.uni[U.org + k] - m[M.x + k])
+    const points = [
+      joint(2, 0, 1.55, -0.01),
+      joint(4, 0.532, 0.974, 0.178),
+      joint(6, -0.532, 0.974, 0.178),
+      joint(8, 0.2419, 0.4842, 0.1571),
+      joint(10, -0.2419, 0.4842, 0.1571),
+      joint(7, 0.09, 0.843, 0),
+      joint(9, -0.09, 0.843, 0),
+      joint(8, 0.26, 0.133, -0.02),
+      joint(10, -0.26, 0.133, -0.02),
+    ]
+    if (prev.length && up >= 0) {
+      for (const [j, p] of points.entries()) fast = Math.max(fast, Math.hypot(...p.map((v, k) => v - prev[j][k])) * hz)
+      const height = (p: number[]) => p.reduce((s, n, j) => s + m[M.nx + j] * n, 0) - (m[M.terrain] - m[M.y]) * m[M.ny]
+      helmet = Math.min(helmet, height(points[0]))
+      hands = Math.min(hands, height(points[1]), height(points[2]))
+      if (game.hud.air) bounce = true
+    }
+    prev = points
+  }
+  return { up, bounce, fast, helmet, hands }
+}
+
+test('the knees come round with the board when the rider gets up after a wash', () => {
+  for (const a of [recover(4242), recover(4242, 0.19), recover(256), recover(125, 0.0666666667, -1)]) {
+    expect(a.up).toBeGreaterThan(1200)
+    expect(a.bounce).toBe(true)
+    // Less than half a shin in one frame, even when the board is upside down.
+    expect(a.fast).toBeLessThan(120 * 0.393 * 0.5)
+    expect(a.helmet).toBeGreaterThan(0.08)
+    expect(a.hands).toBeGreaterThan(0.01)
+  }
+})

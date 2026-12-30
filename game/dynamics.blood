@@ -22,6 +22,8 @@ pub struct Dynamics {
     radius: f32           // smallest arc the bent board can cut
     lateral: f32
     compression: f32
+    rise_work: f32       // across-slope energy transferred to the snow springs
+    yield_at_rest: f32   // previous patch, zero after leaving the snow
     stored: f32           // recoverable energy in the board and snow
     coiled: f32          // work still held in the loaded end of a press
     rebound: f32         // total returned to jumps, already in the velocity
@@ -65,6 +67,7 @@ priv fn travel(mut r: Rider, before: V3, after: V3, dt: f32) {
 }
 
 pub fn Dynamics.unload(mut d: Dynamics) {
+    d.yield_at_rest = 0.0
     d.damper += d.stored + d.coiled
     d.stored = 0.0
     d.coiled = 0.0
@@ -112,6 +115,25 @@ pub fn Contact.depth(c: Contact, below: f32, firm: f32) -> f32 {
     let outer = mix(0.27, 0.14, firm)
     let rise = outer * (c.high[0] + c.high[3]) + (0.5 - outer) * (c.high[1] + c.high[2])
     below * c.normal.y + clamp(rise, -0.012, 0.052)
+}
+
+// A change of spring rate under the board costs half the change
+// in stiffness times compression squared. Take that from the speed
+// along the snow, up to the work of climbing a 1 in 4 slope.
+// Softening loses the excess in support. Landing has no previous rate.
+pub fn Dynamics.climb(mut d: Dynamics, v: V3, n: V3, depth: f32, rest: f32, dt: f32) -> V3 {
+    let last = d.yield_at_rest
+    d.yield_at_rest = rest
+    if last <= rest || depth <= 0.0 { return v }
+    let need = 0.5 * G * depth * depth * (1.0 / rest - 1.0 / last)
+    let along = v.madd(n,-v.dot(n))
+    let speed = along.len()
+    if speed < 0.01 { return v }
+    let energy = 0.5 * speed * speed
+    let paid = min(need, min(energy, 0.25 * G * speed * dt))
+    d.rise_work += paid
+    d.stored += paid
+    v.madd(along, sqrt(max(0.0,1.0-paid/energy))-1.0)
 }
 
 // Solve the spring and damper at the midpoint. A changing rate or a new

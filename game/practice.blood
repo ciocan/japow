@@ -14,6 +14,7 @@ pub fn Game.load_board(mut g: Game) {
         let patch = g.ground.contact(g.seed,g.r,spot,0.0)
         g.r.p.y += patch.depth(0.0,spot.groom) / n.y
     }
+    g.dyn.yield_at_rest = rest
     g.dyn.stored = 0.5 * G * rest * n.y * n.y
 }
 
@@ -190,6 +191,7 @@ pub fn Game.practice_step(mut g: Game, mut r: Rider, spot: Spot, dt: f32, mut px
     r.off = 0.0
     r.since += dt
     let rest = travel_at_rest(r.groom,speed,g.dyn.roll)
+    let carried = g.dyn.climb(v,n,depth,rest,dt)
     let j = g.dyn.support(depth,vn+legs,rest,dt)
     // The impact arrests the board first. The knees take the load over
     // a tenth of a second, whatever the number of steps in the frame.
@@ -203,7 +205,7 @@ pub fn Game.practice_step(mut g: Game, mut r: Rider, spot: Spot, dt: f32, mut px
         g.drop_edge()
         return false
     }
-    let after = g.rolling(mut r,patch,spot,v.madd(n,j+legs),dt)
+    let after = g.rolling(mut r,patch,spot,carried.madd(n,j+legs),dt)
     travel(mut r,v,after,dt)
     g.ground_body(mut r,g.steer,min(abs(r.lean),1.0),r.v.dot(patch.path),dt)
     g.wind_up(r)
