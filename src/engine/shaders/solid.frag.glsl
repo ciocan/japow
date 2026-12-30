@@ -118,6 +118,39 @@ void main() {
     col = mix(col,vec3(0.81,0.46,0.115),gold);
     gloss = 0.13+0.38*gold;
     sheen = 40.0;
+  } else if (vMat == 14.0) {                           // the upright canes
+    vec3 side = vec3(n.z,0.0,-n.x);
+    float curve = sqrt(max(0.0,1.0-vC.x*vC.x));
+    n = normalize(n*curve + side*vC.x);
+    float h = vI.w;
+    float aa = max(fwidth(h)*0.63,0.001);
+    float cap = smoothstep(-aa,aa,h-vC.y+0.010*vC.x*vC.x+0.004*vC.x);
+    float node = 1.0-smoothstep(0.005,0.009+aa,abs(fract(h*4.8+vC.z)-0.5)/4.8);
+    node *= 1.0-smoothstep(0.005,0.048,aa);
+    float under = min(abs(h-0.22),abs(h-0.558));
+    float knot = abs(under-0.029-0.003*vC.x) - 0.006;
+    float tie = (1.0-smoothstep(-aa,aa,knot))*(1.0-smoothstep(0.01,0.076,aa));
+    float grain = cos(71.0*vC.x+3.1*h) * (1.0-smoothstep(1.0,3.8,fwidth(vC.x)*71.0));
+#ifdef NEAR
+    float drop = 0.043*(1.0-curve)*(1.0-smoothstep(3.0,6.0,dist));
+    if (drop > 0.0 && h > vC.y+0.051-drop) discard;
+#endif
+    vec3 cane = mix(vec3(0.56,0.36,0.115),vec3(0.21,0.14,0.047),vC.z);
+    cane *= (0.82+0.13*grain-0.24*node) * (0.68+0.32*smoothstep(-0.02,0.16,h));
+    col = mix(cane,vec3(0.024,0.019,0.016),tie);
+    col = mix(col,vec3(0.83,0.88,0.95),cap);
+    n = normalize(n+vec3(0.0, (0.25 + 2.0*curve)*cap, 0.0));
+    gloss = 0.12*(1.0-cap);
+    wrap = 0.19+0.16*cap;
+  } else if (vMat == 15.0) {                           // snow on the rails
+    float h = vI.w - vC.y;
+    float aa = max(fwidth(h)*0.63,0.001);
+    float joint = abs(fract(-vQ.z*3.0)-0.5)/3.0;
+    float tie = (1.0-smoothstep(0.005,0.012,abs(joint-0.039)))*(1.0-smoothstep(0.01,0.055,fwidth(vQ.z)));
+    float cap = smoothstep(0.015-aa,0.022+aa,h+0.006*cos(15.7*vQ.z));
+    col = mix(vec3(0.345,0.212,0.063),vec3(0.027,0.020,0.015),tie);
+    col = mix(col,vec3(0.85,0.89,0.95),cap);
+    wrap = 0.2+0.15*cap;
   }
   // Trees on a real mountain carry a mark. Frozen fog makes every twig of the high ones white, and the others are the
   // brown that a birch wood is in winter.

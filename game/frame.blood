@@ -627,7 +627,7 @@ priv fn bulk(p: Prop) -> (f32, f32) {
         12 => (4.5, 5.2),
         13 => (1.5, 4.6),
         14 => (1.0, 1.3),
-        15 => (0.5, 3.4),
+        15 => (0.01 - 1.5*p.tilt, 3.14 + 1.5*abs(p.tilt)),
         _ => (0.9, 1.2),
     }
 }
@@ -715,7 +715,9 @@ priv fn Game.place(mut g: Game, pose: Pose, mut inst: [f32], mut draws: [i32], o
         }
         if (tag & 256) != 0 {
             let b = BINS + p.kind.to_u64()
-            put_inst(mut inst, place[b], q, p.scale, p.yaw, p.glow, shake, seed)
+            // The shadow sees the round face of the cane from the sun.
+            let phase = if p.kind == FENCE { -1.0 } else { seed }
+            put_inst(mut inst, place[b], q, p.scale, p.yaw, p.glow, shake, phase)
             place[b] += 1
         }
     }

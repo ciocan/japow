@@ -84,7 +84,27 @@ void main() {
       vC.x += 0.12 * s;
     }
   }
-  p.y += p.z * iHow.z * uTilt;
+  if (aCol.w == 14.0) {
+    // Present the round face of each upright to the eye. Shadow casters
+    // use the sun instead. The canes are vertical on a sloping fence.
+    vec2 d = eye.xz-iAt.xz;
+    vec2 face = iHow.w < 0.0 ? sunDir.xz : d - vec2(s,c)*aPos.z;
+    vec2 front = vec2(c*face.x-s*face.y, s*face.x+c*face.y);
+    front = dot(front,front) > 0.000001 ? normalize(front) : vec2(1.0,0.0);
+    float radius = 0.045 + 0.011*aCol.z;
+    // Vary the load on each tip. Round the cap away from an eye
+    // above it, including as the rider looks down on it in the air.
+    float show = aPos.y > 0.0 ? 1.0 : 0.0;
+    float angle = (iAt.x + org.x)*0.85 + (iAt.z+org.z)*0.173 + aPos.z*17.0;
+    float load = 0.011*sin(angle);
+    float above = iHow.w < 0.0 ? sunDir.y : clamp((eye.y-iAt.y-aPos.y)/max(0.01,length(face)),0.0,1.0);
+    float depth = radius*n.z * (1.0-show*smoothstep(0.08,0.65,above)*1.59);
+    p.xz = vec2(0.0,aPos.z) + vec2(front.y,-front.x)*p.x + front*depth;
+    p.y += load*show;
+    vC.z += 0.23*sin(angle*0.63);
+    n = vec3(front.x,0.0,front.y);
+  }
+  p.y += aPos.z * iHow.z * uTilt;
   // Use the same wind phase when a survey tree joins the ride.
   float seed = aCol.w == 4.0 || aCol.w == 6.0 ? fract(iHow.x) : iHow.w;
   float sway = (1.0 - uTilt) * iHow.z * sin(t * 30.0 + seed * 9.0) * 0.045;

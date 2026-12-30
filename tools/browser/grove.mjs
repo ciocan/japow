@@ -19,69 +19,11 @@ async (page) => {
   ]) {
     await page.setViewportSize({ width, height })
     const frames = await page.evaluate(async (width) => {
-      const { renderer: r, game: g, U } = window.japow
-      const { TRAINING, RUN, PRACTICE } = await import('/src/engine/module.ts')
-      const { aim } = await import('/tools/browser/studio.js')
-      const { gl, canvas } = r
-      r.level = 0
-      r.resize()
-      const { width: w, height: h } = canvas
-      g.start(4242, TRAINING | RUN | PRACTICE)
-      for (let j = 0; ; j++) {
-        const k = g.build(64)
-        if (k === -2) break
-        if (k >= 0) r.strip(k, g.stage)
-        if (j > 5000) throw Error('short mountain')
-      }
-      g.frame(1 / 60, 0, 0, 0, r.aspect, r.quality.far, r.quality.detail)
-      r.draw(g, 0)
-      const u = g.uni,
+      const { stand, compare } = await import('/tools/browser/stand.js')
+      const { r, point, draw, dispose } = stand(),
         rows = []
-      u[U.light + 12] = 10
-      u[U.shade + 4] = 500
-      const instance = gl.createBuffer()
-      const camera = (yaw, d, detail, height, tall, glow = 0) => {
-        aim(g, U, [0, height, Math.sqrt(d * d - height * height)], [0, height, 0], tall, r.aspect)
-        u[U.basis + 11] = detail
-        gl.bindBuffer(gl.UNIFORM_BUFFER, r.frameBuffer)
-        gl.bufferSubData(gl.UNIFORM_BUFFER, 0, u, 0, U.slope + 4)
-        gl.bindBuffer(gl.ARRAY_BUFFER, instance)
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 0, 1, yaw, glow, 0, yaw % 1]), gl.STREAM_DRAW)
-      }
-      const draw = (kind, lod, save) => {
-        gl.bindFramebuffer(gl.FRAMEBUFFER, r.film.target)
-        gl.enable(gl.DEPTH_TEST)
-        gl.depthMask(true)
-        gl.disable(gl.BLEND)
-        gl.clearColor(0, 0, 0, 1)
-        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
-        const loc = r.use(lod === 0 ? 'close' : 'prop')
-        gl.uniform1f(loc.uFlap, 0)
-        gl.uniform1f(loc.uTilt, 0)
-        r.standing(instance, kind * 3 + lod, 0, 1)
-        r.present()
-        const px = new Uint8Array(4 * w * h)
-        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px)
-        if (gl.getError() || gl.isContextLost()) throw Error('lost tree')
-        return { px, png: save ? canvas.toDataURL() : null }
-      }
-      const compare = (a, b) => {
-        let cover = 0,
-          lost = 0,
-          diff = 0,
-          large = 0
-        for (let i = 0; i < a.length; i += 4) {
-          const x = Math.max(a[i], a[i + 1], a[i + 2]),
-            y = Math.max(b[i], b[i + 1], b[i + 2])
-          const step = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]))
-          if (x < 8 && y < 8) continue
-          cover++
-          if (x < 8 || y < 8) lost++
-          if (step > 30) large++
-          diff += step
-        }
-        return { cover, lost, large, error: diff / cover }
-      }
+      const camera = (yaw, d, detail, height, tall) =>
+        point({ yaw, d: Math.sqrt(d * d - height * height), detail, height, tall })
       for (const [kind, label, height] of [
         [0, 'fir', 4.4],
         [1, 'birch', 4.3],
@@ -116,7 +58,7 @@ async (page) => {
           }
         }
       }
-      gl.deleteBuffer(instance)
+      dispose()
       return rows
     }, width)
     for (const { png, other, ...row } of frames) {
