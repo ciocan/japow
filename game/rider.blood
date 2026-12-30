@@ -202,8 +202,8 @@ priv fn glove_field(p: V3) -> f32 {
         let length: [f32; 4] = [0.94, 1.0, 0.95, 0.80]
         let long = length[i]
         let base = v3(0.0315 - 0.0215 * k, 0.080, 0.0)
-        let mid = v3(0.0345 - 0.0232 * k, 0.080 + 0.040 * long, 0.007)
-        let tip = v3(0.0355 - 0.0240 * k, 0.080 + 0.068 * long, 0.027)
+        let mid = v3(0.0345 - 0.0232 * k, 0.080 + 0.039 * long, 0.009)
+        let tip = v3(0.0355 - 0.0240 * k, 0.080 + 0.060 * long, 0.044)
         d = fuse(d, min(capsule(p, base, mid, 0.0128, 0.0122), capsule(p, mid, tip, 0.0122, 0.0110)), 0.007)
     }
     let thumb = min(
@@ -383,7 +383,13 @@ priv fn Skin.carve_piece(mut s: Skin, piece: u32, lo: V3, nx: u64, ny: u64, nz: 
             let at = seat.at.add(seat.m.apply(v3(p.x * seat.flip, p.y, p.z)))
             let to = seat.m.apply(v3(n.x * seat.flip, n.y, n.z))
             // Gloves and boots are painted from their own coordinates, which `room` cannot hold, so they keep them in place.
-            let grip = if piece == P_GLOVE { only(B_HAND + t.to_f32()) } else if piece == P_BOOT { only(B_FOOT + t.to_f32()) } else { hold(piece, p) }
+            let grip = if piece == P_GLOVE {
+                // The gauntlet tucks under the sleeve. The palm and fingers turn with the wrist.
+                let wrist = B_HAND + t.to_f32()
+                let fore = B_ARM + 1.0 + 2.0 * t.to_f32()
+                let turn = ramp(-0.056, -0.006, p.y)
+                Hold { bone: [wrist, fore, fore], w: [turn, 1.0 - turn, 0.0] }
+            } else if piece == P_BOOT { only(B_FOOT + t.to_f32()) } else { hold(piece, p) }
             let loose: f32 = if piece == P_JACKET {
                 if abs(p.x) > 0.23 && p.y > 0.90 { 0.45 } else { 0.10 + 0.90 * ramp(1.05, 0.74, p.y) }
             } else if piece == P_PANTS { 0.25 + 0.60 * ramp(0.62, 0.20, p.y) } else { 0.0 }

@@ -209,6 +209,8 @@ priv fn Game.posture(g: Game) -> Pose {
     let back_flip: f32 = if r.flip_to > 0.0 { flips } else { 0.0 }
     let front_flip: f32 = if r.flip_to < 0.0 { flips } else { 0.0 }
     let grab = r.grab * loft
+    let heel_grab = r.grab_kind == 3 || r.grab_kind == 4
+    let reach = if r.grab_kind == 1 || r.grab_kind == 3 { -1.0 } else { 1.0 }
     let rail = sat(r.grind * 6.0)
     let change = ramp(1.0, 5.0, abs(r.lean_v)) * ramp(1.12, 0.20, deep) * y.down * (1.0 - r.loose) * (1.0 - rail) * (1.0 - r.press)
     let calm = sin(g.time * 2.1) * 0.012 + sin(g.time * 3.7 + 1.0) * 0.008
@@ -216,9 +218,9 @@ priv fn Game.posture(g: Game) -> Pose {
     // The line from the board to the hips leans as the turn demands. In the air it goes with the board.
     let line = rotate(r.up, b.path, r.lean * 1.03).mix(m.y, max(loft, abs(r.flip - r.rolls) * 4.0 * loft)).norm()
     if r.rolls != 0.0 || r.press > 0.01 { line = m.y }
-    let tall = mix(0.900, 0.400, low) + 0.012 * shake - 0.05 * grab
+    let tall = mix(0.900, 0.400, low) + 0.012 * shake - 0.072 * grab
     // Sitting back loads the heel edge, and driving the hips and knees over the toes loads the other one.
-    let across = -0.030 - 0.115 * low * (1.0 - 0.6 * loft) + 0.120 * toe * deep - 0.085 * heel * deep
+    let across = -0.030 - 0.115 * low * (1.0 - 0.6 * loft) + 0.120 * toe * deep - 0.085 * heel * deep - (if heel_grab { 0.066 } else { 0.0 }) * grab
     // Weight moves toward the nose to start a turn and settles back as it ends. Powder is ridden off the back foot.
     let fore = lead * (0.045 * ramp(0.7, 0.2, deep) * sat(abs(y.lead) * 1.5) * y.down - 0.075 * soft + 0.02) - 0.20 * r.press
     let hips = b.o.madd(line, tall).madd(m.z, across).madd(m.x, fore)
@@ -273,18 +275,18 @@ priv fn Game.posture(g: Game) -> Pose {
     let stand = r.up.mix(UP, 0.5)
     let still = 0.42 * y.down + 0.12 * change
     let chest_up = line.mul(1.0 - still).madd(stand, still + 0.35 * deep * y.down)
-        .madd(m.z, 0.20 + 0.52 * low * (1.0 - 0.45 * loft) - 0.36 * toe * deep + 0.24 * heel * deep + 0.42 * grab)
+        .madd(m.z, 0.20 + 0.52 * low * (1.0 - 0.45 * loft) - 0.36 * toe * deep + 0.24 * heel * deep + (if heel_grab { -0.65 } else { 0.45 }) * grab)
         .madd(b.path, 0.07 * y.down)
     chest_up = chest_up.madd(m.z, 0.85 * front_flip - 0.75 * back_flip * ramp(0.42, 0.08, turned) + 0.45 * back_flip * ramp(0.2, 0.5, turned) * ramp(1.0, 0.75, turned))
     // Reaching for the board drops the shoulder on that side.
     if grab > 0.0 {
-        let (front_hand, _) = grip_at(r.grab_kind, 0)
-        chest_up = chest_up.madd(m.x, 0.42 * grab * (if front_hand { 1.0 } else { -1.0 }))
+        chest_up = chest_up.madd(m.x, (if heel_grab { 1.02 } else { 0.54 }) * grab * reach)
     }
     // A landing folds it over the legs for a moment.
     chest_up = chest_up.madd(m.z, 0.9 * clamp(y.jolt, -0.2, 0.6))
     let turn = 0.50 * open - 0.16 * r.lean - (0.44 - 0.10 * change) * y.lead + 0.85 * y.wind + 0.35 * r.loose * r.skid_on + calm
         + 0.05 * shake
+    if grab > 0.0 { turn = mix(turn, reach * (if heel_grab { 0.32 } else { -0.66 }), grab) }
     let chest = twist(frame_y(chest_up, m.z), turn)
     if l.k > 0.001 {
         let laid = if l.toe {
@@ -397,11 +399,11 @@ priv fn Game.posture(g: Game) -> Pose {
 priv fn grip_at(kind: u32, hand: u64) -> (bool, V3) {
     let front = hand == 0
     match kind {
-        1 => (!front, v3(-0.03, 0.015, 0.165)),         // indy: back hand, toe edge, between the feet
-        2 => (front, v3(0.08, 0.015, 0.165)),           // mute: front hand, toe edge
-        3 => (!front, v3(-0.06, 0.015, -0.170)),        // stalefish: back hand round behind the back knee
-        4 => (front, v3(0.03, 0.015, -0.170)),          // melon, and with the back arched a method
-        _ => (front, v3(0.16, 0.015, 0.170)),           // japan: front hand by the front toes, back arched
+        1 => (!front, v3(-0.03, 0.096, 0.147)),         // indy: back hand, toe edge, between the feet
+        2 => (front, v3(0.08, 0.096, 0.147)),           // mute: front hand, toe edge
+        3 => (!front, v3(-0.08, 0.096, -0.147)),        // stalefish: back hand round behind the back knee
+        4 => (front, v3(0.07, 0.096, -0.147)),          // melon, and with the back arched a method
+        _ => (front, v3(0.16, 0.096, 0.147)),           // japan: front hand by the front toes, back arched
     }
 }
 
@@ -425,8 +427,25 @@ priv fn Game.arms(g: Game, mut p: Pose) {
         let shoulder = root.add(p.clav[i].apply(v3((SHOULDER.x - CLAV.x) * sgn, SHOULDER.y - CLAV.y, 0.0)))
         p.shoulder[i] = shoulder
         let arm = p.wrist[i].sub(shoulder)
-        let far = arm.len()
         let most = (UPPER_ARM + FOREARM) * 0.985
+        if r.air > 0.0 && r.grab > 0.0 {
+            let (own, at) = grip_at(r.grab_kind, i)
+            if own {
+                // The arm spring can still pull through the base on release. Unhook the fingers before lifting.
+                let side: f32 = if at.z < 0.0 { -1.0 } else { 1.0 }
+                let w = p.m.of(p.wrist[i].sub(p.o))
+                let open = 1.0 - ramp(0.74, 0.97, r.grab)
+                let clear = ramp(0.26, 0.60, r.grab)
+                let rise = max(0.0, at.y + 0.120 * ramp(0.91, 0.54, r.grab) - w.y)
+                // From knuckle to tip the glove curves four centimetres into the palm.
+                let stretch = arm.len() - most
+                let curl = clamp((w.y + max(rise, stretch) - at.y) * 2.15, 0.0, 0.045)
+                let gap = max(0.0, abs(at.z) + max(curl, 0.066 * open) - side * w.z)
+                p.wrist[i] = p.wrist[i].madd(p.m.z, side * gap * clear).madd(p.m.y, rise * clear)
+                arm = p.wrist[i].sub(shoulder)
+            }
+        }
+        let far = arm.len()
         if far > most { p.wrist[i] = shoulder.madd(arm, most / far) } else if far < 0.16 { p.wrist[i] = shoulder.madd(arm.norm(), 0.16) }
         // Elbows hang down, out and a little back. One raised behind the back points up.
         let pole = p.chest.x.mul(sgn * 0.75).madd(p.chest.z, -0.55).madd(p.chest.y, -0.55)
@@ -446,7 +465,10 @@ priv fn Game.arms(g: Game, mut p: Pose) {
         }
         if r.grab > 0.05 {
             let (own, at) = grip_at(r.grab_kind, i)
-            if own { free = free.blend(frame_y(p.m.y.mul(-0.75).madd(p.m.z, if at.z > 0.0 { -0.5 } else { 0.5 }), p.m.z.mul(if at.z > 0.0 { -1.0 } else { 1.0 })), r.grab) }
+            if own {
+                let inside = if at.z < 0.0 { p.m.z } else { p.m.z.mul(-1.0) }
+                free = free.blend(frame_y(p.m.y.mul(-1.0), inside), ramp(0.10, 0.80, r.grab))
+            }
         }
         p.hand[i] = free
     }
@@ -503,7 +525,7 @@ pub fn Game.settle(mut g: Game, dt: f32) {
     // the push, and reach down again to meet the landing.
     let (turned, flips) = flipping(r)
     let left = max(r.eta, 0.0)
-    let tuck = 0.34 + 0.70 * r.grab + 0.16 * sat(abs(r.spin_v) * 0.2)
+    let tuck = 0.34 + 0.76 * r.grab + 0.16 * sat(abs(r.spin_v) * 0.2)
     let aloft = tuck * ramp(0.03, 0.30, r.air) * ramp(0.05, 0.34, left)
     if flips > 0.0 { aloft = mix(aloft, 0.98 * ramp(0.10, 0.32, turned) * ramp(0.96, 0.72, turned) + 0.10, flips) }
     // At a quick change the knees come up to let the board pass under a quiet trunk.

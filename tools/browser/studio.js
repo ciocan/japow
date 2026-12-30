@@ -14,7 +14,7 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
 /** Point the frame's camera from `eye` at `to`. Mirrors put_view in game/frame.blood. */
-function aim(game, U, eye, to, tall, aspect) {
+export function aim(game, U, eye, to, tall, aspect) {
   const u = game.uni,
     f = unit(to.map((v, i) => v - eye[i])),
     r = unit(cross(f, [0, 1, 0])),

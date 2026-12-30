@@ -1,0 +1,147 @@
+// Measure a real glove against the curved sidecut in the board's own frame.
+// The label on a trick does not prove that the hand reached it.
+import { expect, test } from 'bun:test'
+import { BACK, E, JUMP, PRACTICE, RIDER_FLOATS, RUN, SPIN_LEFT, SPIN_RIGHT, U } from '../src/engine/module'
+import { Recorder } from '../src/engine/recording'
+import { clamp, loadGame, start } from './ride'
+
+const game = await loadGame()
+const tape = new Recorder(game)
+const skin = game.body(0)
+
+function handPoints(hand: number) {
+  const points: number[][] = []
+  for (let i = 0; i < skin.verts * RIDER_FLOATS; i += RIDER_FLOATS) {
+    if (skin.v[i + 6] === 3 && skin.v[i + 10] === 14 + hand && skin.v[i + 13] === 1)
+      points.push([...skin.v.subarray(i, i + 3)])
+  }
+  return points
+}
+const gloves = [handPoints(0), handPoints(1)]
+
+const dot = (r: number[], p: number[]) => r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3]
+
+function grip(hand: number, side: number) {
+  const u = game.uni,
+    b = U.rider + 16 * 12,
+    m = U.rider + (14 + hand) * 12
+  const to = (i: number, j: number) => u[b + i] * u[m + j] + u[b + i + 4] * u[m + j + 4] + u[b + i + 8] * u[m + j + 8]
+  const row = (k: number) => [
+    to(k, 0),
+    to(k, 1),
+    to(k, 2),
+    to(k, 3) - u[b + k] * u[b + 3] - u[b + k + 4] * u[b + 7] - u[b + k + 8] * u[b + 11],
+  ]
+  const a = row(0),
+    h = row(1),
+    z = row(2)
+  let gap = Infinity,
+    overlap = 0,
+    below = 0,
+    above = 0
+  for (const p of gloves[hand]) {
+    const x = Math.abs(dot(a, p))
+    if (x > 0.205) continue
+    const top = 0.004 * (1 - x / 0.555),
+      y = dot(h, p) - top,
+      out = dot(z, p) * side - (0.1255 + 0.0245 * (x / 0.6) ** 2)
+    gap = Math.min(gap, Math.hypot(out, y - clamp(y, -0.0115, 0)))
+    if (y < -0.0115 && out < -0.008) below++
+    if (y >= 0 && y < 0.008 && out < -0.008) above++
+    // A soft surface can touch the top. It cannot reach the centre of the board from inside.
+    if (y < -0.003 && y > -0.0085) overlap = Math.max(overlap, -out)
+  }
+  return { gap, overlap, below, above }
+}
+
+function jump(flick: number, hand: number, side: number, halfTurn = false, release = 0.82) {
+  start(game, 4242, RUN + PRACTICE)
+  tape.reset()
+  let at = -1,
+    sent = false,
+    kind = 0,
+    turned = false
+  const frames = []
+  for (let i = 0; i < 60 * 90; i++) {
+    const h = game.hud
+    if (i > 0 && at < 0 && h.metres > 200 && h.chunk === 4 && h.world % 60 > 27 && !h.air && h.tumble <= 0) at = i
+    const steer = i === 0 || at >= 0 ? 0 : clamp(game.aim(13, true) * 3.2)
+    // The first half turn puts the other foot forward for the melon.
+    let flags = halfTurn && i === 30 ? JUMP : 0
+    if (halfTurn && i > 30 && h.air > 0.03 && !turned) {
+      turned = true
+      flags = SPIN_LEFT
+    }
+    if (at >= 0) {
+      if (i - at === 19 && h.air === 0) flags = JUMP
+      if (h.air > 0.03 && !sent) {
+        flags = flick
+        sent = true
+      }
+    }
+    game.build(3)
+    game.build(3)
+    game.frame(1 / 60, steer, sent && h.air > 0 && h.air < release ? 1 : 0, flags, 1.6, 330, 1, tape.at)
+    const p = game.hud
+    if (!sent) continue
+    if (!p.air) {
+      for (const [code, , b] of game.events) if (code === E.trick) kind = ((b % 10) + 10) % 10
+      break
+    }
+    if (p.air > 0.15) frames.push(grip(hand, side))
+  }
+  return { kind, frames }
+}
+
+const cases = [
+  ['Indy', 0, 1, 1, 1],
+  ['Mute', SPIN_LEFT, 0, 1, 2],
+  ['Stalefish', SPIN_RIGHT, 1, -1, 3],
+  ['Melon', 0, 0, -1, 4],
+] as const
+
+for (const [name, flick, hand, side, expected] of cases) {
+  test(name + ' holds the edge between thumb and fingers and releases before landing', () => {
+    const { kind, frames } = jump(flick, hand, side, expected === 4)
+    expect(kind).toBe(expected)
+    const held = frames.filter((f) => f.gap < 0.008 && f.below > 0 && f.above > 0)
+    // The sample spacing in the baked gloves is 8 mm. Allow half of that for the soft part of a glove.
+    expect(Math.max(...frames.map((f) => f.overlap))).toBeLessThan(0.004)
+    expect(held.length).toBeGreaterThan(5)
+    expect(frames.at(-1)?.gap ?? 0).toBeGreaterThan(0.09)
+  })
+  test(name + ' also clears the base when the legs extend during a late hold', () => {
+    const { kind, frames } = jump(flick, hand, side, expected === 4, 1.1)
+    expect(kind).toBe(expected)
+    expect(frames.some((f) => f.below > 0 && f.above > 0)).toBe(true)
+    expect(Math.max(...frames.map((f) => f.overlap))).toBeLessThan(0.004)
+  })
+}
+
+test('a backflip still rotating through the hold never grabs the board', () => {
+  const { kind, frames } = jump(BACK, 0, 1)
+  expect(kind).toBe(0)
+  expect(frames.length).toBeGreaterThan(30)
+  expect(Math.min(...frames.map((f) => f.gap))).toBeGreaterThan(0.09)
+})
+
+test('the gauntlet stays inside the sleeve when the wrist bends', () => {
+  const { v, verts } = skin
+  for (let hand = 0; hand < 2; hand++) {
+    let count = 0
+    for (let i = 0; i < verts * RIDER_FLOATS; i += RIDER_FLOATS) {
+      if (v[i + 6] !== 3 || v[i + 9] !== hand) continue
+      // The wrist is 26.2 cm from the elbow. Both gloves have the same cut.
+      const along = ((Math.abs(v[i]) - 0.532) * 0.131 - (v[i + 1] - 0.974) * 0.157 + (v[i + 2] - 0.178) * 0.163) / 0.262
+      if (along > -0.07) continue
+      const upper = 4 + 2 * hand
+      const follow = [v[i + 13], v[i + 14], 1 - v[i + 13] - v[i + 14]].reduce(
+        (sum, w, k) => (v[i + 10 + k] === upper ? sum + w : sum),
+        0,
+      )
+      expect(follow).toBeCloseTo(1, 5)
+      count++
+    }
+    expect(count).toBeGreaterThan(20)
+  }
+})
