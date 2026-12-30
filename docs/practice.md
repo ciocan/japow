@@ -15,6 +15,14 @@ Positions are in metres, time in seconds and angles in radians. A positive turn 
 - `push` is the signal used by the pose. In the original ride it can go negative to hold the board down on a roll. `normal` measures available compressive support. All loads are divided by mass, in m/s². Energy is in J/kg.
 - The four `rise` columns give the relief at the contact points relative to a tangent. `load` gives the reaction at the same four points. `boot` gives the two loads at the bindings. The original ride does not solve for these loads. Its trace shows the distribution that would support the existing ride.
 
+## Long rides
+
+Run `bun tools/browser/waves.ts /tmp/original.wasm` with the original build. Start nine mountains and the two special openings. In the first twelve waves these include all 56 pairs of consecutive chunks found by Blood over the 997 ordinary layouts and those two openings. The run has ten changes of setting, including the return to the bowl. The old gates game has nine zones and 25 transitions over its six orders.
+
+Look in `tools/shots/waves/`. Each binary holds four bytes per step with the same rounding as the recorder. `rides.json` gives the seed, mode, frame numbers, speed, flock, points, airtime and rail contact. The cautious rider follows the wider line. The fast rider goes for birds and reacts three frames late. The erratic rider lags twelve frames and sometimes holds through a skid, changes edges late or jumps for a flip. In every ranked comparison the original rider chooses the inputs once for both builds.
+
+`summary.json` keeps results with real falls separate from longer checks. When a fall ends a practice run, the long check starts over with recovery on so every part of the mountain still gets exercised. Crossing a fence there proves nothing about reaching the next gate in play. A bird by the pipe counts toward the risky line. Only time on the steel shows a slide.
+
 ## Board setup
 
 Tap the board beside the starting line. The sun marks the nose. The angle under each foot is measured from straight across the board. A positive angle turns the toes toward the nose. Pick the foot that goes at the front. Try a twin with a duck stance for riding both ways, then try the powder board with both feet angled forward. Tap Use setup to see the rider in the new stance. Close with the cross or Escape to keep the previous setup.
