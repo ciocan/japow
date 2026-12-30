@@ -548,7 +548,17 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     },
     { signal },
   )
-  window.addEventListener('resize', () => renderer.resize(), { signal })
+  window.addEventListener(
+    'resize',
+    () => {
+      renderer.resize()
+      if (screen !== 'paused' || renderer.gl.isContextLost()) return
+      const { far, detail } = renderer.quality
+      game.frame(0, 0, 0, 0, renderer.aspect, far, detail)
+      renderer.draw(game, 0)
+    },
+    { signal },
+  )
   document.addEventListener(
     'visibilitychange',
     () => {

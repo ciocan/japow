@@ -227,7 +227,12 @@ pub fn frame(
     if px.len() < (TRAIL_N * TRAIL_N * 2).to_u64() || uni.len() < UNI || inst.len() < INST_MAX * INST || puffs.len() < PUFFS * 12
         || patch.len() < PATCH_FLOATS || draws.len() < DRAWS { return }
     if !std.f32.is_finite(dt) || !std.f32.is_finite(steer) || !std.f32.is_finite(aspect) || !std.f32.is_finite(hold) { return }
-    g.advance(mut px, dt, steer, hold, flags, aspect)
+    // Rotating the phone clears a paused canvas. Recorded steps are at least five ticks long.
+    if dt == 0.0 && g.cam.aspect > 0.0 {
+        g.cam.aspect = clamp(aspect, 0.3, 4.0)
+    } else {
+        g.advance(mut px, dt, steer, hold, flags, aspect)
+    }
     g.show(mut uni, mut inst, mut puffs, mut patch, mut draws, clamp(far, 60.0, 440.0), clamp(detail, 0.3, 2.0))
 }
 

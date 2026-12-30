@@ -111,7 +111,24 @@ async (page) => {
   await sizes('ride', 'practice pause sound run-speed run-score', rows.slice(-3))
   await page.locator('#pause').tap()
   await page.waitForSelector('#retry')
+  const held = await page.evaluate(() => {
+    const { game, renderer, U } = window.japow
+    const draw = renderer.draw.bind(renderer)
+    window.pausedDraws = 0
+    renderer.draw = (g, dt) => {
+      draw(g, dt)
+      if (dt !== 0 || Math.abs(g.uni[U.basis + 7] - renderer.aspect) > 1e-5) return
+      // Read before WebGL discards the frame.
+      const gl = renderer.gl,
+        pixel = new Uint8Array(4)
+      gl.readPixels(gl.drawingBufferWidth >> 2, gl.drawingBufferHeight >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
+      if (pixel[0] + pixel[1] + pixel[2] > 0) window.pausedDraws++
+    }
+    return game.hud.clock
+  })
   await sizes('pause', 'leave retry sound resume', rows.slice(4))
+  const frozen = await page.evaluate(() => [window.japow.game.hud.clock, window.pausedDraws])
+  expect(frozen[0] === held && frozen[1] >= rows.length - 4, 'did not redraw the paused view')
   await page.locator('#resume').tap()
   await riding()
   await page.keyboard.press('p')
