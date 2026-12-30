@@ -123,6 +123,15 @@ async (page) => {
             r.freshTrail = r.freshEye = true
             r.draw(g, 1 / 60)
             if (!r.calls || !r.tris || gl.isContextLost() || gl.getError()) throw Error('could not draw ' + label)
+            if (label === 'profile' || label === 'tail') {
+              // An eye on the low side of a turn can be under the snow.
+              // Require the navy top sheet in the centre of the study.
+              const area = new Uint8Array(384 * 192 * 4)
+              gl.readPixels(canvas.width / 2 - 192, canvas.height / 2 - 96, 384, 192, gl.RGBA, gl.UNSIGNED_BYTE, area)
+              let blue = 0
+              for (let i = 0; i < area.length; i += 4) if (area[i] < 105 && area[i + 2] > area[i] + 26) blue++
+              if (blue < 1000) throw Error('missing top sheet ' + name + ' ' + label + ' ' + blue)
+            }
             shots[label] = canvas.toDataURL()
             u.set(base)
           }
@@ -138,9 +147,9 @@ async (page) => {
                 const steer = i < 154 || i > 476 ? 0 : Math.floor((i - 154) / 63) % 2 === 0 ? 0.92 : -0.92
                 g.frame(1 / 60, steer, 0, back && i === 72 ? JUMP | SPIN_LEFT : 0, r.aspect, 330, 1, tape.at)
                 if (i === 416 && !back && name === 'taper') frame('entry')
-                if (i === 159 && !back && close) {
-                  if (name === 'stock' || name === 'nose') frame('profile', [0.578, 0.052, 0], [0.87, 0.12, 0.87], 0.33)
-                  if (name === 'nose' || name === 'taper') frame('tail', [-0.555, 0.038, 0], [-0.82, 0.16, 0.84], 0.39)
+                if (i === 145 && !back && close) {
+                  if (name === 'stock' || name === 'nose') frame('profile', [0.578, 0.052, 0], [0.87, 0.27, 0.93], 0.39)
+                  if (name === 'nose' || name === 'taper') frame('tail', [-0.555, 0.038, 0], [-0.82, 0.27, 0.9], 0.39)
                   if (name === 'setback' || name === 'taper') frame('boots', [0, 0.065, 0], [0.09, 1.56, 0.52], 0.49)
                   if (name !== 'flex') frame('plan', [0.075, 0.23, 0], [0.3, 1.93, 1.06], 0.62)
                 }
