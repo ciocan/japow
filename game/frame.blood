@@ -459,7 +459,7 @@ priv fn Game.show(
     put3(mut uni, U_SKY + 12, sky.horizon, sky.fog)
     put3(mut uni, U_BASIS, c.r, c.tall)
     put3(mut uni, U_BASIS + 4, c.u, c.aspect)
-    put3(mut uni, U_BASIS + 8, c.f, 0.0)
+    put3(mut uni, U_BASIS + 8, c.f, detail)
     put3(mut uni, U_ORG, org, s)
     put3(mut uni, U_DYE, v3(c.entry.x - org.x, c.entry.z - org.z, c.across.x), c.across.z)
     put3(mut uni, U_MISC, v3(g.dust, sqrt(r.v.dot(r.v)), r.lean), if g.hill() { g.lift.clock } else { g.fox.trust })
@@ -614,11 +614,11 @@ priv fn Game.spots(g: Game, b: Bird, mid: V3) -> (bool, bool) {
 /// Half the height of a prop and the radius of a ball about that point which holds it.
 priv fn bulk(p: Prop) -> (f32, f32) {
     match p.kind {
-        0 => (4.6 * p.scale, 5.15 * p.scale),
-        1 => (4.4 * p.scale, 4.93 * p.scale),
+        0 => (4.6 * p.scale, 5.45 * p.scale),
+        1 => (4.6 * p.scale, 5.90 * p.scale),
         3 => (2.7 * p.scale, 4.8 * p.scale),
         5 => (2.6, 6.0),
-        8 => (3.2 * p.scale, 3.9 * p.scale),
+        8 => (3.2 * p.scale, 4.05 * p.scale),
         9 => (0.3, 9.6 * p.scale),
         10 => (0.3, 9.6 * p.scale),
         11 => (0.1, 1.3 * p.scale),
@@ -650,7 +650,13 @@ priv fn Game.place(mut g: Game, pose: Pose, mut inst: [f32], mut draws: [i32], o
             let z = d.dot(c.f)
             let tag: u32 = 0
             if z > -rad && z < far && abs(d.dot(c.r)) < z * tx + rad * kx && abs(d.dot(c.u)) < z * c.tall + rad * ky {
-                let lod: u32 = if z < 18.0 * detail { 0 } else if z < 80.0 * detail { 1 } else { 2 }
+                // Use the range to a tree's foot, as in the shader.
+                // Looking left or right cannot change its branches.
+                let lod: u32 = if woody(p.kind) {
+                    let foot = p.p.sub(c.p)
+                    let r2 = foot.dot(foot)
+                    if r2 < (18.0*detail)*(18.0*detail) { 0 } else if r2 < (80.0*detail)*(80.0*detail) { 1 } else { 2 }
+                } else if z < 18.0 * detail { 0 } else if z < 80.0 * detail { 1 } else { 2 }
                 tag = p.kind * 3 + lod + 1
                 counts[(tag - 1).to_u64()] += 1
             }
@@ -777,12 +783,13 @@ pub fn Game.corner(g: Game) -> V3 { v3(floor(g.r.p.x / 32.0) * 32.0, floor(g.r.p
 
 // ── Models ───────────────────────────────────────────────────────────────────
 
-/// Copy a model out. `sizes` receives the vertex and index counts; if a buffer is too small nothing
-/// else is written.
+/// Copy a model out. The counts come first, then the length in floats
+/// of any second block. A short buffer only gets the counts.
 priv fn deliver(from_v: [f32], from_ix: [u32], floats: u64, mut v: [f32], mut ix: [u32], mut sizes: [u32]) {
     if sizes.len() < 2 { return }
     sizes[0] = (from_v.len() / floats).to_u32()
     sizes[1] = from_ix.len().to_u32()
+    if sizes.len() >= 3 { sizes[2] = 0 }
     if v.len() < from_v.len() || ix.len() < from_ix.len() { return }
     for i in 0..from_v.len() { v[i] = from_v[i] }
     for i in 0..from_ix.len() { ix[i] = from_ix[i] }
@@ -790,8 +797,26 @@ priv fn deliver(from_v: [f32], from_ix: [u32], floats: u64, mut v: [f32], mut ix
 
 @export("jp_prop")
 pub fn prop(kind: u32, lod: u32, mut v: [f32], mut ix: [u32], mut sizes: [u32]) {
-    let m = prop_mesh(kind, lod)
-    deliver(m.v, m.ix, FLOATS, mut v, mut ix, mut sizes)
+    if !woody(kind) || lod >= 2 || sizes.len() < 3 {
+        let m = prop_mesh(kind, lod)
+        deliver(m.v, m.ix, FLOATS, mut v, mut ix, mut sizes)
+        return
+    }
+    let tree = crown(kind, lod)
+    let n = tree.mesh.v.len()
+    deliver(tree.mesh.v, tree.mesh.ix, FLOATS, mut v, mut ix, mut sizes)
+    // The second block holds the position, range, normal and colour
+    // of each vertex when we reach the next tree. Upload both once.
+    sizes[2] = n.to_u32()
+    if v.len() < 2*n { return }
+    let far = prop_mesh(kind, lod+1)
+    for i in 0..tree.end.len() {
+        let q = tree.end[i].to_u64()*FLOATS
+        let p = n+i*FLOATS
+        for j in 0..3u64 { v[p+j] = far.v[q+j] }
+        v[p+3] = if lod == 0 { 18.0 } else { 80.0 }
+        for j in 3..9u64 { v[p+j+1] = far.v[q+j] }
+    }
 }
 
 @export("jp_body")

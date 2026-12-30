@@ -13,7 +13,7 @@ layout(std140) uniform Frame {
   vec4 horizon;   // rgb, fog
   vec4 camR;      // xyz, tan of half the vertical field of view
   vec4 camU;      // xyz, aspect
-  vec4 camF;
+  vec4 camF;      // xyz, detail scale
   vec4 org;       // xyz, distance ridden
   vec4 patchAt;   // lattice offset u, s; z of the first row; first column
   vec4 hole;      // u0, u1, z0, z1

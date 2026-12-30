@@ -1,13 +1,21 @@
-in vec3 vP; in vec3 vN; in vec3 vC; in vec3 vQ; flat in float vMat; in vec4 vI; // glow, seed, shake, height
+in vec3 vP; in vec3 vN; in vec3 vC; in vec3 vQ; flat in float vMat; in vec4 vI; // glow, seed, slide, height
 out vec4 o;
 uniform vec4 uRider;
 uniform float uFlap;
+#ifdef NEAR
+uniform vec4 uShade[6];
+#endif
 void main() {
 #ifdef NEAR
-  // Whatever comes between the lens and the rider dissolves.
-  vec3 ab = uRider.xyz + vec3(0.0, 0.9, 0.0) - eye.xyz, ap = vP - eye.xyz;
-  float along = clamp(dot(ap, ab) / dot(ab, ab), 0.0, 1.0);
-  float clear = smoothstep(0.55, 1.75, length(ap - ab * along)) + smoothstep(0.86, 1.0, along);
+  // Follow the chest into the turn. Carry the space around the line
+  // of sight all the way to the helmet, even in a deep lean.
+  vec3 ab = uShade[1].xyz - eye.xyz;
+  vec3 ap = vP - eye.xyz;
+  float along = clamp(dot(ap, ab) / max(dot(ab, ab), 0.001), 0.0, 1.0);
+  float inFront = dot(ab-ap,ab) * inversesqrt(max(dot(ab, ab), 0.001));
+  float radius = 0.45 + 0.20*smoothstep(0.14, 1.3, inFront);
+  float clear = smoothstep(radius, radius+0.16, length(ap - ab * along));
+  clear = max(clear, 1.0-smoothstep(-0.09,0.04,inFront));
   if (clear < fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
 #endif
   vec3 n = normalize(vN);
@@ -21,16 +29,36 @@ void main() {
   float night = sunDir.w;
   if (vMat == 1.0) {                                   // snow
     wrap = 0.35;
-    if (dist < 40.0) n = normalize(n + vec3(texture(uSnow, vQ.xz * 0.9).xy - 0.5, 0.0).xzy * 0.7);
+    if (dist < 40.0) n = normalize(n + vec3(texture(uSnow, vQ.xz * 0.9).xy - 0.5, 0.0).xzy * (0.7 * (1.0 - smoothstep(18.0,40.0,dist))));
   } else if (vMat == 2.0) {                            // lamps
     float beat = 0.92 + 0.08 * sin(eye.w * 7.0 + vI.y * 40.0) * sin(eye.w * 3.1 + vI.y * 9.0);
     emit = vC * (0.25 + 3.2 * night) * beat;
   } else if (vMat == 4.0) {                            // needles
-    col = mix(col, vec3(0.72, 0.78, 0.86), clamp(zenith.w * 0.35 + n.y * 0.30, 0.0, 0.6));
-    wrap = 0.3;
+    // The branch carries a skin of snow. Open small gaps around
+    // the edges where the darker needles hang clear.
+    float coat = vC.x + 0.07;
+    float close = 1.0 - smoothstep(13.0, 38.0, dist);
+    if (close > 0.0) {
+      vec3 grain = texture(uSnow, (vQ.xz + vQ.y*vec2(0.35,0.64))*0.73).rgb;
+      vec2 uv = vec2(vQ.x-vQ.z, vQ.y*0.27 + 0.21*(vQ.x+vQ.z));
+      vec4 tuft = texture(uVapour, uv*1.3);
+      coat += close * (1.55 * (tuft.g-0.5) + 0.86 * (grain.b-0.5));
+#ifdef NEAR
+      float fringe = (1.0 - vI.z) * (1.0 - smoothstep(4.0, 9.0, dist));
+      if (coat + tuft.b < mix(-1.6, 0.42, fringe)) discard;
+#endif
+      n = normalize(n + vec3(grain.x-0.5, 0.0, grain.y-0.5)*close*0.67);
+    }
+    float snow = smoothstep(0.25, 0.75, coat + zenith.w*0.18);
+    vec3 leaf = mix(vec3(0.015,0.028,0.021), vec3(0.035,0.066,0.049),vC.z);
+    col = mix(leaf,vec3(0.86,0.90,0.96),snow)*(0.08+0.92*vC.y);
+    wrap = 0.27 + 0.09*snow;
   } else if (vMat == 5.0) { gloss = 0.55;              // lacquer and lenses
   } else if (vMat == 6.0) {                            // bark
-    col *= 0.72 + 0.5 * texture(uVapour, vec2(vQ.x + vQ.z, vQ.y * 3.0) * 0.21).g;
+    vec2 wood = vec2(vQ.x + vQ.z, vQ.y);
+    vec3 bark = texture(uVapour,wood*vec2(0.66,1.6)).rgb;
+    float mark = smoothstep(0.57,0.72,bark.g+0.22*(bark.b-0.5));
+    col *= (0.72+0.45*bark.r) * (1.0-0.78*mark*(1.0-smoothstep(7.0,32.0,dist)));
   } else if (vMat == 7.0) { fur = 1.0; wrap = 0.4;
     n = normalize(n + (vec3(texture(uSnow, vQ.xy * 2.3).xy, 0.5) - 0.5) * 0.5);
   } else if (vMat == 8.0) {                            // the board

@@ -3,6 +3,10 @@ layout(location = 1) in vec3 aNorm;
 layout(location = 2) in vec4 aCol;    // colour, material
 layout(location = 3) in vec4 iAt;     // position, scale
 layout(location = 4) in vec4 iHow;    // yaw, glow, shake, seed
+layout(location = 5) in vec4 aEnd;     // position and range at the change of model
+layout(location = 6) in vec3 aEndNorm;
+layout(location = 7) in vec3 aEndCol;
+uniform vec4 uShade[6];
 uniform float uFar;
 uniform float uFlap;
 uniform float uTilt;     // 1 when iHow.z is a slope to lie along instead of a shake
@@ -13,6 +17,19 @@ mat2 rotateWing(float angle) {
 }
 void main() {
   vec3 p = aPos, n = aNorm;
+  vC = aCol.rgb;
+  float range = length(iAt.xyz - eye.xyz);
+  // Only the two close trees have an end position. Elsewhere
+  // WebGL supplies (0, 0, 0, 1) for the disabled attribute.
+  float slide = 0.0;
+  if (aEnd.w > 1.0) {
+    float edge = aEnd.w * (camF.w > 0.0 ? camF.w : 1.0);
+    slide = smoothstep(0.54 * edge, 0.997 * edge, range);
+    p = mix(p, aEnd.xyz, slide);
+    n = mix(n, aEndNorm, slide);
+    vC = mix(vC, aEndCol, slide);
+  }
+  float height = p.y;
   float t = eye.w;
   if (aCol.w == 3.0) {
     if (uFlap > 0.0) {
@@ -41,16 +58,40 @@ void main() {
       p.z += sin(t * 5.0 + p.y * 4.0 + p.x * 3.0 + iHow.w * 20.0) * 0.07;
     }
   }
-  p.y += p.z * iHow.z * uTilt;
-  float sway = (1.0 - uTilt) * iHow.z * sin(t * 30.0 + iHow.w * 9.0) * 0.045 + (1.0 - uTilt) * sin(t * 1.3 + iHow.w * 30.0) * 0.004;
-  p.x += sway * max(p.y - 0.6, 0.0) * (1.0 - uFlap);
   float c = cos(iHow.x), s = sin(iHow.x);
-  float grow = iAt.w * (1.0 - smoothstep(uFar * 0.86, uFar, length(iAt.xyz - eye.xyz)));
+  if (aCol.w == 4.0 || aCol.w == 6.0) {
+    // The survey sets the height. Vary the spread and bow of the
+    // crown within that height, keeping the trunk planted.
+    float bow = max(p.y - 0.4, 0.0);
+    vec2 spread = vec2(1.0) + vec2(c,s)*0.095;
+    p.xz = p.xz*spread + vec2(s,c) * (bow*bow*0.0038);
+    n.xz /= spread;
+    if (aCol.w == 4.0) {
+      p.y += dot(p.xz,vec2(c,s))*0.09;
+      vC.x += 0.12 * s;
+    }
+  }
+  p.y += p.z * iHow.z * uTilt;
+  // Use the same wind phase when a survey tree joins the ride.
+  float seed = aCol.w == 4.0 || aCol.w == 6.0 ? fract(iHow.x) : iHow.w;
+  float sway = (1.0 - uTilt) * iHow.z * sin(t * 30.0 + seed * 9.0) * 0.045 + (1.0 - uTilt) * sin(t * 1.3 + seed * 30.0) * 0.004;
+  p.x += sway * max(p.y - 0.6, 0.0) * (1.0 - uFlap);
+  float grow = iAt.w * (1.0 - smoothstep(uFar * 0.86, uFar, range));
   vQ = uFlap > 0.0 ? aPos : p;
   p *= grow;
   vP = iAt.xyz + vec3(p.x * c + p.z * s, p.y, p.z * c - p.x * s);
   vN = vec3(n.x * c + n.z * s, n.y, n.z * c - n.x * s);
-  vC = aCol.rgb; vMat = aCol.w;
-  vI = vec4(iHow.y, iHow.w, iHow.z, aPos.y + uFlap * 2.0);
+  // Give at the tips where a low bough brushes the rider's shoulder.
+  if (aCol.w == 4.0 && range < 14.0) {
+    vec3 reach = vP - uShade[1].xyz;
+    vec2 back = iAt.xz - vP.xz;
+    float part = (1.0-smoothstep(0.12,1.34,dot(reach,reach))) * smoothstep(0.03,0.65,dot(back,back));
+    part *= 1.0 - smoothstep(12.0, 14.0, range);
+    vP.xz += back * (part * 0.26);
+    vP.y += part * 0.55;
+    vN.y += 0.49 * part;
+  }
+  vMat = aCol.w;
+  vI = vec4(iHow.y, seed, slide, height + uFlap * 2.0);
   gl_Position = PROJECTION * vec4(vP, 1.0);
 }

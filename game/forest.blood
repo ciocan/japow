@@ -1,0 +1,314 @@
+namespace japow
+
+const TRUNK: V3 = V3 { x: 0.085, y: 0.060, z: 0.048 }
+const CREAM: V3 = V3 { x: 0.56, y: 0.50, z: 0.43 }
+const TWIG: V3 = V3 { x: 0.17, y: 0.10, z: 0.085 }
+
+// Each vertex has a home in the next smaller tree. The same boughs
+// stay on the same trunk. Extra twigs draw back into their parent.
+priv struct Crown {
+    mesh: Mesh
+    end: Vec<u32>
+    next: u32
+}
+
+priv fn Crown.new() -> Crown { Crown { mesh: Mesh.new(), end: [], next: 0 } }
+
+priv fn nearer(i: u32, n: u32, fewer: u32) -> u32 { (i * fewer + n/2) / n }
+
+/// Join successive rings. Map a ring and its spokes to those of the
+/// next tree. A limb with no rings there folds into one point.
+priv fn Crown.join(mut tree: Crown, rows: u32, sides: u32, less: u32, around: u32, bud: u32) {
+    let first = tree.mesh.count() - rows * sides
+    for i in 0..rows {
+        for j in 0..sides {
+            if less == 0 { tree.end.push(bud) }
+            else {
+                let row = nearer(i, rows - 1, less - 1)
+                tree.end.push(tree.next + row * around + nearer(j, sides, around) % around)
+            }
+            if i + 1 == rows { continue }
+            let a = first + i * sides
+            let k = (j + 1) % sides
+            tree.mesh.quad(a+j, a+k, a+sides+k, a+sides+j)
+        }
+    }
+    tree.next += less * around
+}
+
+/// The crown ends in a fan. Use one vertex at the pole.
+priv fn Crown.close(mut tree: Crown, sides: u32) {
+    let cap = tree.mesh.count() - 1
+    let ring = cap - sides
+    for j in 0..sides { tree.mesh.tri(ring+j, ring+(j+1)%sides, cap) }
+    tree.end.push(tree.next)
+    tree.next += 1
+}
+
+priv fn woody(kind: u32) -> bool { kind == FIR || kind == BIRCH || kind == GHOST }
+
+priv fn crown(kind: u32, lod: u32) -> Crown {
+    let tree = Crown.new()
+    if kind == FIR { fir(mut tree, lod) }
+    else if kind == BIRCH { birch(mut tree, lod) }
+    else { juhyo(mut tree, lod) }
+    tree
+}
+
+// ── Fir ──────────────────────────────────────────────────────────────────────
+
+/// A Sakhalin fir. Spread the lower boughs wide, with the heaviest
+/// load at the bend. The new growth near the leader stands more upright.
+priv fn fir(mut tree: Crown, lod: u32) {
+    let n: u32 = if lod == 0 { 8 } else if lod == 1 { 5 } else { 3 }
+    let less: u32 = if lod == 0 { 5 } else { 3 }
+    for i in 0..n {
+        let t = i.to_f32() / (n - 1).to_f32()
+        let y = if i+1 == n { 8.90 } else { -0.37 + t * 9.20 }
+        let r = if i+1 == n { 0.055 } else { 0.18 - t*0.14 }
+        for j in 0..n {
+            let a = TAU * j.to_f32() / n.to_f32()
+            let face = v3(sin(a), 0.0, cos(a))
+            tree.mesh.vert(v3(0.0, y, 0.0).madd(face, r), face.madd(UP, t*0.36).norm(),
+                TRUNK.mix(WHITE, ramp(0.86, 1.0, t)), BARK)
+        }
+    }
+    tree.join(n, n, less, less, 0)
+    tree.mesh.vert(v3(0.02, 9.05, 0.0), UP, WHITE, BARK)
+    tree.close(n)
+    let whorl = [6u32, 6, 6, 6, 5, 5, 5, 5, 4, 3]
+    for w in 0..whorl.len() {
+        let t = w.to_f32() / 9.0
+        let y = 1.31 + t * 7.28
+        let count = whorl[w]
+        // At long range neighbouring boughs share a notch in the
+        // snow. Bring the smaller sprays home to the next tier.
+        let keep = w%2 == 0 || w+1 == whorl.len()
+        if lod == 2 && !keep { continue }
+        let start = tree.next
+        if lod == 2 {
+            tree.mesh.vert(v3(0.0, min(y+1.30,8.97), 0.0), UP, v3(0.80, 0.68, t), NEEDLE)
+        }
+        for j in 0..count {
+            let id = (w.to_u32()*16 + j).to_i32()
+            let a = TAU * (j.to_f32() + 0.44 * at(id, 1, 42)) / count.to_f32() + w.to_f32()*2.40
+            let length = (0.42 + 1.59 * std.f32.pow(1.0-t, 0.86)) * (0.75 + 0.48 * at(id, 2, 42))
+            let drop = length * (0.49 + 0.23*at(id, 3, 42) - 0.06*t)
+            let wide = 0.21 + length * (0.14 + 0.155*at(id, 4, 42))
+            let from = v3(0.0, y + 0.62*(at(id, 5, 42)-0.5), 0.0)
+            let base = tree.next
+            let left = base + 1 + j*2
+            let right = base + 1 + (j+1)%count*2
+            let tip = left+1
+            if !keep && lod == 1 {
+                let smaller = whorl[w+1]
+                let turns = (a-(w.to_f32()+1.0)*2.40) / TAU
+                let index = ((turns-floor(turns))*smaller.to_f32()+0.26).to_u32()%smaller
+                tip = base + 2 + index*2
+                left = tip
+                right = tip
+            }
+            if lod == 2 {
+                let notch = a - PI/count.to_f32()
+                let shoulder = length*(0.67+0.20*at(id, 2, 44))
+                let up = v3(sin(notch),0.42,cos(notch)).norm()
+                let h = y-0.16*length + 0.36*(at(id,8,42)-0.50)
+                tree.mesh.vert(v3(sin(notch)*shoulder,h,cos(notch)*shoulder), up,
+                    v3(0.50+0.27*at(id, 4, 44), 0.59, t), NEEDLE)
+                let dir = v3(sin(a),0.0,cos(a))
+                tree.mesh.vert(from.madd(dir,length).madd(UP,-drop*1.08), dir.madd(UP,-0.23).norm(),
+                    v3(0.22, 0.44, 1.0-t), NEEDLE)
+                continue
+            }
+            tree.bough(lod, id, from, a, length, wide, drop, false, [base, left, right, tip])
+            if lod > 0 { continue }
+            // Smaller sprays sag below the edges of the main pillow.
+            // Draw them back to its two sides as we pull away.
+            for k in 0..4u32 {
+                let s: f32 = if k%2 == 0 { -1.0 } else { 1.0 }
+                let e = id*7 + k.to_i32()
+                let q = 0.24 + 0.146*k.to_f32() + 0.14*at(e, 1, 45)
+                let o = from.madd(v3(sin(a),0.0,cos(a)), length*q)
+                    .madd(UP, arch(length, drop, q) - 0.045)
+                    .madd(v3(cos(a),0.0,-sin(a)), s*wide*0.418)
+                let bud = base + 1 + (if k >= 2 { 5 } else { 0 }) + (if s < 0.0 { 0 } else { 4 })
+                tree.bough(lod, e, o, a+s*(0.61+0.46*at(e,2,45)), wide*(0.85+0.59*at(e,3,45)),
+                    wide*0.34, wide*(0.67+0.83*at(e,4,45)), true, [bud; 4])
+            }
+        }
+        if lod == 2 {
+            let root = tree.mesh.count() - 2*count - 1
+            for j in 0..count {
+                let l = root + 1 + 2*j
+                let r = root + 1 + 2*((j+1)%count)
+                tree.mesh.tri(root, r, l)
+                tree.mesh.tri(l, l+1, r)
+            }
+        }
+        if keep && lod == 1 { tree.next = start + 1 + 2*count }
+    }
+}
+
+priv fn arch(len: f32, drop: f32, q: f32) -> f32 { len * 0.145 * sin(PI*q) - drop*q*q }
+
+/// One pad of snow from the stem to the tip. Store how much snow
+/// clings to it, how much sky it sees and the colour of the needles.
+priv fn Crown.bough(mut tree: Crown, lod: u32, id: i32, o: V3, a: f32, len: f32, wide: f32,
+    drop: f32, small: bool, home: [u32; 4]) {
+    let rows: u32 = if small || lod == 1 { 2 } else { 4 }
+    let cols: u32 = if small { 3 } else if lod == 0 { 8 } else { 4 }
+    let detailed = lod == 0 && !small
+    let first = tree.mesh.count()
+    let along = v3(sin(a), 0.0, cos(a))
+    let side = v3(cos(a), 0.0, -sin(a))
+    let green = at(id, 7, 42)
+    let cold: f32 = if small { 0.78 } else { 1.0 }
+    let sun = 0.32 + 0.61*ramp(6.6, 8.9, o.y)
+    tree.mesh.vert(o.madd(UP, 0.105*len), UP, v3(0.89, sun*cold, green), NEEDLE)
+    tree.end.push(home[0])
+    for i in 0..rows {
+        let q = (i+1).to_f32() / (rows+1).to_f32()
+        let reach = q*(1.71-0.71*q)
+        let row = nearer(i, rows-1, 1)
+        let centre = o.madd(along, len*reach).madd(UP, arch(len, drop, q))
+        let tangent = (2.0*drop*q / len) - 0.36*cos(PI*q)
+        let up = UP.madd(along, tangent).norm()
+        let w = wide * (0.39 + 0.67*sin(PI*q))
+        for j in 0..=cols {
+            let r = 2.0 * j.to_f32() / cols.to_f32() - 1.0
+            let rag = at(id*11+i.to_i32(), j.to_i32(), 43)
+            let tip = abs(r)
+            let edge = ramp(0.52, 1.0, tip)
+            let y = 0.56 - 0.39*r*r - edge*(0.12+0.42*rag)
+            let p = centre.madd(side, w*r*(0.95+0.51*(rag-0.5))).madd(up, w*(y+0.32*(rag-0.5)))
+                .madd(UP, -edge*rag*(0.03+0.12*q))
+            let n = up.mul(1.0-0.84*edge).madd(side, r*(0.86+0.36*rag)).norm()
+            let on = 1.0 - edge*(0.75+0.36*rag)
+            let weight = (sun + (1.0-sun)*q) * (1.0-0.26*edge) * (if small { 0.77 } else { 1.0 })
+            tree.mesh.vert(p, n, v3(on*cold, weight, green), NEEDLE)
+            tree.end.push(if detailed { tree.next + 1 + row*5 + nearer(j, cols, 4) } else if j*2 < cols { home[1] } else { home[2] })
+        }
+    }
+    let tip = tree.mesh.vert(o.madd(along,len).madd(UP,-drop).madd(side,wide*(green-0.5)*0.45), along.madd(UP,-0.25).norm(),
+        v3(0.013, 0.62*cold, green), NEEDLE)
+    tree.end.push(if detailed { tree.next+11 } else { home[3] })
+    if detailed { tree.next += 12 }
+    for j in 0..cols { tree.mesh.tri(first, first+2+j, first+1+j) }
+    for i in 1..rows {
+        for j in 0..cols {
+            let k = first + 1 + (i-1)*(cols+1) + j
+            tree.mesh.quad(k, k+cols+1, k+cols+2, k+1)
+        }
+    }
+    for j in 0..cols { tree.mesh.tri(tip-cols-1+j, tip, tip-cols+j) }
+}
+
+// ── Birch ─────────────────────────────────────────────────────────────────────
+
+/// Erman's birch. Leave room under the first fork and spread the high
+/// branches out to the light. The short twigs turn up again.
+priv fn birch(mut tree: Crown, lod: u32) {
+    tree.limb(lod, 0, 5, v3(0.0, -0.34, 0.0), v3(0.47, 9.55, -0.62), 0.17, 0)
+}
+
+/// How many lengths and how many sides in a limb at each distance.
+priv fn wood_at(depth: u32, lod: u32) -> (u32, u32) {
+    if depth == 0 { return if lod == 0 { (8, 7) } else if lod == 1 { (5, 5) } else { (3, 3) } }
+    if depth == 1 { return if lod == 0 { (4, 5) } else if lod == 1 { (3, 3) } else { (1, 3) } }
+    if depth == 2 && lod <= 1 { return (if lod == 0 { 3 } else { 1 }, 3) }
+    if depth == 3 && lod == 0 { return (1, 3) }
+    (0, 0)
+}
+
+priv fn Crown.limb(mut tree: Crown, lod: u32, depth: u32, id: i32, from: V3, to: V3, thick: f32, bud: u32) {
+    let (steps, sides) = wood_at(depth, lod)
+    let (less, around) = wood_at(depth, lod+1)
+    if steps == 0 { return }
+    let base = tree.next
+    let along = to.sub(from)
+    let len = along.len()
+    let axis = along.norm()
+    let hint = if abs(axis.y) > 0.92 { v3(1.0, 0.0, 0.0) } else { UP }
+    let frame = frame_y(axis, hint)
+    let pts = [from; 9]
+    let wood = CREAM.mix(TWIG, if depth == 0 { 0.05 } else if depth == 1 { 0.47 } else { 0.94 })
+    for i in 0..=steps {
+        let q = i.to_f32() / steps.to_f32()
+        let wiggle = sin(q*PI)
+        let bend = if depth == 0 { 0.027 } else { 0.091 }
+        let across = bend * len * wiggle * (sin(q*10.0 + at(id, 1, 51)*4.0) - 0.6)
+        let arch = if depth == 0 { sin(q*11.0) * wiggle * 0.195 } else { -0.097*len*wiggle }
+        let p = from.madd(along, q).madd(frame.x, across).madd(frame.z, arch)
+        pts[i.to_u64()] = p
+        let r = thick * (1.0 - 0.955*q) + (if lod == 2 { 0.013 } else if lod == 1 { 0.0045 } else { 0.0025 })
+        for j in 0..sides {
+            let a = TAU * j.to_f32() / sides.to_f32()
+            let face = frame.z.mul(cos(a)).madd(frame.x, sin(a))
+            let crust = ramp(0.21, 0.70, face.y)
+            let snow = crust * (r*0.75 + 0.020) * (0.62 + 0.6*at(id, (q*19.0).to_i32(), 53))
+            tree.mesh.vert(p.madd(face, r).madd(UP, snow), face.madd(UP, crust*0.55).norm(),
+                wood.mix(WHITE, crust), BARK)
+        }
+    }
+    tree.join(steps+1, sides, if less == 0 { 0 } else { less+1 }, around, bud)
+    if depth+lod >= 3 { return }
+    let count: u32 = if depth == 0 { 11 } else if depth == 1 { 5 } else { 4 }
+    for i in 0..count {
+        let e = id*17 + i.to_i32()
+        let t = (i.to_f32()+0.22+0.51*at(e, 1, 52)) / count.to_f32()
+        let q = 0.20 + 0.77*t
+        let f = q * steps.to_f32()
+        let k = f.to_u64()
+        let joint = pts[k].mix(pts[k+1], f-k.to_f32())
+        let where = base + (q*less.to_f32()+0.5).to_u32()*around
+        let a = i.to_f32()*2.40 + 1.16*at(e, 2, 52)
+        let side = frame.x.mul(sin(a)).madd(frame.z, cos(a))
+        let way = axis.madd(side, 0.83 + 0.83*at(e,3,52)).madd(UP, if depth == 0 { 0.0 } else { 0.49 })
+        let part = len * (if depth == 0 { 0.42 - 0.34*t*t } else { 0.43 - 0.11*t }) * (0.81 + 0.30*at(e,4,52))
+        let tip = joint.madd(way.norm(), part)
+        tip.y = min(tip.y, mix(joint.y, 9.54, 0.76))
+        tree.limb(lod, depth+1, e, joint, tip, thick*(0.445-0.15*t), where)
+    }
+}
+
+// ── Snow monsters ────────────────────────────────────────────────────────────
+
+/// Where the rime stands at height `t` (0..1) and bearing `a`. The crown hunches over one way.
+priv fn rime(t: f32, a: f32) -> V3 {
+    let x = sin(a)
+    let z = cos(a)
+    // Shoulders over a thick skirt, then a hooded head.
+    let body = 1.62 * (1.0 - 0.52 * t) * (0.80 + 0.20 * cos(t * 17.0 + 0.6))
+    let cap = sqrt(sat(1.0 - std.f32.pow(t, 7.0)))
+    let lump = 0.62 * noise(x * 1.7 + 5.0, z * 1.7 + t * 6.0) + 0.34 * noise(x * 4.1 + 9.0, z * 4.1 + t * 15.0)
+        + 0.15 * noise(x * 9.0 + 2.0, z * 9.0 + t * 34.0)
+    let r = body * cap * (0.55 + 0.85 * lump)
+    let hunch = 0.95 * t * t * t
+    v3(x * r + hunch, -0.25 + 6.5 * t - 0.45 * hunch, z * r + 0.35 * sin(t * 4.0))
+}
+
+/// Juhyo: a fir so deep in frozen rime that it looks like someone standing in the wind.
+priv fn juhyo(mut tree: Crown, lod: u32) {
+    let across: u32 = if lod == 0 { 26 } else if lod == 1 { 13 } else { 7 }
+    let rows: u32 = if lod == 0 { 30 } else if lod == 1 { 14 } else { 7 }
+    for j in 0..rows {
+        for i in 0..across {
+            let t = j.to_f32() / rows.to_f32()
+            let a = i.to_f32() / across.to_f32() * TAU
+            let e: f32 = if lod == 0 { 0.02 } else { 0.05 }
+            let p = rime(t, a)
+            let du = rime(t, a + e * 4.0).sub(rime(t, a - e * 4.0))
+            let dv = rime(min(t + e, 0.999), a).sub(rime(max(t - e, 0.0), a))
+            let n = dv.cross(du)
+            let out = v3(sin(a), 0.25, cos(a))
+            n = if n.len() < 0.0001 { UP } else if n.dot(out) < 0.0 { n.mul(-1.0).norm() } else { n.norm() }
+            // Needles and dark air show in the hollows under each shoulder.
+            let r = sqrt((p.x - 0.95 * t * t * t) * (p.x - 0.95 * t * t * t) + p.z * p.z)
+            let hollow = ramp(0.95, 0.62, r / (1.62 * (1.0 - 0.52 * t))) * ramp(0.97, 0.85, t)
+            tree.mesh.vert(p, n, WHITE.mix(v3(0.30, 0.40, 0.52), hollow * 0.75), SNOW)
+        }
+    }
+    tree.join(rows, across, if lod == 0 { 14 } else { 7 }, if lod == 0 { 13 } else { 7 }, 0)
+    tree.mesh.vert(rime(1.0, 0.0), UP, WHITE, SNOW)
+    tree.close(across)
+}

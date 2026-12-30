@@ -314,6 +314,12 @@ export class Renderer {
         this.attrib(0, 3, 10, 0)
         this.attrib(1, 3, 10, 3)
         this.attrib(2, 4, 10, 6)
+        const end = m.verts * 10
+        if (m.v.length > end) {
+          this.attrib(5, 4, 10, end)
+          this.attrib(6, 3, 10, end + 4)
+          this.attrib(7, 3, 10, end + 7)
+        }
         this.buffer(gl.ELEMENT_ARRAY_BUFFER, m.ix)
         gl.bindBuffer(gl.ARRAY_BUFFER, this.instV)
         this.attrib(3, 4, INST, 0, 1)
@@ -617,6 +623,7 @@ export class Renderer {
     if (!hill) return
     this.calls = this.tris = 0
     const level = this.quality
+    game.uni[U.basis + 11] = level.detail
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.frameBuffer)
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, game.uni, 0, FRAME_FLOATS)
     gl.enable(gl.DEPTH_TEST)

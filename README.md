@@ -183,6 +183,7 @@ Tests that need long rides use `PRACTICE` mode, where fences do not stop the rid
 - `tests/live.test.ts` runs the connection with a made-up socket and clock: every way it can end, the pings, the pauses and the server's time.
 - `tests/pose.test.ts` sends poses of real rides there and back, and then random bytes. It fails if a bone moves by more than a few millimetres, or if anything is no longer a number.
 - `tests/others.test.ts` checks how other riders glide, sit on chairs and stop. `tests/clock.test.ts` checks that two pages have the same chairs in the same places.
+- Run `node tools/browser/smoke.mjs grove trees` to compare each pair of tree meshes at the change of distance. Watch the boughs move aside as a rider cuts between firs in a storm.
 - Run `node tools/browser/smoke.mjs birds` to measure the difference between a bird and the snow behind it from 50 m to 12 m. Inspect the wings through the beat and glide from six other views.
 - Run `node tools/browser/smoke.mjs horizon` to check the gullies and tree line, cloud drift and the handover from the sun to the moon. Keep the chase view next to each fixed camera.
 - Run `node tools/browser/smoke.mjs linear` to compare snow drawn in layers with the same light in one layer. Check packed float, half float and the fallback with neither extension.

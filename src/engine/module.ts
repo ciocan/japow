@@ -682,13 +682,15 @@ export class Game {
     const v = this.alloc(nv * 4),
       ix = this.alloc(ni * 4),
       sizes = this.alloc(16)
-    call(v, nv, ix, ni, sizes, 2)
-    const [verts, indices] = new Uint32Array(this.e.memory.buffer, sizes, 2)
-    if (verts * floats > nv || indices > ni) throw new Error('model too large')
+    // Older recordings have only the vertex and index counts.
+    new Uint32Array(this.e.memory.buffer, sizes, 3)[2] = 0
+    call(v, nv, ix, ni, sizes, 3)
+    const [verts, indices, extra] = new Uint32Array(this.e.memory.buffer, sizes, 3)
+    if (verts * floats + extra > nv || indices > ni) throw new Error('model too large')
     const out = {
       verts,
       indices,
-      v: new Float32Array(this.e.memory.buffer, v, verts * floats).slice(),
+      v: new Float32Array(this.e.memory.buffer, v, verts * floats + extra).slice(),
       ix: Uint16Array.from(new Uint32Array(this.e.memory.buffer, ix, indices)),
     }
     this.e.blood_free(v, nv * 4)
