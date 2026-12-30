@@ -79,6 +79,79 @@ async (page) => {
           const from = to.map((v, i) => v + shift[i])
           aim(g, U, from, to, fov, r.aspect)
         }
+        // Project landmarks on the helmet into the real colour buffer. The rider can turn and lean.
+        const inspect = () => {
+          const { width: w, height: h } = canvas
+          const rgba = new Uint8Array(w * h * 4)
+          gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, rgba)
+          return (x, y, z) => {
+            const p = at(2, [x, y, z])
+            const row = (i) =>
+              u[U.view + 12 + i] + p[0] * u[U.view + i] + p[1] * u[U.view + 4 + i] + p[2] * u[U.view + 8 + i]
+            const col = Math.floor(((1 + row(0) / row(3)) * w) / 2)
+            const line = Math.floor(((1 + row(1) / row(3)) * h) / 2)
+            if (col < 0 || col >= w || line < 0 || line >= h) throw Error('Head out of view')
+            const i = 4 * (line * w + col)
+            return rgba.subarray(i, i + 3)
+          }
+        }
+        const measurements = {}
+        const marks =
+          tag === 'change'
+            ? (await import('/src/engine/rider.ts')).drawMarks().getContext('2d').getImageData(0, 0, 512, 128).data
+            : null
+        const checkHead = (label) => {
+          const sample = inspect()
+          if (label === 'bridge') {
+            // The dark dip over the nose should rise above both corners of the lens.
+            measurements.bridge = [-0.021, 0, 0.021].map((x) => [...sample(x, x === 0 ? 1.547 : 1.542, 0.13)])
+            return
+          }
+          // Compare the letters with the page's own atlas both ways round.
+          const front = label === 'right' ? 1 : -1
+          let total = 0,
+            expected = 0,
+            square = 0,
+            ink = 0,
+            forward = 0,
+            reverse = 0
+          const rows = 16,
+            cols = 64
+          for (let j = 0; j < rows; j++)
+            for (let i = 0; i < cols; i++) {
+              const along = (i + 0.5) / cols,
+                high = (j + 0.5) / rows
+              const a = 0.35 + 0.62 * (front > 0 ? 1 - along : along)
+              const x = Math.sin(a) * front,
+                z = -Math.cos(a)
+              let lo = 0.09,
+                hi = 0.17
+              for (let k = 0; k < 12; k++) {
+                const d = (lo + hi) / 2
+                const r = Math.hypot(
+                  (x * d) / 0.109,
+                  (1.566 + high * 0.03 - 0.1 * z * d - 1.598) / 0.118,
+                  (z * d + 0.012) / 0.136,
+                )
+                if (r > 1.045) hi = d
+                else lo = d
+              }
+              const [r, g] = sample(lo * x, 1.566 + high * 0.03 - 0.1 * lo * z, lo * z)
+              const v = g / (r + 1)
+              const at = (u) => marks[4 * (Math.floor(u * 512) + 512 * Math.floor((1 - high) * 128))] / 255
+              const e = at(along)
+              total += v
+              expected += e
+              square += v * v
+              ink += e * e
+              forward += v * e
+              reverse += v * at(1 - along)
+            }
+          const n = rows * cols
+          const score = (d) =>
+            (d - (total * expected) / n) / Math.sqrt((square - (total * total) / n) * (ink - (expected * expected) / n))
+          measurements[label] = [score(forward), score(reverse)]
+        }
         function paint(label, jacket = 0) {
           r.jacket = JACKETS[jacket].flat()
           new Uint8Array(g.e.memory.buffer, r.drift, g.e.jp_drift_size()).fill(0)
@@ -86,6 +159,7 @@ async (page) => {
           r.draw(g, 1 / 60)
           if (!r.calls || !r.tris || gl.isContextLost() || gl.getError()) throw Error('Failed to draw ' + label)
           views[label] = canvas.toDataURL()
+          if (['left', 'right', 'bridge'].includes(label)) checkHead(label)
           u.set(copy)
         }
         if (tag === 'change') {
@@ -93,6 +167,18 @@ async (page) => {
           paint('lens')
           lens(2, [0, 1.58, 0], [-0.53, 0.38, -0.69], 0.27)
           paint('helmet')
+          lens(2, [0, 1.58, 0], [0, 0, 0.92], 0.221)
+          paint('bridge')
+          for (const d of [-1, 1]) {
+            lens(2, [0, 1.58, 0], [0.54 * d, 0.085, -0.7], 0.235)
+            paint(d === 1 ? 'right' : 'left')
+          }
+          for (const k of ['left', 'right']) {
+            const [plain, backward] = measurements[k]
+            if (!(plain > backward + 0.2)) throw Error('Strap reads backwards on the ' + k)
+          }
+          const [a, b, c] = measurements.bridge
+          if (Math.min(a[2], c[2]) < b[2] + 50) throw Error('Lens should frame the bridge on both sides')
           lens(16, [0.26, 0.14, 0], [0.48, 0.27, 0.54], 0.32)
           paint('binding')
           lens(1, [0, 1.14, 0], [0.77, 0.27, 1.35], 0.325)
@@ -121,6 +207,7 @@ async (page) => {
         return {
           summary: {
             end,
+            measurements,
             night: u[U.sky + 3],
             detail: r.quality.detail,
             vertices: r.body.verts,

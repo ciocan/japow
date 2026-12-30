@@ -19,7 +19,9 @@ float past(float d) { float e = fwidth(d) + 1e-5; return smoothstep(-e, e, d); }
 float stitch(float d, float u) { return line(abs(d) - 0.0045, 0.0007) * step(0.35, fract(u * 260.0)); }
 float mark(vec2 at, vec4 box) {
   if (at.x < 0.0 || at.x > 1.0 || at.y < 0.0 || at.y > 1.0) return 0.0;
-  return texture(uMarks, box.xy + vec2(at.x, 1.0 - at.y) * box.zw).r;
+  vec2 uv = vec2(at.x, 1.0 - at.y);
+  vec2 edge = min(uv, 1.0 - uv);
+  return texture(uMarks, box.xy + uv * box.zw).r * smoothstep(0.0, 0.035, min(edge.x, edge.y));
 }
 const vec4 WORD = vec4(0.0, 0.0, 0.5, 1.0), SNOW = vec4(0.5, 0.0, 0.25, 1.0), PEAK = vec4(0.75, 0.0, 0.25, 1.0);
 
@@ -45,7 +47,7 @@ vec3 around(vec3 d) {
   vec3 snow = (sunCol.rgb * max(sunDir.y, 0.0) + zenith.rgb * 0.35 + horizon.rgb * 0.45) * 0.80;
   float trees = 0.05 + 0.05 * texture(uVapour, vec2(atan(d.x, d.z) * 0.8, 0.3)).g;
   vec3 c = mix(snow, sky, smoothstep(-0.02, 0.01, d.y));
-  return mix(c, horizon.rgb * 0.16 + zenith.rgb * 0.05, smoothstep(-0.03, 0.0, d.y) * smoothstep(trees + 0.02, trees, d.y) * 0.85);
+  return mix(c, horizon.rgb * 0.16 + zenith.rgb * 0.05, smoothstep(-0.03, 0.0, d.y) * (1.0 - smoothstep(trees, trees + 0.02, d.y)) * 0.85);
 }
 
 struct Skin { vec3 col; float rough; float gloss; float fuzz; float height; float mirror; };
@@ -138,36 +140,56 @@ Skin pants(vec3 p, vec3 m) {
 
 Skin head(vec3 p, vec3 m) {
   vec3 q = vec3(abs(p.x), p.yz);
-  Skin s = Skin(vec3(0.022, 0.024, 0.030), 0.34, 0.45, 0.0, 0.0, 0.0);   // a satin helmet
-  float rim = mix(1.516, 1.622, smoothstep(0.012, 0.072, p.z)) + 0.010 * smoothstep(-0.05, -0.12, p.z);
+  Skin s = Skin(vec3(0.022, 0.024, 0.030), 0.40, 0.31, 0.0, 0.0, 0.0);   // a satin helmet
+  float rim = mix(1.516, 1.622, smoothstep(0.012, 0.072, p.z)) + 0.010 * (1.0 - smoothstep(-0.12, -0.05, p.z));
   vec3 e = (p - vec3(0.0, 1.598, -0.012)) / vec3(0.109, 0.118, 0.136);
   bool shell = length(e) > 0.93 && p.y > rim - 0.006;
   float strap = abs(p.y - 1.580 + 0.10 * p.z) - 0.020;
-  float lens = length(vec2(p.x / 0.0915, (p.y - 1.575) / 0.0445));
-  float frame = length(vec2(p.x / 0.103, (p.y - 1.573) / 0.054));
-  bool facing = p.z > 0.050;
-  if (facing && frame < 1.02 && p.y < 1.634 && !(p.y < 1.545 && q.x < 0.024)) {
-    s = Skin(vec3(0.016), 0.5, 0.25, 0.0, 0.0, 0.0);
-    float glass = 1.0 - smoothstep(0.955, 0.955 + fwidth(lens) * 1.5, lens);
-    if (glass > 0.0) { s.mirror = glass; s.rough = 0.08; }
+  // Match the outline and nose clearance in head_field.
+  float x2 = p.x * p.x, y = p.y - 1.573 + 0.94 * x2;
+  vec2 section = vec2(p.x / 0.102, y / 0.049);
+  float border = (sqrt(length(section * section)) - 1.0) * 0.055;
+  float bridge = 1.523 + 0.025 * (1.0 - smoothstep(0.0, 0.034, q.x));
+  float outline = max(border, bridge - p.y);
+  if (p.z > 0.047 && outline < 0.0015) {
+    s = Skin(vec3(0.016, 0.018, 0.024), 0.52, 0.19, 0.0, 0.0, 0.0);
+    float face = p.z - 0.136 + x2 * (5.45 + 145.0 * x2) + 6.0 * y * y;
+    s.mirror = past(-outline - 0.006) * smoothstep(-0.011, -0.005, face);
+    s.rough = mix(s.rough, 0.10, s.mirror);
+    s.col += vec3(0.048, 0.059, 0.074) * line(outline + 0.0045, 0.0007);
+  } else if (p.z < -0.10 && q.x < 0.0125 && abs(p.y - 1.605) < 0.032) {
+    s = Skin(COAL * 0.55, 0.45, 0.12, 0.0, 0.0, 0.0);
+    s.col += 0.006 * cos(p.y * 1500.0);
+    s.height += 0.0007 * line(q.x - 0.009, 0.001);
   } else if (strap < 0.0005 && length(e) > 0.98) {
     s = Skin(RUST, 0.8, 0.02, 0.5, 0.0, 0.0);
     float along = atan(p.x, -p.z);
-    s.col = mix(s.col, CREAM, mark(vec2((abs(along) - 0.35) / 0.62, (p.y - 1.566 + 0.10 * p.z) / 0.030), WORD) * step(0.0, 1.0));
+    float u = (abs(along) - 0.35) / 0.62;
+    s.col = mix(s.col, CREAM, mark(vec2(along > 0.0 ? 1.0 - u : u, (p.y - 1.566 + 0.10 * p.z) / 0.030), WORD));
     s.col = mix(s.col, CREAM * 0.8, line(abs(strap + 0.0025), 0.0012));
-    s.height += 0.0006 * sin(p.y * 2600.0);
+    float thread = (p.y + 0.10 * p.z) * 2600.0;
+    s.height += 0.00010 * sin(thread) * (1.0 - smoothstep(1.0, 3.0, fwidth(thread)));
   } else if (shell) {
     // Moulded lines run back from the brow, and the vents are dark.
-    s.col = mix(s.col, vec3(0.004), smoothstep(-0.003, 0.004, 0.955 - length(e)));
-    s.col = mix(s.col, CREAM, mark(vec2((p.x + 0.024) / 0.048, (p.y - 1.640) / 0.040), PEAK) * step(p.z, -0.05));
-    s.height -= 0.0012 * line(q.x - 0.078 + 0.12 * (p.y - 1.62), 0.0016);
+    if (p.y > 1.648) {
+      float lane = clamp(round((q.x - 0.022) / 0.030), 0.0, 2.0);
+      float z = clamp(p.z, -0.075 + 0.012 * lane, 0.040 - 0.018 * lane);
+      float slot = length(vec2(q.x - (0.022 + 0.030 * lane) * (1.016 - 0.44 * z), z - p.z));
+      float open = past(0.006 - slot) * smoothstep(1.648, 1.662, p.y);
+      s.col = mix(s.col, vec3(0.003), open);
+      s.gloss *= 1.0 - open;
+      s.rough += 0.46 * open;
+      s.height -= 0.001 * open;
+    }
+    s.col = mix(s.col, CREAM, mark(vec2((0.024 - p.x) / 0.048, (p.y - 1.640) / 0.040), PEAK) * step(p.z, -0.05));
+    s.height -= 0.00055 * line(q.x - 0.078 + 0.12 * (p.y - 1.62), 0.0016);
   } else if (p.y > 1.475 && q.x > 0.066 && p.z < 0.05) {
     s = Skin(vec3(0.020), 0.9, 0.0, 0.6, 0.0, 0.0);   // ear pads
   } else {
     s = Skin(NAVY * 1.25, 0.9, 0.0, 0.8, 0.0, 0.0);   // the neck tube, with a printed band
     float wave = sin(length(vec2(fract(p.x * 26.0 + 0.5 * mod(floor(p.y * 44.0), 2.0)) - 0.5, fract(p.y * 44.0) * 0.55)) * 22.0);
-    s.col = mix(s.col, CREAM * 0.55, smoothstep(0.55, 0.95, wave) * smoothstep(1.500, 1.490, p.y) * 0.55);
-    s.height += 0.0004 * sin(p.y * 1900.0 + p.x * 300.0);
+    s.col = mix(s.col, CREAM * 0.55, smoothstep(0.55, 0.95, wave) * (1.0 - smoothstep(1.490, 1.500, p.y)) * 0.55);
+    s.height += 0.00008 * sin(p.y * 1900.0 + p.x * 300.0);
   }
   return s;
 }

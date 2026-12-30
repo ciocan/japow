@@ -169,20 +169,32 @@ priv fn head_field(p: V3) -> f32 {
     if shell > -0.03 && p.y > 1.655 {
         for i in 0..3u64 {
             let x = 0.022 + 0.030 * i.to_f32()
-            let slot = capsule(v3(q.x, (p.y - 1.70) * 0.4, p.z), v3(x, 0.0, 0.040 - 0.018 * i.to_f32()), v3(x * 1.05, 0.0, -0.075 + 0.012 * i.to_f32()), 0.0058, 0.0058)
-            helm = max(helm, -max(slot, -shell - 0.010))
+            let slot = capsule(v3(q.x, (p.y - 1.70) * 0.4, p.z), v3(x, 0.0, 0.040 - 0.018 * i.to_f32()), v3(x * 1.05, 0.0, -0.075 + 0.012 * i.to_f32()), 0.0065, 0.0065)
+            helm = max(helm, -max(slot, -shell - 0.006))
         }
     }
     let d = helm
     d = fuse(d, max(ellipsoid(p, v3(0.0, 1.630, 0.092), v3(0.082, 0.011, 0.042)), 0.05 - p.z), 0.010)
     d = min(d, ellipsoid(q, v3(0.086, 1.530, -0.002), v3(0.027, 0.046, 0.048)))
-    // Goggles. The strap goes round the outside of the helmet.
-    let frame = max(ellipsoid(p, v3(0.0, 1.573, 0.034), v3(0.103, 0.054, 0.094)), 0.022 - p.z)
-    let nose = capsule(p, v3(0.0, 1.508, 0.10), v3(0.0, 1.536, 0.14), 0.020, 0.014)
-    frame = max(frame, -nose)
-    d = min(d, frame)
-    d = min(d, max(max(ellipsoid(p, v3(0.0, 1.575, 0.040), v3(0.093, 0.045, 0.095)), 0.062 - p.z), -(nose + 0.004)))
-    d = min(d, max(max(shell - 0.0055, abs(p.y - 1.580 + 0.10 * p.z) - 0.020), p.z - 0.055))
+    // The visor wraps in both directions. Its lower edge arches over the nose.
+    // The frame and the glass paint follow this outline in rider.frag.glsl.
+    let x = p.x * p.x
+    let y = p.y - 1.573 + 0.94 * x
+    let u = x / (0.102 * 0.102)
+    let v = y * y / (0.049 * 0.049)
+    let border = (sqrt(sqrt(u * u + v * v)) - 1.0) * 0.055
+    let bridge = 1.523 + 0.025 * ramp(0.034, 0.0, q.x)
+    let outline = max(border, bridge - p.y)
+    let bow = p.z - 0.136 + x * (5.45 + 145.0 * x) + 6.0 * y * y
+    let foam = max(outline, 0.024 - p.z)
+    d = min(d, max(foam, bow + 0.005 * ramp(-0.009, -0.003, outline)))
+    let strap = abs(p.y - 1.580 + 0.10 * p.z)
+    d = fuse(d, max(max(shell - 0.005, strap - 0.020), p.z - 0.055), 0.004)
+    // The retainer is moulded into the back of the helmet.
+    if p.z < -0.10 {
+        let clip = max(max(shell - 0.009, q.x - 0.010), abs(p.y - 1.605) - 0.030)
+        d = min(d, clip - 0.002)
+    }
     // Face and neck, all covered.
     let face = ellipsoid(p, v3(0.0, 1.560, 0.0), v3(0.076, 0.100, 0.092))
     face = fuse(face, ellipsoid(p, v3(0.0, 1.504, 0.030), v3(0.071, 0.060, 0.080)), 0.03)
@@ -365,6 +377,23 @@ priv fn Skin.carve_piece(mut s: Skin, piece: u32, lo: V3, nx: u64, ny: u64, nz: 
             field(piece, v3(p.x, p.y + e, p.z)).d - field(piece, v3(p.x, p.y - e, p.z)).d,
             field(piece, v3(p.x, p.y, p.z + e)).d - field(piece, v3(p.x, p.y, p.z - e)).d,
         ).norm()
+        if piece == P_HEAD {
+            // Recover the smooth curve where the frame shares a triangle with the glass.
+            let x = p.x * p.x
+            let y = p.y - 1.573 + 0.94 * x
+            if p.z > 0.065 && abs(y) < 0.053 && p.z > 0.118 - x * (5.45 + 145.0 * x) - 6.0 * y * y {
+                let lens = v3(p.x * (10.90 + 580.0 * x + 22.56 * y), 12.0 * y, 1.0).norm()
+                n = lens
+            } else if p.y > 1.52 && (p.z < 0.030 || p.y > 1.64) {
+                let shell = v3(p.x / (0.109 * 0.109), (p.y - 1.598) / (0.118 * 0.118), (p.z + 0.012) / (0.136 * 0.136)).norm()
+                let band = abs(p.y - 1.580 + 0.10 * p.z)
+                if band < 0.040 && p.z < 0.02 && (abs(p.x) > 0.018 || p.z > -0.10) {
+                    n = shell
+                } else {
+                    n = n.mix(shell, ramp(0.70, 0.91, n.dot(shell))).norm()
+                }
+            }
+        }
         out.push(n)
         sky.push(open_sky(piece, p, n))
     }
