@@ -109,6 +109,22 @@ I found no technique page for 雪板. My inference: with no bindings, drop grabs
 - **Pose, my inference:** cruise knees 35 and 60. At the hit the rear knee goes 90 to 35 in 0.25 s, yaw 30 ahead of the board. The front hand points down the line and the rear hand skims.
 - **Clothing, my inference:** bib, hood up, gaiter, large goggles.
 
+## Stops
+
+- Compare the [heel](https://www.youtube.com/watch?v=ZOBWrifx5BE) and [toe](https://www.youtube.com/watch?v=VSjdiNbbp-E) sides in the [JSBA lesson](https://www.orion-tour.co.jp/ski/news/skinavi/6270/). The board travels sideways. The rider faces downhill on the heels and uphill on the toes. The knees and ankles can change the bite of the edge while the arms stay quiet. Each clip includes a sustained slide. Holding an edge does not by itself mean the rider has stopped.
+- [How to Stop, 1:41 to 1:48](https://www.youtube.com/watch?v=uAOJq-xhDY0&t=101s) shows the lower body from one end of the board. The hips settle, knees flex and the lower edge comes up. At [2:23 to 2:30](https://www.youtube.com/watch?v=uAOJq-xhDY0&t=143s) the board sweeps broadside, a low curtain of snow builds and the rider comes to rest with both bindings down.
+- My inference for this game. Let the feet steer across the old track before loading the uphill edge. Load both feet. Bend the ankles and knees over the toes. On the heels, lower the hips behind the heels and reach forward for balance. Keep a little forward travel during the pivot. Take energy out through slip under pressure. Ease the edge off as the spray dies. Holding still should need no work. Preserve the lead foot on release, even in switch.
+
+## Lifts
+
+Follow the order and overlap of contacts. Cuts in the footage make the length of the trip hard to measure.
+
+- In [5 Tips, 0:11 to 0:13](https://www.youtube.com/watch?v=a9e2uCQHbjw&t=11s) the board slides ahead of the loose boot. It comes back beside the board for another push. At [0:45 to 0:55](https://www.youtube.com/watch?v=a9e2uCQHbjw&t=45s) it clears the binding and rests on the board just in front of it. Compare the [Japanese skating lesson](https://www.orion-tour.co.jp/ski/navi/articles/howto/4538).
+- At [1:44 to 1:55](https://www.youtube.com/watch?v=a9e2uCQHbjw&t=104s) the empty bench goes first. The board points along the ruts. Its nose crosses the loading mark before the knees come up. The gloved hand goes overhead and pulls the bar down at [1:58 to 2:05](https://www.youtube.com/watch?v=a9e2uCQHbjw&t=118s).
+- For a side view see [How to Survive the Chairlift, 2:07 to 2:11](https://www.youtube.com/watch?v=wl7sIvMgrqg&t=127s). The near hand reaches behind as the seat arrives. The rider bends at the hips and knees, settles back and lifts the other arm. Compare the [JSBA demonstration](https://www.orion-tour.co.jp/ski/news/skinavi/6263/).
+- [5 Tips, 2:50 to 3:06](https://www.youtube.com/watch?v=a9e2uCQHbjw&t=170s) separates lifting the bar from standing. The nose already points along the ramp on approach. At 3:04 the loose foot is over the pad. It stays there as the chair falls behind. In [the other view, 3:00 to 3:04](https://www.youtube.com/watch?v=wl7sIvMgrqg&t=180s) the rider tips forward at the blue stripe, takes weight on the board, then moves the free boot. The two exits differ. Choose the glide for a clear ramp. Keep the stance low until clear.
+- My inference for this game. Time the pickup from the cable. Stop beside the path if there is too little time left. Let the moving seat finish the push. Align the board before it touches snow. Let the hand and boot find support before straightening the legs. Buckle up out of the landing lane. A cabin takes both feet off the board.
+
 ## Powder basics
 
 Lean back only until the nose floats. The whole base carries, so turns stay wide and legs do the steering [BP]. To slash heelside, gain speed, shove the tail in and lean back [WP]. My inference: the board planes 5 to 12 nose-up, 10 to 25 cm deep.
@@ -184,6 +200,13 @@ Loose fits add room at the waist, thigh, knee and cuff. Hip-length jackets are t
 - The hem hides the hip crease. Cloth trails motion by 50 to 100 ms.
 - Boots stand 30 cm tall, highbacks 25 cm. Soles add 4 cm of height.
 - A helmet widens the head by 5 cm, a beanie by 1 to 2. Goggles cover a third of the face. Gloves double hand thickness.
+
+### Baggy fit
+
+- [Snow pants, 0:01 and 0:06 to 0:10](https://www.youtube.com/shorts/1HFmmMstep0). A short loose top leaves most of the thigh visible. The outside seam falls nearly straight to the boot. The few large folds point in from the pocket and stack over the ankle. The black straps are still visible.
+- [Fit changes, 0:03, 0:17, 0:20 and 0:29](https://www.youtube.com/shorts/I5nT5BhxsvQ). On a raised knee the cloth stretches over the kneecap and gathers behind it. The pocket changes the outline from the side. The two legs do not wrinkle the same way.
+- [Bib, 0:02 to 0:08](https://www.youtube.com/shorts/x4u5Xd4d5-w). Check the rear view in motion against the stills. The seat hangs low and broad between the legs. The cuffs gather above the boot and the heavier shell overlaps them. There is still daylight between the lower legs on a turn.
+- My inference. Drop the shoulder and allow space through the sleeve, seat, thigh and knee. Vary the panels, pocket flaps, heel folds and hem along the leg. Hold the cloth off the highback. Check the same shape against the snow and chair in a low pose. Keep each jacket colour readable in the distance.
 
 ## Footage
 
