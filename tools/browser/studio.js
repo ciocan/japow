@@ -35,6 +35,48 @@ export function aim(game, U, eye, to, tall, aspect) {
   u.set(f, U.basis + 8)
 }
 
+// The last triangles in the rider are the deck. Read its silhouette
+// before and after the patch of fine snow covers the submerged part.
+// Neither pass moves the board or changes its bend.
+export function readDeck(r, stride) {
+  const { gl, canvas, body }=r
+  const start=body.ix.findIndex(i=>body.v[i*stride+6]===5)
+  if(start<=0||start%3!==0||body.ix.slice(start).some(i=>body.v[i*stride+6]!==5))throw Error('deck missing')
+  const w=canvas.width,h=canvas.height
+  const mask=new Uint8Array(4*w*h),snow=new Uint8Array(4*w*h)
+  const normal=r.elements
+  let board=false,over=false
+  function measure(count,first,n){
+    if(count===body.indices){
+      normal.call(this,count-start,2*start)
+      if(!gl.getParameter(gl.FRAMEBUFFER_BINDING)){
+        gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,mask)
+        board=true
+      }
+      return
+    }
+    normal.call(this,count,first,n)
+    if(count===r.patchCount&&board){
+      gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,snow)
+      over=true
+    }
+  }
+  // An edge pixel can get brighter when unfilled samples turn white.
+  // Leave one pixel out all along the outline.
+  const clear=j=>mask[j]+mask[j+1]+mask[j+2]===0
+  return (draw,pixel)=>{
+    board=over=false
+    r.elements=measure
+    try {draw()} finally {r.elements=normal}
+    if(!over||gl.getError())throw Error('snow pass missing')
+    for(let j=0;j<mask.length;j+=4){
+      if(clear(j)||clear(j+4)||clear(j-4)||clear(j+4*w)||clear(j-4*w)) continue
+      const seen=mask[j]===snow[j]&&mask[j+1]===snow[j+1]&&mask[j+2]===snow[j+2]
+      pixel(j/4,seen)
+    }
+  }
+}
+
 /**
  * Where the cameras stand: metres ahead of, to the right of and above the hips, and tan of half the lens. Two more
  * numbers look past the rider instead, that many metres to the right and up.

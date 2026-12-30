@@ -183,6 +183,7 @@ Tests that need long rides use `PRACTICE` mode, where fences do not stop the rid
 - `tests/live.test.ts` runs the connection with a made-up socket and clock: every way it can end, the pings, the pauses and the server's time.
 - `tests/pose.test.ts` sends poses of real rides there and back, and then random bytes. It fails if a bone moves by more than a few millimetres, or if anything is no longer a number.
 - `tests/others.test.ts` checks how other riders glide, sit on chairs and stop. `tests/clock.test.ts` checks that two pages have the same chairs in the same places.
+- `node tools/browser/smoke.mjs powder` measures how much of each 4 cm slice of the board shows between the boot and the tip. It follows both ends out of the powder at three sizes.
 - `tests/spray.test.ts` follows the first clumps through a change of edge. `node tools/browser/smoke.mjs wake` compares a glide, a slash and the switch to the next edge on pressed snow and powder. It checks the view of the rider and the line ahead with the spray on and off.
 - `tests/snow.test.ts` plays a ride back as somebody else's. It fails if their track is not where the player's own was, if 36 riders take a particle from the player, or if a line cannot be followed two minutes later.
 - `tests/jackets.test.ts` measures how far apart the 16 jackets are, also for people who are colour-blind.

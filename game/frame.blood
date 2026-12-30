@@ -434,7 +434,7 @@ priv fn Game.show(
     }
 
     g.pose_rider(pose, mut uni, U_RIDER, org)
-    r.imprint(mut uni, g.lift.count>0 && g.lift.ride>=0.0)
+    r.imprint(mut uni, g.lift.count>0 && g.lift.ride>=0.0, g.cut.weight)
     pose.shade(mut uni, U_SHADE, org)
     let fox = g.fox.left > 0.0 && g.fox.lead < 29.9
     if fox { g.pose_fox(mut uni, U_FOX, org) }
@@ -522,13 +522,14 @@ priv fn Game.show(
 // mesh the three planes of the bent base so it can be pressed down
 // under the whole board, including ahead of the last track sample.
 // All heights are relative to the centre of the board.
-pub fn Rider.imprint(r: Rider, mut f: [f32], seated: bool) {
+pub fn Rider.imprint(r: Rider, mut f: [f32], seated: bool, weight: f32 = 0.0) {
     let c = bone_at(U_RIDER, B_BOARD)
     let at = U_DECK
     let up = f[c+5]
-    let firm = ramp(0.76,0.98,r.groom) * ramp(0.44,0.74,up)
-    if seated || firm<=0.0 || r.air>0.0 || r.tumble>0.0 || r.grind>0.0 {
-        // A new run can start in loose snow after the last was on a piste.
+    let soft = ramp(0.98,0.30,r.groom)
+    let press = mix(1.0, ramp(0.01,0.56,weight), soft) * ramp(0.44,0.74,up)
+    if seated || press<=0.0 || r.air>0.0 || r.tumble>0.0 || r.grind>0.0 {
+        // A new run can start before the board takes weight.
         for k in 0..16u64 { f[at+k] = 0.0 }
         return
     }
@@ -548,8 +549,13 @@ pub fn Rider.imprint(r: Rider, mut f: [f32], seated: bool) {
         f[row] = x
         f[row+1] = z
         f[row+2] = f[b+7] - f[c+7] - x*(f[b+3]-f[c+3]) - z*(f[b+11]-f[c+11]) - 0.009/ny
-        f[row+3] = if i==0 { firm } else { 0.0 }
     }
+    // The advancing end pushes loose snow aside before the centre
+    // of the board reaches it. Let the powder fall back over the tail.
+    let speed = r.v.x*f[c] + r.v.y*f[c+4] + r.v.z*f[c+8]
+    f[at+7] = press
+    f[at+11] = soft
+    f[at+15] = clamp(speed*0.25,-1.0,1.0)
 }
 
 priv fn max_i32(a: i32, b: i32) -> i32 { if a > b { a } else { b } }

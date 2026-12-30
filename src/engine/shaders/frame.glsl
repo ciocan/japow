@@ -18,6 +18,8 @@ layout(std140) uniform Frame {
   vec4 patchAt;   // lattice offset u, s; z of the first row; first column
   vec4 hole;      // u0, u1, z0, z1
   vec4 misc;      // lens snow, speed, lean, fox trust
-  vec4 deck[4];   // inverse plan view, then planes of the waist, left and right ends
+  // Inverse plan view and planes of the waist and ends. Last three
+  // w values are pressure, softness and which end leads.
+  vec4 deck[4];
   vec4 dye;       // start of a rail in xz, then the unit vector across it
 };

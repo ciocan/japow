@@ -20,39 +20,15 @@ async (page) => {
   ]) {
     await page.setViewportSize({ width, height })
     const frames = await page.evaluate(async () => {
-      const { aim } = await import('/tools/browser/studio.js')
+      const { aim, readDeck } = await import('/tools/browser/studio.js')
       const { game: g, renderer: r, U } = window.japow
-      const { gl, canvas, body } = r
+      const { canvas } = r
       const { RUN, TRAINING, RIDING, RIGHT_FOOT, FORWARD_STANCE, RIDER_FLOATS, M, JUMP, SPIN_LEFT } =
         await import('/src/engine/module.ts')
       const { POWDER_BOARD } = await import('/src/engine/mode.ts')
       r.level = 0
       r.resize()
-      const start = body.ix.findIndex((i) => body.v[i * RIDER_FLOATS + 6] === 5)
-      if (start <= 0 || start % 3 !== 0 || body.ix.slice(start).some((i) => body.v[i * RIDER_FLOATS + 6] !== 5))
-        throw Error('deck missing')
-      const w = canvas.width,
-        h = canvas.height
-      const mask = new Uint8Array(4 * w * h),
-        snow = new Uint8Array(4 * w * h)
-      const normal = r.elements
-      let board = false,
-        over = false
-      function measure(count, first, n) {
-        if (count === body.indices) {
-          normal.call(this, count - start, 2 * start)
-          if (!gl.getParameter(gl.FRAMEBUFFER_BINDING)) {
-            gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, mask)
-            board = true
-          }
-          return
-        }
-        normal.call(this, count, first, n)
-        if (count === r.patchCount && board) {
-          gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, snow)
-          over = true
-        }
-      }
+      const measure = readDeck(r, RIDER_FLOATS)
       const build = (n) => {
         const k = g.build(n)
         if (k >= 0) r.strip(k, g.stage)
@@ -104,22 +80,12 @@ async (page) => {
           }
           // The top sheet fills at least half the width in the measuring view.
           aim(g, U, point(0.05, 1.9, 0.46), point(0, 0, 0), 2 * Math.atan(0.48 / Math.min(1, r.aspect)), r.aspect)
-          r.elements = measure
-          board = over = false
-          draw()
-          if (!over || gl.getError()) throw Error('snow pass missing')
           let all = 0,
             lost = 0
-          // A partially covered edge pixel changes when its uncovered
-          // samples fill with snow, even when the entire deck is visible.
-          // Count the interior. Leave out one pixel along the silhouette.
-          const clear = (j) => mask[j] + mask[j + 1] + mask[j + 2] === 0
-          for (let j = 0; j < mask.length; j += 4) {
-            if (clear(j) || clear(j + 4) || clear(j - 4) || clear(j + 4 * w) || clear(j - 4 * w)) continue
+          measure(draw, (_, seen) => {
             all++
-            if (mask[j] !== snow[j] || mask[j + 1] !== snow[j + 1] || mask[j + 2] !== snow[j + 2]) lost++
-          }
-          r.elements = normal
+            if (!seen) lost++
+          })
           u.set(stock)
           if (r.aspect > 1.3) aim(g, U, point(0.18, 1.06, 2.48), point(0, 0.61, 0), 0.81, r.aspect)
           draw()
