@@ -160,21 +160,139 @@ pub fn mix(a: [f32], b: [f32], k: f64, mut p: [f32]) {
     blend_pose(a,b,k,mut p)
 }
 
-pub fn blend_pose(a: [f32], b: [f32], k: f64, mut p: [f32]) {
-    for i in 0..PARTS {
-        if i < 3 || i >= 75 {
-            let from = a[i].to_f64()
-            p[i] = (from + (b[i].to_f64() - from) * k).to_f32()
+@derive(Copy)
+struct Rotation { w: f64, v: Point }
+
+priv fn read_turn(p: [f32], i: u64) -> Rotation {
+    Rotation { w: p[i].to_f64(), v: Point { x: p[i+1].to_f64(), y: p[i+2].to_f64(), z: p[i+3].to_f64() } }
+}
+
+priv fn Rotation.put(q: Rotation, mut p: [f32], i: u64) {
+    p[i] = q.w.to_f32()
+    p[i+1] = q.v.x.to_f32()
+    p[i+2] = q.v.y.to_f32()
+    p[i+3] = q.v.z.to_f32()
+}
+
+priv fn Point.dot(a: Point, b: Point) -> f64 { a.x*b.x + a.y*b.y + a.z*b.z }
+
+priv fn Rotation.after(q: Rotation, r: Rotation) -> Rotation {
+    Rotation { w: q.w*r.w - q.v.dot(r.v), v: q.v.cross(r.v).along(q.v,r.w).along(r.v,q.w) }
+}
+
+priv fn Rotation.from(q: Rotation, r: Rotation) -> Rotation {
+    q.after(Rotation { w: r.w, v: Point.default().less(r.v) })
+}
+
+priv fn Rotation.apply(q: Rotation, a: Point) -> Point {
+    let v = q.v.cross(a)
+    a.along(v, 2.0*q.w).along(q.v.cross(v), 2.0)
+}
+
+priv fn between(a: Rotation, b: Rotation, k: f64) -> Rotation {
+    // A rotation and its negative are the same turn. Blend with the nearer one.
+    let near = if a.w*b.w + a.v.dot(b.v) < 0.0 { -k } else { k }
+    let v = Point.default().along(a.v, 1.0-k).along(b.v, near)
+    let w = a.w*(1.0-k) + b.w*near
+    let length = std.f64.sqrt(w*w + v.dot(v))
+    if length < 0.000001 { return Rotation { w: 1.0, v: Point.default() } }
+    let inverse = 1.0/length
+    Rotation { w: w*inverse, v: Point.default().along(v,inverse) }
+}
+
+// The ankle points are 2 cm behind the binding centres, with the feet turned out by 0.26 rad.
+priv fn seat_of_leg(board: Rotation, seat: Rotation, side: f64) -> Point {
+    let ankle = board.apply(Point { x: 0.254858389*side, y: 0.133, z: -0.019327800 })
+    let hip = seat.apply(Point { x: 0.090*side, y: -0.050, z: 0.0 })
+    ankle.less(hip)
+}
+
+// Swing a bone onto a new line without rolling the sleeve or pant leg around it.
+priv fn Rotation.aim(q: Rotation, from: Point, to: Point) -> Rotation {
+    let a = from.unit()
+    let b = to.unit()
+    let twice = 2.0*(1.0+a.dot(b))
+    if twice < 0.00000001 {
+        let axis = if std.f64.abs(a.x) < 0.7 { Point { x: 1.0, y: 0.0, z: 0.0 } } else { Point { x: 0.0, y: 1.0, z: 0.0 } }
+        return Rotation { w: 0.0, v: a.cross(axis).unit() }.after(q)
+    }
+    let n = std.f64.sqrt(twice)
+    Rotation { w: 0.5*n, v: Point.default().along(a.cross(b), 1.0/n) }.after(q)
+}
+
+// The thigh and shin can turn at different rates. Halfway between two good
+// rotations their ends can miss the boot. Keep both lengths and bend the knee.
+priv fn fit_legs(board: Rotation, hips: Point, mut p: [f32]) {
+    let seat = read_turn(p, 7)
+    let centres = [seat_of_leg(board,seat,1.0),seat_of_leg(board,seat,-1.0)]
+    // The two segments span 0.814 m. Leave 3 mm to keep the knee on its own side.
+    // Bring both hips into reach without moving the feet.
+    let at = hips
+    for _ in 0..3u32 {
+        for c in centres {
+            let d = c.less(at)
+            let reach = std.f64.sqrt(d.dot(d))
+            if reach > 0.811 { at = at.along(d, 1.0 - 0.811/reach) }
         }
     }
-    for i in 0..18u64 {
+    p[0] = at.x.to_f32()
+    p[1] = at.y.to_f32()
+    p[2] = at.z.to_f32()
+    for i in 0..2u64 {
+        let sign: f64 = if i == 0 { 1.0 } else { -1.0 }
+        let o = 43 + 24*i
+        let up = read_turn(p,o)
+        let low = read_turn(p,o+4)
+        let thigh = up.apply(Point { x: 0.1519*sign, y: -0.3588, z: 0.1571 })
+        let shin = low.apply(Point { x: 0.0181*sign, y: -0.3512, z: -0.1771 })
+        let leg = centres[i].less(at)
+        let off = thigh.along(shin,1.0).less(leg)
+        let error = off.dot(off)
+        // Keep a still rider still. The wire rounds the hips to millimetres.
+        if error < 0.000009 { continue }
+        let span = std.f64.sqrt(leg.dot(leg))
+        if span < 0.03 { continue }
+        let axis = Point.default().along(leg,1.0/span)
+        let along = (span*span + thigh.dot(thigh) - shin.dot(shin))/(2.0*span)
+        let width = std.f64.sqrt(std.num.max(0.0, thigh.dot(thigh)-along*along))
+        let pole = thigh.less(shin)
+        pole = pole.along(axis,-pole.dot(axis))
+        if pole.dot(pole) < 0.0001 {
+            let toe = board.apply(Point { x: 0.28*sign, y: 0.0, z: 1.0 })
+            pole = toe.along(axis,-toe.dot(axis))
+        }
+        let knee = Point.default().along(axis,along).along(pole.unit(),width)
+        // Fade the correction in from 3 to 5 mm of error.
+        let fit = std.num.min(1.0,(error - 0.000009) / 0.000016)
+        between(up, up.aim(thigh,knee),fit).put(mut p,o)
+        between(low, low.aim(shin,leg.less(knee)),fit).put(mut p,o+4)
+    }
+}
+
+pub fn blend_pose(a: [f32], b: [f32], k: f64, mut p: [f32]) {
+    if k <= 0.0 || k >= 1.0 {
+        for i in 0..PARTS { p[i] = if k <= 0.0 { a[i] } else { b[i] } }
+        return
+    }
+    // In a flip the hips follow an arc about the board. Carry both poses to the
+    // board's new angle first. Only the motion relative to the board is left.
+    let first = read_turn(a, 3)
+    let last = read_turn(b, 3)
+    let board = between(first, last, k)
+    board.put(mut p, 3)
+    let left = board.from(first)
+    let right = board.from(last)
+    let start = left.apply(Point { x: a[0].to_f64(), y: a[1].to_f64(), z: a[2].to_f64() })
+    let stop = right.apply(Point { x: b[0].to_f64(), y: b[1].to_f64(), z: b[2].to_f64() })
+    let hips = start.along(stop.less(start), k)
+    for i in 1..18u64 {
         let o = 3 + i*4
-        // A rotation and its negative are the same turn. Blend with the nearer one.
-        let dot: f64 = 0.0
-        for j in o..o+4 { dot += a[j].to_f64()*b[j].to_f64() }
-        let near = if dot < 0.0 { -k } else { k }
-        for j in o..o+4 { p[j] = (a[j].to_f64() * (1.0-k) + b[j].to_f64() * near).to_f32() }
-        even(mut p, o)
+        between(left.after(read_turn(a,o)),right.after(read_turn(b,o)),k).put(mut p,o)
+    }
+    fit_legs(board,hips,mut p)
+    for i in 75..PARTS {
+        let from = a[i].to_f64()
+        p[i] = (from + (b[i].to_f64() - from) * k).to_f32()
     }
 }
 

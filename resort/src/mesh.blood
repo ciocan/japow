@@ -4,14 +4,14 @@ namespace resort
 @derive(Copy, Default)
 pub struct Point { x: f64, y: f64, z: f64 }
 priv fn point(p: [f64], i: u64) -> Point { Point { x: p[i], y: p[i + 1], z: p[i + 2] } }
-priv fn Point.less(p: Point, q: Point) -> Point { Point { x: p.x - q.x, y: p.y - q.y, z: p.z - q.z } }
-priv fn Point.along(p: Point, d: Point, k: f64) -> Point {
+pub fn Point.less(p: Point, q: Point) -> Point { Point { x: p.x - q.x, y: p.y - q.y, z: p.z - q.z } }
+pub fn Point.along(p: Point, d: Point, k: f64) -> Point {
     Point { x: p.x + d.x * k, y: p.y + d.y * k, z: p.z + d.z * k }
 }
-priv fn Point.cross(p: Point, q: Point) -> Point {
+pub fn Point.cross(p: Point, q: Point) -> Point {
     Point { x: p.y*q.z - p.z*q.y, y: p.z*q.x - p.x*q.z, z: p.x*q.y - p.y*q.x }
 }
-priv fn Point.unit(p: Point) -> Point {
+pub fn Point.unit(p: Point) -> Point {
     let n = std.f64.sqrt(p.x*p.x + p.y*p.y + p.z*p.z)
     if n == 0.0 { return Point.default() }
     Point { x: p.x / n, y: p.y / n, z: p.z / n }

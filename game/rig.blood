@@ -216,7 +216,9 @@ priv fn Game.posture(g: Game) -> Pose {
     let calm = sin(g.time * 2.1) * 0.012 + sin(g.time * 3.7 + 1.0) * 0.008
 
     // The line from the board to the hips leans as the turn demands. In the air it goes with the board.
-    let line = rotate(r.up, b.path, r.lean * 1.03).mix(m.y, max(loft, abs(r.flip - r.rolls) * 4.0 * loft)).norm()
+    // A turn is in radians. A blend past one would throw the hips beyond the nose as a flip comes round.
+    let follow = sat(max(1.0, abs(r.flip - r.rolls) * 4.0) * loft)
+    let line = rotate(r.up, b.path, r.lean * 1.03).mix(m.y, follow).norm()
     if r.rolls != 0.0 || r.press > 0.01 { line = m.y }
     let tall = mix(0.900, 0.400, low) + 0.012 * shake - 0.072 * grab
     // Sitting back loads the heel edge, and driving the hips and knees over the toes loads the other one.

@@ -101,11 +101,21 @@ function body(b: Float32Array, which: 'local' | 'read' | 'between') {
       key = which + ' ' + a + '-' + d
     if (span > (jointsGaps[key]?.[0] ?? 0)) jointsGaps[key] = [span, title]
     gap = Math.max(gap, span)
+    if (which === 'between') gaps.set(interval, Math.max(span, gaps.get(interval) ?? 0))
   }
-  for (const m of models) m.apply(b, which)
+  // Check every joint at 120 Hz, and the complete skin at each midpoint and endpoint.
+  if (which !== 'between' || sub === interval) for (const m of models) m.apply(b, which)
 }
 
 const seen: Record<string, number> = {}
+const intervals = [6, 18, 30]
+const gaps = new Map<number, number>()
+let interval = 0,
+  sub = 0
+const angular: Record<string, [number, string]> = {}
+let steps = 0
+// These recordings run at 60 Hz. The live rates in the protocol are 10, 3.33 and 2 Hz.
+const windows = new Map<number, number>()
 function checkLine(name: string) {
   const poses = new Map<number, Float32Array>()
   seen[name] = 0
@@ -117,13 +127,30 @@ function checkLine(name: string) {
     const pose = unpack(bytes, new Float32Array(PARTS)),
       copy = new Float32Array(BONES)
     assert(real(pose))
-    const last = poses.get(frame - 6)
-    if (last) {
+    for (interval of intervals) {
+      const last = poses.get(frame - interval)
+      if (!last) continue
+      title = name + '/' + frame + '-' + interval
+      windows.set(interval, (windows.get(interval) ?? 0) + 1)
       const half = new Float32Array(PARTS)
-      mix(last, pose, 0.5, half)
-      stand(half, 0, 0, 0, copy)
-      body(copy, 'between')
+      const prior = last.slice()
+      for (sub = 1; sub <= interval * 2; sub++) {
+        mix(last, pose, sub / (2 * interval), half)
+        stand(half, 0, 0, 0, copy)
+        body(copy, 'between')
+        for (let i = 3; i < 75; i += 4) {
+          const q =
+            half[i] * prior[i] + half[i + 1] * prior[i + 1] + half[i + 2] * prior[i + 2] + half[i + 3] * prior[i + 3]
+          const radians = 2 * Math.acos(Math.min(1, Math.abs(q)))
+          const bone = (i - 3) / 4
+          const key = interval + ' ' + (bone === 10 || bone === 11 || bone > 15 ? 'leg' : 'body')
+          if (radians > (angular[key]?.[0] ?? 0)) angular[key] = [radians, title + '/' + sub + ' joint ' + bone]
+        }
+        prior.set(half)
+        steps++
+      }
     }
+    title = name + '/' + frame
     stand(pose, b[195], b[199], b[203], copy)
     body(b, 'local')
     body(copy, 'read')
@@ -191,12 +218,38 @@ function chair(m: Mountain, name: string) {
 chair(rusutsu, 'rusutsu')
 chair(await mountain('hirafu'), 'hirafu')
 const detail = models.map((m) => m.report())
-console.log(JSON.stringify({ gap, rotation, seen, detail, jointsGaps }, null, 2))
+console.log(
+  JSON.stringify(
+    {
+      gap,
+      intervals: Object.fromEntries(gaps),
+      rotation,
+      steps,
+      windows: Object.fromEntries(windows),
+      angular,
+      seen,
+      detail,
+      jointsGaps,
+    },
+    null,
+    2,
+  ),
+)
 
 assert.equal(lines.length, 11)
+for (const ticks of intervals) {
+  assert((windows.get(ticks) ?? 0) > 0, 'No snapshots at ' + ticks + ' ticks')
+  // An arm can turn at both the shoulder and the elbow. Allow two of the
+  // 17 rad/s turns in steady.blood in one 120 Hz sample on these lines.
+  for (const part of ['body', 'leg']) {
+    const [angle, at] = angular[ticks + ' ' + part]
+    assert(angle <= (2 * 17) / 120, part + ' snapped on ' + at)
+  }
+}
 assert(rotation < 0.0001, 'A bone turned inside out')
 for (const d of detail) assert(d.drift < 0.006, 'A vertex moved more than 6 mm on the trip')
 // The jacket shares its top with an arm that can swing above the head. Allow four
 // of the 15.5 mm cells there, three at the seat. A hard switch can pull a whole hip width.
 assert(detail[0].exact[0] < 4 * 0.0155, 'Jacket stretched across joints')
 assert(detail[0].exact[1] < 3 * 0.0155, 'Pants split across the seat')
+assert(gap < 0.006, 'An ankle or another joint separated between updates')

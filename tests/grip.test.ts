@@ -1,7 +1,7 @@
 // Measure a real glove against the curved sidecut in the board's own frame.
 // The label on a trick does not prove that the hand reached it.
 import { expect, test } from 'bun:test'
-import { BACK, E, JUMP, PRACTICE, RIDER_FLOATS, RUN, SPIN_LEFT, SPIN_RIGHT, U } from '../src/engine/module'
+import { BACK, E, FRONT, JUMP, PRACTICE, RIDER_FLOATS, RUN, SPIN_LEFT, SPIN_RIGHT, U } from '../src/engine/module'
 import { Recorder } from '../src/engine/recording'
 import { clamp, loadGame, start } from './ride'
 
@@ -51,7 +51,13 @@ function grip(hand: number, side: number) {
     // A soft surface can touch the top. It cannot reach the centre of the board from inside.
     if (y < -0.003 && y > -0.0085) overlap = Math.max(overlap, -out)
   }
-  return { gap, overlap, below, above }
+  const hips = [0, 1, 2].map((axis) => {
+    let x = 0
+    for (let i = 0; i < 12; i += 4)
+      x += u[b + i + axis] * (u[U.rider + i + 1] * 0.893 + u[U.rider + i + 3] - u[b + i + 3])
+    return x
+  })
+  return { gap, overlap, below, above, hips }
 }
 
 function jump(flick: number, hand: number, side: number, halfTurn = false, release = 0.82) {
@@ -92,6 +98,20 @@ function jump(flick: number, hand: number, side: number, halfTurn = false, relea
   }
   return { kind, frames }
 }
+
+for (const [name, flag] of [
+  ['back', BACK],
+  ['front', FRONT],
+] as const)
+  test(`the hips stay between the bindings as a ${name} flip comes round`, () => {
+    const { frames } = jump(flag, 0, 1)
+    expect(frames.length).toBeGreaterThan(30)
+    // The binding centres are 26 cm to either side. The rider tucks above the deck.
+    const along = Math.max(...frames.map((f) => Math.abs(f.hips[0])))
+    const up = Math.min(...frames.map((f) => f.hips[1]))
+    expect(along).toBeLessThan(0.26)
+    expect(up).toBeGreaterThan(0.26)
+  })
 
 const cases = [
   ['Indy', 0, 1, 1, 1],
