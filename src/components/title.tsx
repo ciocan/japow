@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
-import type { ReactNode, Ref } from 'react'
+import { useState, type ReactNode, type Ref } from 'react'
+import { RAIL_LINE } from '../engine/module'
 import { OPENINGS, RULES, type Mode } from '../engine/mode'
 import { dayName, type Records } from '../engine/records'
 import { BigButton } from './big-button'
@@ -49,6 +50,8 @@ function Daily({ records, day, onDaily }: Pick<Props, 'records' | 'day' | 'onDai
 
 /** The way in: the logo, how to play, and a button or two. The mountain is already moving behind it. */
 export function Title({ logo, mode, records, day, onGo, onDaily, onOpening }: Props) {
+  const [opening, setOpening] = useState(0)
+  const rail = mode === 'practice' && OPENINGS[opening].flag === RAIL_LINE
   return (
     <main
       id="title"
@@ -85,15 +88,25 @@ export function Title({ logo, mode, records, day, onGo, onDaily, onOpening }: Pr
       )}
       <div className="mt-auto flex w-full flex-col items-center gap-[26px] short:flex-row short:items-end short:justify-between short:px-3">
         <ul className="flex justify-center gap-[clamp(6px,3vw,30px)] short:max-[780px]:hidden">
-          <How path="M18 22L8 32l10 10M46 22l10 10-10 10" touch="Left thumb leans" keys="Arrows lean" />
-          {RULES[mode].jumps && (
+          {rail ? (
             <>
-              <How path="M32 50V20M21 29l11-11 11 11" y={52} touch="Right thumb jumps" keys="Space jumps" />
-              <How
-                path="M47 41a18 18 0 1 1 1-15M50 14l-1 13-12-3"
-                touch={mode === 'practice' ? 'Flick for tricks' : 'Flick it for tricks'}
-                keys={mode === 'practice' ? 'I J K L for tricks' : 'Arrows in the air for tricks'}
-              />
+              <How path="M32 54V9M20 21L32 9l12 12" touch="Ride straight" keys="Ride straight" />
+              <How path="M32 56V8M9 32h46M45 22l10 10-10 10" touch="Drag on the rail" keys="Lean on the rail" />
+              <How path="M14 54V42q0-10 9-10h9V10M22 20l10-10 10 10" touch="Let go halfway" keys="Let go halfway" />
+            </>
+          ) : (
+            <>
+              <How path="M18 22L8 32l10 10M46 22l10 10-10 10" touch="Left thumb leans" keys="Arrows lean" />
+              {RULES[mode].jumps && (
+                <>
+                  <How path="M32 50V20M21 29l11-11 11 11" y={52} touch="Right thumb jumps" keys="Space jumps" />
+                  <How
+                    path="M47 41a18 18 0 1 1 1-15M50 14l-1 13-12-3"
+                    touch={mode === 'practice' ? 'Flick for tricks' : 'Flick it for tricks'}
+                    keys={mode === 'practice' ? 'I J K L for tricks' : 'Arrows in the air for tricks'}
+                  />
+                </>
+              )}
             </>
           )}
         </ul>
@@ -107,8 +120,12 @@ export function Title({ logo, mode, records, day, onGo, onDaily, onOpening }: Pr
               <select
                 id="opening"
                 className={`${SMALL} min-h-12 min-w-[228px] appearance-none pr-10 pl-5 text-center`}
-                defaultValue="0"
-                onChange={(e) => onOpening(e.currentTarget.selectedIndex)}
+                value={opening}
+                onChange={(e) => {
+                  const i = e.currentTarget.selectedIndex
+                  setOpening(i)
+                  onOpening(i)
+                }}
               >
                 {OPENINGS.map(({ title, flag }, i) => (
                   <option value={i} key={flag}>

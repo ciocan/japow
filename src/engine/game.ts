@@ -29,6 +29,7 @@ const PRACTICE_SEED = 4242
 
 export interface Attempt {
   practice: true
+  rail: boolean
   metres: number
   how: number
   kmh: number
@@ -179,6 +180,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   drawLogo(host.logo)
 
   let startFlag = 0,
+    rail = false,
     actions = 0,
     screen: Screen = 'loading',
     last = 0,
@@ -205,7 +207,10 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   function begin(how: number, seed = Math.floor(Math.random() * 1e9)) {
     recorder.reset()
     // A retry can leave the old airborne picture on screen for a frame.
-    if (practice) input.air = false
+    if (practice) {
+      input.air = false
+      rail = false
+    }
     if (hill) {
       game.startHill()
       hill.scenery.reset()
@@ -316,7 +321,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   function finish(h: Readout): Outcome {
     if (practice) {
       const { metres, how, saves, skids } = h
-      return { practice: true, metres: Math.floor(metres), how, kmh: game.e.jp_kmh(h.fell), saves, skids }
+      return { practice: true, rail, metres: Math.floor(metres), how, kmh: game.e.jp_kmh(h.fell), saves, skids }
     }
     if (old) return old.result(h)
     if (test) return test.end(h)
@@ -464,7 +469,11 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     game.frame(dt, c.steer, c.hold, c.flags, renderer.aspect, l.far, l.detail, recorder.at)
     const h = game.hud
     // Events between pictures need the contact just drawn.
-    if (practice) input.air = h.air > 0
+    if (practice) {
+      input.air = h.air > 0
+      // Keep the last support through takeoff and a missed landing.
+      if (h.mode === RIDING && !input.air) rail = h.grind > 0
+    }
     for (const e of game.events) {
       const [code, a, b] = e
       hud.event(e)

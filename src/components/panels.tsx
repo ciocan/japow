@@ -61,6 +61,12 @@ const ADVICE: Record<number, string> = {
 
 /** Give one way to ride the same spot on the next try. */
 export function PracticeEnd({ attempt: a, onAgain }: { attempt: Attempt; onAgain: () => void }) {
+  const advice =
+    a.rail && a.how === FALL.landing
+      ? 'Let go halfway along the rail. Land with the board straight.'
+      : a.rail && a.how === FALL.hit
+        ? 'Line up before the ramp. Ride straight onto the rail.'
+        : ADVICE[a.how]
   return (
     <section
       id="practice-end"
@@ -70,7 +76,7 @@ export function PracticeEnd({ attempt: a, onAgain }: { attempt: Attempt; onAgain
         Practice · {a.metres} m · {a.kmh} km/h
       </p>
       <h2 className={HEADING}>{FALLS[a.how]?.name}</h2>
-      <p className="max-w-[360px] text-[19px] font-black text-balance ink-[5px]">{ADVICE[a.how]}</p>
+      <p className="max-w-[360px] text-[19px] font-black text-balance ink-[5px]">{advice}</p>
       {a.skids > 0 && (
         <p className="ink-[4px] short:hidden">
           Saved {a.saves} of {a.skids} {a.skids === 1 ? 'skid' : 'skids'}
