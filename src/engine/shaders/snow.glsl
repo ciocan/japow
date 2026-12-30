@@ -53,12 +53,12 @@ vec3 shadeSnow(vec3 p, vec3 n, float baked, float ao, float glow, float churn, f
   float edge = shadowEdge(q);
   float s = baked;
 #ifdef PATCH
-  if (edge < 1.0) s = mix(shadow4(q), baked, smoothstep(0.72, 0.98, edge));
-  s = min(s, pastBody(p + n * 0.01, uBlur));
+  if (edge < 0.98) s = mix(shadow4(q), baked, smoothstep(0.72, 0.98, edge));
+  if (s > 0.0) s = min(s, pastBody(p + n * 0.01, uBlur));
 #else
-  if (edge < 1.0) s = mix(shadow1(q), baked, smoothstep(0.72, 0.98, edge));
+  if (edge < 0.98) s = mix(shadow1(q), baked, smoothstep(0.72, 0.98, edge));
 #ifdef NEAR
-  if (dot(p.xz - uRider.xz, p.xz - uRider.xz) < 900.0) s = min(s, pastBody(p + n * 0.01, uBlur));
+  if (s > 0.0 && dot(p.xz - uRider.xz, p.xz - uRider.xz) < 900.0) s = min(s, pastBody(p + n * 0.01, uBlur));
 #endif
 #endif
   // Light enters snow and comes out nearby, so its terminator is soft and its shade is blue.

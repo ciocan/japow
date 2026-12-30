@@ -291,7 +291,7 @@ void main() {
   float nl = dot(n, sunDir.xyz);
   float shade = shadow1(toShadow(vP + n * 0.05));
 #ifndef OTHER
-  shade = min(pastBody(vP + normalize(vN) * 0.012, 0.006), shade);
+  if (shade > 0.0) shade = min(pastBody(vP + normalize(vN) * 0.012, 0.006), shade);
 #endif
   float wrap = piece <= 1 ? 0.10 : 0.04;
   float lit = clamp((nl + wrap) / (1.0 + wrap), 0.0, 1.0) * shade;

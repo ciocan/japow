@@ -117,6 +117,8 @@ interface Exports {
     flakes: number,
     out: number,
     room: number,
+    patch: number,
+    words: number,
   ) => void
   jp_music_size: () => number
   jp_listen: (m: number, time: number) => void

@@ -1,7 +1,8 @@
 namespace japow
 
 test "a full picture fits, with shadows first and all 48 model batches drawn once" {
-    let m = Drift { eye: [0.0f64;3], rush: [0.0f64;3], blow: [0.0f64;3] }
+    let lattice = Lattice { ready: 0, column: 0, row: 0, words: [0u64;4096] }
+    let m = Drift { lattice, eye: [0.0f64;3], rush: [0.0f64;3], blow: [0.0f64;3] }
     let f = [0.0f32;904]
     let d = [0i32;448]
     let out = [0.0f32;288]
@@ -9,7 +10,7 @@ test "a full picture fits, with shadows first and all 48 model batches drawn onc
     f[U_SKY+1] = 1.0
     f[U_EYE] = 200.0
     f[U_MISC] = 0.1
-    picture(mut m,f,d,0.016,1,1.0,mut out)
+    picture(mut m,f,d,0.016,1,1.0,mut out,[0u64;4096])
     assert out[PIC_COUNT] == 128.0 && out[PIC_LENS] == 1.0
     assert out[PIC_SHADOW] == 96.0 && out[PIC_CLOSE] == 144.0 && out[PIC_SOLID] == PICTURE.to_f32()
     assert out[PIC_BATCHES] == 1.0 && out[PIC_BATCHES+1] == 96.0
@@ -24,7 +25,7 @@ test "a full picture fits, with shadows first and all 48 model batches drawn onc
     }
     assert out[PIC_CAM] >= 0.0 && out[PIC_CAM] < 1.0 && out[PIC_RUSH] < 0.01
     f[U_EYE] += 100.0
-    picture(mut m,f,d,0.016,0,1.0,mut out)
+    picture(mut m,f,d,0.016,0,1.0,mut out,[0u64;4096])
     assert out[PIC_RUSH] < -0.1
 }
 

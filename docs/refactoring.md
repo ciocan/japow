@@ -59,9 +59,21 @@ The ride binary shrank from 448,289 to 443,902 bytes. The separately loaded reso
 
 The final sample sent 35,145 buffer bytes per frame at Rusutsu and 122,686 at Hirafu. Those figures exclude the trail and patch textures. The main run's slowest step rose by 0.3 ms in this sample. Hirafu's step times stayed flat. One short sample can show a difference in work more reliably than a difference in elapsed time. The 99th percentile here is a single step.
 
-## Shorten a frame
+## Snow and shadows
 
-On a phone, compare the cost of the shadows, ground, powder and flakes at fixed detail. The near patch still uploads 32,768 bytes per frame at full detail. Measure a smaller update against the cost of more calls. Check the edges of the patch after a jump and a new start.
+The near patch keeps a copy of the last texture in 32 KiB of Blood memory. Blood compares the part needed for interpolation on both layers, including the far edge. A match needs only a pair of offsets. A miss still takes one upload. As the track texture wraps, Blood skips empty strips and sends the bounds of the tracks that left the window.
+
+Average bytes per frame in the 60 step solo check, before and after this change, excluding the first upload.
+
+| Ride     | Patch before | Patch after | Tracks before | Tracks after |
+| -------- | -----------: | ----------: | ------------: | -----------: |
+| Main run |       32,768 |       2,731 |        58,624 |        8,243 |
+| Rusutsu  |       32,768 |       1,092 |        14,673 |        7,436 |
+| Hirafu   |       32,768 |       2,185 |        15,932 |        7,467 |
+
+Blood skips spray outside the picture, with room for its motion during the exposure. The shaders skip invisible flakes, shadow lookups past the fade and the rider's shadow where the snow or clothes are already fully shaded. The cost of the separate passes still needs measuring on a phone.
+
+In 78 comparisons at 844 by 390, reusing the patch matched a full upload pixel for pixel. Restoring the previous shaders changed 13 individual colour channels across the sample, by at most 3 of 255. In 1,800 main run frames with turns and jumps, the number of spray particles sent fell from 169,663 to 135,880.
 
 ## How to compare
 

@@ -13,6 +13,12 @@ void main() {
   vQ = q;
   float size = 0.007 + 0.010 * k;
   float depth = min(a.w, b.w);
+  // The near fade is fully transparent here. Skip the streak and its fragments.
+  if (depth <= 0.7) {
+    vA = 0.0;
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
   vec2 dir = b.xy / max(b.w, 0.01) - a.xy / max(a.w, 0.01);
   dir.x *= camU.w;
   float l = length(dir);
@@ -22,5 +28,5 @@ void main() {
   c.xy += vec2(off.x / camU.w, off.y);
   vec3 e = abs(p) / (BOX * 0.5);
   vA = (1.0 - smoothstep(0.7, 1.0, max(e.x, max(e.y, e.z)))) * smoothstep(0.7, 2.0, depth) * mix(1.0, 0.35, clamp(l * 5.0, 0.0, 1.0));
-  gl_Position = depth < 0.3 ? vec4(2.0, 2.0, 2.0, 1.0) : c;
+  gl_Position = c;
 }

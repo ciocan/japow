@@ -56,6 +56,40 @@ priv fn texel(x: i32, z: i32) -> u64 {
     ((z & (TRAIL_N - 1)) * TRAIL_N + (x & (TRAIL_N - 1))).to_u64() * 2
 }
 
+// A strip newly in view is often clean already. For the part that did hold a track,
+// retain the span along the strip so WebGL only has to clear that much.
+priv fn Trail.wipe(mut t: Trail, mut px: [f32], x0: i32, z0: i32, x1: i32, z1: i32) {
+    let west = x1
+    let east = x0
+    let north = z1
+    let south = z0
+    for j in z0..z1 {
+        for i in x0..x1 {
+            let o = texel(i,j)
+            if px[o] == 0.0 && px[o+1] == 0.0 { continue }
+            px[o] = 0.0
+            px[o+1] = 0.0
+            west = std.num.min(west,i)
+            east = std.num.max(east,i+1)
+            north = std.num.min(north,j)
+            south = std.num.max(south,j+1)
+        }
+    }
+    if west < east { t.mark_span(west,north,east,south) }
+}
+
+test "only tracks leaving the window need a texture update" {
+    let t = Trail { cx: 0, cz: 0, ready: 1, n: 0, rects: [0i32;192] }
+    let px = [0.0f32;32]
+    t.wipe(mut px,0,0,16,1)
+    assert t.n == 0
+    px[4] = -0.07
+    px[15] = 0.9
+    t.wipe(mut px,0,0,16,1)
+    assert t.n == 1 && t.rects[0] == 2 && t.rects[2] == 6 && t.rects[3] == 1
+    assert px[4] == 0.0 && px[15] == 0.0
+}
+
 /// Move the window to follow the rider, wiping the snow that scrolls in.
 pub fn Trail.follow(mut t: Trail, mut px: [f32], x: f32, z: f32) {
     let cx = floor(x / TEXEL).to_i32()
@@ -76,26 +110,12 @@ pub fn Trail.follow(mut t: Trail, mut px: [f32], x: f32, z: f32) {
     if mx != 0 {
         let from = if mx > 0 { t.cx + half } else { cx - half }
         let to = if mx > 0 { cx + half } else { t.cx - half }
-        for j in 0..TRAIL_N {
-            for i in from..to {
-                let o = texel(i, j)
-                px[o] = 0.0
-                px[o + 1] = 0.0
-            }
-        }
-        t.mark_span(from, 0, to, TRAIL_N)
+        t.wipe(mut px,from,0,to,TRAIL_N)
     }
     if mz != 0 {
         let from = if mz > 0 { t.cz + half } else { cz - half }
         let to = if mz > 0 { cz + half } else { t.cz - half }
-        for j in from..to {
-            for i in 0..TRAIL_N {
-                let o = texel(i, j)
-                px[o] = 0.0
-                px[o + 1] = 0.0
-            }
-        }
-        t.mark_span(0, from, TRAIL_N, to)
+        t.wipe(mut px,0,from,TRAIL_N,to)
     }
     t.cx = cx
     t.cz = cz

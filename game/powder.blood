@@ -162,6 +162,26 @@ priv fn drift_one(mut p: Puff, dt: f32, breeze: V3, slow: f32, light: f32, heavy
     p.size = max(p.size + p.grow * dt * (1.0 - 0.6 * p.age / p.life), 0.004)
 }
 
+test "snow outside the picture stays in the draw if its blur can reach the edge" {
+    let c = Camera { r: v3(1.0,0.0,0.0), u: v3(0.0,1.0,0.0), f: v3(0.0,0.0,1.0), aspect: 0.5, tall: 1.0, ..Camera.default() }
+    let a = Active { words: [0u64;18] }
+    let p = [Puff.default(); 4]
+    for i in 0..4u64 {
+        a.mark(i)
+        p[i].life = 1.0
+        p[i].size = 0.1
+        p[i].p = v3(1.5,0.0,2.0)
+    }
+    p[1].v.x = 24.0
+    p[1].kind = 3.0
+    p[2].p = v3(0.0,-2.1,2.0)
+    p[3].p = v3(0.0,2.4,2.0)
+    let out = [0.0f32;48]
+    let zero = v3(0.0,0.0,0.0)
+    assert c.place(p,a,mut out,zero,zero) == 2
+    assert out[0] == 1.5 && out[13] == -2.1
+}
+
 test "snow visits both ends of a word and retires a slot before reuse" {
     let a = Active { words: [0u64;18] }
     let p = [Puff.default(); 1100]

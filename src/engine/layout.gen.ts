@@ -100,6 +100,8 @@ export const PIC = {
   shadow: 27,
   close: 28,
   solid: 29,
+  column: 30,
+  row: 31,
   batches: 32,
 } as const
 

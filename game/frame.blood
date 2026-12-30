@@ -602,16 +602,23 @@ priv fn Game.place_puffs(mut g: Game, mut puffs: [f32], mut draws: [i32], org: V
     draws[D_PUFFS] = g.cam.place(g.puffs, g.active, mut puffs, org, g.r.v).to_i32()
 }
 
-/// Write the snow in the air that is in front of the lens, and say how much. `v` is how fast the lens moves.
+/// Write the snow that can reach the picture, in blending order. `v` is how fast the lens moves.
 pub fn Camera.place(c: Camera, from: [Puff], active: Active, mut puffs: [f32], org: V3, v: V3) -> u64 {
     let n: u64 = 0
+    let wide = c.tall * c.aspect
     for i in 0..active.words.len() {
         let bits = active.words[i]
         while bits != 0 {
             let p = from[i*64+std.u64.trailing_zeros(bits)]
             bits = std.u64.clear_lowest(bits)
             let d = p.p.sub(c.p)
-            if d.dot(c.f) < 0.15 { continue }
+            let depth = d.dot(c.f)
+            if depth < 0.15 { continue }
+            let past = p.v.sub(v)
+            // puff.vert.glsl can turn a square of radius 1.35 times the size and stretch
+            // it by up to 1.6 times the travel in 11 ms. Leave another centimetre for rounding.
+            let pad = 2.0*p.size + 0.018*(abs(past.x)+abs(past.y)+abs(past.z)) + 0.01
+            if abs(d.dot(c.r)) > depth*wide+pad || abs(d.dot(c.u)) > depth*c.tall+pad { continue }
             let t = p.age / p.life
             let o = n * 12
             let q = p.p.sub(org)
@@ -624,7 +631,6 @@ pub fn Camera.place(c: Camera, from: [Puff], active: Active, mut puffs: [f32], o
             puffs[o + 6] = p.kind
             puffs[o + 7] = 0.0
             // How it moves past the lens, for the blur of the shutter.
-            let past = p.v.sub(v)
             puffs[o + 8] = past.x
             puffs[o + 9] = past.y
             puffs[o + 10] = past.z

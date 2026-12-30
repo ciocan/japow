@@ -450,6 +450,8 @@ export class Renderer {
       level.flakes,
       p.byteOffset,
       PICTURE,
+      game.patch.byteOffset,
+      game.patch.byteLength / 8,
     )
     this.freshEye = false
     this.hill?.scenery.look(f)
@@ -468,8 +470,10 @@ export class Renderer {
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, game.puffs, 0, puffs * 12)
     }
     this.trail(game)
-    gl.activeTexture(gl.TEXTURE4)
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 32, 64, gl.RGBA, gl.FLOAT, game.patch)
+    if (p[PIC.column] < 0) {
+      gl.activeTexture(gl.TEXTURE4)
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 32, 64, gl.RGBA, gl.FLOAT, game.patch)
+    }
 
     // Shadows.
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadow)
@@ -515,6 +519,7 @@ export class Renderer {
       this.hill.draw(this.use, level.far * 2)
     }
     let u = this.use(this.hill ? 'hillPatch' : 'patch')
+    gl.uniform2i(u.uOffset, Math.max(p[PIC.column], 0), p[PIC.row])
     gl.bindVertexArray(this.patchVao)
     this.elements(this.patchCount)
     let near: boolean | null = null
