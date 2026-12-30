@@ -35,8 +35,53 @@ priv fn Game.rail_view(g: Game, mut c: Camera, want: V3, far: f32) -> (V3, f32, 
     (want, 0.0, 0.0)
 }
 
+// Match the speed of the moving target, then take up the small gap
+// left by a landing or a quick change of direction. Work in metres.
+priv fn Camera.follow(mut c: Camera, want: V3, speed: V3, dt: f32, snap: bool) -> V3 {
+    if snap {
+        c.speed = speed
+        c.last = want
+        return want
+    }
+    let velocity = want.sub(c.last).mul(1.0 / dt)
+    let change = velocity.madd(c.last.sub(c.p), 4.5).sub(c.speed)
+    c.speed = c.speed.madd(change, min(ease(15.0, dt), 65.0 * dt / max(change.len(), 0.001)))
+    c.last = want
+    c.p.madd(c.speed, dt)
+}
+
+// The places that must stay in the picture in a tuck, a flip or a fall.
+// Leave a little more room where the goggles and the ends of the deck sit.
+priv fn Camera.compose(c: Camera, pose: Pose, rail: f32, aspect: f32) -> V3 {
+    let right = rotate(c.f.cross(UP).norm(), c.f, c.roll)
+    let up = right.cross(c.f)
+    let left: f32 = 0.0
+    let across: f32 = 0.0
+    let top: f32 = 0.0
+    let bottom: f32 = 0.0
+    let ends = pose.m.x.mul(BOARD_LONG)
+    let helmet = pose.neck.madd(pose.head.y, 0.14)
+    for pt in [pose.o.add(ends), pose.o.sub(ends), pose.hips, helmet] {
+        let d = pt.sub(c.p)
+        let z = max(d.dot(c.f), 0.1)
+        let x = d.dot(right) / z
+        let y = d.dot(up) / z
+        left = max(left, -x)
+        across = max(across, x)
+        top = max(top, y)
+        bottom = max(bottom, -y)
+    }
+    let wide = c.tall * aspect * 0.77
+    let x = spill(across - wide) - spill(left - wide)
+    let y = spill(top - c.tall * 0.76) - spill(bottom - c.tall * mix(0.73, 0.61, rail))
+    c.f.madd(right, x).madd(up, y).norm()
+}
+
+// Soft limit so there is no kick at the edge of the frame.
+priv fn spill(d: f32) -> f32 { 0.5 * (d + sqrt(d * d + 0.0004)) }
+
 /// A chase camera on springs: low, close to the snow, looking down the mountain.
-pub fn Game.film(mut g: Game, dt: f32, aspect: f32, snap: bool) {
+pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
     let c = g.cam
     let r = g.r
     let speed = sqrt(r.v.x * r.v.x + r.v.z * r.v.z)
@@ -71,7 +116,6 @@ pub fn Game.film(mut g: Game, dt: f32, aspect: f32, snap: bool) {
     let high = max(mix(ground + lift, c.y + lift + 2.1 * (1.0 - c.orbit) + 0.3, 0.45), ground + 0.95)
     // On a chair the ground is far below, so the view keeps to the chair: over its back, looking on past the rider.
     if g.hill() && g.chair() >= 0.0 { high = c.y + 2.5 }
-    p.y = c.y + c.back.y
     c.back.y += (high - c.y - c.back.y) * glide(snap, dt, 7.0)
     p.y = max(c.y + c.back.y, ground + 0.75)
 
@@ -103,40 +147,48 @@ pub fn Game.film(mut g: Game, dt: f32, aspect: f32, snap: bool) {
     let eye = v3(r.p.x + aim.x, c.y + aim.y, r.p.z + aim.z)
 
     c.shake *= std.f32.exp(-5.5 * dt)
-    let rumble = c.shake * 0.10 + 0.005 * quick * (if r.air > 0.0 { 0.2 } else { 1.0 }) + 0.010 * r.wear * r.wear
+    let rumble = c.shake * 0.045 + 0.003 * quick * (if r.air > 0.0 { 0.2 } else { 1.0 }) + 0.006 * r.wear * r.wear
     let t = g.time
     // Someone is riding behind with the camera in one hand.
     let sway = 0.6 + 0.6 * quick
     p = p.add(v3((sin(t * 2.3) + 0.6 * sin(t * 3.9 + 1.0)) * 0.030, (sin(t * 2.9 + 0.5) + 0.7 * sin(t * 5.3)) * 0.022, 0.0).mul(sway))
     p = p.add(v3(sin(t * 47.0) * rumble, sin(t * 59.0 + 1.0) * rumble, sin(t * 41.0 + 2.0) * rumble * 0.5))
 
-    c.p = p
-    c.f = eye.sub(p).norm()
-    // However hard the turn, the rider stays in the picture: past two thirds of the way to its side, the lens follows.
-    let body = r.p.madd(r.up, 0.85 * cos(r.lean)).madd(v3(cos(r.dir), 0.0, sin(r.dir)), 0.85 * sin(r.lean)).sub(p)
-    let beside = c.f.cross(UP).norm()
-    let slant = std.f32.atan2(body.dot(beside), max(body.dot(c.f), 0.1))
-    let most = std.f32.atan(0.66 * c.tall * aspect)
-    let swung = (slant - clamp(slant, -most, most)) * (1.0 - c.orbit)
-    c.f = c.f.mul(cos(swung)).madd(beside, sin(swung)).norm()
-    if rail > 0.0 {
-        // Leave room under the board, including in short landscape
-        // windows. Ease into the limit so the horizon cannot kick.
-        let flat = v3(c.f.x, 0.0, c.f.z).norm()
-        let to_board = v3(r.p.x - p.x, c.y - p.y, r.p.z - p.z)
-        let feet = std.f32.atan2(to_board.y, max(0.1, to_board.dot(flat)))
-        let pitch = std.f32.asin(clamp(c.f.y, -1.0, 1.0))
-        let over = pitch - feet - std.f32.atan(0.49 * c.tall)
-        let lower = 0.5 * (over + sqrt(over * over + 0.0016)) * ramp(0.0, 0.50, rail)
-        c.f = flat.mul(cos(pitch - lower)).madd(UP, sin(pitch - lower))
+    // Skip to the top of a lift in one cut.
+    let cut = snap || p.sub(c.last).len() > 5.0
+    let before_v = c.speed.y
+    p = c.follow(p, r.v, dt, cut)
+    // Start climbing before the lens reaches the uphill face of a lip.
+    // For each point ahead, keep enough vertical speed to clear it if
+    // we can still accelerate upwards at 34 m/s².
+    if !cut {
+        let climb = c.speed.y
+        for i in 0..8 {
+            let time = dt + i.to_f32() * 0.045
+            let q = c.p.madd(c.speed, time)
+            let floor_y = g.ground.height(g.seed, q.x, q.z)
+            climb = max(climb, (floor_y + 0.99 - c.p.y) / time - 17.0 * time)
+        }
+        c.speed.y = min(climb, before_v + 92.0 * dt)
+        p.y = c.p.y + c.speed.y * dt
     }
-    let tip = sin(t * 1.7) * 0.007 + sin(t * 3.1 + 2.0) * 0.005
-    c.roll += ((r.lean * 0.13 + tip) * (1.0 - c.orbit) - c.roll) * glide(snap, dt, 4.5)
-    let right = c.f.cross(UP).norm()
-    c.r = rotate(right, c.f, c.roll)
-    c.u = c.r.cross(c.f)
+    p.y = max(p.y, g.ground.height(g.seed, p.x, p.z) + 0.75)
+    c.p = p
     let base = if aspect < 1.0 { 0.655 } else { mix(0.54, 0.47, sat((aspect - 1.3) / 0.9)) }
     c.tall += (base * (1.0 + 0.20 * quick) - c.tall) * glide(snap, dt, 3.0)
+    let tip = sin(t * 1.7) * 0.007 + sin(t * 3.1 + 2.0) * 0.005
+    c.roll += ((clamp(r.lean * 0.13, -0.132, 0.132) + tip) * (1.0 - c.orbit) - c.roll) * glide(snap, dt, 4.5)
+    let before = c.f
+    c.f = c.f.mix(eye.sub(p).norm(), glide(cut, dt, 28.0)).norm()
+    if g.mode != TITLE { c.f = c.compose(pose, rail, aspect) }
+    if !cut {
+        // At most about two radians a second, even on getting up.
+        let reach = 2.15 * dt
+        let step = c.f.sub(before)
+        if step.dot(step) > reach * reach { c.f = before.madd(step.norm(), reach).norm() }
+    }
+    c.r = rotate(c.f.cross(UP).norm(), c.f, c.roll)
+    c.u = c.r.cross(c.f)
     c.aspect = aspect
     g.cam = c
 }

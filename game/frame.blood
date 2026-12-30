@@ -227,12 +227,15 @@ pub fn frame(
         || patch.len() < PATCH_FLOATS || draws.len() < DRAWS { return }
     if !std.f32.is_finite(dt) || !std.f32.is_finite(steer) || !std.f32.is_finite(aspect) || !std.f32.is_finite(hold) { return }
     // Rotating the phone clears a paused canvas. Recorded steps are at least five ticks long.
-    if dt == 0.0 && g.cam.aspect > 0.0 {
-        g.cam.aspect = clamp(aspect, 0.3, 4.0)
-    } else {
-        g.advance(mut px, dt, steer, hold, flags, aspect)
-    }
-    g.show(mut uni, mut inst, mut puffs, mut patch, mut draws, clamp(far, 60.0, 440.0), clamp(detail, 0.3, 2.0))
+    let snap = g.cam.aspect == 0.0
+    let redraw = dt == 0.0 && !snap
+    if !redraw { g.advance(mut px, dt, steer, hold, flags) }
+    // One pose for the lens, the bones and the shade beneath them.
+    // The judge needs none of these.
+    let pose = g.figure(true)
+    if redraw { g.cam.aspect = clamp(aspect, 0.3, 4.0) }
+    else { g.film(pose, clamp(dt, 0.0005, 0.05), clamp(aspect, 0.3, 4.0), snap) }
+    g.show(pose, mut uni, mut inst, mut puffs, mut patch, mut draws, clamp(far, 60.0, 440.0), clamp(detail, 0.3, 2.0))
 }
 
 /// Only recorded controls reach the ride. The judge reads the same controls back below.
@@ -277,7 +280,7 @@ pub fn replay(mut g: Game, mut px: [f32], mut stage: [f32], seed: u32, mode: u32
         let turn = turn_at(moves[o + 2])
         let keys = moves[o + 3].to_u32()
         let steer = turn.to_f32() / LOCK.to_f32()
-        g.advance(mut px, ticks.to_f32() / TICK.to_f32(), steer, (keys & 3).to_f32(), keys >> 2, 0.5)
+        g.advance(mut px, ticks.to_f32() / TICK.to_f32(), steer, (keys & 3).to_f32(), keys >> 2)
         used += 1
         if finished(g) { break }
     }
@@ -290,7 +293,7 @@ pub fn replay(mut g: Game, mut px: [f32], mut stage: [f32], seed: u32, mode: u32
 }
 
 /// Everything in a frame but the picture.
-priv fn Game.advance(mut g: Game, mut px: [f32], dt: f32, steer: f32, hold: f32, flags: u32, aspect: f32) {
+priv fn Game.advance(mut g: Game, mut px: [f32], dt: f32, steer: f32, hold: f32, flags: u32) {
     let time = clamp(dt, 0.0005, 0.05)
     g.nevents = 0
     g.time += time
@@ -316,7 +319,6 @@ priv fn Game.advance(mut g: Game, mut px: [f32], dt: f32, steer: f32, hold: f32,
 
     g.trail.n = 0
     g.trail.follow(mut px, g.r.p.x, g.r.p.z)
-    let snap = g.cam.back.z == 0.0
     // Equal substeps, never longer than STEP, so motion is smooth at any refresh rate.
     let around = zone_at(g.seed, -g.r.p.z)
     g.park = around.park
@@ -333,7 +335,6 @@ priv fn Game.advance(mut g: Game, mut px: [f32], dt: f32, steer: f32, hold: f32,
     g.fly(time)
     g.follow_course()
     if !g.hill() { g.chase(mut px, time) }
-    g.film(time, clamp(aspect, 0.3, 4.0), snap)
     g.dust = max(g.dust - time * 0.8, 0.0)
     let span = span_at(g.seed, -g.r.p.z)
     if span.k != g.zone {
@@ -376,7 +377,7 @@ priv fn put_inst(mut out: [f32], n: u64, p: V3, scale: f32, yaw: f32, glow: f32,
 }
 
 priv fn Game.show(
-    mut g: Game, mut uni: [f32], mut inst: [f32], mut puffs: [f32], mut patch: [f32], mut draws: [i32], far: f32, detail: f32,
+    mut g: Game, pose: Pose, mut uni: [f32], mut inst: [f32], mut puffs: [f32], mut patch: [f32], mut draws: [i32], far: f32, detail: f32,
 ) {
     let r = g.r
     let c = g.cam
@@ -427,9 +428,9 @@ priv fn Game.show(
     g.ground.window(mut patch, i0, row0, org)
     }
 
-    g.pose_rider(mut uni, U_RIDER, org)
+    g.pose_rider(pose, mut uni, U_RIDER, org)
     r.imprint(mut uni, g.lift.count>0 && g.lift.ride>=0.0)
-    g.pose_shade(mut uni, U_SHADE, org)
+    pose.shade(mut uni, U_SHADE, org)
     let fox = g.fox.left > 0.0 && g.fox.lead < 29.9
     if fox { g.pose_fox(mut uni, U_FOX, org) }
     draws[D_FOX] = if fox { 1 } else { 0 }

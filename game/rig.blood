@@ -834,8 +834,7 @@ pub fn Game.planted(g: Game) -> V3 {
 }
 
 /// Balls standing in for the rider's body, so the snow beneath can darken as it closes in: x, y, z, radius.
-pub fn Game.pose_shade(g: Game, mut out: [f32], o: u64, org: V3) {
-    let p = g.figure(true)
+pub fn Pose.shade(p: Pose, mut out: [f32], o: u64, org: V3) {
     let l = if p.wrist[0].y < p.wrist[1].y { p.wrist[0] } else { p.wrist[1] }
     let at = [p.hips, p.ribs.madd(p.chest.y, 0.12), p.ankle[0], p.ankle[1], p.knee[0].at.mix(p.knee[1].at, 0.5), l]
     let size: [f32; 6] = [0.17, 0.19, 0.12, 0.12, 0.14, 0.060]
@@ -856,10 +855,9 @@ priv fn bone_at(o: u64, bone: f32) -> u64 { o + bone.to_u64() * 12 }
 priv fn sided(v: V3, sgn: f32) -> V3 { v3(v.x * sgn, v.y, v.z) }
 
 /// Write the rider's bones at `o`, relative to `org`.
-pub fn Game.pose_rider(g: Game, mut out: [f32], o: u64, org: V3) {
+pub fn Game.pose_rider(g: Game, p: Pose, mut out: [f32], o: u64, org: V3) {
     let r = g.r
     let y = g.body
-    let p = g.figure(true)
     put_bone(mut out, bone_at(o, B_PELVIS), p.pelvis, PELVIS, p.hips.sub(org))
     put_bone(mut out, bone_at(o, B_BELLY), p.waist, BELLY, p.belly.sub(org))
     put_bone(mut out, bone_at(o, B_CHEST), p.chest, CHEST, p.ribs.sub(org))

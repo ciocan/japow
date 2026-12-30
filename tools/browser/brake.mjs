@@ -19,6 +19,8 @@ async (page) => {
     for (const [width, height] of [
       [390, 844],
       [844, 390],
+      [390, 699],
+      [844, 280],
       [1440, 900],
     ]) {
       await page.setViewportSize({ width, height })
@@ -37,10 +39,21 @@ async (page) => {
           }
           r.hill.scenery.reset()
           const take = input.take
+          let margin = 1
+          // Measure the clearance from both ends of the deck to the
+          // bottom of the picture, from the first push to release.
+          const room = (bone, x) => {
+            const u = g.uni,
+              b = U.rider + 12 * bone
+            const [a, y, z] = [0, 4, 8].map((row) => u[b + row] * x + 0.05 * u[b + row + 1] + u[b + row + 3])
+            const axis = (k) => u[U.view + k] * a + u[U.view + k + 4] * y + u[U.view + k + 8] * z + u[U.view + k + 12]
+            return 0.5 + (0.5 * axis(1)) / axis(3)
+          }
           const run = (frames, hold) => {
             input.take = () => ({ steer: 0, hold, flags: 0 })
             for (let i = 0; i < frames; i++) {
               step(1 / 60)
+              margin = Math.min(margin, room(17, 0.78), room(18, -0.78))
               if (g.hud.tumble > 0 || g.hud.score !== 0 || g.events.some(([e]) => e === E.butter || e === E.trick))
                 throw Error('Unwanted fall or trick')
             }
@@ -60,7 +73,8 @@ async (page) => {
             if (gl.isContextLost() || gl.getError() || !g.uni.every(Number.isFinite)) throw Error('Bad view')
             run(120, 0)
             if (g.hud.speed <= 1) throw Error('Did not release')
-            return { png, speed, stopped, pitch, after: g.hud.speed }
+            if (!(margin >= 0.08)) throw Error('deck touches bottom of picture ' + margin)
+            return { png, margin, speed, stopped, pitch, after: g.hud.speed }
           } finally {
             input.take = take
           }

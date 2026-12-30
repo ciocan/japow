@@ -194,6 +194,8 @@ pub struct Camera {
     shake: f32
     roll: f32
     orbit: f32
+    last: V3        // last eye position before the springs
+    speed: V3       // speed of the camera
     entry: V3       // start of the steel ahead
     across: V3      // zero where there is no rail
 }
