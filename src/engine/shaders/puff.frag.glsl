@@ -32,17 +32,21 @@ void main() {
     float thin = max(age, 1.0 - body * body);
     float side = mix(0.28, 0.91, cap) + 0.26 * thin + 0.62 * (grain - 0.5);
     // Snow in the air scatters forward, so it lights up against the sun.
-    vec3 c = sunCol.rgb * vLit * (0.70 + 1.34 * into * into * into) * side
-      + sky * (0.60 + 0.24 * n + 0.18 * thin) * vec3(0.80, 0.94, 1.06);
+    // The core of a new sheet shades itself. Its rim lets light through.
+    float scatter = 1.0 - 0.53 * body * (1.0 - age) * (1.0 - cap * 0.42);
+    vec3 c = sunCol.rgb * vLit * (0.61 + 1.34 * into * into * into) * side * scatter
+      + sky * (0.50 + 0.22 * n + 0.31 * thin) * vec3(0.80, 0.94, 1.06);
     a = clamp(a, 0.0, 0.95);
     o = vec4(finish(withFog(c * 0.96, vP)) * a, a);
   } else if (vI.z < 1.5) {
     float a = (1.0 - smoothstep(0.48, 1.0, r)) * (1.0 - smoothstep(0.7, 1.0, age)) * vI.w * smoothstep(0.7, 2.0, dist);
-    o = vec4(finish(withFog(sunCol.rgb * (0.85 + 0.6 * into * into) + sky, vP)) * a, a);
+    // A flake in the rider's shadow only sees the sky.
+    vec3 light = sunCol.rgb * vLit * (0.53 + 0.78 * into * into * into * into);
+    o = vec4(finish(withFog(light + sky, vP)) * a, a);
   } else {
     vec2 q = abs(vQ);
     float star = max(0.0, 1.0 - (q.x + q.y) - 6.0 * q.x * q.y) + 0.9 * (1.0 - smoothstep(0.0, 0.30, r));
     float a = star * (1.0 - age);
-    o = vec4(vec3(1.0, 0.80, 0.36) * a, a * 0.25);
+    o = vec4(finish(vec3(2.4, 1.12, 0.23)) * a, a * 0.25);
   }
 }

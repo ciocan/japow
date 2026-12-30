@@ -24,7 +24,7 @@ async (page) => {
       const { JACKETS } = await import('/src/engine/jackets.ts')
       const { riderFs, riderVs } = await import('/src/engine/rider.ts')
       const { HEAD, LIGHT, SKY_VS, solidFs, propVs } = await import('/src/engine/shaders.ts')
-      const { aim } = await import('/tools/browser/studio.js')
+      const { aim, masks } = await import('/tools/browser/studio.js')
       const { PRACTICE, PIC } = await import('/src/engine/module.ts')
       r.jacket = JACKETS[1].flat()
       r.level = 0
@@ -33,7 +33,7 @@ async (page) => {
       if (!r.p.dark) {
         const body = riderFs(false).split('  // Cloth is never flat')[0]
         const mask = body + 'if (piece!=0) discard; o=vec4(1.0, s.col.r<0.09?1.0:0.0, 0.0,1.0);}'
-        const card = HEAD + LIGHT + 'out vec4 o; void main(){o=vec4(finish(vec3(0.18)),1.0);}'
+        const card = HEAD + LIGHT + 'out vec4 o; void main(){o=vec4(develop(vec3(0.18)),1.0);}'
         const trees = (near) => [
           propVs(false),
           solidFs(false, near).replace(/  o = vec4\(finish.*;/, '  o = vec4(1.0);'),
@@ -58,6 +58,7 @@ async (page) => {
         return b
       }
       const light = (a, i) => 0.2126 * a[i] + 0.7152 * a[i + 1] + 0.0722 * a[i + 2]
+      const ids = masks(r)
       const capture = () => {
         r.freshTrail = r.freshEye = true
         r.draw(g, 0)
@@ -66,8 +67,9 @@ async (page) => {
         gl.enable(gl.DEPTH_TEST)
         gl.disable(gl.BLEND)
         gl.depthFunc(gl.LEQUAL)
-        gl.clear(gl.COLOR_BUFFER_BIT)
+        ids.begin()
         r.drawRider('dark', g)
+        ids.end()
         const mask = read()
         gl.depthFunc(gl.LESS)
         const normal = r.drawRider
@@ -81,12 +83,13 @@ async (page) => {
         }
         const empty = read()
         // Keep only firs and birches where they passed the depth test.
-        gl.clear(gl.COLOR_BUFFER_BIT)
+        ids.begin()
         gl.disable(gl.BLEND)
         gl.enable(gl.DEPTH_TEST)
         gl.depthFunc(gl.LEQUAL)
         for (let j = g.picture[PIC.shadow]; j < g.picture[PIC.solid]; j += 4)
           if (g.picture[j] < 6) r.batches(j < g.picture[PIC.close] ? 'closeTree' : 'tree', j, j + 4)
+        ids.end()
         const tree = read()
         gl.depthFunc(gl.LESS)
         let n = 0,

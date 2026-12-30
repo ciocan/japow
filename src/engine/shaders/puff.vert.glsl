@@ -46,10 +46,13 @@ void main() {
     float gap = length(puff - along * axis);
     // The thin sheet still leaving the edge belongs in front of a
     // boot. Only the older plume can fill the space up to the lens.
-    float pastEdge = fan && kind < 3.5 ? mix(0.52, 1.0, smoothstep(0.07, 0.26, iHow.x)) : 1.0;
-    float cover = 1.0 - smoothstep(0.65, 1.19 + size * 0.64, gap);
-    vI.w = 1.0 - pastEdge * cover * 0.94;
+    float pastEdge = fan && kind < 3.5 ? mix(0.64, 1.0, smoothstep(0.06, 0.21, iHow.x)) : 1.0;
+    float cover = 1.0 - smoothstep(0.65, 1.24 + size * 0.86, gap);
+    vI.w = 1.0 - pastEdge * cover * 0.995;
   }
+  // Stretching the sheet during one exposure spreads the same
+  // grains over a larger patch. The longest streaks look the thinnest.
+  if (fan) vI.w *= sqrt(size / max(big, 0.001));
   vI.w *= iHow.w;
   vLit = spark ? 1.0 : lit(iAt.xyz + 0.56 * (vP - iAt.xyz));
   gl_Position = view * vec4(vP, 1.0);

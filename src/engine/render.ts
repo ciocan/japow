@@ -1,5 +1,6 @@
 // WebGL2 renderer. It owns GPU resources only; Blood decides what is drawn and where.
 
+import { Exposure } from './exposure'
 import type { Crowd } from './crowd'
 import type { Hill } from './hill'
 import { drawMarks, riderFs, riderVs } from './rider'
@@ -47,6 +48,7 @@ interface Mesh {
 
 export class Renderer {
   readonly gl: WebGL2RenderingContext
+  readonly film: Exposure
   readonly p: Record<string, Pass> = {}
   level = 0
   private readonly settings: number
@@ -92,13 +94,14 @@ export class Renderer {
   ) {
     const gl = canvas.getContext('webgl2', {
       alpha: false,
-      antialias: true,
-      depth: true,
+      antialias: false,
+      depth: false,
       stencil: false,
       powerPreference: 'high-performance',
     })
     if (!gl) throw new Error('This browser has no WebGL2.')
     this.gl = gl
+    this.film = new Exposure(gl)
     this.textures(game)
     this.programs()
     this.terrain()
@@ -144,6 +147,7 @@ export class Renderer {
       puff: [S.PUFF_VS, S.PUFF_FS],
       flake: [S.FLAKE_VS, S.FLAKE_FS],
       lens: [S.SKY_VS, S.LENS_FS],
+      display: [S.SKY_VS, S.DISPLAY_FS],
     })
     this.frameBuffer = gl.createBuffer()
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.frameBuffer)
@@ -168,6 +172,7 @@ export class Renderer {
       uSlope: 8,
       uCover: 9,
       uAcross: 10,
+      uScene: 11,
     }
     for (const [name, p] of linked) {
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
@@ -183,6 +188,7 @@ export class Renderer {
       gl.uniformBlockBinding(p, gl.getUniformBlockIndex(p, 'Frame'), 0)
       gl.useProgram(p)
       for (const [id, unit] of Object.entries(units)) if (u[id]) gl.uniform1i(u[id], unit)
+      if (u.uScale) gl.uniform1f(u.uScale, this.film.scale)
       this.p[name] = { p, u }
     }
   }
@@ -348,6 +354,7 @@ export class Renderer {
       this.canvas.width = cw
       this.canvas.height = ch
     }
+    this.film.resize(cw, ch)
     this.aspect = cw / ch
   }
 
@@ -520,7 +527,7 @@ export class Renderer {
     gl.bindTexture(gl.TEXTURE_2D, this.bodyTexture)
     gl.activeTexture(gl.TEXTURE2)
     gl.bindTexture(gl.TEXTURE_2D, this.shadowTexture)
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.film.target)
 
     // Solid things, near ones first.
     gl.viewport(0, 0, this.canvas.width, this.canvas.height)
@@ -582,6 +589,21 @@ export class Renderer {
     }
     gl.depthMask(true)
     this.calls += 4
+    this.present()
+  }
+
+  private present() {
+    const { gl, film } = this
+    film.resolve()
+    film.release()
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.disable(gl.DEPTH_TEST)
+    gl.disable(gl.BLEND)
+    gl.bindVertexArray(this.bare)
+    this.use('display')
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    this.calls++
+    this.tris++
   }
 
   /** Draw a real mountain from wherever the camera has been put, while the ride stands still. */
@@ -596,6 +618,7 @@ export class Renderer {
     gl.enable(gl.DEPTH_TEST)
     gl.depthMask(true)
     gl.disable(gl.BLEND)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.film.target)
     gl.viewport(0, 0, this.canvas.width, this.canvas.height)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     hill.scenery.look(game.uni)
@@ -606,5 +629,6 @@ export class Renderer {
     hill.lift(this.use)
     hill.trees(this.use, level.far * 2, level.detail, true)
     hill.draw(this.use, level.far * 2)
+    this.present()
   }
 }

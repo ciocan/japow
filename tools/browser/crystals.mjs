@@ -58,8 +58,10 @@ async (page) => {
         gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, a)
         return a
       }
+      const { masks } = await import('/tools/browser/studio.js')
+      const ids = masks(r)
       function depth() {
-        gl.clear(gl.COLOR_BUFFER_BIT)
+        ids.begin()
         gl.disable(gl.BLEND)
         gl.enable(gl.DEPTH_TEST)
         gl.depthFunc(gl.LEQUAL)
@@ -69,6 +71,7 @@ async (page) => {
         gl.bindVertexArray(r.patchVao)
         r.elements(r.patchCount)
         gl.depthFunc(gl.LESS)
+        ids.end()
         const data = pixels()
         if (gl.getError() || gl.isContextLost()) throw Error('lost picture')
         return data

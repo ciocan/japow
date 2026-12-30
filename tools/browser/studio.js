@@ -35,6 +35,35 @@ export function aim(game, U, eye, to, tall, aspect) {
   u.set(f, U.basis + 8)
 }
 
+// Draw IDs through the same depth samples as the game. Keep them out
+// of the exposure curve. A normal draw discards depth after the resolve.
+export function masks(r) {
+  const { gl, film, canvas } = r
+  const { width: w, height: h } = canvas
+  film.release = () => {}
+  const ids = gl.createFramebuffer(), colour = gl.createRenderbuffer()
+  gl.bindFramebuffer(gl.FRAMEBUFFER, ids)
+  gl.bindRenderbuffer(gl.RENDERBUFFER, colour)
+  gl.renderbufferStorageMultisample(gl.RENDERBUFFER, film.samples, gl.RGB8, w, h)
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, colour)
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, film.depth)
+  if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw Error('missing depth samples')
+  gl.bindRenderbuffer(gl.RENDERBUFFER, null)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+  return {
+    begin() {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, ids)
+      gl.clear(gl.COLOR_BUFFER_BIT)
+    },
+    end() {
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null)
+      gl.blitFramebuffer(0,0,w,h,0,0,w,h,gl.COLOR_BUFFER_BIT,gl.NEAREST)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      if (gl.getError()) throw Error('lost mask')
+    },
+  }
+}
+
 // The last triangles in the rider are the deck. Read its silhouette
 // before and after the patch of fine snow covers the submerged part.
 // Neither pass moves the board or changes its bend.
@@ -43,21 +72,30 @@ export function readDeck(r, stride) {
   const start=body.ix.findIndex(i=>body.v[i*stride+6]===5)
   if(start<=0||start%3!==0||body.ix.slice(start).some(i=>body.v[i*stride+6]!==5))throw Error('deck missing')
   const w=canvas.width,h=canvas.height
-  const mask=new Uint8Array(4*w*h),snow=new Uint8Array(4*w*h)
+  const {film}=r
+  const fixed=film.format===gl.SRGB8_ALPHA8
+  const bytes=()=>fixed ? new Uint8Array(4*w*h) : new Float32Array(4*w*h)
+  const mask=bytes(),snow=bytes()
+  const read=(to)=>{
+    film.resolve()
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER,film.image)
+    gl.readPixels(0,0,w,h,gl.RGBA,fixed ? gl.UNSIGNED_BYTE : gl.FLOAT,to)
+    gl.bindFramebuffer(gl.FRAMEBUFFER,film.target)
+  }
   const normal=r.elements
   let board=false,over=false
   function measure(count,first,n){
     if(count===body.indices){
       normal.call(this,count-start,2*start)
-      if(!gl.getParameter(gl.FRAMEBUFFER_BINDING)){
-        gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,mask)
+      if(gl.getParameter(gl.FRAMEBUFFER_BINDING)===film.target){
+        read(mask)
         board=true
       }
       return
     }
     normal.call(this,count,first,n)
     if(count===r.patchCount&&board){
-      gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,snow)
+      read(snow)
       over=true
     }
   }

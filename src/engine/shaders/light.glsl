@@ -37,7 +37,10 @@ vec3 fillLight(vec3 n) {
   return mix(groundLight.rgb, dome(n) * groundLight.w, up);
 }
 
-vec3 finish(vec3 c) {
+uniform float uScale;
+vec3 finish(vec3 c) { return max(c, vec3(0.0)) * uScale; }
+
+vec3 develop(vec3 c) {
   vec2 q = gl_FragCoord.xy / uSize - 0.5;
   // Exposure follows the hour, as a photographer would set it.
   c *= mix(mix(0.47, 0.76, zenith.w), 0.80, sunDir.w) * (1.0 - 0.42 * dot(q, q));

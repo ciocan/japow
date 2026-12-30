@@ -32,7 +32,7 @@ async (page) => {
         vec3 n=vec3(0.0,1.0,0.0);
         float lit=1.0-floor(cell.x);
         vec3 c=shadeSnow(p,n,lit,1.0,0.0,0.0,floor(cell.y),at.x-0.65);
-        o=vec4(finish(c),1.0);
+        o=vec4(develop(c),1.0);
       }`
     r.level = 0
     r.resize()

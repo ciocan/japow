@@ -62,6 +62,5 @@ void main() {
     vec3 sea = horizon.rgb * (0.72 + 0.45 * n) + sunCol.rgb * 0.16 * n;
     c = mix(c, sea, smoothstep(0.0, -0.10, d.y) * 0.85);
   }
-  c = finish(c);
-  o = vec4(c + (hash(gl_FragCoord.xy) - 0.5) / 255.0, 1.0);
+  o = vec4(finish(c), 1.0);
 }

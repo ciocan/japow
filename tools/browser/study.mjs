@@ -14,7 +14,7 @@ async (page) => {
   await page.waitForFunction(() => window.japow, null, { polling: 100, timeout: 15000 })
   const frames = await page.evaluate(async () => {
     const { D, M, U, TRAINING, RUN, PRACTICE, RIDER_FLOATS, RIDER_BONES } = await import('/src/engine/module.ts')
-    const { aim } = await import('/tools/browser/studio.js')
+    const { aim, masks } = await import('/tools/browser/studio.js')
     const { JACKETS } = await import('/src/engine/jackets.ts')
     const { renderer: r, game: g } = window.japow
     const { gl, canvas } = r
@@ -131,15 +131,16 @@ async (page) => {
       snowMask: [source('patch', gl.VERTEX_SHADER), tag('0.7')],
       skyMask: [source('sky', gl.VERTEX_SHADER), tag('0.8')],
     })
+    const ids = masks(r)
     const identify = () => {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
-      gl.clear(gl.COLOR_BUFFER_BIT)
+      ids.begin()
       gl.disable(gl.BLEND)
       gl.enable(gl.DEPTH_TEST)
       gl.depthFunc(gl.LEQUAL)
       r.drawRider('albedo', g)
+      ids.end()
       const albedo = canvas.toDataURL()
-      gl.clear(gl.COLOR_BUFFER_BIT)
+      ids.begin()
       r.drawRider('swatch', g)
       gl.bindVertexArray(r.patchVao)
       const off = gl.getUniform(r.p.patch.p, r.p.patch.u.uOffset)
@@ -150,6 +151,7 @@ async (page) => {
       r.use('skyMask')
       gl.drawArrays(gl.TRIANGLES, 0, 3)
       gl.depthFunc(gl.LESS)
+      ids.end()
       return { mask: canvas.toDataURL(), albedo }
     }
     // The closest strips fill the rest of the frame. Use the same offsets

@@ -19,6 +19,7 @@ import puffVert from './shaders/puff.vert.glsl?raw'
 import puffFrag from './shaders/puff.frag.glsl?raw'
 import flakeVert from './shaders/flake.vert.glsl?raw'
 import flakeFrag from './shaders/flake.frag.glsl?raw'
+import displayFrag from './shaders/display.frag.glsl?raw'
 import lensFrag from './shaders/lens.frag.glsl?raw'
 
 export { HEAD, LIGHT, BODY_SHADOW }
@@ -53,3 +54,4 @@ export const PUFF_FS = HEAD + LIGHT + puffFrag
 export const FLAKE_VS = HEAD + corner + flakeVert
 export const FLAKE_FS = HEAD + LIGHT + flakeFrag
 export const LENS_FS = HEAD + LIGHT + lensFrag
+export const DISPLAY_FS = HEAD + LIGHT + displayFrag

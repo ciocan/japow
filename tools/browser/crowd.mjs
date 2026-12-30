@@ -119,6 +119,7 @@ async (page) => {
             JSON.stringify(drawn) === JSON.stringify(expected), 'Models, shadows or order ' +
             [edge, side, level, drawn.length, expected.length])
           // Use the real program, model buffers, pose uniforms and instancing on a clean colour buffer.
+          gl.bindFramebuffer(gl.FRAMEBUFFER,r.film.target)
           gl.clearColor(0, 0, 0, 0)
           gl.disable(gl.BLEND)
           gl.enable(gl.DEPTH_TEST)
@@ -132,6 +133,7 @@ async (page) => {
           require(triangles <= limit &&
             r.calls - calls === batches &&
             r.tris - tris === triangles, 'Lost a batch or exceeded the triangle budget')
+          r.present()
           check('row')
           const area = []
           if (save) {
