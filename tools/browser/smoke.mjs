@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const tasks = process.argv.slice(2)
-const dev = ['outfit', 'gear', 'look', 'engine', 'pose', 'run', 'work', 'together', 'about', 'long', 'compute', 'gpu', 'play', 'edge', 'course', 'resort', 'tour']
+const dev = ['crowd', 'outfit', 'gear', 'look', 'engine', 'pose', 'run', 'work', 'together', 'about', 'long', 'compute', 'gpu', 'play', 'edge', 'course', 'resort', 'tour']
 const preview = ['production', 'board']
 const built = tasks.some((task) => preview.includes(task))
 const choices = built ? preview : dev
@@ -103,7 +103,7 @@ async function inspect(name, result) {
     return result
   }
   assert.deepEqual(result.problems, [], name + ' reported a problem')
-  const count = { outfit: 50, gear: 11, look: 18, engine: 45, together: 4, production: 9 }[name]
+  const count = { crowd: 54, outfit: 50, gear: 11, look: 18, engine: 45, together: 4, production: 9 }[name]
   if (count) {
     assert.equal(result.checked.length, count)
     assert.equal(new Set(result.checked).size, count)

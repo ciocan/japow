@@ -33,15 +33,19 @@ pub fn crowd(s: Scene, points: [f64], high: u32, medium: u32, low: u32, mut out:
         order[j] = Candidate { index: i.to_u32(), distance, visible }
         n += 1
     }
-    let left = [high, medium, low]
+    // A rider allowed a close model can always use a cheaper one. Otherwise
+    // somebody else vanishes as soon as the front row moves a little farther away.
+    let budget = [high, medium, low]
+    let slot: u64 = 0
     let count: u64 = 0
     for i in 0..n {
         let d = order[i]
-        let model: u64 = if d.distance <= 256.0 { 0 } else if d.distance <= 2025.0 { 1 } else { 2 }
-        while model < 3 && left[model] == 0 { model += 1 }
-        if model == 3 { break }
         if d.visible == 0 && i >= 3 { continue }
-        if d.visible != 0 { left[model] -= 1 }
+        while slot < 3 && budget[slot] == 0 { slot += 1 }
+        if slot == 3 { break }
+        let need: u64 = if d.distance <= 256.0 { 0 } else if d.distance <= 2025.0 { 1 } else { 2 }
+        let model = std.num.max(slot, need)
+        if d.visible != 0 { budget[slot] -= 1 }
         out[count*4] = d.index
         out[count*4+1] = model.to_u32()
         out[count*4+2] = d.visible
