@@ -1,7 +1,7 @@
 // Lay out the survey once. The browser keeps views of the same layers for WebGL and the ride.
-import { BUCKET, INST, SMALL, QUADS, RINGS, RAYS, SECTORS } from './layout.gen'
+import { BOARD_M, OFF_M, CHAIR_CM, CABIN_CM, BUCKET, INST, SMALL, QUADS, RINGS, RAYS, SECTORS } from './layout.gen'
 import { Workspace } from './resort-module'
-import type { House, Resort } from './resort'
+import { CABIN, type House, type Resort } from './resort'
 
 type Mountain = Pick<Resort, 'cols' | 'rows' | 'step' | 'x0' | 'z0' | 'light' | 'heights' | 'lean' | 'trees' | 'shade'>
 type MapData = Omit<Resort, 'sun' | 'trees'>
@@ -97,6 +97,48 @@ class Survey {
         packed = new Uint8Array(buffer, this.scratch, this.room)
       e.jp_stretch(this.heights.byteOffset, n, cols)
       e.jp_stretch(this.across.byteOffset, n, cols)
+      // Finish the snow at both ends of every line before asking
+      // how high a passing chair has to be. Nearby lifts share snow.
+      for (const shape of [true, false]) {
+        for (const { line, sheds, seat, way, gauge, towers, door } of full.lifts) {
+          if (shape && way === 'back') continue
+          const bytes = Math.ceil(line.byteLength / 8) * 8
+          if (bytes + 16 * towers.length > this.room) throw new Error('The map is damaged')
+          const rail = new Float32Array(buffer, this.scratch, line.length)
+          const posts = new Float64Array(buffer, this.scratch + bytes, 2 * towers.length)
+          rail.set(line)
+          if (!shape)
+            for (const [k, p] of towers.entries()) {
+              posts[2 * k] = p.x
+              posts[2 * k + 1] = p.z
+            }
+          const complete = e.jp_platforms(
+            this.at,
+            this.heights.byteOffset,
+            n,
+            this.scratch,
+            line.length,
+            sheds[0].floor,
+            sheds[1].floor,
+            gauge,
+            (seat === CABIN ? CABIN_CM : CHAIR_CM) / 100,
+            BOARD_M,
+            way === 'up' ? OFF_M : BOARD_M,
+            sheds[1].x,
+            sheds[1].z,
+            way === 'up' && door === 0 ? sheds[1].long : 0,
+            Number(shape),
+            posts.byteOffset,
+            posts.length,
+          )
+          if (shape || !complete) continue
+          line.set(rail)
+          for (const [k, p] of towers.entries()) {
+            p.ground = posts[2 * k]
+            p.top = posts[2 * k + 1]
+          }
+        }
+      }
       if (full.peak) {
         const heights = summit()
         heights.set(full.peak.heights)

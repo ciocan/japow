@@ -1,0 +1,182 @@
+namespace resort
+
+// A survey gives the hillside under a station. Make a short level
+// platform at each end. Use the same heights for the board, the snow
+// and the chairs, including where two directions share a terminal.
+priv fn apron(d: f64, start: f64, end: f64) -> f64 {
+    let a = std.num.clamp((d-start)/(end-start),0.0,1.0)
+    1.0-a*a*(3.0-2.0*a)
+}
+
+priv fn platform(s: Survey, mut h: [u16], x: f64, z: f64, dx: f64, dz: f64, y: f64, along: f64, across: f64, door: f64) {
+    let length = std.num.max(along,door)
+    let r = (std.f64.sqrt(length*length+across*across)+35.0)/s.step+1.0
+    let a = (x-s.x)/s.step
+    let b = (z-s.z)/s.step
+    let x0 = std.num.clamp(a-r,0.0,s.cols).to_u64()
+    let x1 = std.num.clamp(a+r,0.0,s.cols).to_u64()
+    let z0 = std.num.clamp(b-r,0.0,s.rows).to_u64()
+    let z1 = std.num.clamp(b+r,0.0,s.rows).to_u64()
+    for j in z0..z1 {
+        for i in x0..x1 {
+            let u = (i.to_f64()-a)*s.step
+            let v = (j.to_f64()-b)*s.step
+            let run = u*dx+v*dz
+            let side = std.f64.abs(v*dx-u*dz)
+            let edge = std.num.max(0.0,side-across)
+            let beyond = std.num.max(0.0,std.num.max(run-along,-run-door))
+            let dist = std.f64.sqrt(edge*edge+beyond*beyond)
+            let reach = apron(dist,9.0,35.0)
+            if reach==0.0 { continue }
+            // The Hirafu heights are offsets from a tilted plane.
+            let level = (y-s.up-(i.to_f64()*s.east+j.to_f64()*s.south)*s.step)*100.0
+            let k = j*s.cols.to_u64()+i
+            let at = h[k].to_f64()
+            // The rider skates clear of the doors. Keep the snow
+            // gentle on the first few metres, then follow the hill.
+            let extra = std.num.max(0.0,dist-8.0)
+            let gentle = 11.0*dist*dist/(dist+0.8)+54.0*extra*extra/(extra+6.0)
+            let rise = std.num.max(0.0,run-along)
+            let slope = std.num.max(gentle,67.0*rise*rise/(rise+3.6))
+            let delta = level-at
+            let change = delta-std.num.clamp(delta,-slope,slope)
+            h[k] = std.num.clamp(at+change*reach+0.5,0.0,65535.0).to_u16()
+        }
+    }
+}
+
+// The last 80 m run from the open line, through the guide wheels
+// and onto the slow rail. Keep the whole floor of a cabin clear,
+// including the return side where the ground can be higher.
+priv fn clear_end(s: Survey, h: [u16], mut line: [f32], end: u64, gap: f64, dx: f64, dz: f64, stop: f64, floor: f64, drop: f64, gauge: f64) {
+    let count = std.num.min(16u64,line.len()/6)
+    let step = [0u64;16]
+    let level = [0.0f64;16]
+    let low = [0.0f64;16]
+    let rail = floor+drop+0.016
+    let fixed = std.num.clamp(std.f64.floor(stop/gap+0.5).to_u64(),1u64,count-3)
+    let width: f64 = if drop<3.2 { 1.14 } else { 0.83 }
+    let long: f64 = if drop<3.2 { 1.34 } else { 0.20 }
+    for i in 0..count {
+        let o = if end==0 { 3*i } else { end-3*i }
+        step[i] = o
+        let d = i.to_f64()*gap
+        let at = line[o+1].to_f64()
+        let w = apron(d,stop-3.0,stop+29.0)
+        level[i] = if i<=fixed { rail } else { at+(rail-at)*w }
+        low[i] = if i<=fixed { rail } else { at-12.0*w }
+    }
+    for i in fixed..count-1 {
+        let o = step[i]
+        let x = line[o].to_f64()
+        let z = line[o+2].to_f64()
+        for k in 0..9u64 {
+            let t = k.to_f64()/8.0
+            let a = 1.0-t
+            let y = level[i]*a+level[i+1]*t
+            let top = -10000.0f64
+            let off = (i.to_f64()+t)*gap-stop
+            let room = drop+0.016+0.24*(1.0-apron(off,0.0,12.0))
+            for side in [-gauge,gauge] {
+                for edge in [-width,0.0,width] {
+                    let right = side*0.5+edge
+                    for f in [-long,0.0,long] {
+                        let along = t*gap+f
+                        let here = snow_height(s,h,x+dx*along-dz*right,z+dz*along+dx*right)
+                        top = std.num.max(top,here+room)
+                    }
+                }
+            }
+            let left: f64 = if i==fixed { 0.0 } else { a }
+            let weight = left*left+t*t
+            if weight<=0.0 { continue }
+            // Share the lift over the two supports. With a fixed
+            // end, the free support takes all of it.
+            let amount = (top-y)/weight
+            if left>0.0 { low[i] = std.num.max(low[i],level[i]+left*amount) }
+            if t>0.0 { low[i+1] = std.num.max(low[i+1],level[i+1]+t*amount) }
+        }
+    }
+    // Smooth the bends under tension. Never take the floor below
+    // the highest part of the snow under either corner.
+    for i in 0..count { level[i]=std.num.max(level[i],low[i]) }
+    for _ in 0..8u64 {
+        let prev = level
+        for i in fixed+1..count-1 {
+            let mid = 0.5*(prev[i-1]+prev[i+1])
+            let w = 0.56*apron(i.to_f64()*gap,stop+16.0,stop+50.0)
+            level[i] = std.num.max(low[i],prev[i]+w*(mid-prev[i]))
+        }
+    }
+    // Ease a steep cable onto the slow rail. A sharp turn would
+    // lift the whole chair through the bend at once. Share the
+    // change with the next free guide, keeping the clearance.
+    let limit = 0.28 * gap
+    for i in fixed..count-1 {
+        let slope = level[i]-level[i-1]
+        let target = std.num.max(low[i+1],std.num.clamp(level[i+1],level[i]+slope-limit,level[i]+slope+limit))
+        let weight = apron((i+1).to_f64()*gap,stop+32.0,stop+74.0)
+        level[i+1] = level[i+1]+weight*(target-level[i+1])
+    }
+    for i in 0..count { line[step[i]+1] = level[i].to_f32() }
+}
+
+// Both ends face into the line. The way back on a two-way lift
+// shares the snow and loads people at the other end.
+@export("jp_platforms")
+pub fn platforms(s: Survey, mut h: [u16], mut line: [f32],
+    bottom: f64, top: f64, gauge: f64, drop: f64, boarding: f64, off: f64,
+    door_x: f64, door_z: f64, length: f64, shape: u32, mut posts: [f64]) -> u32 {
+    if line.len()<60 || line.len()%3!=0 || s.cols<4.0 || s.rows<4.0 || s.step<=0.0 { return 0 }
+    if h.len()!=s.cols.to_u64()*s.rows.to_u64() { return 0 }
+    let last = line.len()-3
+    let x = line[0].to_f64()
+    let z = line[2].to_f64()
+    let dx = line[last].to_f64()-x
+    let dz = line[last+2].to_f64()-z
+    let size = std.f64.sqrt(dx*dx+dz*dz)
+    if size<100.0 { return 0 }
+    let gap = size/(line.len()/3-1).to_f64()
+    let ux = dx/size
+    let uz = dz/size
+    for end in [0u64,last] {
+        let a = line[end].to_f64()
+        let b = line[end+2].to_f64()
+        let way: f64 = if end==0 { 1.0 } else { -1.0 }
+        let floor = if end==0 { bottom } else { top }
+        let reach: f64 = if end==0 { boarding } else { off }
+        if shape!=0 {
+            // The door can be twenty metres beyond the rope.
+            let exit = if end==0 || length<=0.0 { 0.0 } else { (door_x-a)*ux+(door_z-b)*uz+0.5*length }
+            platform(s,mut h,a,b,ux*way,uz*way,floor,reach+4.0,std.f64.abs(gauge)*0.5+3.2,std.num.max(4.1,exit+2.6))
+            continue
+        }
+        clear_end(s,h,mut line,end,gap,ux*way,uz*way,reach,floor,drop,gauge)
+    }
+    if shape!=0 { return 0 }
+    // The points in the file are six metres apart. The tower need
+    // not fall on one. Place its wheels under the interpolated cable.
+    for i in 0..posts.len()/2 {
+        let a = posts[2*i]
+        let b = posts[2*i+1]
+        let d = ((a-x)*ux+(b-z)*uz)/gap
+        let k = std.num.clamp(d,0.0,(line.len()/3-2).to_f64()).to_u64()
+        let t = std.num.clamp(d-k.to_f64(),0.0,1.0)
+        let y = line[k*3+1].to_f64()
+        posts[2*i] = snow_height(s,h,a,b)
+        posts[2*i+1] = y+t*(line[k*3+4].to_f64()-y)
+    }
+    1
+}
+
+test "the platform levels a tilted survey and leaves the far end of the piste alone" {
+    let s = Survey { cols: 72.0, rows: 72.0, step: 2.0, x: -72.0, z: -72.0, up: 20.0, east: 0.12, south: -0.07, light: [0.0;3] }
+    let h = [1500u16;5184]
+    platform(s,mut h,0.0,0.0,1.0,0.0,38.0,16.0,6.0,4.0)
+    for x in [0.0f64,6.0,12.0] {
+        for z in [-3.0f64,3.0] {
+            assert std.f64.abs(snow_height(s,h,x,z)-38.0)<0.005
+        }
+    }
+    assert h[0]==1500 && h[36*72+71]==1500
+}

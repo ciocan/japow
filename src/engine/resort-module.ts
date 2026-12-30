@@ -9,6 +9,25 @@ interface Exports {
   __wasm_call_ctors?: () => void
   blood_alloc: (bytes: number, align: number) => number
   blood_free: (at: number, bytes: number) => void
+  jp_platforms: (
+    s: number,
+    h: number,
+    n: number,
+    line: number,
+    points: number,
+    bottom: number,
+    top: number,
+    gauge: number,
+    drop: number,
+    boarding: number,
+    off: number,
+    doorX: number,
+    doorZ: number,
+    length: number,
+    shape: number,
+    posts: number,
+    size: number,
+  ) => number
   jp_stretch: (a: number, n: number, cols: number) => void
   jp_expand: (a: number, n: number, cols: number, sky: number, size: number, tight: number) => void
   jp_forest: (s: number, a: number, n: number, wide: number, trees: number, size: number) => number

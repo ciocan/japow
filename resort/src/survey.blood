@@ -35,7 +35,9 @@ priv fn Survey.node(s: Survey, h: [u16], o: u64) -> f64 {
 }
 
 @export("jp_height")
-pub fn height(s: Survey, h: [u16], x: f64, z: f64) -> f64 {
+pub fn height(s: Survey, h: [u16], x: f64, z: f64) -> f64 { snow_height(s,h,x,z) }
+
+priv fn snow_height(s: Survey, h: [u16], x: f64, z: f64) -> f64 {
     let a = std.num.clamp((x-s.x)/s.step,1.0,s.cols-2.001)
     let b = std.num.clamp((z-s.z)/s.step,1.0,s.rows-2.001)
     let i = a.to_u64()

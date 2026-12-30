@@ -6,6 +6,8 @@ namespace japow
 const GATHER_S: f32 = 4.0           // seconds to change between creeping and full speed
 const BOARD_M: f32 = 12.0           // where people wait, metres from the end of the cable
 const OFF_M: f32 = 6.0              // and where they get off, metres before the other end
+const CHAIR_CM: f32 = 374.0        // distance from the rope to the board in centimetres
+const CABIN_CM: f32 = 302.0
 const DAY_S: f32 = 84.0             // the clock starts again after this. The time between chairs has to divide it.
 const CABLE_N: u64 = 512
 const LIFTS: u64 = 24
@@ -42,6 +44,7 @@ pub struct Lift {
     beats: f32          // how many chairs have set off since the rider's
     look: f32           // how far the rider has turned to look around
     off: f32            // seconds since the rider got off, 0 when they have not
+    coasting: bool      // got off and has yet to steer, brake or jump
     all: [Cable; 24]
 }
 
@@ -81,7 +84,7 @@ priv fn Cable.place(l: Cable, s: f32) -> (V3, V3) {
 }
 
 /// Metres from the cable down to the board of somebody sitting. In a cabin the board stands on the floor.
-priv fn Cable.drop(l: Cable) -> f32 { if l.seat == CABIN { 3.02 } else { 3.74 } }
+priv fn Cable.drop(l: Cable) -> f32 { if l.seat == CABIN { CABIN_CM / 100.0 } else { CHAIR_CM / 100.0 } }
 
 /// Take one lift from the page: x, y, z for each point of its cable, and then the numbers of `Cable` in order.
 @export("jp_hill_lift")
@@ -110,6 +113,7 @@ pub fn hill_lift(mut g: Game, which: u32, line: [f32], about: [f64]) {
     if k + 1 > g.lift.count { g.lift.count = k + 1 }
     g.lift.ride = -1.0
     g.lift.off = 0.0
+    g.lift.coasting = false
 }
 
 /// Set the lifts by a clock that every page shares, in seconds of their day. A small difference goes away while they run,
@@ -141,7 +145,18 @@ pub fn hill_skip(mut g: Game) {
     // By whole chairs, so that the rider is still sitting on one.
     let every = g.lift.all[g.lift.at].every
     let left = g.lift.all[g.lift.at].takes() - g.lift.all[g.lift.at].stay * 0.6 - OFF_M / g.lift.all[g.lift.at].creep - g.lift.ride
-    if left > 0.0 { g.lift.beats += floor(left / every) }
+    if left < every { return }
+    let count = floor(left / every)
+    g.lift.beats += count
+    g.lift.ride += count * every
+    // Move before the page asks for the next window of snow. On
+    // a downhill trip the old window can be 25 m above this chair.
+    let at = g.lift.at
+    let gone = g.lift.all[at].gone(g.lift.ride)
+    let (p, _) = g.lift.all[at].place(gone)
+    g.r.p = v3(p.x, p.y - g.lift.all[at].drop(), p.z)
+    g.old = g.r.p
+    g.cam.aspect = 0.0
 }
 
 /// The lift whose waiting line the rider has come to: slowly, and looking up the hill. `LIFTS` when there is none.
@@ -175,6 +190,12 @@ pub fn Game.take_lift(mut g: Game, mut r: Rider, dt: f32) -> bool {
             let c = g.lift.all[g.lift.at].line[g.lift.all[g.lift.at].n - 1]
             let away = (r.p.x - c.x) * (r.p.x - c.x) + (r.p.z - c.z) * (r.p.z - c.z)
             g.lift.off = if away < AWAY_M * AWAY_M && g.lift.off < 60.0 { g.lift.off + dt } else { 0.0 }
+        }
+        // The way down from a gondola can cross another queue.
+        // Never put someone on a second lift just by getting off.
+        if g.lift.coasting {
+            if g.steer == 0.0 && g.hold == 0.0 && g.jump <= 0.0 { return false }
+            g.lift.coasting = false
         }
         if r.tumble > 0.0 || r.air > 0.0 { return false }
         let k = g.waits(r)
@@ -238,8 +259,12 @@ pub fn Game.take_lift(mut g: Game, mut r: Rider, dt: f32) -> bool {
         // Up, and straight on, out of the way of the next ones.
         g.lift.ride = -1.0
         g.lift.off = dt
+        g.lift.coasting = true
         r.p.y = floor_y
-        r.v = v3(way.x, 0.0, way.z).norm().mul(3.5)
+        // Step out of a gondola at walking speed, ready to turn
+        // through a side door. A chair pushes the board straight on.
+        let push: f32 = if g.lift.all[at].seat == CABIN { 1.7 } else { 3.5 }
+        r.v = v3(way.x, 0.0, way.z).norm().mul(push)
         r.safe = 2.0
         r.spin = 0.0
     }
