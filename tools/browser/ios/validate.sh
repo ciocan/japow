@@ -39,9 +39,21 @@ else:
         "rusutsu-pair", "rusutsu-exit", "hirafu-pair", "hirafu-exit"
     ]
     assert labels == [
-        "title", "run", "rusutsu-above", "rusutsu-ride", "rusutsu-chair",
+        "title", "run", "carve-toe", "carve-to-heel", "carve-heel", "carve-to-toe",
+        "rusutsu-above", "rusutsu-ride", "rusutsu-chair",
         "hirafu-above", "hirafu-ride", "hirafu-chair"
     ], labels
+    assert [(e[1], e[3]) for e in events if e[0] == "gap" and 0.20 < e[2] < 0.39] == [
+        ("to-heel", 73), ("to-toe", 136)
+    ]
+    assert [(e[1], e[4]) for e in events if e[0] == "glove" and e[2] < .06 and -.11 < e[3] < .07] == [
+        ("toe", 42), ("heel", 110)
+    ]
+    if mode == "landscape":
+        def poses(rows):
+            return [e for e in rows if e[0] in ("glove", "gap")]
+        first = [json.loads(row) for row in Path("portrait.log").read_text().splitlines() if row]
+        assert poses(first) == poses(events), "The pose changed on rotation"
     assert all((e[2] > e[3]) == (mode == "landscape") for e in frames)
 print(mode, len(frames), "frames OK")
 PY

@@ -129,6 +129,68 @@
     await screen('riding')
     await click('#pause')
     await screen('paused')
+    // Drive the same two edges as carving.mjs while the animation
+    // loop is paused. Use the real input rounding and chase view.
+    {
+      const { PRACTICE, M } = await import('/src/engine/module.ts')
+      const { begin, game, renderer, show, step, input, U } = window.japow
+      const take = input.take
+      begin(PRACTICE, 4242)
+      show('riding')
+      try {
+        await screen('riding')
+        const marks = new Map([
+          [42, 'toe'],
+          [73, 'to-heel'],
+          [110, 'heel'],
+          [136, 'to-toe'],
+        ])
+        for (let t = -154; t <= 136; t++) {
+          input.take = () => ({
+            steer: t < 0 ? 0 : Math.floor(t / 63) % 2 === 0 ? 0.92 : -0.92,
+            hold: 0,
+            flags: 0,
+          })
+          step(1 / 60)
+          if (!marks.has(t)) continue
+          const at = marks.get(t)
+          where = 'carve-' + at
+          const h = game.hud
+          check(!(h.air || h.skid || h.grind || h.tumble) && h.groom > 0.92, 'lost the arc')
+          const b = game.uni
+          const joint = (bone, x, y, z) => [0,4,8].map(row => {
+            const k = U.rider + bone * 12 + row
+            return b[k]*x + b[k+1]*y + b[k+2]*z + b[k+3]
+          })
+          const along = (side) => joint(side>0?8:10, side*.2419,.4842,.1571)
+            .reduce((sum,d,i)=>sum + b[U.rider + 16 * 12 + i*4] * d,0)
+          if (at.startsWith('to-')) {
+            const gap = along(1) - along(-1)
+            check(Math.abs(h.lean) < 0.06 && gap > 0.20 && gap < 0.39, 'knees at edge change')
+            await report('gap', at, gap, t, h.lean)
+          } else {
+            const side = at === 'toe' ? 1 : -1
+            check(h.laid > 0.8 && h.lean * side > 1, 'missed apex')
+            // The outside arm folds by the jacket. The glove on
+            // the other side is down by the board.
+            const p=game.motion()
+            const wrist = s=>joint(s>0?4:6,.532*s,.974,.178)
+            const above=(a,c)=>a.reduce((v,d,k)=>v+(d-c[k])*p[M.nx+k],0)
+            const raised=above(wrist(side),joint(2,0,1.44,-.01))
+            const low=above(wrist(-side),joint(16,0,0,0))
+            check(raised<.06 && low>-.11 && low<.07,'hand position')
+            await report('glove',at,raised,low,t,h.lean)
+          }
+          renderer.freshEye = renderer.freshTrail = true
+          renderer.draw(game, 1 / 60)
+          await frame(where)
+        }
+      } finally {
+        input.take = take
+        show('paused')
+        await screen('paused')
+      }
+    }
     await click('#paused #leave')
     await screen('title')
     await click('#real')
