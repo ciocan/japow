@@ -162,6 +162,52 @@ async (page) => {
     })
     await shot('switch')
     await up(1)
+    for (const fingers of [true, false]) {
+      await start()
+      // Ride to the first big lip in the same game, then let the
+      // browser deliver the stroke and its release in real time.
+      await page.evaluate(() => {
+        const { game: g, renderer: r } = window.japow
+        for (let i = 0; i < 1500; i++) {
+          for (let j = 0; j < 2; j++) {
+            const k = g.build(3)
+            if (k >= 0) r.strip(k, g.stage)
+          }
+          g.frame(1 / 120, Math.max(-1, Math.min(1, g.aim(13, true) * 3.2)), 0, 0, r.aspect, 330, 1)
+          if (g.hud.mode !== 1) throw Error('Stopped before the lip at ' + g.hud.metres)
+          if (g.hud.metres > 131 && g.hud.air > 0.04) {
+            window.samples.length = 0
+            return
+          }
+        }
+        throw Error('Missed practice lip')
+      })
+      await air()
+      if (fingers) {
+        await touch(1, r, y)
+        await touch(1, r, y - 60)
+      } else {
+        await page.keyboard.down('Shift')
+        await page.keyboard.down('ArrowUp')
+      }
+      await page.waitForFunction(() => window.japow.game.hud.air > 0.98, null, { timeout: 3500 })
+      await shot(fingers ? 'japan' : 'keys')
+      if (fingers) await up(1)
+      else {
+        await page.keyboard.up('ArrowUp')
+        await page.keyboard.up('Shift')
+      }
+      await page.waitForFunction(() => document.querySelector('#run-calls')?.textContent.includes('Japan grab'), null, {
+        timeout: 3500,
+      })
+      const bad = await page.evaluate(
+        () =>
+          !window.samples.some((s) => s.flags === 32 && s.air && s.hold === 1) ||
+          window.samples.some((s) => s.flags & 31) ||
+          window.japow.game.hud.skid > 0,
+      )
+      if (bad) problems.push(tag + ' Japan command or landing')
+    }
     await start()
     await page.keyboard.press('Space')
     await air()

@@ -209,6 +209,7 @@ pub struct Game {
     clock: f32          // seconds in this mode
     steer: f32          // -1..1 from the player
     hold: f32           // 1 while a finger or key is down
+    reach: bool         // upward reach in the air in practice
     jump: f32           // seconds a jump request stays live
     flick: f32          // -1 or 1 while a flip is requested
     whirl: f32          // the same for a spin, 1 to the right

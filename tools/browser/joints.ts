@@ -7,6 +7,7 @@ import {
   E,
   FALL,
   FRONT,
+  GRAB,
   JUMP,
   LAB,
   M,
@@ -64,7 +65,7 @@ function skeleton(m: Float32Array) {
 function play(name: string, flag: number, lip = false, seed = 4242, drill?: Flat) {
   const mode = TRAINING + (drill ? RIDING : PRACTICE) + (name === 'wash' ? LAB : RUN)
   start(game, seed, mode)
-  const grasp = ['indy', 'mute', 'stalefish', 'melon'].includes(name)
+  const grasp = ['indy', 'mute', 'stalefish', 'melon', 'japan'].includes(name)
   const moves: number[][] = []
   const trace = ['frame,metres,air,press,front,rear,normal,coiled,rebound,stored,work,grip,skid,spin,roll']
   tape.reset()
@@ -109,6 +110,7 @@ function play(name: string, flag: number, lip = false, seed = 4242, drill?: Flat
           : i === 344 && name !== 'wash' && name !== 'turn'
             ? JUMP | flag
             : 0
+    if (name === 'japan' && hold && h.air > 0.21) fire |= GRAB
     if (drill) [steer, hold, fire] = flatMove(drill, i, hz)
     game.frame(dt, steer, hold, fire, 1.6, 330, 1, drill ? tape.at : undefined)
     if (drill) moves.push([game.e.jp_record_steer(tape.at), hold, fire, game.e.jp_record_dt(tape.at)])
@@ -147,6 +149,11 @@ function play(name: string, flag: number, lip = false, seed = 4242, drill?: Flat
         else marks.tail ??= i
       }
       if (marks.begin && !hold && !now.air) marks.release ??= i
+    }
+    if (name === 'japan' && m[M.grip_kind] === 5 && now.air > 0) {
+      if (m[M.grab] > 0.48) marks.reach ??= i
+      if (m[M.held] > 0) marks.touch ??= i
+      if (marks.touch && !hold) marks.open ??= i
     }
     if (grasp && m[M.held] > 0.18) marks.grip ??= i
     if (now.air > 0 && (!lip || i >= 1200)) {
@@ -228,6 +235,7 @@ play('spin', SPIN_LEFT)
 play('grab', 0)
 play('indy', 0, true)
 play('mute', SPIN_LEFT, true)
+play('japan', 0, true)
 play('stalefish', SPIN_RIGHT, true)
 play('melon', 0, true)
 play('short', BACK)

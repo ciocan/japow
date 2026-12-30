@@ -65,6 +65,10 @@ The estimate assigns 6% to the board and boots, 20% to the pelvis, 28% to the tr
 
 In practice the wrist has to reach the fitted grip within 4 mm. Both hand axes have to be within about 0.03 radians of the grip. The fingers can then curl under the edge with the thumb on top. Count only those steps in `held`. The usual 0.18 seconds still earns the grab. Holding too long can spoil a landing even if the glove missed the deck. Check the proxy against all the vertices of each glove at 240 Hz and inspect the four actual holds separately from the short attempt.
 
+For a Japan grab, start a fresh touch on the right in the air. Slide up 38 pixels and keep holding. On a keyboard hold Shift and press Up in the air. The front hand goes around the front knee to the toe edge between the bindings. The legs fold back. Compare the [Snowboarder description](https://www.snowboarder.com/snowboarders/how-to-do-a-japan-grab-on-a-snowboard), [TransWorld grab directory](https://www.youtube.com/watch?v=jH76540wSqU) and [Board Archive lesson](https://www.youtube.com/watch?v=CzDjM7h_Fwo). This is one grab. It does not describe how people ride in Japan.
+
+A change of grab starts a new clock. Time stops on release or when the rider starts to open a Japan a quarter second before the expected landing. Holding through the landing still risks a skid. Check the elbow outside the knee, wrist inside the front foot and fingers under the edge. On the way out check the sleeve and fingertips against the shin. The length of the swipe sets no extra rotation.
+
 ## From pressure to the drawn turn
 
 Drive the board and its mark from the same ankle roll. Yaw already includes drift. Under the rider the hips move toward the centre of pressure and the outside part of each end bends with the moment about the nearer binding. In the air the legs draw up with the tuck. The trace shows this in `fore`, `flex_nose`, `flex_tail` and `fold`.

@@ -8,6 +8,9 @@ const PITCH_I: f32 = 0.240
 const YAW_GAIN: f32 = 0.52
 const PITCH_GAIN: f32 = 0.78
 
+// Leave a quarter second to unfold before the predicted landing.
+const OPEN_JAPAN: f32 = 0.25
+
 @derive(Copy, Default)
 @repr(C)
 pub struct Flight {
@@ -86,7 +89,7 @@ pub fn Flight.launch(mut f: Flight, mut r: Rider, duration: f32) {
 // With no external torque each axis keeps its angular momentum. Drawing
 // the limbs in changes inertia and angular speed. The legs can twist the
 // board under the shoulders without rotating the whole rider.
-pub fn Flight.turn_body(mut f: Flight, mut r: Rider, want: f32, held: bool, dt: f32) {
+pub fn Flight.turn_body(mut f: Flight, mut r: Rider, want: f32, held: bool, dt: f32, reach: bool = false) {
     let phase = sat((r.air - 0.5*dt) / max(STEP,f.length))
     let gather = 0.5 - 0.5*cos(TAU*phase)
     let intent = if f.pitch != 0.0 || f.yaw != 0.0 { 1.0 } else { 0.35 }
@@ -103,9 +106,25 @@ pub fn Flight.turn_body(mut f: Flight, mut r: Rider, want: f32, held: bool, dt: 
     r.spin += r.spin_v*dt + r.shift-previous
     r.flip += r.flip_v*dt
     let grabbing = held && r.air > 0.12 && abs(r.flip_to-r.flip)<0.40
-    if grabbing && r.grab < 0.12 { r.grab_kind = pick_grab(r) }
+    // An upward stroke starts as a hold. Let the first hand come off
+    // the edge before reaching round the front knee with the other.
+    let change = grabbing && reach && r.grab_kind != 5 && r.grab >= 0.12
+    if grabbing && r.grab < 0.12 {
+        let kind: u32 = if reach { 5 } else { pick_grab(r) }
+        if kind != r.grab_kind { r.held = 0.0 }
+        r.grab_kind = kind
+    }
+    if change { grabbing = false }
     r.pivot(false,dt)
-    r.grab += ((if grabbing { 1.0 } else { 0.0 })-r.grab)*ease(11.0,dt)
+    if r.grab_kind == 5 {
+        // The elbow needs time to go round the knee in both directions.
+        // Extend before the board touches down. An arm still reaching
+        // at contact costs balance even though the hand is clear.
+        let aim: f32 = if grabbing { max(0.40,ramp(0.02,OPEN_JAPAN,r.eta)) } else { 0.0 }
+        r.grab += clamp((aim-r.grab)*ease(19.0,dt),-5.0*dt,4.0*dt)
+    } else {
+        r.grab += ((if grabbing { 1.0 } else { 0.0 })-r.grab)*ease(if change { 21.0 } else { 11.0 },dt)
+    }
 }
 
 pub fn Game.free_flight(mut g: Game, mut r: Rider, dt: f32) {
@@ -124,5 +143,5 @@ pub fn Game.free_flight(mut g: Game, mut r: Rider, dt: f32) {
     g.fresh = 0.0
     r.air += dt
     r.off += dt
-    g.flight.turn_body(mut r,g.steer,g.hold==1.0,dt)
+    g.flight.turn_body(mut r,g.steer,g.hold==1.0,dt,g.reach)
 }

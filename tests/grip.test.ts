@@ -5,10 +5,12 @@ import {
   BACK,
   E,
   FRONT,
+  GRAB,
   JUMP,
   M,
   PRACTICE,
   RIDER_FLOATS,
+  RIDING,
   RUN,
   SPIN_LEFT,
   SPIN_RIGHT,
@@ -179,25 +181,101 @@ test('the gauntlet stays inside the sleeve when the wrist bends', () => {
   }
 })
 
+// The cuff follows two bones. Check the finished sleeve and glove against
+// the two capsules under the front trouser leg, including on the way out.
+const sleeve: number[] = []
+for (let i = 0; i < skin.verts * RIDER_FLOATS; i += RIDER_FLOATS) {
+  const bone = skin.v[i + 10]
+  if (bone === 14 || bone === 3 || bone === 4) sleeve.push(i)
+}
+function frontRoom() {
+  const u = game.uni,
+    v = skin.v
+  function joint(bone: number, x: number, y: number, z: number) {
+    const n = U.rider + 12 * bone
+    return [0, 4, 8].map((k) => x * u[n + k] + y * u[n + k + 1] + z * u[n + k + 2] + u[n + k + 3])
+  }
+  const knee = joint(8, 0.2419, 0.4842, 0.1571),
+    hip = joint(7, 0.09, 0.843, 0),
+    ankle = joint(8, 0.26, 0.133, -0.02)
+  const elbow = joint(4, 0.401, 1.131, 0.015),
+    wrist = joint(14, 0.532, 0.974, 0.178)
+  function square(x: number, y: number, z: number, to: number[]) {
+    const dx = to[0] - knee[0],
+      dy = to[1] - knee[1],
+      dz = to[2] - knee[2]
+    x -= knee[0]
+    y -= knee[1]
+    z -= knee[2]
+    const d = clamp((x * dx + y * dy + z * dz) / (dx * dx + dy * dy + dz * dz), 0, 1)
+    return (x - d * dx) ** 2 + (y - d * dy) ** 2 + (z - d * dz) ** 2
+  }
+  let near = 2
+  for (const i of sleeve) {
+    let x = 0,
+      y = 0,
+      z = 0
+    for (let l = 0; l < 3; l++) {
+      const f = l === 2 ? 1 - v[i + 13] - v[i + 14] : v[i + 13 + l]
+      if (!f) continue
+      const n = U.rider + 12 * v[i + 10 + l]
+      x += (v[i] * u[n] + v[i + 1] * u[n + 1] + v[i + 2] * u[n + 2] + u[n + 3]) * f
+      y += (v[i] * u[n + 4] + v[i + 1] * u[n + 5] + v[i + 2] * u[n + 6] + u[n + 7]) * f
+      z += (v[i] * u[n + 8] + v[i + 1] * u[n + 9] + v[i + 2] * u[n + 10] + u[n + 11]) * f
+    }
+    near = Math.min(near, square(x, y, z, ankle), square(x, y, z, hip))
+  }
+  // In the board frame the front elbow passes outside the knee and the wrist comes back inside it.
+  const along = (p: number[]) =>
+    [0, 1, 2].reduce((d, axis) => d + (p[axis] - knee[axis]) * u[U.rider + 12 * 16 + axis * 4], 0)
+  return { space: Math.sqrt(near), around: along(elbow), inside: along(ankle) - along(wrist) }
+}
+
 // The trial ride has to earn the grab through contact. A hold without
 // a reach can still make a landing awkward.
-function reach(turn: number, hand: number, side: number, half = false, from = 0, release = 1.1, tiny = false) {
-  start(game, 4242, TRAINING + RUN + PRACTICE)
+function reach(
+  turn: number,
+  hand: number,
+  side: number,
+  half = false,
+  from = 0,
+  release = 1.1,
+  tiny = false,
+  upward = Infinity,
+  hz = 240,
+) {
+  const swipe = Number.isFinite(upward)
+  start(game, 4242, TRAINING + RUN + (swipe ? RIDING : PRACTICE))
+  tape.reset()
   let kind = 0,
     held = 0
   const frames = []
-  for (let i = 0; i < 3300; i++) {
+  for (let i = 0; i < 14 * hz; i++) {
     const h = game.hud,
-      alt = !tiny && i < 2400
-    const flag = (i === 688 && (half || tiny) ? JUMP + (half ? SPIN_LEFT : 0) : 0) | (i === 2406 && !tiny ? turn : 0)
+      alt = !tiny && i < hz * 10
+    const flag =
+      (i === Math.round((688 * hz) / 240) && (half || tiny) ? JUMP + (half ? SPIN_LEFT : 0) : 0) |
+      (i === Math.round((2406 * hz) / 240) && !tiny ? turn : 0)
     const hold = !alt && h.air > from && h.air < release ? 1 : 0
     game.build(3)
     game.build(3)
-    game.frame(1 / 240, !tiny && h.air === 0 ? clamp(game.aim(13, true) * 3.2) : 0, hold, flag, 1.6, 330, 1)
-    if (i > 300 && !alt && game.hud.air > 0) {
+    game.frame(
+      1 / hz,
+      !tiny && h.air === 0 ? clamp(game.aim(13, true) * 3.2) : 0,
+      hold,
+      flag | (h.air > upward && hold ? GRAB : 0),
+      1.6,
+      330,
+      1,
+      swipe ? tape.at : undefined,
+    )
+    if (i > 1.25 * hz && !alt && game.hud.air > 0) {
       const p = grip(hand, side)
-      const now = game.motion()[M.held]
-      frames.push({ paid: now > held, ...p })
+      const m = game.motion(),
+        now = m[M.held],
+        name = m[M.grip_kind]
+      const arm = name === 5 ? frontRoom() : { space: Infinity, around: 0, inside: 0 }
+      frames.push({ paid: now > held, name, ...arm, ...p })
       held = now
     } else if (frames.length) {
       for (const [code, , b] of game.events) if (code === E.trick) kind = ((b % 10) + 10) % 10
@@ -234,3 +312,49 @@ for (const [name, flick, hand, side, expected] of cases) {
     }
   })
 }
+for (const spin of [0, SPIN_LEFT, SPIN_RIGHT])
+  test('an upward reach holds a Japan around the front knee with spin ' + spin, () => {
+    const { kind, frames } = reach(spin, 0, 1, false, 0.15, 1.1, false, 0.21)
+    expect(kind).toBe(5)
+    const holding = frames.filter((f) => f.paid)
+    expect(holding.length / 240).toBeGreaterThan(0.18)
+    // The calf is 95 mm in radius. The wrist should hook inward around it.
+    expect(Math.min(...frames.map((f) => f.space))).toBeGreaterThan(0.095)
+    expect(Math.min(...holding.map((f) => f.around))).toBeGreaterThan(0.16)
+    expect(Math.min(...holding.map((f) => f.inside))).toBeGreaterThan(0.07)
+    expect(game.hud.skid).toBe(0)
+    expect(tape.moves).toBeNull()
+    expect(holding.every((f) => f.name === 5 && f.gap < 0.008 && f.above && f.below)).toBe(true)
+    expect(Math.max(...frames.map((f) => f.overlap))).toBeLessThan(0.004)
+    expect(frames.at(-1)?.gap ?? 0).toBeGreaterThan(0.09)
+  })
+
+test('a late change of hands cannot count time spent holding an Indy as a Japan', () => {
+  const { kind, frames } = reach(0, 0, 1, false, 0.15, 1.1, false, 0.89)
+  expect(frames.filter((f) => f.paid && f.name === 1).length / 240).toBeGreaterThan(0.18)
+  expect(frames.some((f) => f.name === 5)).toBe(true)
+  expect(kind).toBe(0)
+})
+
+test('a hold through touchdown lets go of the edge but costs balance even on a short jump', () => {
+  for (const short of [true, false]) {
+    const { kind, frames } = reach(0, 0, 1, false, 0, 2, short, 0.035)
+    expect(kind).toBe(short ? 0 : 5)
+    expect(game.hud.skid).toBeGreaterThan(0)
+    expect(frames.at(-1)?.gap ?? 0).toBeGreaterThan(0.09)
+  }
+})
+
+test('a command to let go ends a Japan even if a frame spans several steps', () => {
+  for (const hz of [30, 60, 120]) {
+    for (const [from, swipe, until] of [
+      [0.14, 0.2, 1.1],
+      [0.57, 0.71, 1.4],
+    ]) {
+      const { kind, frames } = reach(0, 0, 1, false, from, until, false, swipe, hz)
+      expect(kind).toBe(5)
+      expect(frames.every((f) => !f.paid || (f.above && f.below && f.gap < 0.008))).toBe(true)
+      expect(game.hud.skid).toBe(0)
+    }
+  }
+})

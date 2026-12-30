@@ -230,6 +230,8 @@ priv fn Game.posture(g: Game) -> Pose {
     let back_flip: f32 = if r.flip_to > 0.0 { flips } else { 0.0 }
     let front_flip: f32 = if r.flip_to < 0.0 { flips } else { 0.0 }
     let grab = r.grab * loft
+    // On a Japan, fold both legs back and go round the front knee.
+    let japan = if g.training && r.grab_kind == 5 { ramp(0.25,0.95,grab) } else { 0.0 }
     let heel_grab = r.grab_kind == 3 || r.grab_kind == 4
     let reach = if r.grab_kind == 1 || r.grab_kind == 3 { -1.0 } else { 1.0 }
     let rail = sat(r.grind * 6.0)
@@ -261,6 +263,10 @@ priv fn Game.posture(g: Game) -> Pose {
     // In duck stance the hips and shoulders stay near the line of the board, a little open to the nose.
     let ahead = 0.24 * open - 0.12 * r.lean - 0.16 * y.hips
     let pelvis = twist(frame_y(spine, m.z), ahead + 0.35 * y.wind)
+    if japan > 0.0 {
+        hips = hips.mix(b.o.add(m.apply(v3(0.095,0.37,-0.175))),japan)
+        pelvis = pelvis.blend(twist(frame_y(m.y.madd(m.z,0.43),m.z),0.50),japan)
+    }
     if l.k > 0.001 {
         let down = if l.toe { g.off_snow(l, l.at.add(l.dir(0.66, 0.0, -0.05)), 0.268) } else { g.off_snow(l, l.at.add(l.dir(0.60, 0.0, -0.07)), 0.285) }
         let seat = if l.toe {
@@ -298,6 +304,7 @@ priv fn Game.posture(g: Game) -> Pose {
         // Knees go out over the toes. On the toe edge the back one drives in toward the front.
         let rear = sgn != lead
         let out = 0.46 - (if rear { 0.42 * toe * deep } else { 0.10 * toe * deep }) + 0.10 * heel - 0.20 * grab
+        if i == 0 { out = mix(out,0.014,japan) }
         knee[i] = joint(hip[i], ankle[i], THIGH, SHIN, m.z.madd(m.x, sgn * out).madd(m.y, 0.12))
     }
 
@@ -318,6 +325,9 @@ priv fn Game.posture(g: Game) -> Pose {
         + 0.05 * shake
     if grab > 0.0 { turn = mix(turn, reach * (if heel_grab { 0.32 } else { -0.66 }), grab) }
     let chest = twist(frame_y(chest_up, m.z), turn)
+    if japan > 0.0 {
+        chest = chest.blend(twist(frame_y(m.y.madd(m.x,1.20).madd(m.z,1.07),m.z),-0.25),japan)
+    }
     if l.k > 0.001 {
         let laid = if l.toe {
             twist(frame_y(l.dir(0.74, 0.40, 0.44), l.up.mul(-1.0)), 0.40 * l.lead)
@@ -420,7 +430,11 @@ priv fn Game.posture(g: Game) -> Pose {
                 // The free arm swings up and out against it.
                 shoulder.madd(chest.x, sgn * 0.34).madd(chest.y, 0.26).madd(chest.z, -0.10)
             }
-            rest = rest.mix(way, grab)
+            if own && g.training && r.grab_kind == 5 {
+                let arc = ramp(0.12,0.50,grab)*ramp(0.93,0.54,grab)
+                let close = mix(grab,1.0,ramp(0.82,0.95,grab))
+                rest = rest.mix(way,close).madd(m.x,0.12*arc).madd(m.z,0.13*arc)
+            } else { rest = rest.mix(way,grab) }
         }
         p.wrist[i] = rest
     }
@@ -466,6 +480,18 @@ priv fn Game.arms(g: Game, mut p: Pose) {
                 // The arm spring can still pull through the base on release. Unhook the fingers before lifting.
                 let side: f32 = if at.z < 0.0 { -1.0 } else { 1.0 }
                 let w = p.m.of(p.wrist[i].sub(p.o))
+                if g.training && r.grab_kind == 5 {
+                    let around = ramp(0.94,0.40,r.grab)
+                    let separate = if g.hold == 1.0 { ramp(0.018,0.34,r.grab) } else { ramp(0.001,0.02,r.grab) }
+                    let room = separate * ramp(1.29,0.53,w.y)
+                    w.x = mix(w.x,max(w.x,at.x + 0.27*around),room)
+                    w.z = mix(w.z,max(w.z,at.z + 0.29*around),room)
+                    if g.hold != 1.0 {
+                        let high = at.y + 0.51*ramp(0.72,0.09,r.grab)
+                        w.y = mix(w.y,max(w.y,high),separate)
+                    }
+                    p.wrist[i] = p.o.add(p.m.apply(w))
+                }
                 let open = 1.0 - ramp(0.74, 0.97, r.grab)
                 let clear = ramp(0.26, 0.60, r.grab)
                 let rise = max(0.0, at.y + 0.120 * ramp(0.91, 0.54, r.grab) - w.y)
@@ -481,6 +507,9 @@ priv fn Game.arms(g: Game, mut p: Pose) {
         if far > most { p.wrist[i] = shoulder.madd(arm, most / far) } else if far < 0.16 { p.wrist[i] = shoulder.madd(arm.norm(), 0.16) }
         // Elbows hang down, out and a little back. One raised behind the back points up.
         let pole = p.chest.x.mul(sgn * 0.75).madd(p.chest.z, -0.55).madd(p.chest.y, -0.55)
+        if g.training && r.grab_kind == 5 && i == 0 {
+            pole = pole.mix(p.m.x.mul(1.25).madd(p.m.y,0.06).add(p.m.z),ramp(0.01,0.44,r.grab))
+        }
         if l.k > 0.001 && (sgn == l.lead) == l.toe { pole = pole.mix(l.dir(-0.2, 1.0, 0.2), l.k) }
         if l.k > 0.001 && (sgn == l.lead) != l.toe { pole = pole.mix(l.dir(-0.3, 0.6, -0.5), l.k) }
         p.elbow[i] = joint(shoulder, p.wrist[i], UPPER_ARM, FOREARM, pole)
@@ -548,6 +577,7 @@ priv fn Game.meant(g: Game) -> Pose {
         // A hand that holds the board or leans on the snow stays where it is.
         let own = if g.r.grab > 0.0 { let (o, _) = grip_at(g.r.grab_kind, i); o } else { false }
         let firm = max(if own { ramp(0.55, 0.95, g.r.grab) } else { 0.0 }, if (sgn == l.lead) != l.toe { ramp(0.6, 1.0, l.k) } else { 0.0 })
+        if own && g.training && g.r.grab_kind == 5 { firm = ramp(0.04,0.57,g.r.grab) }
         p.wrist[i] = g.r.p.add(g.body.hand[i]).mix(p.wrist[i], firm)
     }
     g.arms(mut p)
@@ -616,6 +646,10 @@ pub fn Game.settle(mut g: Game, dt: f32) {
         4 => { aim = v3(0.42, 0.72, 0.06) }
         _ => { aim = v3(0.38, 0.62, -0.12) }
     }
+    if g.training && r.grab_kind == 5 {
+        aim = v3(-0.91,0.78,-0.19)
+        style = ramp(0.77,0.99,r.grab) * ramp(0.01,0.21,r.eta)
+    }
     let bend = ease(9.0, dt)
     y.poke += (aim.x * style - y.poke) * bend
     y.roll += (aim.y * style - y.roll) * bend
@@ -658,10 +692,11 @@ pub fn Game.settle(mut g: Game, dt: f32) {
     let c = g.body.clear
     g.clear_legs(mut now,mut c,dt)
     g.body.clear = c
-    if g.training && r.air > 0.0 && r.grab > 0.60 && r.tumble <= 0.0 {
+    if g.training && g.hold == 1.0 && r.air > 0.0 && r.grab > 0.60 && r.tumble <= 0.0 {
         // Use the same wrist and shoulder as the hand the player sees.
         g.balance_pose(mut now)
-        if now.holds(r.grab_kind) { g.r.held += dt }
+        let closing = r.grab_kind != 5 || r.eta >= OPEN_JAPAN
+        if closing && now.holds(r.grab_kind) { g.r.held += dt }
     }
     g.body.ready = 1
 }

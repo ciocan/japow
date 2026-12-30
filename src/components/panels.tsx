@@ -105,6 +105,7 @@ const PRACTICE_KEYS = [
   ['Flick across', 'J, L', 'Spin'],
   ['Flick up, down', 'I, K', 'Flip'],
   ['Hold right thumb', 'Shift', 'Grab'],
+  ['Swipe up in air', 'Shift then Up', 'Japan grab'],
   ['Left thumb up, down', 'Up, down', 'Press'],
 ]
 
@@ -112,7 +113,7 @@ function PracticeKeys() {
   return (
     <dl
       id="guide"
-      className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1 text-[17px] font-black text-white ink-[4.5px] short:text-[16px]"
+      className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1 text-[17px] font-black text-white ink-[4.5px] short:gap-y-0.5 short:text-[16px]"
     >
       {PRACTICE_KEYS.map(([touch, keys, does]) => (
         <Fragment key={does}>

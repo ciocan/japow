@@ -60,6 +60,7 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
     g.clock = 0.0
     g.steer = 0.0
     g.hold = 0.0
+    g.reach = false
     g.jump = 0.0
     g.flick = 0.0
     g.whirl = 0.0
@@ -290,6 +291,7 @@ priv fn Game.advance(mut g: Game, mut px: [f32], dt: f32, steer: f32, hold: f32,
     g.clock += time
     // The greybox has no presses, and only the run has the air.
     g.hold = if g.lab() && (!g.run() || (!g.training && hold > 1.5)) { 0.0 } else { hold }
+    g.reach = g.training && g.run() && g.r.air > 0.0 && g.hold == 1.0 && (flags & GRAB) != 0
     g.steer = if g.live() { clamp(steer, -1.0, 1.0) } else if g.mode == TITLE { g.autopilot() } else { 0.0 }
     // A flick can come a moment before the board is off the snow, so it waits.
     g.fresh = max(g.fresh - time, 0.0)
