@@ -86,6 +86,7 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
     g.spray = 0.0
     g.cut = SnowCut.default()
     g.fan = 0.0
+    g.plough = 0.0
     g.crumbs = 0.0
     g.dust = 0.0
     g.combo = 0.0

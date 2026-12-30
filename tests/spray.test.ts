@@ -103,3 +103,56 @@ test('redrawing a pause holds the spray and the cut, and a new start clears both
   fresh.frame(0, 0, 0, 0, 1.6, 330, 1)
   expect(g.trail.every((d, i) => d === fresh.trail[i])).toBe(true)
 })
+
+for (const hz of [30, 60, 120])
+  test(`a submerged nose splits the powder at ${hz} Hz`, () => {
+    start(g, 4242, PRACTICE)
+    let deep = 0
+    let sheets = 0
+    let last = new Set<number>()
+    for (let i = 0; i < 14 * hz; i++) {
+      g.prepare()
+      const steer = i ? clamp(g.aim(g.hud.speed * 0.75, false) * 2.6, -0.6, 0.6) : 0
+      g.frame(1 / hz, steer, 0, 0, 1.6, 330, 1)
+      const m = g.motion(),
+        head = g.hud,
+        u = g.uni,
+        px = g.puffs
+      const down = m[M.normal] > 20 && head.sink > 0.44 && m[M.terrain] - m[M.y] > 0.5 && m[M.speed] > 10
+      let left = false,
+        right = false
+      const c = Math.cos(m[M.heading]),
+        s = Math.sin(m[M.heading])
+      const seen = new Set<number>()
+      for (let j = 0; j < g.draws[D.puffs] * 12; j += 12) {
+        if (px[j + 6] !== 5) continue
+        const id = px[j + 5]
+        seen.add(id)
+        if (px[j + 4] < 0.16 && px[j + 7] > 0.1) {
+          const x = px[j] + u[U.org] - m[M.x],
+            z = px[j + 2] + u[U.org + 2] - m[M.z]
+          if (x * x + z * z < 3.24) {
+            if (x * c + z * s > 0) right = true
+            else left = true
+          }
+        }
+        // A new sheet ages by one step before it reaches the picture.
+        // One that has just come into view can be older.
+        if (last.has(id) || px[j + 4] > 1 / hz / 0.31 + 0.0001) continue
+        sheets++
+        expect(m[M.firm]).toBeLessThan(0.64)
+        expect(head.sink).toBeGreaterThan(0.18)
+        expect(head.air + head.tumble).toBe(0)
+        expect(px[j + 7]).toBeGreaterThan(0)
+        expect(px[j + 7]).toBeLessThanOrEqual(1)
+      }
+      if (down) {
+        deep++
+        expect(left && right).toBe(true)
+      }
+      last = seen
+    }
+    expect(deep / hz).toBeGreaterThan(0.2)
+    expect(sheets).toBeGreaterThan(220)
+    expect(sheets).toBeLessThan(360)
+  })

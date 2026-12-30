@@ -181,7 +181,7 @@ pub struct Puff {
     grow: f32
     seed: f32
     density: f32    // fraction of a full cloud
-    kind: f32       // 0 mist, 1 grain, 2 spark, 3 sheet off the edge, 4 burst
+    kind: f32       // 0 mist, 1 grain, 2 spark, 3 sheet off the edge, 4 burst, 5 powder off the nose
 }
 
 @derive(Copy, Default)
@@ -286,6 +286,7 @@ pub struct Game {
     zone: i32
     spray: f32
     fan: f32
+    plough: f32       // fraction of the next sheet of displaced powder
     crumbs: f32
     dust: f32           // snow on the lens, 0..1
     combo: f32          // tricks strung together

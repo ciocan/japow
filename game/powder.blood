@@ -98,6 +98,46 @@ priv fn SnowCut.out(c: SnowCut, t: f32) -> V3 {
     if t < share { c.across } else { c.across.mul(-1.0) }
 }
 
+// A submerged board splits the powder at the surface. Both halves
+// follow the actual slope. An edge sends more of the snow to one side.
+priv fn Game.split_snow(mut g: Game, dt: f32, run: f32) {
+    let c = g.cut
+    let deep = ramp(0.18, 0.53, g.r.sink) * ramp(0.64, 0.04, g.r.groom)
+    let push = deep * ramp(0.45, 2.4, c.weight) * ramp(3.0, 13.0, run)
+    if push <= 0.001 { return }
+    // A pair about every 20 cm under full load. Use hashes of the
+    // drawing slots so no other event loses its random draw.
+    let rate = min(126.0, run * (2.8 + 2.4*push))
+    g.plough += dt*rate
+    while g.plough >= 1.0 {
+        g.plough -= 1.0
+        let k = (g.nputs % 16777216).to_i32()
+        let offset = 0.27 + 0.24*at(k,0,61) - run*g.plough/rate
+        let base = c.at.madd(c.path, offset)
+        let bias = clamp(-0.74*c.roll + 0.06*c.slip, -0.75, 0.75)
+        for j in 0i32..2 {
+            let sign: f32 = if j == 0 { -1.0 } else { 1.0 }
+            let side = c.across.mul(sign)
+            let a = at(k,j,62)
+            let b = at(k,j,63)
+            let h = at(k,j,64)
+            let p = base.madd(side,0.16 + 0.19*a)
+            p.y = g.ground.height(g.seed, p.x, p.z) + 0.028
+            let drive = push * (0.78 + 0.29*sign*bias)
+            let kick = min(run, 22.0) * (0.20 + 0.24*drive)
+            let v = c.path.mul(run * (0.61 + 0.27*a))
+                .madd(side, kick * (0.74 + 0.65*b))
+                .madd(c.up, kick * (0.30 + 0.50*h))
+            g.add_puff(Puff { p, v, age: 0.0, life: 0.31+0.19*h, size: 0.092+0.114*push, grow: 0.79+0.83*drive,
+                seed: at(k,j,65), kind: 5.0, density: drive })
+            if push < 0.28 { continue }
+            let lift = v.madd(side, kick*(0.62*h-0.18)).madd(c.up, kick*(0.45*b-0.12))
+            g.add_puff(Puff { p, v: lift, age: 0.0, life: 0.29+0.22*a, size: 0.013+0.026*b, grow: -0.022,
+                seed: at(k,j,66), kind: 1.0, density: drive })
+        }
+    }
+}
+
 /// Snow thrown by the board this step. Three things leave an edge that is cutting: a fan of snow that stands off the
 /// board and rides along with it, grains that fly out of the fan, and smoke that hangs where the board has been.
 pub fn Game.throw_snow(mut g: Game, dt: f32) {
@@ -128,6 +168,8 @@ pub fn Game.throw_snow(mut g: Game, dt: f32) {
     let f = cut.path
     let run = max(r.v.dot(f),0.0)
     let base = cut.at.madd(UP, r.sink*0.85 + 0.012).madd(f,cut.centre)
+
+    if g.others.busy == 0 && r.sink > 0.18 { g.split_snow(dt,run) }
 
     // The fan. Most of it comes off behind the front foot, where the board is deepest.
     g.fan += dt * flow * (bite * mix(70.0, 88.0, soft) + 7.0 * soft) * burst

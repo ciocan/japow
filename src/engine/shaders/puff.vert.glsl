@@ -2,6 +2,7 @@ layout(location = 0) in vec4 iAt;     // position, radius
 layout(location = 1) in vec4 iHow;    // age 0..1, seed, kind, density
 layout(location = 2) in vec3 iPast;   // how it moves past the lens, metres a second
 uniform vec4 uRider;
+uniform vec4 uShade[6];
 uniform sampler2DShadow uShadow;
 uniform sampler2DShadow uBody;
 uniform vec4 uSelf[3];
@@ -39,16 +40,25 @@ void main() {
   vI = vec4(iHow.xyz, grain ? clamp(2.8 * size / big, 0.12, 1.0) : 1.0);
   // Thin the snow between the rider and the lens. Fade the whole clump
   // so there is no hard outline around the rider.
-  if (!grain && !spark) {
+  if (!spark) {
     vec3 axis = uRider.xyz + vec3(0.0, 0.65, 0.0) - eye.xyz;
     vec3 puff = iAt.xyz - eye.xyz;
     float along = clamp(dot(puff, axis) / max(0.01, dot(axis, axis)), 0.0, 1.0);
     float gap = length(puff - along * axis);
+    vec3 chest = uShade[1].xyz - eye.xyz;
+    vec3 over = puff - chest * clamp(dot(puff, chest) / max(0.01, dot(chest, chest)), 0.0, 1.0);
+    gap = min(gap, length(over));
     // The thin sheet still leaving the edge belongs in front of a
     // boot. Only the older plume can fill the space up to the lens.
-    float pastEdge = fan && kind < 3.5 ? mix(0.64, 1.0, smoothstep(0.06, 0.21, iHow.x)) : 1.0;
+    float pastEdge = fan && kind < 3.5 ? mix(0.92, 1.0, smoothstep(0.06, 0.21, iHow.x)) : 1.0;
     float cover = 1.0 - smoothstep(0.65, 1.24 + size * 0.86, gap);
-    vI.w = 1.0 - pastEdge * cover * 0.995;
+    if (kind > 4.5) {
+      // The leading spray skims across the tops of the boots.
+      float fresh = 1.0 - smoothstep(0.06, 0.27, iHow.x);
+      cover = mix(cover, 1.0 - smoothstep(0.48, 0.90 + size * 0.43, gap), fresh);
+    }
+    if (grain) vI.w *= 0.045 + 0.955 * smoothstep(0.54, 0.92, gap);
+    else vI.w = 1.0 - pastEdge * cover * 0.995;
   }
   // Stretching the sheet during one exposure spreads the same
   // grains over a larger patch. The longest streaks look the thinnest.
