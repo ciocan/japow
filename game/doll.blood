@@ -85,6 +85,9 @@ priv fn points_of(p: Pose) -> [V3; 15] {
 pub fn Game.go_limp(mut g: Game, was: V3, how: u32) {
     let r = g.r
     let p = g.figure()
+    // The last balancing shift happens after the joint springs.
+    // Start the fall from the hips the player actually saw.
+    if g.training && r.grind > 0.0 { g.body.held.hips = p.m.of(p.hips.sub(p.o)) }
     let at = points_of(p)
     let path = v3(sin(r.dir), 0.0, -cos(r.dir))
     let side = path.cross(r.up)
@@ -166,6 +169,15 @@ priv fn untwist(mut y: Body, a: u64, b: u64, most: f32) {
     }
 }
 
+priv fn fallen_board(d: [V3; 15], setup: Setup) -> (V3, M3) {
+    let feet = d[ANK_A].mix(d[ANK_B], 0.5)
+    let nose = d[ANK_A].sub(d[ANK_B]).norm()
+    let toe = d[TOES].sub(feet)
+    toe = toe.madd(nose, -toe.dot(nose)).norm()
+    let m = M3 { x: nose, y: toe.cross(nose), z: toe }
+    (feet.madd(m.x, -setup.mid()).madd(m.y, -ANKLE.y).madd(m.z, -ANKLE.z), m)
+}
+
 /// Advance a fall.
 pub fn Game.tumble_on(mut g: Game, dt: f32) {
     let r = g.r
@@ -238,6 +250,16 @@ pub fn Game.tumble_on(mut g: Game, dt: f32) {
             y.was[i] = v3(y.was[i].x + v.x * hold, y.was[i].y + min(v.y, 0.0) * 0.30, y.was[i].z + v.z * hold)
         }
         for c in 0..4u32 { g.rest_corner(mut y, if c < 2 { 0.66 } else { -0.66 }, if c % 2 == 0 { 0.125 } else { -0.125 }) }
+        if g.training && r.jib > 0 {
+            // A corner still on the steel can lift the whole body.
+            // Move the previous points too so no speed comes from it.
+            let (o, m) = fallen_board(y.doll, r.setup)
+            let push = r.off_steel(o, m).mul(0.6)
+            for i in 0..POINTS {
+                y.doll[i] = y.doll[i].add(push)
+                y.was[i] = y.was[i].add(push)
+            }
+        }
     }
     g.body = y
     // Snow flies from whatever hits the ground hard.
@@ -262,12 +284,8 @@ pub fn Game.flop(g: Game, mut p: Pose) {
     // The waist is so close to the hips that it wobbles, so the shoulders steady it.
     let pelvis = frame_x(d[WAIST].sub(seat).madd(top.sub(seat), 0.35), d[HIP_A].sub(d[HIP_B]))
     let chest = frame_x(top.sub(d[WAIST]), d[SHO_A].sub(d[SHO_B]))
-    let feet = d[ANK_A].mix(d[ANK_B], 0.5)
-    let nose = d[ANK_A].sub(d[ANK_B]).norm()
-    let toe = d[TOES].sub(feet)
-    toe = toe.madd(nose, -toe.dot(nose)).norm()
-    let m = M3 { x: nose, y: toe.cross(nose), z: toe }
-    p.o = p.o.mix(feet.madd(m.x, -g.r.setup.mid()).madd(m.y, -ANKLE.y).madd(m.z, -ANKLE.z), t)
+    let (o, m) = fallen_board(d, g.r.setup)
+    p.o = p.o.mix(o, t)
     // Rise from the last pose. Turning from the same fallen board
     // every step can reverse a half turn as the rider changes edge.
     if g.training && g.r.tumble <= 0.0 { return }

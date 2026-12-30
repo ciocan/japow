@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test'
 import { POWDER_BOARD } from '../src/engine/mode'
-import { FALL, FORWARD_STANCE, RAIL_LINE, RIGHT_FOOT, RUN, RIDING } from '../src/engine/module'
+import { FALL, FORWARD_STANCE, RAIL_LINE, RIGHT_FOOT, RUN, RIDING, U } from '../src/engine/module'
 import { Recorder } from '../src/engine/recording'
 import { baseOf } from './deck'
-import { approaches, clearance, fullApproach, recordRail, type Slide } from './rail'
-import { loadGame } from './ride'
+import { approaches, clearance, fullApproach, pipeClearance, recordRail, type Slide } from './rail'
+import { loadGame, start } from './ride'
 
 const game = await loadGame()
 const tape = new Recorder(game)
@@ -184,3 +184,85 @@ test('ride the packed approach with the right foot forward on a powder board', (
   const gear = POWDER_BOARD + RIGHT_FOOT + FORWARD_STANCE
   checkApproach(fullApproach(game, tape, 4242, 41, 5, 807.2, 60, gear), 60)
 })
+
+for (const [seed, k, p, q] of [
+  [4242, 14, 43, 1],
+  [4242, 14, 40, 6],
+  [4242, 14, 41, -10],
+  [4242, 14, 41, 7],
+  [4242, 14, 43, -12],
+  [3233423, 17, -34, 9],
+  [123472, 17, 54, -22],
+  [123472, 17, 54, -23],
+  [254661, 16, 66, -14],
+  [1581985, 14, -51, 31],
+  [254661, 16, 64, 3],
+  [3233423, 17, -34, 2],
+]) {
+  test('brush the side without locking or jumping sideways at ' + p + ', ' + q, () => {
+    const r = fullApproach(game, tape, seed, p, q, (k - 1) * 60 + 27.2)
+    const { frames, marks } = r
+    const near = frames.filter((f) => f.along >= -1 && f.along < 11)
+    expect(near.length).toBeGreaterThan(20)
+    expect(Math.abs(near.find((f) => f.along >= 0)!.across)).toBeGreaterThan(0.108)
+    expect(marks.entry).toBeUndefined()
+    expect(r.how).toBe(0)
+    expect(r.paid).toBe(0)
+    const steps = near.slice(1).map((f, i) => Math.abs(f.across - near[i].across))
+    expect(Math.max(...steps)).toBeLessThan(0.025)
+    // As the mass drops past the side the knees fold, then release.
+    // The board may move at most 2.7 m/s relative to the rider.
+    const fold = near.filter((f) => f.along < 4).map((f) => f.deck.gap - f.gap)
+    expect(Math.max(...fold.slice(1).map((v, i) => Math.abs(v - fold[i])))).toBeLessThan(0.045)
+    expect(Math.min(...near.map((f) => f.rim))).toBeGreaterThan(-0.005)
+    expect(Math.max(...near.map((f) => Math.abs(f.energy - near[0].energy)))).toBeLessThan(0.02)
+  })
+}
+
+test('a fall to the side of a bent rail keeps the board out of the tube', () => {
+  const r = fullApproach(game, tape, 285529, -21, 50, 567.2)
+  expect(r.marks.fall).toBeGreaterThan(r.marks.entry)
+  expect(r.how).toBe(FALL.hit)
+  expect(r.paid).toBe(0)
+  const fall = r.frames.filter((f) => f.i >= r.marks.fall)
+  expect(fall.length).toBeGreaterThan(10)
+  expect(Math.min(...fall.map((f) => f.rim))).toBeGreaterThan(-0.005)
+})
+
+// A fourth of a second after slipping, the feet can still cross the
+// pipe. Keep contact until they clear, whatever the binding angles.
+for (const hz of [60, 120, 240])
+  test('carry the balanced pose into the fall at ' + hz + ' Hz', () => {
+    let pipe: Parameters<typeof pipeClearance>[1] | undefined
+    const { seed, mode, moves, marks } = recordRail(game, tape, 'slip', hz, (bar) => {
+      pipe = bar
+    })
+    if (!pipe) throw Error('no pipe')
+    for (const stance of [0, FORWARD_STANCE])
+      for (const foot of [0, RIGHT_FOOT])
+        for (const board of [0, POWDER_BOARD]) {
+          start(game, seed, mode + stance + foot + board)
+          const base = baseOf(game)
+          let previous: number | undefined
+          let step = 0,
+            rim = Infinity
+          for (const [i, [push, hold, flags, time]] of moves.entries()) {
+            game.build(6)
+            game.frame(time, push, hold, flags, 1.6, 330, 1)
+            if (i < marks.fall - 3) continue
+            const u = game.uni
+            const neck = pipe.at(
+              [0, 1, 2].map((k) => {
+                const b = U.rider + 24 + 4 * k
+                return u[b + 3] + 1.44 * u[b + 1] - 0.01 * u[b + 2] + u[U.org + k]
+              }),
+            ).across
+            if (previous !== undefined && i <= marks.fall + 2) step = Math.max(step, Math.abs(neck - previous))
+            previous = neck
+            rim = Math.min(rim, pipeClearance(base, pipe))
+          }
+          expect(game.hud.how).toBe(FALL.hit)
+          expect(rim).toBeGreaterThan(-0.005)
+          expect(step * hz).toBeLessThan(9)
+        }
+  })

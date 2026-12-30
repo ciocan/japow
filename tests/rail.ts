@@ -1,7 +1,7 @@
 // Measure the board against the rail the page actually draws.
 import { D, E, JUMP, M, RAIL_LINE, RIDING, RUN, TRAINING, U, type Game } from '../src/engine/module'
 import type { Recorder } from '../src/engine/recording'
-import { baseOf } from './deck'
+import { account, baseOf } from './deck'
 import { boardAt, start, clamp } from './ride'
 
 export const railMode = RAIL_LINE + TRAINING + RUN + RIDING
@@ -198,6 +198,30 @@ export function clearance(base: ReturnType<typeof baseOf>, bar: ReturnType<typeo
   return gap
 }
 
+// The steel is a circle before stretching the mesh along the slope.
+// Clip each edge to the length of the pipe and measure its closest point.
+export function pipeClearance(base: ReturnType<typeof baseOf>, bar: ReturnType<typeof top>) {
+  const rim = (0.055 * bar.length) / 9
+  let gap = Infinity
+  const p = base.points().map((q) => bar.at(q))
+  for (const [i, j] of base.edges) {
+    const a = p[i],
+      b = p[j],
+      dz = b.along - a.along
+    if (Math.max(a.along, b.along) < 0 || Math.min(a.along, b.along) > bar.length) continue
+    const x = a.across,
+      y = a.gap * bar.slope + rim
+    const dx = b.across - x,
+      dy = (b.gap - a.gap) * bar.slope
+    const t0 = dz ? -a.along / dz : 0
+    const t1 = dz ? (bar.length - a.along) / dz : 1
+    const s = -(x * dx + y * dy) / (dx * dx + dy * dy || 1)
+    const t = clamp(s, Math.max(0, Math.min(t0, t1)), Math.min(1, Math.max(t0, t1)))
+    gap = Math.min(gap, Math.hypot(x + t * dx, y + t * dy) - rim)
+  }
+  return gap
+}
+
 // A pair of turns on each mountain. The last two values are the
 // recorded steering in 127ths. Let go ten metres before the pipe.
 export const approaches = [
@@ -239,7 +263,7 @@ export function fullApproach(
     const h = g.hud,
       left = at - h.metres
     moves.push([g.e.jp_record_steer(tape.at), 0, 0, g.e.jp_record_dt(tape.at)])
-    if (h.mode !== RIDING) break
+    if (h.mode !== RIDING && !bar) break
     steer =
       left > 65
         ? clamp(g.aim(h.speed * 0.75, false) * 2.6, -0.6, 0.6)
@@ -254,7 +278,23 @@ export function fullApproach(
     const { across, along, gap } = bar.at([m[M.x], m[M.y], m[M.z]])
     const { into, cross } = bar.speed([m[M.vx], m[M.vy], m[M.vz]])
     const low = along >= -1 && along < bar.length + 1 ? clearance(base, bar) : Infinity
-    frames.push({ i, along, across, gap, cross, into, low, grind: h.grind, air: h.air, speed: h.speed, groom: h.groom })
+    const rim = along >= -1 && along < bar.length + 1 ? pipeClearance(base, bar) : Infinity
+    frames.push({
+      i,
+      along,
+      across,
+      gap,
+      cross,
+      into,
+      low,
+      rim,
+      deck: bar.at(boardAt(g)),
+      energy: account(m),
+      grind: h.grind,
+      air: h.air,
+      speed: h.speed,
+      groom: h.groom,
+    })
     if (along >= -1.6) marks.approach ??= i
     if (h.grind > 0) {
       marks.entry ??= i
@@ -269,6 +309,10 @@ export function fullApproach(
         paid = metres
       }
       if (code === E.bird) caught++
+    }
+    if (h.mode !== RIDING) {
+      marks.fall ??= i
+      if (i - marks.fall >= 0.25 * hz) break
     }
     if (left < -26) break
   }

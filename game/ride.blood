@@ -626,6 +626,10 @@ priv fn Game.meet_rails(mut g: Game, mut r: Rider, dt: f32) {
     for k in kicks_at(g.seed, s) {
         if k.jib == 0 || s < k.s - 0.6 || s > k.s + RAIL_M + 0.4 { continue }
         let (a, b) = rail_line(g.seed, k)
+        if g.training {
+            if g.try_rail(mut r, k.jib, a, b) { return }
+            continue
+        }
         let ab = b.sub(a)
         let along = ab.norm()
         let flat = v3(ab.x, 0.0, ab.z).norm()
@@ -641,9 +645,7 @@ priv fn Game.meet_rails(mut g: Game, mut r: Rider, dt: f32) {
         // Anywhere else it has to be above the top.
         let ramp_end = on < 1.2 && up > -0.40 && abs(cross) < 0.36 * pace
         let above = up > -0.12 && abs(cross) < 0.7 * pace
-        if g.training {
-            if g.try_rail(mut r, k.jib, a, b) { return }
-        } else if r.clear <= 0.0 && r.tumble <= 0.0 && on < RAIL_M - 1.0 && abs(out) < 0.95 && up < 0.42 && (ramp_end || above)
+        if r.clear <= 0.0 && r.tumble <= 0.0 && on < RAIL_M - 1.0 && abs(out) < 0.95 && up < 0.42 && (ramp_end || above)
             && r.v.y < r.v.dot(along) * along.y + (if ramp_end { 7.5 } else { 2.6 }) {
             g.lock_on(mut r, k.jib, a, b)
             return

@@ -149,6 +149,15 @@ pub fn Game.balance_pose(g: Game, mut p: Pose) {
         let extend = ramp(0.38,0.07,r.eta) * ramp(0.90,0.18,r.grab)
         if extend > 0.0 { p.reach(c.sub(p.mass(r.p)).mul(1.23*extend)) }
         p.translate(c.sub(p.mass(r.p)))
+        if r.clear > 0.0 && !leaving && r.tumble <= 0.0 {
+            // Let the legs fold as the edge skims off the side. The
+            // board can still touch after the mass has started to drop.
+            let delta = r.off_steel(p.o, p.m)
+            if delta.dot(delta) > 0.0 {
+                p.reach(delta.mul(-1.23))
+                p.translate(c.sub(p.mass(r.p)))
+            }
+        }
         if leaving {
             // The mass can start to fall before the last 60 cm clear
             // the end. Fold the legs to keep the running base above it.
@@ -171,5 +180,8 @@ pub fn Game.balance_pose(g: Game, mut p: Pose) {
         p.translate(shift)
         p.reach(g.dyn.seat.sub(p.hips.sub(r.p)).mul(t))
     }
-    if g.body.limp > 0.0 { p.translate(UP.mul(g.support_fall(p))) }
+    if g.body.limp > 0.0 {
+        p.translate(UP.mul(g.support_fall(p)))
+        if r.jib > 0 { p.translate(r.off_steel(p.o, p.m)) }
+    }
 }

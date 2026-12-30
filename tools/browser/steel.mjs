@@ -109,7 +109,7 @@ async (page) => {
       const { Recorder } = await import('/src/engine/recording.ts')
       const rec = (window.pipeTape ??= new Recorder(g))
       const route = (window.pipeRoute ??= fullApproach(g, rec))
-      const { seed, mode, marks, moves } = route
+      const { marks } = route
       if (!marks.entry || marks.paid !== marks.land || route.how || route.paid < 9) throw Error('did not ride the pipe')
       const picks = new Map([
         [marks.entry - 35, 'approach'],
@@ -117,33 +117,65 @@ async (page) => {
         [marks.middle, 'middle'],
         [marks.exit, 'exit'],
       ])
-      g.start(seed, mode)
-      for (let j = 0; build(64) !== -2; j++) if (j > 5000) throw Error('no practice start')
-      for (const [i, [push, hold, flags, time]] of moves.entries()) {
-        const strip = g.prepare()
-        if (strip >= 0) r.strip(strip, g.stage)
-        g.frame(time, push, hold, flags, r.aspect, r.quality.far, r.quality.detail)
-        const key = picks.get(i)
-        if (!key) continue
-        if (!!g.hud.grind !== (key === 'middle' || key === 'entry')) throw Error('lost the slide')
-        let index = 0
-        for (let j = 0; j < 27; j++) index += g.draws[D.counts + j]
-        const [x, y, z, scale, yaw, , tilt] = g.inst.subarray(index * 8, index * 8 + 8)
-        if (Math.abs(z + g.uni[U.org + 2] + 867.2) > 0.01) throw Error('wrong pipe')
-        const copy = g.uni.slice()
-        const f = -Math.sin(yaw),
-          q = -Math.cos(yaw)
-        const pos = (m, side, height) => [
-          x + f * m - q * side,
-          y + 0.5 * scale - tilt * m + height,
-          z + q * m + f * side,
-        ]
-        const centre = key === 'entry' ? 0 : key === 'middle' ? 4.5 : 9
-        if (key === 'approach') aim(g, U, pos(-4, 1.3, 1.05), pos(2.2, 0, 0), r.aspect < 1 ? 0.73 : 0.4, r.aspect)
-        else aim(g, U, pos(centre - 0.3, 3.2, 0.95), pos(centre + 0.12, 0, 0.7), r.aspect < 1 ? 0.9 : 0.4, r.aspect)
-        save('full-' + key, scale, tilt, index)
-        g.uni.set(copy)
+      const ride = (riding, picks, at) => {
+        const { seed, mode, moves } = riding
+        g.start(seed, mode)
+        for (let j = 0; build(64) !== -2; j++) if (j > 5000) throw Error('no practice start')
+        for (const [i, [push, hold, flags, time]] of moves.entries()) {
+          const strip = g.prepare()
+          if (strip >= 0) r.strip(strip, g.stage)
+          g.frame(time, push, hold, flags, r.aspect, r.quality.far, r.quality.detail)
+          const key = picks.get(i)
+          if (!key) continue
+          if (!!g.hud.grind !== (key === 'middle' || key === 'entry')) throw Error('lost the slide')
+          let index = 0
+          for (let j = 0; j < 27; j++) index += g.draws[D.counts + j]
+          const [x, y, z, scale, yaw, , tilt] = g.inst.subarray(index * 8, index * 8 + 8)
+          if (Math.abs(z + g.uni[U.org + 2] + at + 60) > 0.01) throw Error('wrong pipe')
+          const copy = g.uni.slice()
+          const f = -Math.sin(yaw),
+            q = -Math.cos(yaw)
+          const pos = (m, side, height) => [
+            x + f * m - q * side,
+            y + 0.5 * scale - tilt * m + height,
+            z + q * m + f * side,
+          ]
+          const centre = key === 'entry' ? 0 : key === 'middle' ? 4.5 : 9
+          const slide = riding.frames.find((f) => f.i === i)
+          if (key.startsWith('fall') || key.startsWith('miss')) {
+            const m = slide.along
+            const sign = slide.across > 0 ? 1 : -1
+            aim(g, U, pos(m + 1.85, -2.3 * sign, 2.45), pos(m, 0.10 * sign, 0.62), r.aspect < 1 ? 0.78 : 0.40, r.aspect)
+          } else if (key === 'approach')
+            aim(g, U, pos(-4, 1.3, 1.05), pos(2.2, 0, 0), r.aspect < 1 ? 0.73 : 0.4, r.aspect)
+          else aim(g, U, pos(centre - 0.3, 3.2, 0.95), pos(centre + 0.12, 0, 0.7), r.aspect < 1 ? 0.9 : 0.4, r.aspect)
+          save('full-' + key, scale, tilt, index)
+          g.uni.set(copy)
+        }
       }
+      ride(route, picks, 807.2)
+      const miss = (window.pipeMiss ??= fullApproach(g, rec, 4242, 43, 1))
+      const brush = miss.frames.find((f) => f.along >= 0).i
+      if (miss.marks.entry !== undefined || miss.how || miss.paid) throw Error('locked on a glance')
+      ride(
+        miss,
+        new Map([
+          [brush, 'miss'],
+          [brush + 5, 'miss-out'],
+        ]),
+        807.2,
+      )
+      const fall = (window.pipeFall ??= fullApproach(g, rec, 285529, -21, 50, 567.2))
+      const lost = fall.marks.fall
+      if (lost <= fall.marks.entry || !fall.how || fall.paid) throw Error('did not lose the edge')
+      ride(
+        fall,
+        new Map([
+          [lost + 2, 'fall'],
+          [lost + 8, 'fall-out'],
+        ]),
+        567.2,
+      )
       return shots
     })
     for (const { png, label, ...metrics } of frames) {
