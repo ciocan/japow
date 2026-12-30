@@ -981,7 +981,7 @@ priv fn Game.pass_gate(mut g: Game, mut r: Rider, o: u64, across: f32) {
     let got = g.earn(if through { 100.0 } else { 200.0 })
     // The sign says whether it was jumped.
     g.tell(GATE, across, if through { g.gates.to_f32() } else { -g.gates.to_f32() }, got)
-    g.sparkle(v3(r.p.x, r.p.y + 1.0, r.p.z), r.v.mul(0.9), 14)
+    g.gate_sparks(r)
 }
 
 /// A brushed tree drops its snow.

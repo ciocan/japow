@@ -45,9 +45,16 @@ void main() {
     vec3 light = sunCol.rgb * vLit * (0.53 + 0.78 * into * into * into * into);
     o = vec4(finish(withFog(light + sky + scattered(), vP)) * a, a);
   } else {
-    vec2 q = abs(vQ);
-    float star = max(0.0, 1.0 - (q.x + q.y) - 6.0 * q.x * q.y) + 0.9 * (1.0 - smoothstep(0.0, 0.30, r));
-    float a = star * (1.0 - age);
-    o = vec4(finish(vec3(2.4, 1.12, 0.23)) * a, a * 0.25);
+    // A small hot facet and a soft amber rim. Fade in as the grains
+    // separate. Vary when each one catches the light as it turns.
+    float turn = vI.y;
+    float core = 1.0 - smoothstep(0.061,0.32,r);
+    float rim = max(0.0,1.0-r);
+    float glow = smoothstep(0.012,0.116,age)*(1.0-smoothstep(0.31,0.87,age));
+    float a = glow*vI.w*(0.72+0.28*turn)*(0.90*core+0.099*rim*rim)*smoothstep(0.91,2.50,dist);
+    vec3 shine = sunCol.rgb*(0.17*vLit)+sky*0.42+scattered()*0.16;
+    vec3 c = mix(vec3(1.52,0.46,0.049),vec3(1.95,0.88,0.19),core*turn);
+    c += shine*vec3(0.95,0.66,0.23)*core;
+    o = vec4(finish(withFog(c,vP))*a,a);
   }
 }

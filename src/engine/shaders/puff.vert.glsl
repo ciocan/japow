@@ -24,14 +24,13 @@ void main() {
   vec2 q = corner();
   float kind = iHow.z;
   bool grain = kind > 0.5 && kind < 1.5, spark = kind > 1.5 && kind < 2.5, fan = kind > 2.5;
-  // Everything but a spark is drawn out along its path while the shutter is open.
+  // Draw out the grain along its path while the shutter is open.
   vec2 way = vec2(dot(iPast, camR.xyz), dot(iPast, camU.xyz)) * SHUTTER;
-  float run = spark ? 0.0 : length(way);
+  float run = length(way);
   float a = iHow.y * 6.283 + iHow.x * (iHow.y - 0.5) * 2.0;
   vec2 x = run > iAt.w * 0.25 ? way / run : vec2(cos(a), sin(a));
-  if (spark) x = vec2(1.0, 0.0);
   vec2 y = vec2(-x.y, x.x);
-  float size = iAt.w * (grain || spark ? 1.0 : 1.35), big = size + run * (fan ? 1.6 : 0.5);
+  float size = iAt.w * (grain ? 1.0 : spark ? 0.78 : 1.35), big = size + run * (fan ? 1.6 : 0.5);
   vec2 r = x * q.x * big + y * q.y * size;
   vP = iAt.xyz + camR.xyz * r.x + camU.xyz * r.y;
   // Keep the sun in the same place as the streak turns.
@@ -40,32 +39,33 @@ void main() {
   vI = vec4(iHow.xyz, grain ? clamp(2.8 * size / big, 0.12, 1.0) : 1.0);
   // Thin the snow between the rider and the lens. Fade the whole clump
   // so there is no hard outline around the rider.
-  if (!spark) {
-    vec3 axis = uRider.xyz + vec3(0.0, 0.65, 0.0) - eye.xyz;
-    vec3 puff = iAt.xyz - eye.xyz;
-    float along = clamp(dot(puff, axis) / max(0.01, dot(axis, axis)), 0.0, 1.0);
-    float gap = length(puff - along * axis);
-    vec3 chest = uShade[1].xyz - eye.xyz;
-    vec3 over = puff - chest * clamp(dot(puff, chest) / max(0.01, dot(chest, chest)), 0.0, 1.0);
-    gap = min(gap, length(over));
-    // The thin sheet still leaving the edge belongs in front of a
-    // boot. Only the older plume can fill the space up to the lens.
-    float pastEdge = fan && kind < 3.5 ? mix(0.92, 1.0, smoothstep(0.06, 0.21, iHow.x)) : 1.0;
-    float cover = 1.0 - smoothstep(0.65, 1.24 + size * 0.86, gap);
-    if (kind > 4.5) {
-      // The leading spray skims across the tops of the boots.
-      float fresh = 1.0 - smoothstep(0.06, 0.27, iHow.x);
-      cover = mix(cover, 1.0 - smoothstep(0.48, 0.90 + size * 0.43, gap), fresh);
-    }
-    if (grain) vI.w *= 0.045 + 0.955 * smoothstep(0.54, 0.92, gap);
-    else vI.w = 1.0 - pastEdge * cover * 0.995;
+  vec3 axis = uRider.xyz + vec3(0.0, 0.65, 0.0) - eye.xyz;
+  vec3 puff = iAt.xyz - eye.xyz;
+  float along = clamp(dot(puff, axis) / max(0.01, dot(axis, axis)), 0.0, 1.0);
+  float gap = length(puff - along * axis);
+  vec3 chest = uShade[1].xyz - eye.xyz;
+  vec3 over = puff - chest * clamp(dot(puff, chest) / max(0.01, dot(chest, chest)), 0.0, 1.0);
+  gap = min(gap, length(over));
+  // The thin sheet still leaving the edge belongs in front of a
+  // boot. Only the older plume can fill the space up to the lens.
+  float pastEdge = fan && kind < 3.5 ? mix(0.92, 1.0, smoothstep(0.06, 0.21, iHow.x)) : 1.0;
+  float cover = 1.0 - smoothstep(0.65, 1.24 + size * 0.86, gap);
+  if (kind > 4.5) {
+    // The leading spray skims across the tops of the boots.
+    float fresh = 1.0 - smoothstep(0.06, 0.27, iHow.x);
+    cover = mix(cover, 1.0 - smoothstep(0.48, 0.90 + size * 0.43, gap), fresh);
   }
+  // The points cue should be clearest as the grains leave the coat.
+  if (spark) vI.w = (0.008 + 0.992 * smoothstep(0.30, 0.74, gap)) * sqrt(size / big);
+  else if (grain) vI.w *= 0.045 + 0.955 * smoothstep(0.54, 0.92, gap);
+  else vI.w = 1.0 - pastEdge * cover * 0.995;
   // Stretching the sheet during one exposure spreads the same
   // grains over a larger patch. The longest streaks look the thinnest.
   if (fan) vI.w *= sqrt(size / max(big, 0.001));
   vI.w *= iHow.w;
+  if (spark) vI.y = 0.5 + 0.5 * cos(iHow.y*6.283 + iHow.x*(5.3+4.0*iHow.y));
   vec3 at = iAt.xyz + 0.56 * (vP - iAt.xyz);
-  vLit = spark ? 1.0 : lit(at);
-  vLamp = spark ? vec2(0.0) : inBeam(at);
+  vLit = lit(at);
+  vLamp = inBeam(at);
   gl_Position = view * vec4(vP, 1.0);
 }

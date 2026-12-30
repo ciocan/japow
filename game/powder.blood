@@ -50,10 +50,28 @@ pub fn Game.burst(mut g: Game, p: V3, v: V3, n: u32, power: f32, size: f32) {
     }
 }
 
-pub fn Game.sparkle(mut g: Game, p: V3, v: V3, n: u32) {
-    for _ in 0..n {
+// Send the sparks out from the rider's shoulders, across the
+// direction of travel. At the great gate the two showers start
+// further apart. Keep the same six draws per spark.
+pub fn Game.gate_sparks(mut g: Game, r: Rider, great: bool = false) {
+    let n: u32 = if great { 24 } else { 14 }
+    let half: f32 = if great { 0.94 } else { 0.68 }
+    g.sparkle(r.p.madd(UP,1.0),r.v.mul(0.9),n,half)
+}
+
+priv fn gate_grain(p: V3, d: V3, side: V3, half: f32) -> (V3,V3) {
+    let across = d.dot(side)
+    let point = p.madd(side,half+0.067*across).madd(UP,0.12*d.y)
+    (point,d.madd(side,0.81+0.68*abs(across)-across))
+}
+
+pub fn Game.sparkle(mut g: Game, p: V3, v: V3, n: u32, half: f32 = 0.0) {
+    let right = if abs(v.x)+abs(v.z)>0.001 { v.cross(UP).norm() } else { v3(1.0,0.0,0.0) }
+    for i in 0..n {
         let d = v3(g.wild(), g.wild(), g.wild()).mul(2.4)
-        g.puff(p, v.add(d), 0.5 + 0.4 * g.rand(), 0.07 + 0.06 * g.rand(), -0.05, 2.0)
+        let side = if i%2==0 { right } else { right.mul(-1.0) }
+        let (at,kick) = if half>0.0 { gate_grain(p,d,side,half) } else { (p,d) }
+        g.puff(at, v.add(kick), 0.5 + 0.4 * g.rand(), 0.07 + 0.06 * g.rand(), -0.05, 2.0)
     }
 }
 
@@ -365,5 +383,23 @@ test "a wake across a slope follows the downhill edge, even in switch" {
         assert back.out(0.99).dot(c.out(0.01)) > 0.99
         assert back.at.sub(c.at).len()<0.00001
         assert back.weight == 0.0
+    }
+}
+
+test "gate sparks leave both shoulders and clear a crossing rider" {
+    let p = v3(14.0,15.0,33.0)
+    for way in [-1.0f32,1.0] {
+        let side = v3(0.6,0.0,-0.8).mul(way)
+        for half in [0.68f32,0.94] {
+            for x in [-2.4f32,0.0,2.4] {
+                for z in [-2.4f32,0.0,2.4] {
+                    let (q,v) = gate_grain(p,v3(x,1.7,z),side,half)
+                    assert q.sub(p).dot(side)>0.45
+                    assert q.sub(p).len()<1.25
+                    assert v.dot(side)>0.80
+                    assert v.y==1.7
+                }
+            }
+        }
     }
 }

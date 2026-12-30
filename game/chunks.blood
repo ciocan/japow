@@ -329,7 +329,7 @@ pub fn Game.cross(mut g: Game, mut r: Rider, p: Prop) {
     g.crossed = k
     if p.s > COURSE_S + GREAT_M - 1.0 && p.s < COURSE_S + GREAT_M + 1.0 {
         g.tell(GREAT, 0.0, 0.0, 0.0)
-        g.sparkle(v3(r.p.x, r.p.y + 1.0, r.p.z), r.v.mul(0.9), 24)
+        g.gate_sparks(r,true)
         return
     }
     let u = r.p.x - valley(p.s)
@@ -337,7 +337,7 @@ pub fn Game.cross(mut g: Game, mut r: Rider, p: Prop) {
         if gap.scale > 0.0 && abs(u - gap.u) < POST * gap.scale - 0.25 {
             g.gates += 1
             g.tell(GATE, u - gap.u, g.gates.to_f32(), 0.0)
-            g.sparkle(v3(r.p.x, r.p.y + 1.0, r.p.z), r.v.mul(0.9), 14)
+            g.gate_sparks(r)
             return
         }
     }

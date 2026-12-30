@@ -185,6 +185,7 @@ Tests that need long rides use `PRACTICE` mode, where fences do not stop the rid
 - `tests/others.test.ts` checks how other riders glide, sit on chairs and stop. `tests/clock.test.ts` checks that two pages have the same chairs in the same places.
 - Run `node tools/browser/smoke.mjs crest` to watch both sides of the nose break the surface in three deep cuts. Measure the rider’s contrast with and without the spray.
 - Run `node tools/browser/smoke.mjs pillows` to compare the light on the lip of a deep track with the slope of the snow mesh. Follow it through a storm, a turn between two firs and a jump.
+- Run `node tools/browser/smoke.mjs sparks` for the light at a gate and beside a bird or the fox. Cover the sparks and compare the rider, boots and board. Check that the light shows against bright snow.
 - Run `node tools/browser/smoke.mjs groomer` for the parked piste basher. Check both tracks, the blade and the shadow from each side of the piste and at night.
 - Run `node tools/browser/smoke.mjs scatter` for spray and falling snow in the dark. Check the back of each light, the windows and a grain against a floodlight.
 - Run `node tools/browser/smoke.mjs beams` for the park at night. Check the comb, the shade under each boot and the space under the tips of the board.
