@@ -432,7 +432,7 @@ priv fn coat_light(mut f: [f32], grove: Grove, at: V3) {
                 let w = pool(p,v.x,v.z,v.y)
                 if w <= 0.0 { continue }
                 if p.kind == FLOOD {
-                    b = b.madd(v.madd(UP,8.62*p.scale).norm(),w)
+                    b = b.madd(v.madd(UP,FLOOD_Y*p.scale).norm(),w)
                     white += w
                 } else {
                     a = a.madd(v.madd(UP,1.42+p.tilt).norm(),w)

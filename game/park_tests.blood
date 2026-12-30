@@ -76,3 +76,37 @@ test "the bamboo marker keeps the shaft connected to its sleeve" {
     }
     assert n>=12
 }
+
+test "the floodlights point down across the run and fade behind the mast" {
+    for side in [-1.0f32,1.0] {
+        let p = Prop { kind: FLOOD, scale: 1.0, yaw: side*1.9, ..Prop.default() }
+        let across = pool(p,10.0*side,-2.0,0.0)
+        let back = pool(p,-10.0*side,2.0,0.0)
+        assert across>0.38 && across<0.92
+        assert back<across*0.3 && back>0.0
+        assert pool(p,10.0*side,-2.0,5.0)<0.82*across
+        assert pool(p,10.0*side,-2.0,-10.0)==0.0
+    }
+}
+
+test "the floodlights have four faces tilted down to the snow" {
+    let m = floodlight()
+    let count: u32 = 0
+    let area: f32 = 0.0
+    for i in 0..m.ix.len()/3 {
+        let o = m.ix[i*3].to_u64()*FLOATS
+        if m.v[o+9]!=FLOOD_FACE { continue }
+        let points = [V3.default();3]
+        for j in 0..3u64 {
+            let at = m.ix[i*3+j].to_u64()*FLOATS
+            points[j] = v3(m.v[at],m.v[at+1],m.v[at+2])
+        }
+        let cross = points[1].sub(points[0]).cross(points[2].sub(points[0]))
+        let normal = cross.norm()
+        assert normal.y < -0.43 && normal.y > -0.70
+        assert normal.z < -0.67
+        area += cross.len()*0.5
+        count+=1
+    }
+    assert count==8 && area>=0.58 && area<=0.89
+}

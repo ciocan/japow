@@ -175,9 +175,17 @@ priv fn pool(p: Prop, dx: f32, dz: f32, drop: f32) -> f32 {
     if p.kind == HUT {
         return window_light(p,dx,dz,drop)
     }
-    // Floodlights throw their light across the run.
+    // A broad beam across the park with spill behind the hoods.
+    // dx and dz point from the snow to the base of the mast.
     let across = dx*dx*0.36 + dz*dz
-    34.0*max(0.0,1.0-across/570.0)/(48.0+across*0.42)
+    let h = FLOOD_Y*p.scale
+    let high = h+drop
+    if across>=570.0 || high<=0.0 { return 0.0 }
+    let along = sin(p.yaw)*dx+cos(p.yaw)*dz
+    let beam = 0.23+0.77*ramp(-7.0,5.0,along)
+    let reach = min(1.16,(d2+h*h)/(d2+high*high))
+    let scale = ramp(0.0,h*0.72,high) * reach
+    34.0*beam*scale*(1.0-across/570.0)/(48.0+across*0.42)
 }
 
 priv fn brighter(warm: f32, flood: f32) -> f32 {

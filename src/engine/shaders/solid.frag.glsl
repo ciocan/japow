@@ -43,7 +43,7 @@ void main() {
   float gloss = 0.0, fur = 0.0, wrap = 0.12, sheen = 24.0;
   vec3 emit = vec3(0.0);
   float night = sunDir.w;
-  if (vMat == 1.0 || vMat == 18.0) {                                   // snow
+  if (vMat == 1.0 || vMat == 18.0 || vMat == 30.0) {                                   // snow
     wrap = 0.35;
     if (dist < 40.0) n = normalize(n + vec3(texture(uSnow, vQ.xz * 0.9).xy - 0.5, 0.0).xzy * (0.7 * (1.0 - smoothstep(18.0,40.0,dist))));
   } else if (vMat == 25.0) {              // the rolled lip over a rock
@@ -266,6 +266,39 @@ void main() {
     vec3 paint = mix(vec3(0.91,0.115,0.006),vec3(0.76,0.80,0.86),tape);
     col = mix(col,paint,sleeve);
     gloss = 0.035+0.14*tape;
+  } else if (vMat == 26.0) {              // steady white floodlights
+    float x = vQ.x - 0.72*(floor(vQ.x/0.72)+0.5);
+    float y = (vQ.y-8.62)/0.833;
+    vec2 grid = vec2(x,y)*vec2(12.5,10.26);
+    float split = max(batten(grid.x,0.07),batten(grid.y,0.068));
+    vec2 q = fract(grid)-0.5;
+    float cell = 1.0-smoothstep(0.0,0.25,dot(q,q));
+    cell = mix(cell,0.39,smoothstep(0.05,0.6,fwidth(grid.x)+fwidth(grid.y)));
+    float face = max(0.0,dot(n,v));
+    col = vec3(0.20,0.23,0.26)*(1.0 - 0.84*split + 0.86*cell);
+    emit = vec3(1.0,0.956,0.873)*(1.08 + 2.02*cell - 0.40*split)*(0.12+1.21*face*face)*night;
+    gloss = 0.28;
+  } else if (vMat == 27.0) {              // padded wrap and two straps
+    float y = vQ.y;
+    float strap = min(abs(y-1.42),abs(y-0.44));
+    float pixel = max(fwidth(y),0.0001);
+    float belt = clamp((0.037-strap)/pixel+0.5,0.0,1.0)*min(1.0,0.074/pixel);
+    float seam = batten((y-1.656)*1.2195,0.009);
+    float grain = texture(uVapour,vec2(vQ.x+vQ.z,y*0.91)).b;
+    col *= 0.89+grain*0.17-0.52*seam;
+    col = mix(col, vec3(0.028,0.030,0.039), belt);
+    n = normalize(n + vec3(0.0,0.083*sin(y*61.0+grain*6.4) * belt,0.0));
+    gloss = 0.055;
+    sheen = 13.0;
+  } else if (vMat == 28.0) {              // cooling fins
+    float fin = batten(vQ.x*38.89,0.18);
+    col *= 0.64+0.75*fin;
+    gloss = 0.16;
+  } else if (vMat == 29.0) {              // galvanised steel
+    float collar = batten((vQ.y+0.378)*0.324,0.014);
+    col *= 1.0-0.52*collar;
+    gloss = 0.26;
+    sheen = 49.0;
   }
   // Trees on a real mountain carry a mark. Frozen fog makes every twig of the high ones white, and the others are the
   // brown that a birch wood is in winter.
@@ -315,7 +348,14 @@ void main() {
     }
   } else if (vI.x > -4.0) {
     float power = vI.x;
-    if (power > 0.0 && vMat >= 16.0 && vMat <= 18.0) {
+    if (vMat >= 26.0 && vMat <= 30.0) {
+      // The shades cut off the beam above and behind each head.
+      // Let the snow at the foot of the mast throw light back up.
+      float base = 1.0-smoothstep(1.35,7.94,vQ.y);
+      float rim = smoothstep(8.22,8.48,vQ.y)*(1.0-smoothstep(8.69,8.86,vQ.y));
+      float side = 1.0-smoothstep(-0.2,0.03,vQ.z);
+      power *= 0.023+base*0.26+rim*side*0.41;
+    } else if (power > 0.0 && vMat >= 16.0 && vMat <= 18.0) {
       // The rim above the window cuts the beam off below its own cap.
       float sill = 1.0-smoothstep(1.0,1.08,vQ.y);
       float roof = smoothstep(1.39,1.426,vQ.y);

@@ -256,17 +256,86 @@ priv fn dyed_lip() -> Mesh {
     m
 }
 
-/// Four lamps on a mast, facing -Z.
+const FLOOD_FACE: f32 = 26.0
+const FLOOD_PAD: f32 = 27.0
+const FLOOD_HOOD: f32 = 28.0
+const FLOOD_MAST: f32 = 29.0
+const FLOOD_SNOW: f32 = 30.0
+const FLOOD_Y: f32 = 8.62
+
+// The centre of the beam meets level ground about thirteen metres
+// across the run. The same angle sets the glass and the lip above it.
+priv fn flood_head(mut m: Mesh, x: f32) {
+    let n = v3(0.0,-0.554,-0.833).norm()
+    let up = v3(0.0,-n.z,n.y)
+    let o = v3(x,FLOOD_Y,-0.115)
+    let edge = v3(0.293,0.0,0.0)
+    let p = o.madd(n,-0.005)
+    let back = o.madd(n,-0.215)
+    let l = p.sub(edge)
+    let r = p.add(edge)
+    let a = l.madd(up,-0.25)
+    let b = r.madd(up,-0.25)
+    let c = r.madd(up,0.25)
+    let d = l.madd(up,0.25)
+    let u = back.madd(edge,-0.81)
+    let v = back.madd(edge,0.81)
+    let e = u.madd(up,-0.20)
+    let f = v.madd(up,-0.20)
+    let g = v.madd(up,0.20)
+    let h = u.madd(up,0.20)
+    let cast = v3(0.051,0.057,0.066)
+    m.panel(b,a,d,c,cast,FLOOD_HOOD)
+    m.panel(e,f,g,h,cast,FLOOD_HOOD)
+    m.panel(a,e,h,d,cast,FLOOD_HOOD)
+    m.panel(f,b,c,g,cast,FLOOD_HOOD)
+    m.panel(b,f,e,a,cast,FLOOD_HOOD)
+    m.panel(c,d,h,g,cast,FLOOD_HOOD)
+
+    let start = o.madd(edge,-0.82)
+    let end = o.madd(edge,0.82)
+    m.panel(end.madd(up,-0.195),start.madd(up,-0.195),start.madd(up,0.195),end.madd(up,0.195),WHITE,FLOOD_FACE)
+    m.slab(v3(x,8.405,0.096),v3(0.055,0.143,0.050),STEEL,FLOOD_MAST)
+
+    // Snow sticks under the top edge and builds a shorter drift on the back.
+    let top = 8.971+0.026*sin(x*3.1)
+    let dl = d.madd(UP,-0.021)
+    let cr = c.madd(UP,-0.021)
+    let gh = g.madd(UP,-0.043)
+    let hl = h.madd(UP,-0.043)
+    let i = v3(x-0.296,top-0.018,-0.276)
+    let j = v3(x+0.296,top,-0.276)
+    let k = v3(x+0.269,top+0.017,0.012)
+    let t = v3(x-0.269,top+0.024,0.012)
+    let first = m.count().to_u64()
+    m.panel(cr,dl,i,j,WHITE,FLOOD_SNOW)
+    m.panel(hl,gh,k,t,WHITE,FLOOD_SNOW)
+    m.panel(dl,hl,t,i,WHITE,FLOOD_SNOW)
+    m.panel(gh,cr,j,k,WHITE,FLOOD_SNOW)
+    m.panel(j,i,t,k,WHITE,FLOOD_SNOW)
+    for a in first..m.count().to_u64() {
+        let w = a*FLOATS
+        let high = m.v[w+1]-top
+        let n = v3((m.v[w]-x)*1.8,high*6.4+0.69,(m.v[w+2]+0.12)*2.8).norm()
+        m.v[w+3] = n.x
+        m.v[w+4] = n.y
+        m.v[w+5] = n.z
+    }
+}
+
 priv fn floodlight() -> Mesh {
     let m = Mesh.new()
-    m.tube([v3(0.0, -0.5, 0.0), v3(0.0, 8.6, 0.0)], [0.13, 0.075], 8, STEEL.mul(0.7), GLOSS, false)
-    m.ball(v3(0.0, -0.05, 0.0), v3(0.7, 0.35, 0.7), 10, 3, 0.0, WHITE, SNOW)
-    m.slab(v3(0.0, 8.35, 0.0), v3(1.25, 0.05, 0.05), STEEL.mul(0.7), MATTE)
+    let zinc = STEEL.mul(0.72)
+    m.tube([v3(0.0,-0.50,0.0),v3(0.0,8.29,0.0)], [0.134,0.076],8,zinc,FLOOD_MAST,false)
+    m.tube([v3(0.0,-0.32,0.0),v3(0.0,1.63,0.0),v3(0.0,1.77,0.0),v3(0.0,1.756,0.0)],
+        [0.272,0.286,0.25,0.113],8,v3(0.88,0.137,0.018),FLOOD_PAD,false)
+    m.ball(v3(0.0,-0.076,0.0),v3(0.73,0.38,0.66),8,2,0.0,WHITE,FLOOD_SNOW)
+    m.slab(v3(0.0,8.251,0.066),v3(1.23,0.067,0.104),zinc,FLOOD_MAST)
+    for side in [-1.0f32,1.0] {
+        m.tube([v3(0.0,7.53,0.0),v3(side*0.91,8.247,0.066)],[0.036,0.036],4,zinc,FLOOD_MAST,false)
+    }
     for i in 0..4u64 {
-        let x = (i.to_f32() - 1.5) * 0.72
-        m.slab(v3(x, 8.62, 0.02), v3(0.27, 0.22, 0.10), INK.mul(2.0), MATTE)
-        m.panel(v3(x + 0.23, 8.44, -0.10), v3(x - 0.23, 8.44, -0.10), v3(x - 0.23, 8.80, -0.13), v3(x + 0.23, 8.80, -0.13), v3(1.0, 0.93, 0.78), LAMP)
-        m.slab(v3(x, 8.90, 0.0), v3(0.29, 0.06, 0.14), WHITE, SNOW)
+        flood_head(mut m,(i.to_f32()-1.5)*0.72)
     }
     m
 }
