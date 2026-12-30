@@ -39,16 +39,17 @@ vec3 shadeSnow(vec3 p, vec3 n, float baked, float ao, float glow, float churn, f
   float grain = (ripple.b - 0.45) * 0.26 + (flake.b - 0.45) * 0.17 + (ripple.a - 0.50) * 0.048;
   float tint = 1.0 + grain * (0.55 + 0.45 * close);
   if (whole > 0.01) {
-    // Corduroy: a comb of ridges close up, which melts into the broad stripes of each machine pass.
+    // The height follows a sine. The normal points against its derivative.
+    // Smooth out the ridges before two of them would share a pixel.
     const float PITCH = 0.055, PASS = 5.2;
     float wide = max(fwidth(u) / PITCH, 0.0001);
-    float comb = (1.0 - smoothstep(0.22, 0.62, wide)) * whole;
+    float comb = (1.0 - smoothstep(0.075, 0.46, wide)) * whole;
     float lane = u / PASS + 0.5, side = mod(floor(lane), 2.0) * 2.0 - 1.0;
     float seam = abs(fract(lane) - 0.5) * 2.0;
     float ridge = u / PITCH * 6.2832;
-    n = normalize(n + vec3(cos(ridge) * (0.26 + 0.16 * texture(uVapour, w * (3.0 / 32.0)).r) * comb, 0.0, side * 0.045 * whole)
-      + vec3(sign(fract(lane) - 0.5) * smoothstep(0.955, 0.985, seam) * 0.30 * whole, 0.0, 0.0));
-    tint += (0.055 * side - 0.035) * whole - 0.10 * comb * (0.5 - 0.5 * sin(ridge));
+    n = normalize(n + vec3(-cos(ridge) * (0.245 + 0.095 * texture(uVapour, w * (3.0 / 32.0)).r) * comb, 0.0, side * 0.022 * whole)
+      + vec3(sign(fract(lane) - 0.5) * smoothstep(0.948, 0.985, seam) * (1.0 - smoothstep(0.985, 1.0, seam)) * 0.17 * whole, 0.0, 0.0));
+    tint += (0.024 * side - 0.027) * whole - 0.054 * comb * (0.5 - 0.5 * sin(ridge));
   }
 
   float nl = dot(n, sunDir.xyz);
@@ -65,14 +66,14 @@ vec3 shadeSnow(vec3 p, vec3 n, float baked, float ao, float glow, float churn, f
 #endif
 #endif
   // Light enters snow and comes out nearby, so its terminator is soft and its shade is blue.
-  float lit = clamp((nl + 0.16) / 1.16, 0.0, 1.0);
+  float lit = 0.5 * (nl + sqrt(nl * nl + 0.0025));
   vec3 sun = sunCol.rgb * lit * s;
-  vec3 bleed = sunCol.rgb * vec3(0.05, 0.075, 0.12) * (1.0 - s * 0.5) * smoothstep(-0.4, 0.4, nl);
+  vec3 bleed = sunCol.rgb * vec3(0.007, 0.011, 0.025) * (1.0 - s * 0.86) * smoothstep(-0.4, 0.4, nl);
   float below = uRider.w > 0.0 ? exp(-dot(w - uRider.xz, w - uRider.xz) * 2.4) * smoothstep(0.1, 1.0, uRider.w) * 0.5 : 0.0;
-  vec3 c = (sun + (skyLight(n) + bleed) * ao) * vec3(0.90, 0.93, 0.965) * (1.0 - below) * tint;
+  vec3 c = (sun + (dome(n) + bleed) * ao) * vec3(0.85, 0.88, 0.91) * (1.0 - below) * tint;
   // Low sun shines through crests.
   float through = max(dot(-v, sunDir.xyz), 0.0);
-  c += sunCol.rgb * s * through * through * through * (0.10 + 0.22 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0));
+  c += sunCol.rgb * s * through * through * through * (0.035 + 0.105 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0));
   // Lanterns glow orange. Floodlights are baked as negative values and are close to white.
   c += (glow > 0.0 ? vec3(1.0, 0.36, 0.08) * (0.03 + 0.48 * sunDir.w) * glow : vec3(1.0, 0.93, 0.82) * -1.6 * sunDir.w * glow) * (0.75 + 0.35 * n.y);
 
@@ -101,7 +102,7 @@ vec3 shadeSnow(vec3 p, vec3 n, float baked, float ao, float glow, float churn, f
     float side = dot(normalize(n + vec3(ice.x - 0.5, 0.0, ice.y - 0.5) * 2.0), halfway);
     float flash = smoothstep(0.60, 0.99, side);
     float wink = facets * (0.16 + flash) * (1.0 - smoothstep(14.0, 34.0, dist));
-    c += wink * (sunCol.rgb * s * (0.50 - 0.33 * sunDir.w) + abs(glow) * sunDir.w * 0.60 + zenith.rgb * 0.055);
+    c += wink * (sunCol.rgb * s * (0.238 - 0.092 * sunDir.w) + abs(glow) * sunDir.w * 0.60 + zenith.rgb * 0.055);
   }
   return withFog(c, p);
 }

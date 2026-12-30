@@ -105,7 +105,9 @@ async (page) => {
           detail = 0,
           clip = 0,
           n = 0,
-          grain = 0
+          grain = 0,
+          face = 0,
+          sum = 0
         const gray = (i) => 0.2126 * a[i] + 0.7152 * a[i + 1] + 0.0722 * a[i + 2]
         for (let j = 2; j < 158; j++)
           for (let i = 2; i < 158; i++) {
@@ -115,12 +117,18 @@ async (page) => {
             l += light
             r += a[k]
             b += a[k + 2]
+            // The comb rises with sin(2 pi u / pitch). Its lit side has
+            // a gradient that points away from the sun.
+            const ridge = ((i + 0.5) * 1.25) / 160 - 0.65
+            const toward = -Math.sign(u[U.sky]) * Math.cos((2 * Math.PI * ridge) / 0.055)
+            face += toward * light
+            sum += toward
             detail += diff
             if (diff > 22) grain++
             if (light >= 254.5) clip++
             n++
           }
-        return { l: l / n, r: r / n, b: b / n, detail: detail / n, clip, grain }
+        return { l: l / n, r: r / n, b: b / n, detail: detail / n, clip, grain, face: (face - sum * (l / n)) / n }
       }
       for (const dist of [2, 4, 8, 16, 32]) {
         const a = sample(dist - 0.0001),
@@ -143,6 +151,7 @@ async (page) => {
     if (row.look.max > 10) problems.push(name + ' sparkle')
     if (row.seen.some((s) => s.clip > 0 || s.detail < 0.075)) problems.push(name + ' flat or clipped')
     if (row.seen[0].l <= row.seen[1].l || row.seen[2].l <= row.seen[3].l) problems.push(name + ' lost shade')
+    if (row.seen[2].face <= 0.5) problems.push(name + ' wrong side of the ridge')
     rows.push(row)
   }
   await writeFile('lighting.json', JSON.stringify(rows, null, 2))
