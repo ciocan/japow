@@ -135,6 +135,8 @@ If a phone cannot hold 60 frames a second, Blood lowers the resolution and detai
 
 The [realism plan](docs/realism-plan.md) gives the order of work and the checks for movement, models, lighting and phone performance. With Playwright and local Chrome, `node tools/browser/smoke.mjs pose engine` runs the first browser checks against `bun dev`. Each run keeps its pictures and results in a new folder under `tools/shots/`.
 
+Save an old build with `git show 6ca4f45:src/engine/japow.wasm > /tmp/original.wasm`. After `mkdir -p tools/shots`, run `bun tools/browser/turns.ts /tmp/original.wasm` and `bun tools/browser/lines.ts /tmp/original.wasm`. The first checks 54 turns. The second saves the rounded inputs and both poses through a jump, rail, skid, fall and the length of the mountain. With the dev server running, `node tools/browser/smoke.mjs look` measures the visible rider in 18 views of the recorded turns. `JAPOW_BASE=6ca4f45 python3 tools/browser/rehearse.py` runs the full local checks in a private copy. See the [setup](docs/realism-plan.md) for what it needs.
+
 Tests that need long rides use `PRACTICE` mode, where fences do not stop the rider and falls get back up. The game itself never does.
 
 - `blood test` covers the terrain, course, tracks, models and sounds. Run it in `resort/` for the trees, ground and camera of a real mountain. `bun run wasm` runs both and gives the native terrain test 16 MiB of stack where the default is smaller.
