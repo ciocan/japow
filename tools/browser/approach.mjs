@@ -88,11 +88,15 @@ async (page) => {
               r.quality.far,
               r.quality.detail,
             )
-            if (g.hud.metres + 60 < events[0].s - events[0].distance - 0.01) continue
-            const { k, kind, s, distance } = events.shift()
+            const { k, kind, s, distance } = events[0]
+            const atMark = g.hud.metres + 60 >= s - distance - 0.01
+            // A bird switches sides on this approach. Check every
+            // frame of its climb, including those between markers.
+            if (!atMark && !(label === 'ranked-3233423-fast-33' && k === 6 && distance < 48)) continue
+            if (atMark) events.shift()
             const pose = g.motion(),
               dist = s + pose[M.z]
-            if (Math.abs(dist - distance) > 0.6) throw Error('Bad approach')
+            if (atMark && Math.abs(dist - distance) > 0.6) throw Error('Bad approach')
             const x = pose[M.x] + dist * Math.tan(g.aim(dist, true) + g.hud.dir)
             const mark = [],
               front = []
@@ -116,8 +120,8 @@ async (page) => {
             }
             r.freshTrail = r.freshEye = true
             const full = read()
-            const key = ['approach', label, k, distance, innerWidth + 'x' + innerHeight].join('-')
-            const png = distance === 42 ? canvas.toDataURL() : null
+            const key = ['approach', label, k, atMark ? distance : 'f' + i, innerWidth + 'x' + innerHeight].join('-')
+            const png = atMark && distance === 42 ? canvas.toDataURL() : null
             const rider = r.drawRider,
               cloud = g.draws[D.puffs]
             let visible, open, body, whole
@@ -144,7 +148,20 @@ async (page) => {
               put(mark, true)
             }
             if (gl.getError() || gl.isContextLost()) throw Error('bad WebGL')
-            pics.push({ key, label, i, kind, k, distance, mark: mark.length, visible, open, body, whole, png })
+            pics.push({
+              key,
+              label,
+              i,
+              kind,
+              k,
+              distance: atMark ? distance : dist,
+              mark: mark.length,
+              visible,
+              open,
+              body,
+              whole,
+              png,
+            })
           }
           if (events.length) throw Error('Short tape ' + label)
           return pics

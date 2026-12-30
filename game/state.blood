@@ -147,6 +147,7 @@ pub struct Rider {
 pub struct Bird {
     curve: f32      // sideways flight past the rider in the picture
     curve_v: f32
+    wing: i32       // side to pass on until the end of the turn
     launch: V3      // speed still to lose when changing course
     p: V3
     v: V3

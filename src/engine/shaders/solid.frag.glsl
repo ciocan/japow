@@ -1,6 +1,7 @@
 in vec3 vP; in vec3 vN; in vec3 vC; in vec3 vQ; flat in float vMat; in vec4 vI; // glow, seed, shake, height
 out vec4 o;
 uniform vec4 uRider;
+uniform float uFlap;
 void main() {
 #ifdef NEAR
   // Whatever comes between the lens and the rider dissolves.
@@ -72,6 +73,26 @@ void main() {
     c += sunCol.rgb * s * pow(max(dot(n, h), 0.0), sheen) * gloss;
     c += airCol(reflect(-v, n)) * gloss * (0.05 + 0.5 * edge * edge * edge);
   }
-  if (vI.x > -4.0) c += col * (vI.x > 0.0 ? vec3(1.0, 0.50, 0.18) * vI.x * (0.08 + 0.75 * night) : vec3(1.0, 0.93, 0.82) * -1.6 * vI.x * night) + emit;
+  if (uFlap > 0.0) {
+    // The white face catches skylight. Keep the dark edge of the
+    // wings and the eyes clear, even under a lamp.
+    vec3 fill = dome(n) * (0.79 + 0.22 * n.y);
+    vec3 fluff = fill + sunCol.rgb * (s * max(0.0, nl + 0.04) + 0.075 * max(-n.y, 0.0));
+    c = mix(c, col * fluff, 0.54);
+    if (vMat == 3.0) {
+      // Light passes through the thin vanes. The dark leading edge
+      // and the line of the shaft stay visible from below.
+      float back = max(0.0, -dot(n, sunDir.xyz));
+      float vane = smoothstep(-0.066, 0.056, vQ.z + 0.048 * smoothstep(0.20, 0.42, abs(vQ.x)));
+      float down = smoothstep(-0.08, 0.32, -n.y);
+      c += (fill * (0.18 + down * 0.42) + sunCol.rgb * (s * back * 0.26)) * vane;
+    } else if (vMat == 5.0) {
+      vec3 sky = normalize(v + camU.xyz - camR.xyz * 0.62);
+      c += horizon.rgb * pow(max(dot(n, sky), 0.0), 16.0) * 0.95;
+    } else if (vMat == 7.0) {
+      float face = 1.0 - smoothstep(-0.10, 0.02, vQ.z);
+      c += night * vec3(0.057, 0.065, 0.089) * col * (1.0 + 0.14 * face);
+    }
+  } else if (vI.x > -4.0) c += col * (vI.x > 0.0 ? vec3(1.0, 0.50, 0.18) * vI.x * (0.08 + 0.75 * night) : vec3(1.0, 0.93, 0.82) * -1.6 * vI.x * night) + emit;
   o = vec4(finish(withFog(c, vP)), 1.0);
 }
