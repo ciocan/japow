@@ -38,7 +38,7 @@ Hold the phone in both hands. The left thumb has the snow and the right thumb ha
 | Japan grab         | Swipe up on the right in the air    | Hold Shift, then press Up |
 | Pause              | The button in the corner            | Escape or P               |
 
-The controls are the same in every mode. Start a trick before takeoff. A flick always starts the trick, whether or not there is time to finish it. Flips need a kicker or a drop.
+The controls are the same in every mode. Let the board come flat after a carve or a stop. A jump or flick during the turn is lost. Tap again to jump. Start a spin or flip before takeoff and leave time to finish it. Flips need a kicker or a drop.
 
 At the title, press Enter to drop in. P opens Practice, A opens About, T opens the top 10, D starts the daily mountain and R opens Real resorts. On the leaderboard, press 1 for Today or 2 for All-time. In Real resorts, press 1 for Rusutsu or 2 for Grand Hirafu. Esc goes back. At a resort, press N to enter your name. Shortcuts wait while you type or choose an option. In Practice, O selects where to start, E opens board setup and U saves it. Pause with P or Esc. R starts Practice over from pause. After a run, S shares it and D switches between the daily mountain and a new one.
 
@@ -167,6 +167,7 @@ Tests that need long rides use `PRACTICE` mode, where fences do not stop the rid
 - `node tools/browser/smoke.mjs welcome` checks the moving rider behind the title, the three practice openings, touch targets and button positions in 448 views.
 - `node tools/browser/smoke.mjs practice` goes from the title through a pause, a retry, a fall and another retry. It checks the mountain, the records, the network and the way back in 31 views.
 - `node tools/browser/smoke.mjs setup` changes the board setup by touch and keyboard. It checks all eight setups against the ride and the drawn board, plus Cancel, Escape, pause and retry.
+- `tests/moves.test.ts` checks when the rider can jump, spin, flip or start a press. `node tools/browser/smoke.mjs moves` tries taps, flicks, Space and a spin key on both edges. Each test then lets the board come flat and jumps again.
 - `tests/thumb.test.ts` passes the thumb paths and keys through Blood. `bun tools/browser/gestures.ts [seed] [folder]` varies the sampling rate, drift and timing. `node tools/browser/smoke.mjs hands` rides the same moves with two fingers and a keyboard.
 - `tests/flat.test.ts` switches the load from one foot to the other. `tests/contact.test.ts` compares both bent halves of the board with the snow. `joints.ts` saves the nose, tail, transfer and a short touch for `smoke.mjs stance`. For an ollie or nollie compare the jump with the takeoff and landing in `tools/shots/joints/*-board.csv`. The same tests follow a nollie through a butter into two linked switch carves. They also stop short, turn too far, save a skid and hold through one.
 - `tests/bank.test.ts` rides the bank high and low, passes it by and misses the return at six input rates. Run `bun tools/browser/joints.ts` then `node tools/browser/smoke.mjs stance` for the marked frames and the gate.

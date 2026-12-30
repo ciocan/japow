@@ -331,13 +331,19 @@ priv fn Game.advance(mut g: Game, mut px: [f32], dt: f32, steer: f32, hold: f32,
         g.flick = 0.0
         g.whirl = 0.0
     }
-    if g.live() && (g.contact || !g.lab() || g.run()) {
+    // Even a command on the last frame in the air belongs to that
+    // jump. It cannot supply an impulse on the landing.
+    let ready = if g.contact { g.r.air == 0.0 && g.r.since >= 0.0 } else { !g.lab() || g.run() }
+    if g.live() && ready {
         if (flags & 1) != 0 { g.jump = 0.12 }
         if (flags & 30) != 0 { g.fresh = 0.3 }
         if (flags & 2) != 0 { g.flick = 1.0 }
         if (flags & 4) != 0 { g.flick = -1.0 }
         if (flags & 8) != 0 { g.whirl = -1.0 }
         if (flags & 16) != 0 { g.whirl = 1.0 }
+        // Opposites cancel. A spin and a flip may still go together.
+        if g.contact && (flags & 6) == 6 { g.flick = 0.0 }
+        if g.contact && (flags & 24) == 24 { g.whirl = 0.0 }
     }
 
     g.trail.n = 0

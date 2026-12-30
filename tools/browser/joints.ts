@@ -175,7 +175,7 @@ function play(name: string, flag: number, lip = false, seed = 4242, drill?: Flat
             : 0
     let hold = (name === 'grab' && h.air > 0) || (grasp && i >= 1200 && h.air > 0.15 && h.air < 1.1) ? 1 : 0
     let fire =
-      name === 'melon' && i === 344
+      name === 'melon' && i === 2 * hz
         ? JUMP | SPIN_LEFT
         : lip
           ? i === 1203

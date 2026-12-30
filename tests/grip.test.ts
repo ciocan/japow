@@ -272,8 +272,10 @@ function reach(
   for (let i = 0; i < 15 * hz; i++) {
     const h = game.hud,
       alt = !tiny && h.metres <= 131
+    // Set up switch with the board flat, before the next carve.
+    const pop = half ? 2 * hz : Math.round((688 * hz) / 240)
     const flag =
-      (i === Math.round((688 * hz) / 240) && (half || tiny) ? JUMP + (half ? SPIN_LEFT : 0) : 0) |
+      (i === pop && (half || tiny) ? JUMP + (half ? SPIN_LEFT : 0) : 0) |
       (i === Math.round((2406 * hz) / 240) && !tiny ? turn : 0)
     const hold = !alt && h.air > from && h.air < release ? 1 : 0
     game.build(3)

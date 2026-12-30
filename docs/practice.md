@@ -95,7 +95,7 @@ The local switch runs the solver against the actual height field. Use the same a
 
 ## Leaving the snow
 
-A jump needs pressure both at the start and at the end of the leg extension. A flick is remembered only on a loaded step. Once the board lets go, a second jump or flick has no purchase. The landing prediction samples the terrain with wind and gravity. It does not update the launch momentum if the prediction changes.
+A jump needs pressure both at the start and at the end of the leg extension. Both the board and the hips must be out of a carve. Check on the request and all the way through the push. The board may reach 30 degrees of roll before the body reaches the 0.60 radians of lean that count towards a link. A tap or flick during a carve, brake, skid, fall or lift ride is lost. A press can start once the edge is clear. A rail still gives the rider something to push off. A flick is remembered only on a loaded step. Once the board lets go, a second jump or flick has no purchase. The landing prediction samples the terrain with wind and gravity. It does not update the launch momentum if the prediction changes.
 
 The model keeps two angular momenta per kg, one for spin and one for flip. It treats the axes independently. It does not solve a complete rotating inertia tensor. The open inertias are 0.110 and 0.240 m². The latter is close to a uniform 1.70 m rod about its middle. For a planned rotation the tuck follows a squared sine. Its mean is one half. Its effect on inverse inertia peaks at a factor of 1.52 for spin and 1.78 for flip. A grab can close the body further. Neither can add momentum.
 
@@ -151,7 +151,7 @@ Start at rest 37 m above the middle of the profile. Ride into it with the same s
 
 ## Controls
 
-All rides read the two thumbs separately. The left thumb steers. The right thumb taps for a straight jump, even in a turn. A flick on the snow jumps and sets the direction of a spin or flip at once. There is no second push in the air. Hold through takeoff or touch again in the air to reach for the board. Let go before landing.
+All rides read the two thumbs separately. The left thumb steers. The right thumb taps for a straight jump. Ease off a carve first. A flick on the snow jumps and sets the direction of a spin or flip at once. There is no second push in the air. Hold through takeoff or touch again in the air to reach for the board. Let go before landing.
 
 A flick must travel 26 to 30 CSS pixels within 155 ms. The distance on its main axis must be at least 2.2 times that on the other. A tap can move 12 pixels, or stray to 15 and finish within 9. A hold can jump at 120 ms within 3 pixels, at 180 ms within 6.5, or at 240 ms within 9. A release checks the last position too. The browser may have sent no movement in between. Cancel and pause clear the pending gesture.
 

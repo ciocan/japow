@@ -132,7 +132,28 @@ priv fn Game.rolling(mut g: Game, mut r: Rider, patch: Contact, spot: Spot, v: V
     after
 }
 
-// A tap starts an extension. Only a loaded edge can finish it.
+// The boots tip the board before the hips cross over. Let both
+// come out of the carve before pushing off or starting a press.
+// At 30 degrees of roll one edge is already half a board width up.
+pub fn Game.on_edge(g: Game, r: Rider) -> bool {
+    abs(r.lean) > CARVE_LEAN || abs(g.dyn.roll) > PI / 6.0
+}
+
+pub fn Game.pop_blocked(g: Game, r: Rider) -> bool {
+    g.braking || r.stopping || r.tumble > 0.0 || r.skid > 0.0 || (r.grind <= 0.0 && g.on_edge(r))
+}
+
+// Drop the whole command, including a flick that arrived earlier.
+pub fn Game.cancel_pop(mut g: Game, mut r: Rider) {
+    r.kick = 0.0
+    g.dyn.spring_end = 0.0
+    g.jump = 0.0
+    g.fresh = 0.0
+    g.flick = 0.0
+    g.whirl = 0.0
+}
+
+// A tap starts an extension. Only a loaded board can finish it.
 priv fn Game.spring_up(mut g: Game, mut r: Rider, n: V3, dt: f32) {
     if g.jump > 0.0 && r.kick <= 0.0 && r.since >= 0.0 && g.dyn.normal > 0.0 {
         g.dyn.spring_end = if g.dyn.coiled > 0.0 && g.pressure.over(r.loaded_end(),0.85) { r.loaded_end() } else { 0.0 }
@@ -218,6 +239,8 @@ pub fn Game.contact_step(mut g: Game, mut r: Rider, spot: Spot, dt: f32, mut px:
     let after = g.rolling(mut r,patch,spot,carried.madd(n,j+legs),dt)
     travel(mut r,v,after,dt)
     g.ground_body(mut r,g.steer,min(abs(r.lean),1.0),r.v.dot(patch.path),dt)
+    // Recheck on the last loaded step, even within a long frame.
+    if g.pop_blocked(r) { g.cancel_pop(mut r) }
     g.wind_up(r)
     g.spring_up(mut r,n,dt)
     true

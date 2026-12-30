@@ -114,9 +114,9 @@ export function About() {
             board skids, with a moment left to save it.
           </p>
           <p>
-            Start a spin or flip on the snow. It includes the jump. One sideways flick or a press of J or L gives you a
-            180. A hop on the flat is too short for a flip, so save it for a ramp or a drop. Let go of a grab before you
-            land.
+            Ease out of a carve before jumping or pressing. Let the board come flat, then tap or flick. A spin or flip
+            starts on the snow and includes the jump. One sideways flick or a press of J or L gives you a 180. A hop on
+            the flat is too short for a flip, so save it for a ramp or a drop. Let go of a grab before you land.
           </p>
         </Part>
 

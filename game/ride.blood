@@ -6,6 +6,7 @@ const WIND: f32 = 0.0035                // air drag per metre for a rider standi
 const GRIP: f32 = 4.2                   // metres, the tightest circle a board can be bent into
 const TUCKED: f32 = 10.2                // rad/s, the fastest a rider can turn over or round
 const THROW: f32 = 1.15                 // m/s more off the snow when the jump is for a trick
+const CARVE_LEAN: f32 = 0.60          // radians of lean to link turns
 const KICK: f32 = 0.07                  // seconds the legs take to straighten
 const HILL_WIND: f32 = 0.0045           // the same drag on a real mountain, where nothing else holds the speed down
 const BRAKE: f32 = 9.5                  // m/s^2 that a board set across the slope takes off
@@ -36,6 +37,7 @@ pub fn Game.ride(mut g: Game, mut px: [f32], dt: f32) {
         g.dyn.settle *= std.f32.exp(-10.0*dt)
         if g.dyn.settle < 0.001 { g.dyn.settle = 0.0 }
     }
+    if g.contact && g.pop_blocked(r) { g.cancel_pop(mut r) }
     if g.contact && r.tumble > 0.0 { g.drop_edge() }
     if r.grind > 0.0 {
         if g.contact { g.slide_rail(mut r, dt) } else { g.slide(mut r, dt) }
@@ -46,7 +48,10 @@ pub fn Game.ride(mut g: Game, mut px: [f32], dt: f32) {
         return
     }
     if g.hill() && g.take_lift(mut r, dt) {
-        if g.contact { g.drop_edge() }
+        if g.contact {
+            g.cancel_pop(mut r)
+            g.drop_edge()
+        }
         g.r = r
         g.old = r.p
         g.cut = SnowCut.default()
@@ -75,8 +80,6 @@ pub fn Game.ride(mut g: Game, mut px: [f32], dt: f32) {
                 g.dyn.spring_end = 0.0
             }
             r.stopping = true
-            g.jump = 0.0
-            r.kick = 0.0
         } else if r.press < 0.01 { r.stopping = false }
         let on = g.contact_step(mut r, spot, dt, mut px)
         if r.tumble > 0.0 { r.p = r.p.madd(r.v,dt) }
@@ -221,6 +224,7 @@ pub fn Game.ground_body(mut g: Game, mut r: Rider, want: f32, edge: f32, vf: f32
         // Ease the lifted end down before pivoting on the other binding.
         if r.press < 0.01 { r.nose_load = nose }
         if r.skid>0.0 || r.nose_load != nose || g.dyn.normal <= 0.0 { pressing = false }
+        if r.pressed == 0.0 && g.on_edge(r) { pressing = false }
     }
     if g.contact && !brake { r.pivot(pressing,dt) }
     else { r.press += ((if pressing { 1.0 } else { 0.0 }) - r.press) * ease(11.0, dt) }
@@ -590,7 +594,7 @@ priv fn Game.link(mut g: Game, mut r: Rider, dt: f32) {
         r.arc = 0.0
         return
     }
-    if lean > 0.60 {
+    if lean > CARVE_LEAN {
         r.arc += dt
         r.peak = max(r.peak, lean)
         return
