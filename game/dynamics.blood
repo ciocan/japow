@@ -1,0 +1,147 @@
+namespace japow
+
+// A step starts with wind and half of gravity. Opposing impulses act at its
+// middle. Carry their mean velocity through space before the other half of g.
+// Each line of the energy account measures work per kg, in m²/s².
+@derive(Copy, Default)
+pub struct Dynamics {
+    roll: f32             // edge angle, independent of body inclination
+    roll_v: f32
+    drift: f32            // yaw of the board relative to the track
+    normal: f32           // support perpendicular to the snow, in m/s²
+    demand: f32           // requested acceleration across the track
+    grip: f32
+    radius: f32           // smallest arc the bent board can cut
+    lateral: f32
+    compression: f32
+    stored: f32           // recoverable energy in the board and snow
+    damper: f32
+    wind: f32
+    snow: f32
+    brake: f32
+    impact: f32
+    work: f32
+}
+
+// Exact critically damped response during one constant input sample.
+priv fn follow_angle(x: f32, v: f32, to: f32, frequency: f32, dt: f32) -> (f32, f32) {
+    let a = x - to
+    let b = v + frequency * a
+    let k = std.f32.exp(-frequency * dt)
+    (to + (a + dt * b) * k, (v - dt * frequency * b) * k)
+}
+
+// 0.6² / (2 × 0.0245), from the curvature at the waist of the 157 cm deck.
+const SIDECUT: f32 = 7.346939
+
+pub fn Dynamics.begin(mut d: Dynamics, v: V3, drag: f32, dt: f32) -> V3 {
+    let air = v.mul(1.0 / (1.0 + v.len() * drag * dt))
+    d.wind += 0.5 * (v.dot(v) - air.dot(air))
+    d.normal = 0.0
+    d.lateral = 0.0
+    d.demand = 0.0
+    d.grip = 0.0
+    d.radius = 0.0
+    d.compression = 0.0
+    air.madd(UP, -0.5 * G * dt)
+}
+
+priv fn travel(mut r: Rider, before: V3, after: V3, dt: f32) {
+    r.p = r.p.madd(before.add(after), 0.5 * dt)
+    r.v = after.madd(UP, -0.5 * G * dt)
+}
+
+pub fn Dynamics.unload(mut d: Dynamics) {
+    d.damper += d.stored
+    d.stored = 0.0
+}
+
+// Yield in metres under one gravity. Float increases with speed. Cutting
+// through the soft layer on a narrow edge sinks the board more deeply again.
+priv fn travel_at_rest(firm: f32, speed: f32, roll: f32) -> f32 {
+    let flat = 0.21 - 0.10 * sat(speed / 20.0)
+    let cut = 0.13 * min(abs(roll), 1.0) * sat(speed / 9.0)
+    mix(flat + cut, 0.018, firm)
+}
+
+// Let a high end share the load before the waist reaches a lip. Never bridge
+// more than the board's own running rise or sag into an unsupported hollow.
+pub fn Contact.depth(c: Contact, below: f32, firm: f32) -> f32 {
+    let outer = mix(0.27, 0.14, firm)
+    let rise = outer * (c.high[0] + c.high[3]) + (0.5 - outer) * (c.high[1] + c.high[2])
+    below * c.normal.y + clamp(rise, -0.012, 0.052)
+}
+
+// Solve the spring and damper at the midpoint. A changing rate or a new
+// surface cannot give back more energy than past compression has stored.
+pub fn Dynamics.support(mut d: Dynamics, depth: f32, vn: f32, rest: f32, dt: f32) -> f32 {
+    d.compression = max(0.0, depth)
+    if depth < 0.0 {
+        d.unload()
+        return 0.0
+    }
+    let k = G / rest
+    let rate = 1.65 * sqrt(k) + 0.5 * dt * k
+    let push = (k * depth - rate * vn) / (1.0 + 0.5 * dt * rate)
+    let available = sqrt(vn*vn + 2.0 * d.stored) - vn
+    let impulse = min(clamp(push, 0.0, 12.0 * G) * dt, max(0.0, available))
+    let mid = vn + 0.5 * impulse
+    let next = max(depth - dt * mid, 0.0)
+    let left = max(0.0, d.stored - impulse * mid)
+    d.stored = min(left, 0.5 * k * next * next)
+    d.damper += left - d.stored
+    d.normal = impulse / dt
+    impulse
+}
+
+// Only the component into the landing needs to be absorbed. Leave at most
+// 1.6 m/s for the board and snow, about 7 cm of travel on a firm spring.
+pub fn Dynamics.absorb(mut d: Dynamics, vn: f32) -> f32 {
+    let legs = max(-vn - 1.6, 0.0)
+    d.impact -= legs * (vn + 0.5 * legs)
+    legs
+}
+
+// Load at both ends bends the edge into an arc. One light boot limits
+// the turn. Beyond the cutting force the edge slips across the snow.
+pub fn Dynamics.arc(mut d: Dynamics, p: Pressure, r: Rider, speed: f32, guide: f32, dt: f32) -> f32 {
+    let firm = r.groom
+    let pair = 2.0 * min(p.front, p.rear) / max(d.normal, 0.001)
+    let span = 2.0 * min(p.at[0], p.at[3]) / max(d.normal * mix(0.54, 0.28, firm), 0.001)
+    let flex = sat(0.45 * pair + 0.35 * min(span, 1.0) + 0.20 * sat(d.normal/G))
+    d.radius = max(GRIP, SIDECUT * cos(d.roll)) / mix(0.52, 1.0, flex)
+    let engaged = ramp(0.0, 0.22, abs(d.roll))
+    let hard = mix(1.35, 3.25, firm)
+    let hold = (1.0 - 0.55 * r.wear * r.wear) * (1.0 - 0.80 * r.loose)
+    d.grip = d.normal * mix(0.55, hard, engaged) * mix(0.5, 1.0, pair) * hold
+    // Ankles tip the edge ahead of the body at the changeover.
+    let lean = if r.lean * d.roll > 0.0 { r.lean } else { 0.0 }
+    d.demand = d.normal * std.f32.tan(lean) * engaged + guide
+    let cap = min(d.grip, speed * speed / d.radius)
+    d.lateral = clamp(d.demand, -cap, cap)
+    let excess = (d.demand - d.lateral) / max(d.normal, G * 0.5)
+    let slide = clamp(0.20 * lean * (1.0 - firm) + 0.28 * excess + 0.24 * r.skid_on * r.loose, -0.68, 0.68)
+    d.drift += (slide - d.drift) * ease(mix(8.0, 16.0, firm), dt)
+    d.lateral
+}
+
+// Turning costs no energy by itself. Any work against snow is a separate
+// force. The brake and resistance can stop the board but never reverse it.
+pub fn Dynamics.glide(mut d: Dynamics, v: V3, n: V3, resistance: f32, braking: f32, dt: f32) -> V3 {
+    let vn = v.dot(n)
+    let t = v.madd(n, -vn)
+    let speed = t.len()
+    if speed < 0.00001 { return v }
+    let turn = -d.lateral * dt / speed
+    let rolling = max(0.0, speed - resistance * dt)
+    let left = max(0.0, rolling - braking * dt)
+    d.snow += 0.5 * (speed - rolling) * (speed + rolling)
+    d.brake += 0.5 * (rolling - left) * (rolling + left)
+    rotate(t, n, turn).mul(left/speed).madd(n, vn)
+}
+
+// Resolve at least four samples of a cell even when one frame covers a lip.
+priv fn step_count(time: f32, speed: f32) -> u32 {
+    let rate = max(1.0 / STEP, speed * 4.0 / CELL)
+    std.f32.ceil(time * rate - 0.00001).to_u32()
+}

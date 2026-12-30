@@ -1,0 +1,198 @@
+namespace japow
+
+priv fn energy(r: Rider, d: Dynamics) -> f32 {
+    0.5 * r.v.dot(r.v) + G*r.p.y + d.stored + d.wind + d.snow + d.impact + d.damper + d.brake - d.work
+}
+
+test "glide at rest, near rest and on a constant incline" {
+    for slope in [0.0f32, 0.08, 0.48, 0.72] {
+        let n = v3(0.0,cos(slope),-sin(slope))
+        let downhill = v3(0.0,-sin(slope),-cos(slope))
+        for speed in [0.0f32,0.0001,6.0,32.0] {
+            let r = Rider { v: downhill.mul(speed), ..Rider.default() }
+            let d = Dynamics.default()
+            for _ in 0..120u32 {
+                let v = d.begin(r.v, 0.0, STEP)
+                let j = d.support(0.018*n.y - r.p.dot(n), v.dot(n), 0.018, STEP)
+                travel(mut r, v, v.madd(n,j), STEP)
+                assert abs(d.normal - G*n.y) < 0.01
+                assert abs(r.p.dot(n)) < 0.0001
+            }
+            let a = G * sin(slope)
+            assert r.v.sub(downhill.mul(speed+a)).len() < 0.001
+            assert r.p.sub(downhill.mul(speed+0.5*a)).len() < 0.001
+        }
+    }
+}
+
+// One half-metre cell, rounded toward the two seams. At 30 m/s the board
+// crosses the whole feature in a single 60 Hz frame.
+priv fn rut(x: f32, rise: f32) -> f32 {
+    if abs(x) >= 0.25 { return 0.0 }
+    0.5 * rise * (1.0 + cos(4.0*PI*x))
+}
+
+// An independent midpoint integrator. Work in the one direction in which
+// there is a force. This solution stays compressed throughout the crossing.
+priv fn half_step(mut y: [f32], x: f32, speed: f32, rise: f32, dt: f32) {
+    let k: f32 = 9.81 / 0.018
+    let damping = 1.65 * sqrt(k)
+    let acceleration = max(0.0,k*(rut(x,rise)-y[0]) - damping*y[1]) - 9.81
+    let middle = y[0] + 0.5*dt*y[1]
+    let velocity = y[1] + 0.5*dt*acceleration
+    let depth = rut(x+0.5*speed*dt,rise)-middle
+    y[0] += dt*velocity
+    y[1] += dt*(max(0.0,k*depth-damping*velocity) - 9.81)
+}
+
+test "a quarter cell or less agrees with an independent half step solver" {
+    for speed in [0.0f32, 0.01, 3.0, 15.0, 30.0, 45.0] {
+        let n = step_count(1.0/60.0, speed)
+        let dt: f32 = 1.0 / (60.0*n.to_f32())
+        assert speed * dt <= 0.12501
+        for rise in [-0.012f32,0.0,0.012] {
+            for offset in [0.0f32, 0.041, 0.093] {
+                let start = if speed < 1.0 { -0.14 } else { -0.42 }
+                let r = Rider { p: v3(start+offset,-0.018,0.0), v: v3(speed,0.0,0.0), ..Rider.default() }
+                // Start with the spring preloaded at this height in both solvers.
+                let depth = rut(r.p.x,rise)-r.p.y
+                let d = Dynamics { stored: 0.5 * (G/0.018) * depth * depth, ..Dynamics.default() }
+                let y = [r.p.y,0.0]
+                for _ in 0..30*n {
+                    let v = d.begin(r.v,0.0,dt)
+                    let h = rut(r.p.x,rise)
+                    let j = d.support(h - r.p.y,v.y,0.018,dt)
+                    for sub in 0..2u32 { half_step(mut y,r.p.x + sub.to_f32()*speed*0.5*dt,speed,rise,0.5*dt) }
+                    travel(mut r,v,v.madd(UP,j),dt)
+                    // One quarter of the relief and one rest travel per
+                    // quarter second. A flat seam cannot launch the board.
+                    assert abs(y[0]-r.p.y) < 0.003
+                    assert abs(y[1]-r.v.y) < 0.072
+                    assert r.p.y > -0.04 && r.p.y < 0.0
+                    if rise == 0.0 { assert abs(r.v.y) < 0.00001 }
+                }
+            }
+        }
+    }
+}
+
+test "an unloaded spring cannot borrow energy from a deeper patch" {
+    let d = Dynamics.default()
+    let j = d.support(0.18,-0.5*G*STEP,0.018,STEP)
+    assert abs(j-G*STEP) < 0.00001
+    assert d.stored < 0.000001
+    d.stored = 0.5 * (G/0.018) * 0.018 * 0.018
+    let up = d.support(0.025,0.30,0.018,STEP)
+    assert up > 0.0
+    assert abs(d.stored + d.damper + up*(0.30+0.5*up) - 0.5*G*0.018) < 0.00001
+}
+
+test "the ankles cross first and the response is independent of sample rate" {
+    for to in [-1.12f32,1.12] {
+        let (body, rate) = follow_angle(-to, 0.0, to, 10.0, 0.12)
+        let (edge, _) = follow_angle(-to, 0.0, to, 17.0, 0.12)
+        assert body*to < 0.0 && edge*to > 0.0
+        let x = -to
+        let v: f32 = 0.0
+        for _ in 0..24u32 {
+            let (a,b) = follow_angle(x,v,to,10.0,0.005)
+            x = a
+            v = b
+        }
+        assert abs(body-x) < 0.00001 && abs(rate-v) < 0.0001
+    }
+}
+
+test "sidecut and grip bound the radius and release a loaded board" {
+    let c = Contact.flat()
+    let p = c.pressure(G, 0.0, 1.0)
+    let r = Rider { lean: 1.22, groom: 1.0, ..Rider.default() }
+    let d = Dynamics { normal: G, roll: r.lean, ..Dynamics.default() }
+    let slow = d.arc(p, r, 3.0, 0.0, STEP)
+    assert abs(d.radius - GRIP) < 0.001
+    assert abs(slow - 9.0/GRIP) < 0.001 && slow < d.demand
+    let carving = d.arc(p, r, 18.0, 0.0, STEP)
+    assert abs(carving - G*std.f32.tan(r.lean)) < 0.0001
+    let light = c.pressure(G, STANCE, 1.0)
+    let feather = d.arc(light, r, 18.0, 0.0, STEP)
+    assert feather < carving && d.radius > GRIP && d.drift > 0.0
+    r.loose = 1.0
+    let skid = d.arc(p, r, 18.0, 0.0, STEP)
+    assert skid < feather
+    d.normal = 0.0
+    assert d.arc(Pressure.none(), r, 20.0, 3.0, STEP) == 0.0
+    assert d.support(0.0, 0.0, 0.018, STEP) == 0.0
+    assert d.support(0.03, 1.6, 0.018, STEP) == 0.0
+    assert d.support(-0.02, -1.6, 0.018, STEP) == 0.0
+}
+
+test "the same thirteen metre circle in either direction at five speeds" {
+    let radius: f32 = 13.0
+    for speed in [4.0f32, 8.0, 12.0, 16.0, 19.0] {
+        for side in [-1.0f32,1.0] {
+            let lean = std.f32.atan(speed*speed/(radius*G))
+            let r = Rider { lean: lean*side, groom: 1.0, v: v3(0.0,0.0,-speed), ..Rider.default() }
+            let d = Dynamics { roll: side * max(0.25,lean), ..Dynamics.default() }
+            for _ in 0..120u32 {
+                let v = d.begin(r.v,0.0,STEP)
+                let j = d.support(0.018-r.p.y,v.y,0.018,STEP)
+                let p = Contact.flat().pressure(d.normal,0.0,1.0)
+                let a = d.arc(p,r,r.v.len(),0.0,STEP)
+                assert abs(a - side*speed*speed/radius) < 0.0001
+                let after = d.glide(v.madd(UP,j),UP,0.0,0.0,STEP)
+                travel(mut r,v,after,STEP)
+            }
+            let theta = speed/radius
+            let ideal = v3(side*radius*(1.0-cos(theta)),0.0,-radius*sin(theta))
+            assert r.p.sub(ideal).len() < 0.001
+            assert abs(r.v.len()-speed) < 0.001
+        }
+    }
+}
+
+test "flight in still air is ballistic and landing keeps the speed along the slope" {
+    let r = Rider { v: v3(4.0,5.0,-14.0), ..Rider.default() }
+    let d = Dynamics.default()
+    for _ in 0..240u32 {
+        let half = d.begin(r.v, 0.0, STEP)
+        travel(mut r,half,half,STEP)
+    }
+    assert r.p.sub(v3(8.0,10.0-2.0*G,-28.0)).len() < 0.001
+    assert r.v.sub(v3(4.0,5.0-2.0*G,-14.0)).len() < 0.001
+    let flat = d.absorb(r.v.y)
+    let n = v3(0.0,0.8,-0.6)
+    let t = v3(0.0,-0.6,-0.8)
+    let slope = d.absorb(r.v.dot(n))
+    let out = r.v.madd(n,slope)
+    assert flat > slope && slope > 0.0
+    assert abs(out.dot(t)-r.v.dot(t)) < 0.00001
+    assert abs(out.dot(n)+1.6) < 0.00001
+}
+
+test "a rut, a change in snow, a landing and braking never create speed" {
+    for speed in [0.0f32, 0.003, 5.0, 29.0] {
+        let r = Rider { p: v3(0.0,0.70,0.0), v: v3(0.0,-4.0,-speed), ..Rider.default() }
+        let d = Dynamics.default()
+        let start = energy(r,d)
+        for i in 0..960u32 {
+            let h = if i>=100 && i<200 { -0.02 } else { 0.0 }
+            let v = d.begin(r.v,WIND,STEP)
+            let after = v
+            if r.p.y <= h {
+                let rest = if i < 250 { 0.16 } else { 0.018 }
+                let legs = d.absorb(v.y)
+                let j = d.support(h-r.p.y,v.y+legs,rest,STEP)
+                assert j >= 0.0 && j <= 12.0*G*STEP
+                after = d.glide(v.madd(UP,legs+j),UP,0.03*d.normal,if i > 380 { BRAKE } else { 0.0 },STEP)
+            } else {
+                d.unload()
+            }
+            travel(mut r,v,after,STEP)
+            assert abs(energy(r,d)-start) < 0.06
+            assert r.v.z <= 0.00001 && r.p.y > -0.4
+        }
+        assert abs(r.v.z) < 0.00001
+        assert d.impact > 0.0 && d.damper > 0.0 && d.wind > 0.0
+        if speed > 3.0 { assert d.snow > 0.0 && d.brake > 0.0 }
+    }
+}

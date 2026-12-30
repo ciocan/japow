@@ -22,3 +22,15 @@ A [binding measurement study](https://www.jstage.jst.go.jp/article/sposun/26/2/2
 At rest a section near one tip takes 14% of the support on firm snow and 27% in soft snow. The effective spring travel at one gravity goes from 18 to 160 mm. The intent shifts forward on entry and aft in deep snow. A press can bring the centre over a binding. The opposite boot still stays in the binding when it carries no load.
 
 The native checks vary four heights independently, then the balance point, support and firmness. They also add a constant and a slope to the readings and turn the board round. The pressure must mirror. Absolute elevation and uniform pitch cannot move the load from one foot to the other.
+
+## One step of the practice solver
+
+Use metres, seconds and one unit of combined mass. A step takes at most 1/120 s and covers at most a quarter of a 50 cm cell at entry speed. The ankle and body responses are separate damped rotations. The edge can lead the change while the body finishes the previous turn.
+
+First integrate quadratic wind resistance, then half of gravity. Rotate the tangent velocity around the snow normal, preserving its length. Shorten it for snow resistance and braking. Add the other half of gravity after moving with the mean velocity through the impulse. Gravity then trades height for kinetic energy exactly, up to rounding.
+
+- The running edge widens by 24.5 mm in 60 cm. Its curvature at the waist gives a sidecut radius of 7.35 m. Tip it and bend it under load, with a lower limit of 4.2 m from the original ride. A light boot or unloaded end opens the arc. Compare the lateral force requested by the lean with both grip and the force for that minimum radius. Excess demand builds drift.
+- The normal spring uses the average velocity during the step. The damper takes energy away. The spring can only return energy it has already taken in, even on a sudden change of snow. When comparing a preloaded board with an independent solver, give both springs the same initial compression energy. A separate test starts empty.
+- On landing the legs absorb the inward speed above 1.6 m/s. At the hard spring rate of 545 per second squared this leaves under 7 cm of travel even without damping. Speed along the slope survives. Soft snow yields further. These are choices for the game.
+
+Native tests compare one second of motion on flat snow, an incline and a circle with their analytic solutions. Positions and speeds must agree within 1 mm and 1 mm/s. At 19 m/s the chord error of the midpoint rule on the 13 m circle is under 0.3 mm for a second. Test left and right at five entry speeds. Check two seconds in free flight against a parabola. Separately use an explicit midpoint reference at half the step, across a 12 mm rut or rise one cell wide. Vary the starting offset, from rest up to 45 m/s. Allow a quarter of the relief in height and one firm rest travel per quarter second in vertical speed. Flat seams must stay within 0.01 mm/s of still.
