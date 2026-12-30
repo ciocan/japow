@@ -234,7 +234,11 @@ pub fn frame(
     // The judge needs none of these.
     let pose = g.figure(true)
     if redraw { g.cam.aspect = clamp(aspect, 0.3, 4.0) }
-    else { g.film(pose, clamp(dt, 0.0005, 0.05), clamp(aspect, 0.3, 4.0), snap) }
+    else {
+        let time = clamp(dt, 0.0005, 0.05)
+        g.film(pose, time, clamp(aspect, 0.3, 4.0), snap)
+        g.wings(pose, time)
+    }
     g.show(pose, mut uni, mut inst, mut puffs, mut patch, mut draws, clamp(far, 60.0, 440.0), clamp(detail, 0.3, 2.0))
 }
 
@@ -461,7 +465,7 @@ priv fn Game.show(
     }
     draws[0] = strips.to_i32()
 
-    g.place(mut inst, mut draws, org, far, detail, lr, lu, mid)
+    g.place(pose, mut inst, mut draws, org, far, detail, lr, lu, mid)
     g.place_puffs(mut puffs, mut draws, org)
 
     g.trail.list(mut draws)
@@ -576,7 +580,7 @@ priv fn bulk(p: Prop) -> (f32, f32) {
 }
 
 /// Cull props against the view, sort them by model and level of detail, then list shadow casters.
-priv fn Game.place(mut g: Game, mut inst: [f32], mut draws: [i32], org: V3, far: f32, detail: f32, lr: V3, lu: V3, mid: V3) {
+priv fn Game.place(mut g: Game, pose: Pose, mut inst: [f32], mut draws: [i32], org: V3, far: f32, detail: f32, lr: V3, lu: V3, mid: V3) {
     let c = g.cam
     let tx = c.tall * c.aspect
     let kx = sqrt(1.0 + tx * tx)
@@ -654,11 +658,14 @@ priv fn Game.place(mut g: Game, mut inst: [f32], mut draws: [i32], org: V3, far:
     for i in 0..BIRDS {
         let b = g.birds[i]
         let (seen, shaded) = g.spots(b, mid)
+        if !seen && !shaded { continue }
+        let size = c.bird_size(b, g.r.p)
+        let centre = c.fly_over(b, b.p.madd(c.r, b.curve), pose)
         let glow: f32 = if b.state == 1 { 0.35 } else { 0.0 }
         for t in 0..2u64 {
             if !(if t == 0 { seen } else { shaded }) { continue }
             let at_bin = if t == 0 { (BIRD * 3).to_u64() } else { BINS + BIRD.to_u64() }
-            put_inst(mut inst, place[at_bin], b.p.sub(org), if b.state == 1 { 1.5 } else { 1.0 }, -b.yaw, glow, 0.0, b.seed)
+            put_inst(mut inst, place[at_bin], centre.sub(org), size, -b.yaw, glow, 0.0, b.seed)
             place[at_bin] += 1
         }
     }

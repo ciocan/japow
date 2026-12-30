@@ -2,7 +2,7 @@
 // landings and recoveries with the original input times at each size.
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { U, MOVE, LOCK, TICK, TRAINING } from '../../src/engine/module'
+import { D, U, MOVE, LOCK, TICK, TRAINING } from '../../src/engine/module'
 import { loadGame, start, quantile } from '../../tests/ride'
 
 type Line = { name: string; mode: number; seed: number }
@@ -35,15 +35,19 @@ const degrees = 180 / Math.PI
 const out = folder + '/chase'
 mkdirSync(out, { recursive: true })
 const problems = new Set<string>()
+function project(x: number, y: number, z: number) {
+  const axis = (j: number) => u[U.view + j] * x + u[U.view + j + 4] * y + u[U.view + j + 8] * z + u[U.view + j + 12]
+  const depth = axis(3)
+  return [axis(0) / depth, axis(1) / depth, depth]
+}
 function point(bone: number, x: number, y: number, z: number) {
   const [a, b, c] = [0, 4, 8].map((row) => {
     const j = U.rider + bone * 12 + row
     return u[j] * x + u[j + 1] * y + u[j + 2] * z + u[j + 3]
   })
-  const axis = (j: number) => u[v + j] * a + u[v + j + 4] * b + u[v + j + 8] * c + u[v + j + 12]
-  const depth = axis(3)
-  assert(depth > 0, 'camera inside the rider')
-  return [axis(0) / depth, axis(1) / depth]
+  const spot = project(a, b, c)
+  assert(spot[2] > 0, 'camera inside the rider')
+  return spot
 }
 
 const sizes = [
@@ -55,6 +59,13 @@ const sizes = [
 ]
 for (const [width, height] of sizes) {
   const label = width + 'x' + height
+  const aspect = width / height
+  const hits = ['name,frame,seed,waiting,x,y,depth,scale,head,chest,board,screen']
+  let seen = 0,
+    total = 0,
+    fastest = 0,
+    change = 0
+  const failed = [0, 0, 0, 0]
   const series: Record<string, number[]> = { acceleration: [], turn: [], roll: [], head: [], feet: [], tips: [] }
   const peak: Record<string, { value: number; name: string; i: number }> = {}
   const rows = [
@@ -62,6 +73,7 @@ for (const [width, height] of sizes) {
   ]
   for (const { name, moves, mode, seed } of paths) {
     start(g, seed, mode)
+    const flight = new Map<number, { i: number; p: number[]; velocity?: number[] }>()
     let lastF: number[] | undefined,
       lastEye: number[] | undefined,
       lastV: number[] | undefined,
@@ -86,6 +98,47 @@ for (const [width, height] of sizes) {
         feet = point(16, 0, 0, 0)
       const nose = point(17, 0.78, 0.05, 0),
         tail = point(18, -0.78, 0.05, 0)
+      // In the rider's plane, leave room for the helmet, the jacket
+      // and the ends of the deck. A waiting bird still marks a line.
+      const tall = u[U.basis + 3],
+        chest = point(1, 0, 1.1, 0)
+      let bin = 0
+      for (let j = 0; j < 21; j++) bin += g.draws[D.counts + j]
+      for (let j = bin; j < bin + g.draws[D.counts + 21]; j++) {
+        const k = j * 8
+        const scale = g.inst[k + 3],
+          waiting = g.inst[k + 5] > 0.1
+        const [x, y, z] = project(g.inst[k], g.inst[k + 1], g.inst[k + 2])
+        if (z <= 0.1 || scale <= 0.001) continue
+        const spread = (0.24 * scale) / (z * tall)
+        if (Math.abs(x) > 1 + spread / aspect || Math.abs(y) > 1 + spread) continue
+        // Positions may cross a strip boundary in flight. Compare them
+        // in world space, including the step where a bird joins or leaves.
+        const id = g.inst[k + 7],
+          last = flight.get(id)
+        const p = [0, 1, 2].map((j) => u[U.org + j] + g.inst[k + j])
+        const velocity = last && last.i === i - 1 ? sub(p, last.p, dt) : undefined
+        if (velocity) {
+          fastest = Math.max(fastest, norm(velocity))
+          if (last?.velocity) change = Math.max(change, norm(sub(velocity, last.velocity, dt)))
+        }
+        flight.set(id, { i, p, velocity })
+        total++
+        const distance = ([p, q, w]: number[]) => (Math.hypot((x - p) * aspect, y - q) - spread) * tall * w
+        const gap = [
+          distance(head) - 0.16,
+          distance(chest) - 0.23,
+          Math.min(distance(feet) - 0.14, distance(nose) - 0.09, distance(tail) - 0.09),
+        ]
+        if (!waiting) seen++
+        const hit = [...gap.map((d) => !waiting && d < 0), spread > 0.18]
+        if (hit.some(Boolean)) {
+          hit.forEach((bad, l) => {
+            if (bad) failed[l]++
+          })
+          hits.push([name, i, g.inst[k + 7], +waiting, x, y, z, scale, ...gap, spread].join(','))
+        }
+      }
       const h = g.hud
       rows.push(
         [
@@ -101,10 +154,10 @@ for (const [width, height] of sizes) {
           acceleration,
           turn,
           roll,
-          ...head,
-          ...feet,
-          ...nose,
-          ...tail,
+          ...head.slice(0, 2),
+          ...feet.slice(0, 2),
+          ...nose.slice(0, 2),
+          ...tail.slice(0, 2),
         ].join(','),
       )
       const sample = (key: string, ...values: number[]) => {
@@ -116,11 +169,16 @@ for (const [width, height] of sizes) {
       sample('acceleration', acceleration)
       sample('turn', turn)
       sample('roll', roll)
-      sample('head', ...head)
-      sample('feet', ...feet)
-      sample('tips', ...nose, ...tail)
+      sample('head', ...head.slice(0, 2))
+      sample('feet', ...feet.slice(0, 2))
+      sample('tips', ...nose.slice(0, 2), ...tail.slice(0, 2))
     }
   }
+  writeFileSync(out + '/flock-' + label + '.csv', hits.join('\n') + '\n')
+  console.log(label, 'views', total, 'moving', seen, 'near', ...failed)
+  console.log('flight', fastest.toFixed(2), change.toFixed(2))
+  if (!(fastest < 40 && change < 800)) problems.add(label + ' bird jump')
+  if (seen < 150000 || failed.some(Boolean)) problems.add(label + ' birds')
   writeFileSync(out + '/' + label + '.csv', rows.join('\n') + '\n')
   console.log(label, rows.length - 1)
   const thresholds: Record<string, number> = {

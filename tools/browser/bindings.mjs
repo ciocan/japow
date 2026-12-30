@@ -119,6 +119,43 @@ async (page) => {
                 })
               aim(g, U, point(eye), point(target), fov, r.aspect)
             }
+            if (label === 'japan') {
+              // Check the whole gesture, including the free hand. The
+              // eye for this study is below the ordinary chase camera.
+              const screen = (x, y, z) => {
+                const row = (k) =>
+                  u[U.view + k] * x + u[U.view + k + 4] * y + u[U.view + k + 8] * z + u[U.view + k + 12]
+                const w = row(3)
+                return [row(0) / w, row(1) / w, w]
+              }
+              const part = (n, x, y, z) => {
+                const pt = [0, 4, 8].map((row) => {
+                  const k = U.rider + n * 12 + row
+                  return u[k] * x + u[k + 1] * y + u[k + 2] * z + u[k + 3]
+                })
+                const p = screen(...pt)
+                if (!(p[2] > 0 && Math.abs(p[0]) < 0.9 && Math.abs(p[1]) < 0.87))
+                  throw Error('cropped pose ' + name + ' ' + n)
+                return p
+              }
+              const head = part(2, 0, 1.55, -0.01)
+              part(14, 0.532, 0.974, 0.178)
+              part(15, -0.532, 0.974, 0.178)
+              part(17, 0.78, 0.05, 0)
+              part(18, -0.78, 0.05, 0)
+              const off = window.japow.D.counts
+              let first = 0
+              for (let j = 0; j < 21; j++) first += g.draws[off + j]
+              for (let j = first; j < first + g.draws[off + 21]; j++) {
+                const [x, y, z, s] = g.inst.subarray(j * 8, j * 8 + 4)
+                const [a, b, w] = screen(x, y, z)
+                if (w <= 0) continue
+                const gap =
+                  Math.hypot((a - head[0]) * r.aspect, b - head[1]) * head[2] * u[U.basis + 3] -
+                  (0.24 * s * head[2]) / w
+                if (gap < 0.17) throw Error('bird over the helmet ' + name + ' ' + gap)
+              }
+            }
             new Uint8Array(g.e.memory.buffer, r.drift, g.e.jp_drift_size()).fill(0)
             r.freshTrail = r.freshEye = true
             r.draw(g, 1 / 60)
@@ -218,7 +255,7 @@ async (page) => {
               const first = right ? -1 : 1
               if (grab) {
                 if (m[M.held] < 0.18 || m[M.grip_kind] !== 5) throw Error('missed grip')
-                frame('japan', [0.18 * first, 0.31, 0], [0.94 * first, 0.45, 1.58], 0.56)
+                frame('japan', [0.06 * first, 0.58, 0], [1.99 * first, 1.3, 1.48], 0.5)
               } else {
                 if (m[M.centre] < 0.21 || m[M.normal] <= 0) throw Error('missed press')
                 frame('nollie', [0.025 * first, 0.35, 0], [0.4 * first, 0.58, 2.1], 0.58)

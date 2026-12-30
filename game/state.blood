@@ -145,6 +145,9 @@ pub struct Rider {
 @derive(Copy, Default)
 @repr(C)
 pub struct Bird {
+    curve: f32      // sideways flight past the rider in the picture
+    curve_v: f32
+    launch: V3      // speed still to lose when changing course
     p: V3
     v: V3
     yaw: f32
