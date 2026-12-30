@@ -118,8 +118,12 @@ function Guide() {
       {MOVES.map(([touch, keys, does]) => (
         <Fragment key={does}>
           <dt className="text-right text-yuzu">
-            <span className="hidden group-data-touched/app:inline pointer-coarse:inline">{touch}</span>
-            <span className="group-data-touched/app:hidden pointer-coarse:hidden">{keys}</span>
+            <span className="hidden group-data-touched/app:inline pointer-coarse:inline group-data-keys/app:hidden!">
+              {touch}
+            </span>
+            <span className="group-data-touched/app:hidden pointer-coarse:hidden group-data-keys/app:inline!">
+              {keys}
+            </span>
           </dt>
           <dd>{does}</dd>
         </Fragment>
@@ -151,7 +155,7 @@ export function Paused({
         {real && (
           <dl
             id="keys"
-            className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1 text-[16px] text-white ink-[4.5px] group-data-touched/app:hidden pointer-coarse:hidden short:hidden"
+            className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1 text-[16px] text-white ink-[4.5px] group-data-touched/app:hidden pointer-coarse:hidden group-data-keys/app:grid! short:hidden!"
           >
             {KEYS.map(([key, does]) => (
               <Fragment key={key}>
@@ -179,7 +183,9 @@ export function Paused({
             )}
             <button id="leave" type="button" aria-keyshortcuts="H" onClick={onHome} className={SMALL}>
               Home
-              <span className="ml-2 opacity-60 group-data-touched/app:hidden pointer-coarse:hidden">H</span>
+              <span className="ml-2 opacity-60 group-data-touched/app:hidden pointer-coarse:hidden group-data-keys/app:inline!">
+                H
+              </span>
             </button>
           </div>
         )}

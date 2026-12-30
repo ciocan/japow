@@ -117,17 +117,6 @@ export function Japow({ real }: { real?: Place }) {
     }
   }, [real, place])
 
-  useEffect(() => {
-    if (!reading && !telling) return undefined
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      setReading(false)
-      setTelling(false)
-    }
-    window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
-  }, [reading, telling])
-
   async function openBoard() {
     setReading(true)
     setLost(!(await controls.current?.refresh()))
@@ -225,7 +214,9 @@ export function Japow({ real }: { real?: Place }) {
           className={`${SMALL} absolute bottom-[calc(var(--bottom)+12px)] left-1/2 hidden min-h-11 -translate-x-1/2 group-data-chair/app:group-data-[screen=riding]/app:block short:bottom-(--bottom) short:min-[740px]:left-[32%]`}
         >
           Skip to the top
-          <span className="ml-2 opacity-60 group-data-touched/app:hidden pointer-coarse:hidden">Enter</span>
+          <span className="ml-2 opacity-60 group-data-touched/app:hidden pointer-coarse:hidden group-data-keys/app:inline!">
+            Enter
+          </span>
         </button>
       )}
       {screen === 'over' && result && (

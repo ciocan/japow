@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { typing } from '../engine/input'
-import { SMALL } from './small-button'
+import { reserved } from '../engine/input'
+import { Modal } from './modal'
 
 /** How this browser fills the whole screen: 'now', or only from an 'icon' on the home screen. Null when it cannot, or
  *  when the game was started from such an icon and fills it already. */
@@ -59,7 +59,7 @@ export function useFullScreen(onLeft: () => void) {
     if (here !== 'now') return undefined
     const key = (e: KeyboardEvent) => {
       // With Ctrl or Command it is the browser's search.
-      if (e.key.toLowerCase() === 'f' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e)) toggle()
+      if (e.key.toLowerCase() === 'f' && !e.repeat && !reserved(e)) toggle()
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
@@ -77,17 +77,10 @@ function toggle() {
   }
 }
 
-const focus = (button: HTMLButtonElement | null) => button?.focus({ preventScroll: true })
-
 /** How to do it where the browser has no full screen of its own. */
 export function FromIcon({ onClose }: { onClose: () => void }) {
   return (
-    <dialog
-      id="from-icon"
-      open
-      aria-label="Full screen"
-      className="panel pointer-events-auto! size-full max-h-none max-w-none animate-rise justify-center gap-5 bg-ai-deep/95 text-white short:gap-3"
-    >
+    <Modal id="from-icon" title="Full screen" onClose={onClose}>
       <h2 className="font-pop text-[clamp(26px,8vmin,38px)] leading-none font-normal">Full screen</h2>
       <p className="w-[min(100%,340px)] text-center text-[17px] leading-snug short:w-[min(100%,560px)]">
         On an iPhone or iPad, Japow fills the screen when you start it from the home screen.
@@ -97,9 +90,6 @@ export function FromIcon({ onClose }: { onClose: () => void }) {
         <li>Choose Add to Home Screen</li>
         <li>Start Japow from its icon</li>
       </ol>
-      <button ref={focus} id="close" type="button" onClick={onClose} className={SMALL}>
-        Back
-      </button>
-    </dialog>
+    </Modal>
   )
 }

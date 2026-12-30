@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { TOP, type Boards, type Device, type Entry } from '../engine/board'
 import { dayName } from '../engine/records'
-import { SMALL } from './small-button'
+import { Modal } from './modal'
 
 const EDGE =
   '[filter:drop-shadow(0_0_1px_var(--color-ai))_drop-shadow(0_0_1px_var(--color-ai))_drop-shadow(0_0_1.5px_var(--color-ai))]'
@@ -11,6 +11,7 @@ export function BoardButton({ onOpen }: { onOpen: () => void }) {
   return (
     <button
       id="top"
+      aria-haspopup="dialog"
       type="button"
       onClick={onOpen}
       className="focus-ring absolute top-[calc(var(--top)-4px)] left-[calc(var(--side)-6px)] hidden h-12 min-w-11 cursor-pointer touch-manipulation items-center justify-center gap-1.5 px-1.5 text-[17px] font-black text-white ink-[4.5px] group-data-[screen=over]/app:flex group-data-[screen=title]/app:flex"
@@ -45,9 +46,6 @@ function Row({ place, entry: e, mine }: { place: number; entry: Entry; mine: boo
   )
 }
 
-/** Keys go to the board once it is open. */
-const focus = (button: HTMLButtonElement | null) => button?.focus({ preventScroll: true })
-
 interface Props {
   boards: Boards | null
   mine: string
@@ -68,6 +66,17 @@ export function BoardView({ boards, mine, lost, onClose }: Props) {
       type="button"
       role="tab"
       aria-selected={on}
+      aria-controls="scores"
+      tabIndex={on ? 0 : -1}
+      onKeyDown={(e) => {
+        if (e.altKey || e.ctrlKey || e.metaKey || e.nativeEvent.isComposing) return
+        const key = e.key
+        if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Home' && key !== 'End') return
+        e.preventDefault()
+        const next = key === 'Home' ? false : key === 'End' ? true : !all
+        setEver(next)
+        document.getElementById(next ? 'tab-ever' : 'tab-today')?.focus()
+      }}
       onClick={() => setEver(all)}
       className="focus-ring cursor-pointer touch-manipulation rounded-xl px-4 py-2.5 text-[16px] leading-none font-black aria-selected:bg-white aria-selected:text-ai"
     >
@@ -75,12 +84,7 @@ export function BoardView({ boards, mine, lost, onClose }: Props) {
     </button>
   )
   return (
-    <dialog
-      id="board"
-      open
-      aria-label="Leaderboard"
-      className="panel pointer-events-auto! size-full max-h-none max-w-none animate-rise justify-center gap-3 bg-ai-deep/95 text-white short:gap-2"
-    >
+    <Modal id="board" title="Leaderboard" onClose={onClose}>
       <h2 className="font-pop text-[clamp(26px,8vmin,38px)] leading-none font-normal short:sr-only">Leaderboard</h2>
       <div role="tablist" className="flex rounded-2xl bg-white/14 p-1">
         {tab('tab-today', !ever, boards ? `Today, ${dayName(boards.day)}` : 'Today', false)}
@@ -88,6 +92,8 @@ export function BoardView({ boards, mine, lost, onClose }: Props) {
       </div>
       <div
         role="tabpanel"
+        id="scores"
+        aria-labelledby={ever ? 'tab-ever' : 'tab-today'}
         className="min-h-[340px] w-[min(100%,360px)] max-[350px]:min-h-[310px] short:min-h-[150px] short:w-[min(100%,680px)]"
       >
         {list && list.length > 0 && (
@@ -112,9 +118,6 @@ export function BoardView({ boards, mine, lost, onClose }: Props) {
           </p>
         )}
       </div>
-      <button ref={focus} id="close" type="button" onClick={onClose} className={SMALL}>
-        Back
-      </button>
-    </dialog>
+    </Modal>
   )
 }

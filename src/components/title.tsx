@@ -24,8 +24,8 @@ function How({ path, y = 32, touch, keys }: { path: string; y?: number; touch: R
         <path d={path} className={`line-[6] ${GLOW}`} />
         <circle cx="32" cy={y} r="8" className="fill-shu stroke-white stroke-3" />
       </svg>
-      <span className="hidden pointer-coarse:inline">{touch}</span>
-      <span className="pointer-coarse:hidden">{keys}</span>
+      <span className="hidden pointer-coarse:inline group-data-keys/app:hidden!">{touch}</span>
+      <span className="pointer-coarse:hidden group-data-keys/app:inline!">{keys}</span>
     </li>
   )
 }
@@ -62,9 +62,14 @@ function Daily({ records, day, onDaily }: Pick<Props, 'records' | 'day' | 'onDai
 export function Title({ logo, mode, records, day, onGo, onDaily, onOpening, onFit, active }: Props) {
   const [opening, setOpening] = useState(0)
   const rail = mode === 'practice' && OPENINGS[opening].flag === RAIL_LINE
+  function select(index: number) {
+    setOpening(index)
+    onOpening(index)
+  }
   return (
     <main
       id="title"
+      inert={!active}
       className="panel invisible -translate-y-3.5 opacity-0 transition-[opacity,translate,visibility] duration-350 group-data-[screen=title]/app:visible group-data-[screen=title]/app:translate-y-0 group-data-[screen=title]/app:opacity-100"
     >
       {(mode === 'play' || mode === 'practice') && (
@@ -123,10 +128,17 @@ export function Title({ logo, mode, records, day, onGo, onDaily, onOpening, onFi
                 id="opening"
                 className={`${SMALL} h-[54px] w-[164px] appearance-none pr-8 pl-2 text-center max-[350px]:w-[150px] max-[350px]:text-[16px]`}
                 value={opening}
-                onChange={(e) => {
-                  const i = e.currentTarget.selectedIndex
-                  setOpening(i)
-                  onOpening(i)
+                onChange={(e) => select(e.currentTarget.selectedIndex)}
+                onKeyDown={(e) => {
+                  // Some browsers open a system menu on the first arrow.
+                  if (e.altKey || e.ctrlKey || e.metaKey || e.nativeEvent.isComposing) return
+                  const last = OPENINGS.length - 1
+                  if (e.key === 'Home') select(0)
+                  else if (e.key === 'End') select(last)
+                  else if (e.key === 'ArrowUp') select(Math.max(opening - 1, 0))
+                  else if (e.key === 'ArrowDown') select(Math.min(opening + 1, last))
+                  else return
+                  e.preventDefault()
                 }}
               >
                 {OPENINGS.map(({ title, flag }, i) => (

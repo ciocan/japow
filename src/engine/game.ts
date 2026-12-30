@@ -5,7 +5,7 @@ import { Sound } from './audio'
 import { NOWHERE, placed, type Boards, type Place } from './board'
 import { EdgeLog, type Fall } from './edge'
 import { find, Hud, type Result } from './hud'
-import { Input, typing } from './input'
+import { Input, reserved } from './input'
 import wasmUrl from './japow.wasm?url'
 import { drawLogo } from './logo'
 import type { Minimap, Size } from './minimap'
@@ -201,6 +201,11 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
 
   function show(next: Screen) {
     screen = next
+    input.active = next === 'riding'
+    if (!input.active) input.clear()
+    // Leave Space and Enter to the new screen.
+    if ((input.active || next === 'above') && document.activeElement instanceof HTMLElement)
+      document.activeElement.blur()
     actions = game.e.jp_actions(SCREEN[next], Number(!!hill))
     host.onScreen(next)
   }
@@ -366,7 +371,6 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   function pause(on: boolean) {
     if (on === paused || !(actions & (on ? CAN.pause : CAN.resume))) return
     paused = on
-    input.clear()
     show(on ? 'paused' : 'riding')
     together?.rest(on)
     if (on) sound.pause()
@@ -385,7 +389,6 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
       return
     }
     paused = true
-    input.clear()
     sound.pause()
     show('above')
     together?.rest(true)
@@ -521,14 +524,35 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
 
   // One touch anywhere and you are riding again. The short wait saves you from a thumb that was still jumping.
   const held = () => host.app.hasAttribute('data-held'),
-    again = () => screen === 'over' && !!game.e.jp_again(session, performance.now()) && !held()
+    again = () =>
+      screen === 'over' &&
+      !!game.e.jp_again(session, performance.now()) &&
+      !held() &&
+      !!document.getElementById('again')
+  let touch = false
+  function pointer() {
+    host.app.removeAttribute('data-keys')
+    host.app.toggleAttribute('data-touched', touch)
+  }
   window.addEventListener(
     'pointerdown',
     (e) => {
-      if (e.pointerType === 'touch') host.app.toggleAttribute('data-touched', true)
-      if (again() && !(e.target as Element).closest('button')) ride()
+      touch = e.pointerType === 'touch'
+      // The guide changes height. Keep the button under the pointer until the click.
+      if ((e.target as Element).closest('button, a')) return
+      pointer()
+      if (again()) ride()
     },
     { signal },
+  )
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return
+      host.app.removeAttribute('data-touched')
+      host.app.toggleAttribute('data-keys', true)
+    },
+    { signal, capture: true },
   )
   // Somebody who does nothing for a while leaves the others alone.
   for (const type of ['pointerdown', 'pointermove', 'keydown'] as const)
@@ -538,7 +562,9 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   window.addEventListener(
     'keydown',
     (e) => {
-      if (e.repeat || typing(e)) return
+      if (e.repeat || reserved(e)) return
+      const control = e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement
+      if (control && (e.key === ' ' || e.key === 'Enter')) return
       const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
       if (key === 'm') toggleSound()
       // The way out is a button in the game, and a link on a real mountain.
@@ -546,35 +572,36 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
         document.querySelector<HTMLElement>('#leave')?.click()
       else if (overview && screen === 'above') {
         if (key === 'o' || key === 'Escape') above(false)
-        else if (key === 'Tab') {
+        else if (key === 'Tab' && !control) {
           e.preventDefault()
           overview.next(e.shiftKey ? -1 : 1)
+          find('places').focus()
         } else if (key === 'Enter') {
           const at = overview.picked()
           if (at) drop(at)
           else above(false)
         }
       } else if (overview && screen === 'riding' && key === 'o') above(true)
-      else if (minimap && screen === 'riding' && key === 'Tab') {
-        // On the other screens Tab still goes from button to button.
+      else if (minimap && screen === 'riding' && key === 'Tab' && !control && !e.shiftKey) {
+        // The first Tab changes the small map. The next one moves on.
         e.preventDefault()
         resizeMinimap()
+        find('map').focus()
       } else if (key === 'Escape' || key === 'p') pause(!paused)
       else if (key === 'Enter' && screen === 'riding') skipLift()
-      else if (
-        (key === 'Enter' || key === ' ') &&
-        !(e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement)
-      ) {
+      else if (key === 'Enter' || key === ' ') {
         if ((screen === 'title' && !held()) || again()) ride()
         else if (screen === 'paused') pause(false)
       }
     },
     { signal },
   )
-  // A button that was clicked keeps the keyboard, and then the next jump would press it again.
+  // After a pointer click, Space should jump. Keyboard users keep their place.
   window.addEventListener(
     'click',
     (e) => {
+      if (!e.detail) return
+      pointer()
       if (screen === 'riding' || screen === 'above') (e.target as Element).closest('button')?.blur()
     },
     { signal },

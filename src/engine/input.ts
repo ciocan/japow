@@ -39,9 +39,14 @@ export function button(key: string, separate = true) {
   return k ? BUTTONS[k] : undefined
 }
 
-/** Whether a key is going into a field, and so is not for the game. */
-export const typing = (e: KeyboardEvent) =>
-  e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement
+/** Leave form controls, open dialogs and browser shortcuts to the browser. */
+export const reserved = (e: KeyboardEvent) =>
+  e.defaultPrevented ||
+  e.isComposing ||
+  e.ctrlKey ||
+  e.metaKey ||
+  e.altKey ||
+  (e.target instanceof Element && !!e.target.closest('input, select, textarea, [contenteditable], dialog'))
 
 /** The readout draws the thumbs at their current positions and marks where they started. */
 interface Thumb {
@@ -53,6 +58,7 @@ interface Thumb {
 }
 
 export class Input {
+  active = false
   air = false // set by the page every frame
   left: Thumb | null = null // the thumb on the snow
   right: Thumb | null = null // the thumb in the air
@@ -92,6 +98,7 @@ export class Input {
   }
 
   private down(e: PointerEvent) {
+    if (!this.active) return
     const side = e.clientX < innerWidth / 2 ? 'left' : 'right'
     this.device = e.pointerType === 'touch' ? 'mobile' : 'desktop'
     if (this[side]) return
@@ -150,10 +157,23 @@ export class Input {
   }
 
   private key(e: KeyboardEvent, on: boolean) {
+    if (!this.active) return
+    // Release a held key even if focus or a modifier changed in between.
+    if (on && reserved(e)) return
+    if (on && e.key === 'Tab') {
+      this.clear()
+      return
+    }
     const k = button(e.key)
-    if (!k || typing(e) || (e.target instanceof HTMLButtonElement && e.key === ' ')) return
-    e.preventDefault()
-    this.device = 'desktop'
+    if (!k) return
+    if (on) {
+      if (e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement) {
+        if (e.key === ' ' || e.key === 'Shift') return
+        e.target.blur()
+      }
+      e.preventDefault()
+      this.device = 'desktop'
+    }
     this.game.e.jp_key(this.controls, k, Number(on), Number(e.repeat), Number(this.air))
   }
 

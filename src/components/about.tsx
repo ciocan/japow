@@ -79,6 +79,10 @@ export function About() {
 
         <Part id="ride" title="How to ride">
           <p>Every mode uses the same controls. Pause with P or Esc to see them while you ride.</p>
+          <p>
+            Use Tab to move through a menu and Shift+Tab to go back. The arrows change an option. Enter chooses it. Esc
+            closes a dialog.
+          </p>
           <table className="w-full border-t-2 border-ai/15 text-left align-top text-[16px] leading-normal">
             <thead className="sr-only">
               <tr>
@@ -105,8 +109,9 @@ export function About() {
             board skids, with a moment left to save it.
           </p>
           <p>
-            Start a spin or flip on the snow. It includes the jump. A hop on the flat is too short for a flip, so save
-            it for a ramp or a drop. Let go of a grab before you land.
+            Start a spin or flip on the snow. It includes the jump. One sideways flick or a press of J or L gives you a
+            180. A hop on the flat is too short for a flip, so save it for a ramp or a drop. Let go of a grab before you
+            land.
           </p>
         </Part>
 
@@ -142,6 +147,10 @@ export function About() {
               real resorts
             </Link>{' '}
             come from survey data. There are no points there and a fall ends nothing.
+          </p>
+          <p>
+            Press O to see the mountain from above. Press Tab, then Up or Down to pick a run or a lift. Enter takes you
+            there. To choose another spot, move the ring with W, A, S and D and press Enter. Esc goes back to your ride.
           </p>
         </Part>
 
@@ -183,9 +192,9 @@ export function About() {
               >
                 Blood
               </Away>{' '}
-              and compiled to a 400 KB WebAssembly file. Code makes the mountain, the rider, the birds and every sound,
-              so there are no models or recordings to download. WebGL2 draws it, and the page around it is TypeScript
-              and React on TanStack Start.
+              and compiled to WebAssembly. Code makes the mountain, the rider, the birds and every sound, so there are
+              no models or recordings to download. WebGL2 draws it, and the page around it is TypeScript and React on
+              TanStack Start.
             </p>
             <p>
               The same moves on the same mountain always give the same score. Before a run goes on the leaderboard, the

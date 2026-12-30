@@ -57,7 +57,8 @@ async (page) => {
     await p.keyboard.press('Enter')
     await p.waitForTimeout(400)
     expect((await screen()) === 'over', 'a stray tap threw the name away')
-    await p.locator('#nick').click()
+    for(let i=0;i<16 && !(await p.locator('#nick:focus').count());i++) await p.keyboard.press('Tab')
+    expect(await p.locator('#nick:focus').count()===1,'cannot reach nickname by keyboard')
     await p.keyboard.type('x')
     await p.keyboard.press('Enter')
     await p.waitForTimeout(200)
@@ -75,6 +76,7 @@ async (page) => {
     await p.keyboard.press('Escape')
     await p.waitForTimeout(200)
     expect(!(await p.locator('#sign').count()), 'it asked for the name twice')
+    expect(await p.locator('#top:focus').count()===1,'cannot return to the board after saving')
 
     await open()
     await p.locator('#top').click()

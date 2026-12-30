@@ -30,7 +30,10 @@ export const PadsView = memo(function PadsView() {
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 text-white opacity-0 transition-opacity duration-300 ink-[4.8px] group-data-[screen=riding]/app:opacity-100"
     >
-      <div id="pads" className="group/pads hidden group-data-touched/app:block pointer-coarse:block">
+      <div
+        id="pads"
+        className="group/pads hidden group-data-touched/app:block pointer-coarse:block group-data-keys/app:hidden!"
+      >
         <Pad
           arrows={`${SIDEWAYS}M50 28l10-10 10 10M50 86l10 10 10-10`}
           className="left-[calc(23%-60px)] short:left-[calc(13%-60px)]"
