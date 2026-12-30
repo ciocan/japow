@@ -3,6 +3,7 @@ namespace japow
 // Entering a rail, a chair or a fall ends the current contact.
 pub fn Game.drop_edge(mut g: Game) {
     g.dyn.unload()
+    g.flight = Flight.default()
     g.dyn.normal = 0.0
     g.dyn.knees = 0.0
     g.dyn.roll = 0.0
@@ -122,17 +123,17 @@ pub fn Game.practice_step(mut g: Game, mut r: Rider, spot: Spot, dt: f32, mut px
         g.dyn.unload()
         g.pressure = Pressure.none()
         r.kick = 0.0
-        if r.air == 0.0 { g.leave(mut r) }
-        r.air += dt
-        r.off += dt
+        g.free_flight(mut r,dt)
         r.push += (0.0 - r.push) * ease(12.0,dt)
         r.sink = 0.0
-        g.fly_body(mut r,g.steer,dt)
         travel(mut r,v,v,dt)
         return false
     }
     if r.air > 0.0 {
         g.land(mut r,max(0.0,-vn),mut px)
+        g.flight = Flight.default()
+        r.spin_v = 0.0
+        r.flip_v = 0.0
         if r.tumble > 0.0 {
             g.drop_edge()
             return false
@@ -160,6 +161,7 @@ pub fn Game.practice_step(mut g: Game, mut r: Rider, spot: Spot, dt: f32, mut px
     let after = g.rolling(mut r,patch,spot,v.madd(n,j+legs),dt)
     travel(mut r,v,after,dt)
     g.ground_body(mut r,g.steer,min(abs(r.lean),1.0),r.v.dot(patch.path),dt)
+    g.wind_up(r)
     g.spring_up(mut r,n,dt)
     true
 }

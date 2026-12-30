@@ -62,7 +62,15 @@ const M_TUMBLE: u64 = 56
 const M_GRIND: u64 = 57
 const M_BRUSH: u64 = 58
 const M_KNEES: u64 = 59
-pub const MOTION: u64 = 60
+const M_SPIN_I: u64 = 60
+const M_FLIP_I: u64 = 61
+const M_YAW_L: u64 = 62
+const M_PITCH_L: u64 = 63
+const M_TUCK: u64 = 64
+const M_PREDICTED: u64 = 65
+const M_TWIST: u64 = 66
+const M_POP: u64 = 67
+pub const MOTION: u64 = 68
 
 // Centreline height before the two end bones bend the deck. Check the lowest
 // part of the rendered board separately in tests/contact.test.ts.
@@ -145,4 +153,12 @@ pub fn motion(g: Game, mut out: [f32]) {
     out[M_GRIND] = r.grind
     out[M_BRUSH] = g.dyn.brush
     out[M_KNEES] = g.dyn.knees
+    out[M_SPIN_I] = g.flight.spin_i
+    out[M_FLIP_I] = g.flight.flip_i
+    out[M_YAW_L] = g.flight.yaw
+    out[M_PITCH_L] = g.flight.pitch
+    out[M_TUCK] = g.flight.tuck
+    out[M_PREDICTED] = g.flight.length
+    out[M_TWIST] = r.shift
+    out[M_POP] = r.kick
 }

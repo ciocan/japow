@@ -339,13 +339,13 @@ pub fn Game.fall_time(g: Game, r: Rider) -> f32 {
 
 /// Turning in the air. A flick throws a full spin or flip, if there is time to bring it round. The rider then
 /// tucks or opens up so that it ends just as the snow comes, and nothing can turn it back the other way.
-pub fn Game.fly_body(mut g: Game, mut r: Rider, want: f32, dt: f32) {
+priv fn Game.fly_body(mut g: Game, mut r: Rider, want: f32, dt: f32) {
     r.eta = max(r.eta - dt, 0.0)
     if floor(r.air * 12.0) != floor((r.air - dt) * 12.0) { r.eta = g.fall_time(r) }
     // Going for a trick, the rider pushes off harder. The flick can come just after the feet have left.
     if (g.flick != 0.0 || g.whirl != 0.0) && r.since < 0.0 && r.air < 0.2 && r.threw == 0.0 {
         r.threw = 1.0
-        if !g.run() && !g.training { r.v.y += THROW }
+        if !g.run() { r.v.y += THROW }
         r.eta = g.fall_time(r)
     }
     let left = max(r.eta, 0.02)
@@ -711,6 +711,7 @@ priv fn Game.slide(mut g: Game, mut r: Rider, dt: f32) {
     let got = g.trick(50.0 + metres * 12.0 + r.slid * 160.0)
     g.tell(GRIND, (if r.slid > 0.18 { 1.0 } else { 0.0 }) + 10.0 * r.jib.to_f32(), metres, got)
     r.v.y += if pop { 4.6 } else { 1.3 }
+    if g.training { g.wind_up(r) }
     r.grind = 0.0
     r.clear = 0.5
     // Long enough to be clear of the rail. On the run a trick off its end has to land like any other.

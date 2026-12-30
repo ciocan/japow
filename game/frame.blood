@@ -53,6 +53,7 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
     g.mode = mode & 7
     g.training = (mode & TRAINING) != 0
     g.dyn = Dynamics.default()
+    g.flight = Flight.default()
     g.pressure = Pressure.none()
     g.time = 0.0
     g.clock = 0.0

@@ -1,0 +1,126 @@
+namespace japow
+
+// Two rotations about the rider's principal axes. Inertias and angular
+// momenta are divided by total mass. A tall body 1.7 m long has a pitch
+// inertia near 1.7²/12. Arms and board give less inertia about its long axis.
+const YAW_I: f32 = 0.110
+const PITCH_I: f32 = 0.240
+const YAW_GAIN: f32 = 0.52
+const PITCH_GAIN: f32 = 0.78
+
+@derive(Copy, Default)
+@repr(C)
+pub struct Flight {
+    armed: bool
+    turn: f32
+    over: f32
+    carry: f32
+    length: f32
+    yaw: f32
+    pitch: f32
+    spin_i: f32
+    flip_i: f32
+    tuck: f32
+}
+
+// Only input present while the board can push on something may supply a
+// net torque. The last loaded step is the one that matters on a natural lip.
+pub fn Game.wind_up(mut g: Game, r: Rider) {
+    if g.dyn.normal <= 0.0 && r.grind <= 0.0 { return }
+    g.flight = Flight {
+        armed: true,
+        turn: g.whirl, over: g.flick,
+        carry: if r.pressed > 0.0 { r.spin_v } else { 0.0 },
+        ..Flight.default()
+    }
+}
+
+// Predict a landing once. Let the actual terrain decide when it happens.
+// Starting below the surface in powder, first give the board time to rise.
+priv fn Game.hang_time(g: Game, r: Rider) -> f32 {
+    let dt: f32 = 1.0 / 30.0
+    let p = r.p
+    let v = r.v
+    let air: f32 = if g.hill() { HILL_WIND } else { WIND }
+    let h = p.y - g.ground.height(g.seed,p.x,p.z)
+    for i in 1..151u32 {
+        v = v.mul(1.0/(1.0+v.len()*air*dt))
+        p = p.madd(v,dt).madd(UP,-0.5*G*dt*dt)
+        v.y -= G*dt
+        let now = p.y - g.ground.height(g.seed,p.x,p.z)
+        if h >= 0.0 && now < 0.0 {
+            return dt * (i.to_f32()-1.0 + sat(h/max(h-now,0.00001)))
+        }
+        if i >= 6 && now < 0.0 && now < h { return dt*i.to_f32() }
+        h = now
+    }
+    5.0
+}
+
+// sin² has mean 1/2 over the planned tuck. Choose a launch impulse for
+// that profile. A short hop cannot fit a full flip inside the rate limit.
+pub fn Flight.launch(mut f: Flight, mut r: Rider, duration: f32) {
+    f.length = max(duration,STEP)
+    f.armed = false
+    r.eta = f.length
+    r.spin_to = r.facing*PI + f.turn*PI
+    r.flip_to = f.over*TAU
+    let yaw = (r.spin_to-r.spin) / (f.length*(1.0+0.5*YAW_GAIN))
+    if f.turn == 0.0 {
+        yaw = f.carry
+        let expected = r.spin + yaw*f.length*(1.0+0.5*YAW_GAIN)
+        r.spin_to = floor(expected/PI + 0.5)*PI
+    }
+    let pitch = (r.flip_to-r.flip) / (f.length*(1.0+0.5*PITCH_GAIN))
+    if f.over == 0.0 { pitch = 0.0 }
+    let peak = v3(yaw*(1.0+YAW_GAIN),pitch*(1.0+PITCH_GAIN),0.0).len()
+    let scale = TUCKED / max(TUCKED,peak)
+    f.yaw = yaw * YAW_I * scale
+    f.pitch = pitch * PITCH_I * scale
+    f.spin_i = YAW_I
+    f.flip_i = PITCH_I
+    f.tuck = 0.0
+}
+
+// With no external torque each axis keeps its angular momentum. Drawing
+// the limbs in changes inertia and angular speed. The legs can twist the
+// board under the shoulders without rotating the whole rider.
+pub fn Flight.turn_body(mut f: Flight, mut r: Rider, want: f32, held: bool, dt: f32) {
+    let phase = sat((r.air - 0.5*dt) / max(STEP,f.length))
+    let gather = 0.5 - 0.5*cos(TAU*phase)
+    let intent = if f.pitch != 0.0 || f.yaw != 0.0 { 1.0 } else { 0.35 }
+    f.tuck = max(gather*intent,r.grab)
+    f.spin_i = YAW_I / (1.0 + YAW_GAIN*f.tuck)
+    f.flip_i = PITCH_I / (1.0 + PITCH_GAIN*f.tuck)
+    r.spin_v = f.yaw/f.spin_i
+    r.flip_v = f.pitch/f.flip_i
+    r.eta = max(0.0,f.length-r.air)
+    let previous = r.shift
+    let free = ramp(2.5,0.0,abs(r.spin_v)+abs(r.flip_v))
+    let twist = want * 0.66 * free * ramp(0.16,0.36,r.eta)
+    r.shift += (twist-r.shift)*ease(11.0,dt)
+    r.spin += r.spin_v*dt + r.shift-previous
+    r.flip += r.flip_v*dt
+    let grabbing = held && r.air > 0.12 && abs(r.flip_to-r.flip)<0.40
+    if grabbing && r.grab < 0.12 { r.grab_kind = pick_grab(r) }
+    r.press += (0.0-r.press)*ease(9.0,dt)
+    r.grab += ((if grabbing { 1.0 } else { 0.0 })-r.grab)*ease(11.0,dt)
+    if r.grab > 0.6 { r.held += dt }
+}
+
+pub fn Game.free_flight(mut g: Game, mut r: Rider, dt: f32) {
+    if r.air == 0.0 { g.leave(mut r) }
+    if g.flight.length <= 0.0 {
+        // A stale request cannot start spinning after contact has gone.
+        if !g.flight.armed { g.flight = Flight.default() }
+        let duration = g.hang_time(r)
+        g.flight.launch(mut r,duration)
+    }
+    g.jump = 0.0
+    g.flick = 0.0
+    g.whirl = 0.0
+    g.fresh = 0.0
+    r.air += dt
+    r.off += dt
+    g.flight.turn_body(mut r,g.steer,g.hold>0.5,dt)
+}

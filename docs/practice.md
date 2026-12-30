@@ -44,3 +44,11 @@ The local switch runs the solver against the actual height field. Use the same a
 - Sum kinetic, potential and stored energy. Add the accumulated losses to wind, snow, damper, brake, landing or bank impact and brushing a tree. Subtract the accumulated work from jumping and skating. This balance should stay constant on a ride. A rail or chair constrains the track separately and a fall switches to the tumble simulation. Restart the comparison across these boundaries.
 - The trace check allows 0.02 J/kg per recorded interval, ten times the height rounding allowance at 2 km. It also checks the board stays at least 5 cm above the old 85 cm hard stop. In the 4242 recording the approach to a steep bank used to reach that stop. Use the four loads to turn the board and let the knees take the impact.
 - Test the warning against the rider's current speed. The same timed response can miss a faster skid. The save, hold and yank tests react twelve frames after the new skid signal, with actual falls enabled. Keep the unaltered recording as a separate comparison.
+
+## Leaving the snow
+
+A jump needs pressure both at the start and at the end of the leg extension. A flick is remembered only on a loaded step. Once the board lets go, a second jump or flick has no purchase. The landing prediction samples the terrain with wind and gravity. It does not update the launch momentum if the prediction changes.
+
+The model keeps two angular momenta per kg, one for spin and one for flip. It treats the axes independently. It does not solve a complete rotating inertia tensor. The open inertias are 0.110 and 0.240 m². The latter is close to a uniform 1.70 m rod about its middle. For a planned rotation the tuck follows a squared sine. Its mean is one half. Its effect on inverse inertia peaks at a factor of 1.52 for spin and 1.78 for flip. A grab can close the body further. Neither can add momentum.
+
+Check `spin_i × spin_rate` and `flip_i × flip_rate` against `yaw_l` and `pitch_l`. The two rates together are capped at 10.2 rad/s on release at full tuck. A short hop cannot fit a full flip. Speed through the air remains independent of the requested rotation. Test a late flick while the board is still in the top layer with zero pressure, a half turn, a full flip on a longer feature, a grab held into the snow and a failed off-axis landing.

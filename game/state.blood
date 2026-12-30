@@ -196,6 +196,7 @@ pub struct Game {
     mode: u32
     training: bool
     dyn: Dynamics
+    flight: Flight
     pressure: Pressure
     time: f32
     clock: f32          // seconds in this mode
