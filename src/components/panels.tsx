@@ -99,6 +99,33 @@ const KEYS = [
   ['H', 'All resorts, from this screen'],
 ]
 
+const PRACTICE_KEYS = [
+  ['Slide left thumb', 'Left, right', 'Lean'],
+  ['Tap right thumb', 'Space', 'Jump'],
+  ['Flick across', 'J, L', 'Spin'],
+  ['Flick up, down', 'I, K', 'Flip'],
+  ['Hold right thumb', 'Shift', 'Grab'],
+]
+
+function PracticeKeys() {
+  return (
+    <dl
+      id="guide"
+      className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1 text-[17px] font-black text-white ink-[4.5px] short:text-[16px]"
+    >
+      {PRACTICE_KEYS.map(([touch, keys, does]) => (
+        <Fragment key={does}>
+          <dt className="text-right text-yuzu">
+            <span className="hidden group-data-touched/app:inline pointer-coarse:inline">{touch}</span>
+            <span className="group-data-touched/app:hidden pointer-coarse:hidden">{keys}</span>
+          </dt>
+          <dd>{does}</dd>
+        </Fragment>
+      ))}
+    </dl>
+  )
+}
+
 /** A real mountain also has a list of its keys, which phones leave out, and a way back to the other resorts. */
 export function Paused({
   real,
@@ -112,41 +139,49 @@ export function Paused({
   onRetry?: () => void
 }) {
   return (
-    <section id="paused" className="panel justify-center gap-10 bg-ai-deep/42">
-      <h2 className={HEADING}>Paused</h2>
-      {real && (
-        <dl
-          id="keys"
-          className="grid grid-cols-[auto_auto] gap-x-5 gap-y-1.5 text-[16px] text-white ink-[4.5px] group-data-touched/app:hidden pointer-coarse:hidden short:hidden"
-        >
-          {KEYS.map(([key, does]) => (
-            <Fragment key={key}>
-              <dt className="text-right text-yuzu">{key}</dt>
-              <dd>{does}</dd>
-            </Fragment>
-          ))}
-        </dl>
-      )}
-      <BigButton id="resume" onClick={onResume}>
-        Keep riding
-      </BigButton>
-      {real ? (
-        <Link id="leave" to="/resorts" aria-keyshortcuts="H" className={SMALL}>
-          All resorts
-        </Link>
-      ) : (
-        <div className="flex gap-3">
-          {onRetry && (
-            <button id="retry" type="button" onClick={onRetry} className={SMALL}>
-              Start over
+    <section
+      id="paused"
+      className={`panel justify-center gap-10 bg-ai-deep/42 ${onRetry ? 'short:flex-row short:justify-evenly short:gap-2 short:pt-8' : ''}`}
+    >
+      <div className="flex flex-col items-center gap-8 short:gap-4">
+        <h2 className={HEADING}>Paused</h2>
+        {onRetry && <PracticeKeys />}
+        {real && (
+          <dl
+            id="keys"
+            className="grid grid-cols-[auto_auto] gap-x-5 gap-y-1.5 text-[16px] text-white ink-[4.5px] group-data-touched/app:hidden pointer-coarse:hidden short:hidden"
+          >
+            {KEYS.map(([key, does]) => (
+              <Fragment key={key}>
+                <dt className="text-right text-yuzu">{key}</dt>
+                <dd>{does}</dd>
+              </Fragment>
+            ))}
+          </dl>
+        )}
+      </div>
+      <div className="flex flex-col items-center gap-10 short:gap-8">
+        <BigButton id="resume" onClick={onResume}>
+          Keep riding
+        </BigButton>
+        {real ? (
+          <Link id="leave" to="/resorts" aria-keyshortcuts="H" className={SMALL}>
+            All resorts
+          </Link>
+        ) : (
+          <div className="flex gap-3">
+            {onRetry && (
+              <button id="retry" type="button" onClick={onRetry} className={SMALL}>
+                Start over
+              </button>
+            )}
+            <button id="leave" type="button" aria-keyshortcuts="H" onClick={onHome} className={SMALL}>
+              Home
+              <span className="ml-2 opacity-60 group-data-touched/app:hidden pointer-coarse:hidden">H</span>
             </button>
-          )}
-          <button id="leave" type="button" aria-keyshortcuts="H" onClick={onHome} className={SMALL}>
-            Home
-            <span className="ml-2 opacity-60 group-data-touched/app:hidden pointer-coarse:hidden">H</span>
-          </button>
-        </div>
-      )}
+          </div>
+        )}
+      </div>
     </section>
   )
 }

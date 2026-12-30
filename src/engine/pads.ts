@@ -29,7 +29,7 @@ export class Pads {
 
   frame({ left, right, pull, reach }: Input) {
     const [l, r] = this.rings.children as Iterable<HTMLElement> as [HTMLElement, HTMLElement]
-    put(l, left, left ? hold(left.x - left.x0, reach) : 0, pull ? 34 : 0)
+    put(l, left, left ? hold(left.x - left.x0, reach) : 0, pull === 2 ? -34 : pull ? 34 : 0)
     put(r, right, right ? hold(right.x - right.x0, 40) : 0, right ? hold(right.y - right.y0, 40) : 0)
   }
 }

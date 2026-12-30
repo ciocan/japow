@@ -91,8 +91,8 @@ export function Title({ logo, mode, records, day, onGo, onDaily, onOpening }: Pr
               <How path="M32 50V20M21 29l11-11 11 11" y={52} touch="Right thumb jumps" keys="Space jumps" />
               <How
                 path="M47 41a18 18 0 1 1 1-15M50 14l-1 13-12-3"
-                touch={mode === 'practice' ? 'Flick as you jump' : 'Flick it for tricks'}
-                keys={mode === 'practice' ? 'Hold Shift to grab' : 'Arrows in the air for tricks'}
+                touch={mode === 'practice' ? 'Flick for tricks' : 'Flick it for tricks'}
+                keys={mode === 'practice' ? 'I J K L for tricks' : 'Arrows in the air for tricks'}
               />
             </>
           )}

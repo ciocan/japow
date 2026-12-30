@@ -136,7 +136,7 @@ async (page) => {
     }
     return game.hud.clock
   })
-  await sizes('pause', 'leave retry sound resume', rows.slice(4))
+  await sizes('pause', 'guide leave retry sound resume', rows.slice(4))
   const frozen = await page.evaluate(() => [window.japow.game.hud.clock, window.pausedDraws])
   expect(frozen[0] === held && frozen[1] >= rows.length - 4, 'did not redraw the paused view')
   await page.locator('#resume').tap()

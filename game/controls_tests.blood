@@ -54,3 +54,40 @@ test "a crash slows the board while the real clock keeps ticking" {
     assert edge_buzz(mut t, 0.01, 0.8, RIDING) == 9
     assert edge_buzz(mut t, 0.01, 0.8, RIDING) == 0
 }
+
+test "the right thumb decides once, with the board still loaded" {
+    let c = Controls.default()
+    setup_controls(mut c,1)
+    right_down(mut c,100.0,200.0,0.0,0)
+    assert take(mut c,0.016,0,0.0,1,0) == 0
+    right_drag(mut c,128.0,204.0,32.0,0)
+    assert take(mut c,0.016,0,0.0,1,0) >> 2 == (JUMP | SPIN_RIGHT)
+    right_drag(mut c,70.0,209.0,68.0,0)
+    right_up(mut c,70.0,210.0,70.0,0,0)
+    assert take(mut c,0.016,0,0.0,0,0) == 0
+    right_down(mut c,100.0,200.0,80.0,0)
+    right_up(mut c,103.0,206.0,127.0,0,0)
+    assert take(mut c,0.016,0,0.0,0,0) == (JUMP << 2)
+    right_down(mut c,100.0,200.0,200.0,0)
+    right_up(mut c,117.0,206.0,257.0,0,0)
+    assert take(mut c,0.016,0,0.0,0,0) == 0
+}
+
+test "steering and pressing do not start a trick in practice" {
+    let c = Controls.default()
+    setup_controls(mut c,1)
+    key(mut c,SPIN_LEFT,1,0,0)
+    key(mut c,JUMP,1,0,0)
+    assert take(mut c,0.016,0,0.0,0,0) == (JUMP << 2)
+    assert steering(c) < 0.0
+    clear_controls(mut c)
+    assert steering(c) == 0.0
+    key(mut c,BACK,1,0,0)
+    assert take(mut c,0.016,0,0.0,0,0) == 3
+    key(mut c,FRONT,1,0,0)
+    assert take(mut c,0.016,0,0.0,0,0) == 0
+    key(mut c,BACK,0,0,0)
+    assert take(mut c,0.016,0,0.0,0,0) == 2
+    key(mut c,FRONT|JUMP,1,0,1)
+    assert take(mut c,0.016,0,0.0,0,1) == 0
+}

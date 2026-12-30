@@ -92,6 +92,8 @@ interface Exports {
   jp_simplifies: (kind: number) => number
   jp_prepare: (state: number, stage: number, n: number) => number
   jp_controls_size: () => number
+  jp_setup_controls: (c: number, practice: number) => void
+  jp_right_up: (c: number, x: number, y: number, time: number, air: number, cancelled: number) => void
   jp_clear: (c: number) => void
   jp_touch: (c: number, right: number, air: number) => void
   jp_key: (c: number, button: number, on: number, repeat: number, air: number) => void

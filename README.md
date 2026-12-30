@@ -34,7 +34,7 @@ Hold the phone in both hands. The left thumb has the snow and the right thumb ha
 
 A flick always starts the trick, whether or not there is time to finish it. Flips need a kicker or a drop.
 
-Choose **Practice** on the title or open `/?practice` for the [new board physics](docs/practice.md). Choose Full mountain or Side bank. Try the bank to the right of the piste, then turn back through the gate. The middle stays open. The same mountain starts again after a fall or with Start over on pause. Your score stays off the leaderboard and your records stay as they were. Try a flick as you jump. A flick in the air is too late.
+Choose **Practice** on the title or open `/?practice` for the [new board physics](docs/practice.md). Choose Full mountain or Side bank. Try the bank to the right of the piste, then turn back through the gate. The middle stays open. The same mountain starts again after a fall or with Start over on pause. Your score stays off the leaderboard and your records stay as they were. In practice, the left thumb can keep steering through a jump. Tap with the right thumb or press Space to jump straight. Flick left or right to spin, up or down to flip. A flick includes the jump. On a keyboard use J and L to spin, I and K to flip. Hold the right thumb or Shift to grab, then let go before landing. Pause to see the controls.
 
 Every ranked mountain is new, except the daily one. That is the same for everyone who shares the date, and keeps its own best.
 
@@ -148,6 +148,7 @@ Tests that need long rides use `PRACTICE` mode, where fences do not stop the rid
 - `tests/soak.test.ts` rides with nine kinds of player for 12 simulated minutes each. It fails on traps, NaNs, a rider who stops making progress, a flock count that does not match the birds in the air, a park player who never slides a rail, or a carver who cannot link four carves.
 - `tests/contact.test.ts` measures the gap between each part of the rider and the drawn snow through hard carves: from the start, right after a flip, and riding switch. It fails if the board, hand, hips or chest is not where it should be, or if the rider leaves the pressed snow for over 2% of the time.
 - `node tools/browser/smoke.mjs practice` goes from the title through a pause, a retry, a fall and another retry. It checks the mountain, the records, the network and the way back in 31 views.
+- `tests/thumb.test.ts` passes the thumb paths and keys through Blood. `bun tools/browser/gestures.ts [seed] [folder]` varies the sampling rate, drift and timing. `node tools/browser/smoke.mjs hands` rides the same moves with two fingers and a keyboard.
 - `tests/bank.test.ts` rides the bank high and low, passes it by and misses the return at six input rates. Run `bun tools/browser/joints.ts` then `node tools/browser/smoke.mjs stance` for the marked frames and the gate.
 - `tests/side-bank.test.ts` checks two continuous banks on the baked survey grids, with nearby trees and real clearance. `node tools/browser/smoke.mjs banks` saves 30 views and the inputs for each crossing.
 - `tests/paused.test.ts` turns a phone during a paused jump. It checks the projection and the exact next frames on a run and in practice. A direct `game.frame` with zero time redraws an existing frame. The recorder always supplies a positive time.

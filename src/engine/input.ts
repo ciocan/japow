@@ -2,7 +2,7 @@
 // air: touch to jump, flick to flip or spin, keep it down to grab. Keys do the same.
 
 import type { Device } from './board'
-import { BACK, FRONT, GRAB, SPIN_LEFT, SPIN_RIGHT, type Game } from './module'
+import { BACK, FRONT, GRAB, JUMP, SPIN_LEFT, SPIN_RIGHT, type Game } from './module'
 
 type Key = 'left' | 'right' | 'up' | 'down' | 'grab'
 const KEYS: Record<string, Key | undefined> = {
@@ -22,6 +22,21 @@ const KEYS: Record<string, Key | undefined> = {
   Shift: 'grab',
 }
 const BUTTONS: Record<Key, number> = { up: BACK, down: FRONT, left: SPIN_LEFT, right: SPIN_RIGHT, grab: GRAB }
+
+const AIR: Record<string, number | undefined> = {
+  ' ': JUMP,
+  i: JUMP | BACK,
+  k: JUMP | FRONT,
+  j: JUMP | SPIN_LEFT,
+  l: JUMP | SPIN_RIGHT,
+}
+
+export function button(key: string, practice: boolean) {
+  const jump = practice ? AIR[key.toLowerCase()] : undefined
+  if (jump) return jump
+  const k = KEYS[key]
+  return k ? BUTTONS[k] : undefined
+}
 
 /** Whether a key is going into a field, and so is not for the game. */
 export const typing = (e: KeyboardEvent) =>
@@ -48,8 +63,10 @@ export class Input {
     target: HTMLElement,
     signal: AbortSignal,
     private readonly game: Game,
+    private readonly practice = false,
   ) {
     this.controls = game.reserve(game.e.jp_controls_size())
+    game.e.jp_setup_controls(this.controls, Number(practice))
     const bytes = game.e.jp_thumb_size()
     this.thumbs = { left: game.reserve(bytes), right: game.reserve(bytes) }
     target.addEventListener('pointerdown', (e) => this.down(e), { signal })
@@ -71,7 +88,7 @@ export class Input {
   }
 
   get pull() {
-    return !!this.left && !!this.game.e.jp_pull(this.controls)
+    return this.left ? this.game.e.jp_pull(this.controls) : 0
   }
 
   private down(e: PointerEvent) {
@@ -84,7 +101,7 @@ export class Input {
     } catch {
       /* a synthetic pointer cannot be captured */
     }
-    // The jump goes on touch, not on release, so it never feels late. A flick right after adds the trick.
+    // Practice chooses tap or flick before takeoff. Other rides jump on touch.
     this.game.e.jp_down(
       this.controls,
       this.thumbs[side],
@@ -119,15 +136,26 @@ export class Input {
       this.left = null
       this.game.e.jp_touch(this.controls, 0, 0)
     }
-    if (this.right?.id === e.pointerId) this.right = null
+    if (this.right?.id === e.pointerId) {
+      if (this.practice)
+        this.game.e.jp_right_up(
+          this.controls,
+          e.clientX,
+          e.clientY,
+          e.timeStamp,
+          Number(this.air),
+          Number(e.type !== 'pointerup'),
+        )
+      this.right = null
+    }
   }
 
   private key(e: KeyboardEvent, on: boolean) {
-    const k = KEYS[e.key]
+    const k = button(e.key, this.practice)
     if (!k || typing(e) || (e.target instanceof HTMLButtonElement && e.key === ' ')) return
     e.preventDefault()
     this.device = 'desktop'
-    this.game.e.jp_key(this.controls, BUTTONS[k], Number(on), Number(e.repeat), Number(this.air))
+    this.game.e.jp_key(this.controls, k, Number(on), Number(e.repeat), Number(this.air))
   }
 
   clear() {

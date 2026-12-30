@@ -88,3 +88,11 @@ The bank blends into the piste at both ends. Its rise across the slope is 4.15 m
 Use the baked 2 m grids. Look for an open approach and a continuous rise to one side over 12 m across and 18 m down. Reject a single steep step. The two profiles in `tests/side-bank.ts` fit with room for a low and high return and a straight line. The one at Rusutsu rises to the left, the one at Hirafu to the right. Neither map is changed. These measurements describe the game. A winter bank may differ from the survey.
 
 Start at rest 37 m above the middle of the profile. Ride into it with the same steering controller for all three lines. Record the speed 11 m before the middle and the return direction 11 m after it. Check the offset at 25 m and clearance from the nearest trunk all the way through. On the high line at 60 Hz the board rises 2.50 m above the centre at Rusutsu and 2.87 m at Hirafu. Only at Hirafu is it actually travelling uphill, for 0.45 s. The straight line and both turns keep contact at 60 and 120 Hz. The separate wider approach at Rusutsu hits a tree.
+
+## Controls
+
+Practice reads two thumbs separately. The left thumb steers. The right thumb taps for a straight jump, even in a turn. A flick on the snow jumps and sets the direction of a spin or flip at once. There is no second push in the air. Hold through takeoff or touch again in the air to reach for the board. Let go before landing.
+
+A flick must travel 26 to 30 CSS pixels within 155 ms. The distance on its main axis must be at least 2.2 times that on the other. A tap can move 12 pixels, or stray to 15 and finish within 9. A hold can jump at 120 ms within 3 pixels, at 180 ms within 6.5, or at 240 ms within 9. A release checks the last position too. The browser may have sent no movement in between. Cancel and pause clear the pending gesture.
+
+Space jumps. J and L spin. I and K flip. Shift grabs. The normal run keeps its original controls. A script can test the separation of these commands. It cannot say how quickly a new player understands them.
