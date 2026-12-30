@@ -22,6 +22,8 @@ const U_HOLE: u64 = 72
 const U_MISC: u64 = 76
 const U_DECK: u64 = 80
 const U_DYE: u64 = 96
+const U_BOUNCE: u64 = 100
+const U_SLOPE: u64 = 104
 const U_FOX: u64 = 284
 const U_STRIPS: u64 = 448
 const U_HUD: u64 = 520
@@ -381,6 +383,47 @@ priv fn put_inst(mut out: [f32], n: u64, p: V3, scale: f32, yaw: f32, glow: f32,
     out[o + 7] = seed
 }
 
+// Integrate a disc of snow once per view. A single tap would change
+// the colour of the whole coat when a boot passed the end of a shadow.
+priv fn snow_light(mut f: [f32], patch: [f32], p: V3, sky: Sky) {
+    // The grid has 32 columns. Its second half holds x and sunlight.
+    let z = clamp((f[U_PATCH+2] - p.z) / CELL, 4.0, 27.0)
+    let row = floor(z).to_u64()
+    let o = 4098 + row*128
+    let x = clamp((p.x - mix(patch[o],patch[o+128],z-row.to_f32())) / CELL, 4.0, 27.0)
+    let col = floor(x).to_u64()
+    let total: f32 = 0.0
+    let nx: f32 = 0.0
+    let nz: f32 = 0.0
+    let shade: f32 = 0.0
+    let open: f32 = 0.0
+    for j in row-3..row+5 {
+        let dz = j.to_f32() - z
+        for i in col-3..col+5 {
+            let dx = i.to_f32() - x
+            let k = max(0.0, 1.0 - (dx*dx + dz*dz) / 16.0)
+            let w = k*k
+            let a = (j*32+i)*4
+            nx += patch[a+1]*w
+            nz += patch[a+2]*w
+            open += patch[a+3]*w
+            shade += patch[a+4097]*w
+            total += w
+        }
+    }
+    nx /= total
+    nz /= total
+    open = sat(open / total)
+    shade = sat(shade / total)
+    let n = v3(nx, sqrt(max(1.0-nx*nx-nz*nz,0.0)), nz).norm()
+    // Cosine average of the sky on a flat field, with more horizon on a bank.
+    let ambient = sky.zenith.mix(sky.horizon,0.135+0.12*(1.0-n.y))
+    let lit = max(n.dot(sky.dir),0.0) * shade
+    let light = ambient.mul(open).madd(sky.sun,lit)
+    put3(mut f,U_BOUNCE,v3(light.x*0.85,light.y*0.88,light.z*0.91),open)
+    put3(mut f,U_SLOPE,n,shade)
+}
+
 priv fn Game.show(
     mut g: Game, pose: Pose, mut uni: [f32], mut inst: [f32], mut puffs: [f32], mut patch: [f32], mut draws: [i32], far: f32, detail: f32,
 ) {
@@ -433,6 +476,7 @@ priv fn Game.show(
     g.ground.window(mut patch, i0, row0, org)
     }
 
+    snow_light(mut uni, patch, r.p.sub(org), sky)
     g.pose_rider(pose, mut uni, U_RIDER, org)
     r.imprint(mut uni, g.lift.count>0 && g.lift.ride>=0.0, g.cut.weight)
     pose.shade(mut uni, U_SHADE, org)

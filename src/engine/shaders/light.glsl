@@ -26,6 +26,17 @@ vec3 skyLight(vec3 n) {
   return mix(horizon.rgb * 0.62, zenith.rgb * 0.62 + horizon.rgb * 0.50, up);
 }
 
+// Integrate the sky dome against a cosine. A vertical face sees more
+// of the horizon. A bank tilts the split between snow and sky.
+vec3 dome(vec3 n) {
+  return mix(zenith.rgb, horizon.rgb, 0.135 + 0.19 * (1.0 - clamp(n.y, 0.0, 1.0)));
+}
+
+vec3 fillLight(vec3 n) {
+  float up = 0.5 + 0.5 * dot(n, groundPlane.xyz);
+  return mix(groundLight.rgb, dome(n) * groundLight.w, up);
+}
+
 vec3 finish(vec3 c) {
   vec2 q = gl_FragCoord.xy / uSize - 0.5;
   // Exposure follows the hour, as a photographer would set it.

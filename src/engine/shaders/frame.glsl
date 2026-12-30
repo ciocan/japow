@@ -22,4 +22,6 @@ layout(std140) uniform Frame {
   // w values are pressure, softness and which end leads.
   vec4 deck[4];
   vec4 dye;       // start of a rail in xz, then the unit vector across it
+  vec4 groundLight;    // light from the snow around the rider, then open sky
+  vec4 groundPlane;     // normal of the same patch, then sun visibility
 };

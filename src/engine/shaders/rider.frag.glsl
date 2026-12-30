@@ -44,14 +44,10 @@ vec3 raise(vec3 n, float h) {
 }
 
 /** What a mirror on the mountain sees: sky, a dark line of trees, then snow. */
-vec3 around(vec3 d) {
-  vec3 sky = airCol(vec3(d.x, max(d.y, 0.0), d.z));
-  float s = max(dot(d, sunDir.xyz), 0.0);
-  sky += sunCol.rgb * (pow(s, 220.0) * 5.0 + pow(s, 24.0) * 0.35);
-  vec3 snow = (sunCol.rgb * max(sunDir.y, 0.0) + zenith.rgb * 0.35 + horizon.rgb * 0.45) * 0.80;
-  float trees = 0.05 + 0.05 * texture(uVapour, vec2(atan(d.x, d.z) * 0.8, 0.3)).g;
-  vec3 c = mix(snow, sky, smoothstep(-0.02, 0.01, d.y));
-  return mix(c, horizon.rgb * 0.16 + zenith.rgb * 0.05, smoothstep(-0.03, 0.0, d.y) * (1.0 - smoothstep(trees, trees + 0.02, d.y)) * 0.85);
+vec3 around(vec3 d, float spread) {
+  vec3 sky = airCol(d);
+  float h = dot(d, groundPlane.xyz);
+  return mix(groundLight.rgb, sky, smoothstep(-spread, spread, h));
 }
 
 struct Skin { vec3 col; float rough; float gloss; float fuzz; float height; float mirror; };
@@ -386,6 +382,11 @@ void main() {
 
   // Light: sun, sky, and a great deal thrown back up by the snow.
   float open = vH.y;
+  // The bindings cut off some of the sky reflected in the top sheet.
+  if (piece == 5 && vH.w > 0.5 && vH.w < 1.5) {
+    float gap = abs(abs(vQ.x) - 0.26);
+    open *= mix(0.54, 1.0, smoothstep(0.054, 0.255, gap));
+  }
   vec3 sun = sunCol.rgb;
   float nl = dot(n, sunDir.xyz);
   float shade = shadow1(toShadow(vP + n * 0.05));
@@ -394,26 +395,43 @@ void main() {
 #endif
   float wrap = piece <= 1 ? 0.10 : 0.04;
   float lit = clamp((nl + wrap) / (1.0 + wrap), 0.0, 1.0) * shade;
-  vec3 floorLight = (sun * max(sunDir.y, 0.05) * 0.80 + skyLight(vec3(0.0, 1.0, 0.0)) * 0.75) * 0.80;
-  float down = clamp(0.5 - 0.5 * n.y, 0.0, 1.0);
-  vec3 fill = skyLight(n) * (1.0 - down * 0.65) + floorLight * down * 0.62;
+  vec3 fill = fillLight(n);
   vec3 c = s.col * (sun * lit + fill * open);
 
   // Cloth glows at its edges against the light, and shells have a broad sheen.
   float nv = clamp(dot(n, v), 0.0, 1.0), rim = 1.0 - nv, rim3 = rim * rim * rim;
   float into = max(dot(-v, sunDir.xyz), 0.0);
   c += (sun * shade * (0.10 + 0.55 * into) + horizon.rgb * 0.14) * rim3 * s.fuzz * (s.col * 0.8 + 0.035) * open;
-  vec3 h = normalize(v + sunDir.xyz);
-  float nh = max(dot(n, h), 0.0), a2 = s.rough * s.rough * s.rough * s.rough;
+  // A rough coat scatters a broad reflection. Steel reflects its
+  // own colour and has almost no diffuse return.
+  float steel = piece == 5 ? smoothstep(2.69, 2.92, vH.w) : 0.0;
+  vec3 f0 = mix(vec3(0.039 + 0.010 * s.gloss), vec3(0.56, 0.57, 0.58), steel);
+  float rough = s.rough;
+  float r2 = rough * rough, a2 = r2 * r2;
+  vec3 halfRay = v + sunDir.xyz;
+  vec3 h = halfRay * inversesqrt(max(dot(halfRay, halfRay), 1e-6));
+  float nh = max(dot(n, h), 0.0);
   float lobe = nh * nh * (a2 - 1.0) + 1.0;
-  float fres = 0.04 + 0.96 * rim3 * rim * rim;
-  c += sun * shade * max(nl, 0.0) * min(a2 / (lobe * lobe) * 0.08, 6.0) * (0.10 + s.gloss * 1.2) * mix(vec3(1.0), s.col * 2.0 + 0.25, s.fuzz);
-  if (s.gloss > 0.0) c += around(reflect(-v, n)) * open * s.gloss * (fres * (1.0 - s.rough) + 0.03);
+  float lightCos = max(nl, 0.0);
+  float vis = 0.5 / max(0.0001, lightCos * sqrt(nv * nv * (1.0 - a2) + a2)
+    + nv * sqrt(lightCos * lightCos * (1.0 - a2) + a2));
+  float grazing = 1.0 - clamp(dot(v, h), 0.0, 1.0);
+  float g2 = grazing * grazing;
+  vec3 fresnel = mix(f0, vec3(1.0), grazing * g2 * g2);
+  vec3 reflected = reflect(-v, n);
+  vec3 scene = mix(around(reflected, 0.02 + r2 * 1.55), fill, r2);
+  vec3 coat = mix(f0, max(vec3(1.0 - rough), f0), rim3 * rim * rim);
+  c *= (1.0 - steel) * 0.96;
+  c += sun * shade * min(lightCos * a2 * vis / (lobe * lobe), 44.0) * fresnel;
+  float top = piece == 5 ? (1.0 - steel) * 0.32 : 0.0;
+  c += scene * open * coat * (1.0 - 0.48 * r2) * (1.0 - top);
   if (s.mirror > 0.0) {
     // A coated lens: blue straight on, through violet to orange at the edges.
     vec3 r = reflect(-v, normalize(vN));
-    vec3 tint = mix(mix(vec3(0.10, 0.34, 0.95), vec3(0.50, 0.20, 0.80), smoothstep(0.10, 0.55, rim)), vec3(1.0, 0.48, 0.18), smoothstep(0.50, 0.95, rim));
-    c = mix(c, around(r) * tint * 1.05 + vec3(0.004, 0.006, 0.014), s.mirror);
+    vec3 tint = mix(mix(vec3(0.091, 0.296, 0.89), vec3(0.32, 0.21, 0.80), smoothstep(0.32, 0.64, rim)), vec3(1.0, 0.48, 0.18), smoothstep(0.67, 1.0, rim));
+    float glint = max(dot(r, sunDir.xyz), 0.0);
+    vec3 shine = sun * shade * (pow(glint, 900.0) * 5.0 + pow(glint, 80.0) * 0.18);
+    c = mix(c, (around(r, 0.038) + shine) * tint + vec3(0.001, 0.002, 0.005), s.mirror);
   }
   float night = sunDir.w;
   c += s.col * (uGlow > 0.0 ? vec3(1.0, 0.50, 0.18) * uGlow * (0.08 + 0.75 * night) : vec3(1.0, 0.93, 0.82) * -1.6 * uGlow * night);

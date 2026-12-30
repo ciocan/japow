@@ -111,3 +111,44 @@ test "press the leading end into powder as the board takes weight" {
     r.imprint(mut f,false,0.0)
     for k in 0..16u64 { assert f[at+k]==0.0 }
 }
+
+test "snow reflects light up the bank and keeps a soft boundary under the trees" {
+    let patch = [0.0f32;8192]
+    let f = [0.0f32;904]
+    for j in 0..32u64 {
+        for i in 0..32u64 {
+            let at = (j*32+i)*4
+            patch[at+2] = -0.6
+            patch[at+3] = 1.0
+            patch[at+4097] = if i<16 { 0.0 } else { 1.0 }
+            patch[at+4098] = i.to_f32()*CELL
+        }
+    }
+    let sky = Sky {
+        sun: v3(2.0,1.8,1.6), zenith: v3(0.1,0.2,0.5), horizon: v3(0.6,0.7,0.8), dir: v3(0.0,0.8,-0.6),
+        fog: 0.0, snowfall: 0.0, cloud: 0.0, night: 0.0,
+    }
+    let prev: f32 = 0.0
+    for i in 0..321u64 {
+        let p = v3(i.to_f32()*0.05,0.0,-7.25)
+        snow_light(mut f,patch,p,sky)
+        let s = f[U_SLOPE+3]
+        assert abs(f[U_SLOPE+1]-0.8)<0.00001
+        assert abs(f[U_SLOPE+2]+0.6)<0.00001
+        assert s>=prev-0.0001 && s-prev<0.04
+        if i==155 { assert abs(s-0.5)<0.00001 }
+        if i==0 { assert s==0.0 && f[U_BOUNCE+2]>f[U_BOUNCE] }
+        if i==320 { assert s==1.0 && f[U_BOUNCE]>1.8 }
+        prev=s
+    }
+    // A needle-sized hole in the canopy cannot light the whole coat.
+    for i in 0..1024u64 { patch[i*4+4097]=0.0 }
+    patch[(16*32+16)*4+4097]=1.0
+    snow_light(mut f,patch,v3(8.0,0.0,-8.0),sky)
+    assert f[U_SLOPE+3]>0.0 && f[U_SLOPE+3]<0.061
+    let before = f[U_BOUNCE]
+    for i in 0..1024u64 { patch[i*4+4098]+=32.0 }
+    f[U_PATCH+2]=-32.0
+    snow_light(mut f,patch,v3(40.0,0.0,-40.0),sky)
+    assert abs(f[U_BOUNCE]-before)<0.00001
+}

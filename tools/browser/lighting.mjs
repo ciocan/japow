@@ -69,7 +69,7 @@ async (page) => {
       u[U.light + 12] = 1e4
       u[U.dye + 2] = 0
       gl.bindBuffer(gl.UNIFORM_BUFFER, r.frameBuffer)
-      gl.bufferSubData(gl.UNIFORM_BUFFER, 0, u, 0, U.dye + 4)
+      gl.bufferSubData(gl.UNIFORM_BUFFER, 0, u, 0, U.slope + 4)
       gl.bindFramebuffer(gl.FRAMEBUFFER, null)
       gl.viewport(0, 0, 320, 320)
       gl.disable(gl.DEPTH_TEST)
