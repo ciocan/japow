@@ -2,8 +2,22 @@
 // The contact sheet runner can draw any recorded frame, including a failed landing.
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { BACK, FRONT, JUMP, LAB, M, PRACTICE, RUN, SPIN_LEFT, SPIN_RIGHT, TRAINING, U } from '../../src/engine/module'
+import {
+  BACK,
+  FRONT,
+  JUMP,
+  LAB,
+  M,
+  PRACTICE,
+  RIDING,
+  RUN,
+  SPIN_LEFT,
+  SPIN_RIGHT,
+  TRAINING,
+  U,
+} from '../../src/engine/module'
 import { Recorder } from '../../src/engine/recording'
+import { flat, flatMove, type Flat } from '../../tests/flat'
 import { banks, recordBank } from '../../tests/drills'
 import { loadGame, start, clamp } from '../../tests/ride'
 const game = await loadGame()
@@ -11,6 +25,7 @@ const folder = Bun.argv[2] ?? 'tools/shots/joints'
 mkdirSync(folder, { recursive: true })
 const hz = 120
 const dt = 1 / hz
+const tape = new Recorder(game)
 const captures = []
 const point = (b: number, x: number, y: number, z: number, origin: number[]) =>
   [0, 1, 2].map((k) => {
@@ -44,24 +59,25 @@ function skeleton(m: Float32Array) {
   return joints
 }
 
-function play(name: string, flag: number, lip = false, seed = 4242) {
-  const mode = TRAINING + PRACTICE + (name === 'wash' ? LAB : RUN)
+function play(name: string, flag: number, lip = false, seed = 4242, drill?: Flat) {
+  const mode = TRAINING + (drill ? RIDING : PRACTICE) + (name === 'wash' ? LAB : RUN)
   start(game, seed, mode)
   const grasp = ['indy', 'mute', 'stalefish', 'melon'].includes(name)
   const moves: number[][] = []
+  tape.reset()
   let last: Record<string, number[]> = {},
     lastRate: Record<string, number[]> = {}
   const peak: Record<string, { v: number; at: number; a: number; when: number }> = {}
   const marks: Record<string, number> = {}
   const rows = ['frame,metres,air,tumble,part,x,y,z,speed,acceleration']
-  const stop = lip ? 1640 : name === 'wash' ? 1820 : 780
+  const stop = drill ? 512 : lip ? 1640 : name === 'wash' ? 1820 : 780
   let seen = false,
     down = false
   for (let i = 0; i < stop; i++) {
     game.build(3)
     game.build(3)
     const h = game.hud
-    const steer =
+    let steer =
       name === 'wash' && i > 1200
         ? 1
         : lip && i > 0
@@ -69,8 +85,8 @@ function play(name: string, flag: number, lip = false, seed = 4242) {
           : name === 'turn'
             ? 0.77 * (Math.sin(i / 41) > 0 ? 1 : -1)
             : 0
-    const hold = (name === 'grab' && h.air > 0) || (grasp && i >= 1200 && h.air > 0.15 && h.air < 1.1) ? 1 : 0
-    const fire =
+    let hold = (name === 'grab' && h.air > 0) || (grasp && i >= 1200 && h.air > 0.15 && h.air < 1.1) ? 1 : 0
+    let fire =
       name === 'melon' && i === 344
         ? JUMP | SPIN_LEFT
         : lip
@@ -80,10 +96,20 @@ function play(name: string, flag: number, lip = false, seed = 4242) {
           : i === 344 && name !== 'wash' && name !== 'turn'
             ? JUMP | flag
             : 0
-    moves.push([steer, hold, fire])
-    game.frame(dt, steer, hold, fire, 1.6, 330, 1)
+    if (drill) [steer, hold, fire] = flatMove(drill, i, hz)
+    game.frame(dt, steer, hold, fire, 1.6, 330, 1, drill ? tape.at : undefined)
+    if (drill) moves.push([game.e.jp_record_steer(tape.at), hold, fire, game.e.jp_record_dt(tape.at)])
+    else moves.push([steer, hold, fire])
     const m = game.motion(),
       now = game.hud
+    if (drill) {
+      if (hold >= 2) marks.begin ??= i
+      if (now.press > 0.99) {
+        if (m[M.centre] > 0) marks.nose ??= i
+        else marks.tail ??= i
+      }
+      if (marks.begin && !hold && !now.air) marks.release ??= i
+    }
     if (grasp && m[M.held] > 0.18) marks.grip ??= i
     if (now.air > 0 && (!lip || i >= 1200)) {
       marks.air ??= i
@@ -124,7 +150,8 @@ function play(name: string, flag: number, lip = false, seed = 4242) {
     last = pose
     lastRate = next
   }
-  if (name === 'short' || name === 'wash') assert(marks.up > marks.fall, 'Missing recovery in ' + name)
+  if (drill) assert(!tape.moves && !game.hud.how)
+  else if (name === 'short' || name === 'wash') assert(marks.up > marks.fall, 'Missing recovery in ' + name)
   else if (name !== 'turn') assert(marks.land > marks.air, 'Missing landing in ' + name)
   writeFileSync(folder + '/' + name + '.csv', rows.join('\n') + '\n')
   if (grasp) assert(marks.grip > marks.air && marks.grip < marks.land, 'No grip for ' + name)
@@ -156,6 +183,7 @@ play('melon', 0, true)
 play('short', BACK)
 play('wash', 0)
 play('turn', 0)
+for (const name of flat) play(name, 0, false, 4242, name)
 for (const scene of captures)
   for (const [part, peak] of Object.entries(scene.peak)) {
     // One half a shin in a single 120 Hz picture is already a visible jump.
@@ -164,7 +192,6 @@ for (const scene of captures)
   }
 
 // Reuse the exact rounded frames behind the route assertions.
-const tape = new Recorder(game)
 for (const name of banks) {
   const { path, ...capture } = recordBank(game, tape, name, hz)
   assert(capture.marks.post > capture.marks.gap)

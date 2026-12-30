@@ -67,7 +67,9 @@ pub struct Rider {
     hand: f32       // how far a hand is into the snow
     groom: f32      // how pressed the snow underfoot is, smoothed
     laid: f32       // 0..1, body laid out along the snow in a carve
-    press: f32      // 0..1, weight over the tail
+    press: f32      // 0..1, weight over one binding
+    press_v: f32    // rate of lifting the free end
+    nose_load: bool // the nose stays the nose when riding switch
     pressed: f32    // seconds in this press
     twirl: f32      // radians turned during it
     facing: f32     // half turns the board already had when it left the snow

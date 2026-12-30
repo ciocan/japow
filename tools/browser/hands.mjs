@@ -96,6 +96,32 @@ async (page) => {
     await page.keyboard.press('j')
     await air()
     await watch(9, 'J', (s) => s.air > 0 && s.spin < -0.1)
+    for (const [end, direction] of [
+      ['Nose', -1],
+      ['Tail', 1],
+    ]) {
+      await start()
+      if (direction < 0) {
+        await touch(1, l, y)
+        await touch(1, l, y - 55)
+      } else await page.keyboard.down('ArrowDown')
+      await page.waitForFunction(() => window.japow.game.hud.press > 0.9998, null, { timeout: 2500 })
+      if (direction < 0) await up(1)
+      else await page.keyboard.up('ArrowDown')
+      await page.waitForFunction(
+        (end) => document.querySelector('#run-calls')?.textContent.includes(end + ' press'),
+        end,
+        { timeout: 1500 },
+      )
+      await shot(end.toLowerCase())
+      const command = direction < 0 ? 3 : 2
+      const samples = await page.evaluate(() => window.samples)
+      if (!samples.some((s) => s.hold === command) || samples.some((s) => s.air > 0 || s.flags))
+        problems.push(end + ' input')
+    }
+    await start()
+    await page.keyboard.press('Space')
+    await air()
     // Hit jump on the first possible frame of a retry after pausing in the air.
     await page.keyboard.press('Escape')
     await page.waitForSelector('#retry')

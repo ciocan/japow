@@ -2,7 +2,7 @@
 // to its elements itself, because it changes up to sixty times a second.
 
 import { Coach } from './coach'
-import { Meter, find, mark, nameSlide, nameTrick, replay } from './hud'
+import { Meter, find, mark, nameButter, nameSlide, nameTrick, replay } from './hud'
 import { E, RIDING, type Game, type GameEvent, type Readout } from './module'
 import { GREAT_M } from './records'
 
@@ -88,6 +88,10 @@ export class RunHud {
     switch (code) {
       case E.trick:
         this.call(nameTrick(a, b), points)
+        replay(this.tally)
+        break
+      case E.butter:
+        this.call(!a && b < 0 ? 'Nose press' : nameButter(a), points)
         replay(this.tally)
         break
       case E.slide:

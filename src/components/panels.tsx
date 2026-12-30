@@ -105,6 +105,7 @@ const PRACTICE_KEYS = [
   ['Flick across', 'J, L', 'Spin'],
   ['Flick up, down', 'I, K', 'Flip'],
   ['Hold right thumb', 'Shift', 'Grab'],
+  ['Left thumb up, down', 'Up, down', 'Press'],
 ]
 
 function PracticeKeys() {

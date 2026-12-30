@@ -209,7 +209,7 @@ pub fn initial(mut g: Game, mut stage: [f32]) -> i32 {
 }
 
 /// Advance by `dt` seconds and describe the picture. `flags`: 1 jump, 2 backflip, 4 front flip.
-/// `hold`: 1 while a thumb is down, 2 while it is pulled back to press the tail.
+/// `hold`: 1 while a thumb is down, 2 while it is pulled back to press the tail, 3 to load the nose in practice.
 /// `far` is the draw distance for props in metres and `detail` scales where models simplify.
 @export("jp_frame")
 pub fn frame(
@@ -289,7 +289,7 @@ priv fn Game.advance(mut g: Game, mut px: [f32], dt: f32, steer: f32, hold: f32,
     g.time += time
     g.clock += time
     // The greybox has no presses, and only the run has the air.
-    g.hold = if g.lab() && (!g.run() || hold > 1.5) { 0.0 } else { hold }
+    g.hold = if g.lab() && (!g.run() || (!g.training && hold > 1.5)) { 0.0 } else { hold }
     g.steer = if g.live() { clamp(steer, -1.0, 1.0) } else if g.mode == TITLE { g.autopilot() } else { 0.0 }
     // A flick can come a moment before the board is off the snow, so it waits.
     g.fresh = max(g.fresh - time, 0.0)

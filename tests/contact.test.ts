@@ -8,6 +8,7 @@ import {
   M,
   PRACTICE,
   RUN,
+  RIDING,
   SPIN_LEFT,
   TRAINING,
   OVER,
@@ -100,6 +101,10 @@ function gaps() {
     }
     const d = y - snow(x, z, false)
     if (!(d > out[part])) out[part] = d
+    if (part === 'board') {
+      const end = at[0] > 0 ? 'nose' : 'tail'
+      if (!(d > out[end])) out[end] = d
+    }
   }
   return out
 }
@@ -319,4 +324,83 @@ for (const switched of [false, true])
     expect(quantile(held)).toBeGreaterThan(quantile(change))
     // One full degree at a 12.5 cm waist raises the edge by about 2 mm.
     expect(quantile(roll, 0.9)).toBeLessThan(Math.PI / 180)
+  })
+
+// The press goes over a binding. The opposite boot and the snow beyond
+// it must both unload. Check the rendered halves of the bent board too.
+for (const nose of [false, true])
+  test('practice can press the ' + (nose ? 'nose' : 'tail') + ' on either lead foot', () => {
+    const sign = nose ? 1 : -1,
+      loaded: number[] = [],
+      lifted: number[] = [],
+      centre: number[] = [],
+      lean: number[] = [],
+      support: number[] = []
+    let light = 0,
+      vacant = 0,
+      over = 0
+    for (const switchIn of [false, true]) {
+      for (const hz of [30, 60, 120, 144, 240]) {
+        start(g, 4242, TRAINING + RUN + RIDING)
+        for (let i = 0; i < hz * 4; i++) {
+          const t = i / hz
+          g.build(6)
+          g.frame(
+            1 / hz,
+            0,
+            t >= 2 && t < 3.35 ? (nose ? 3 : 2) : 0,
+            switchIn && i === hz ? JUMP | SPIN_LEFT : 0,
+            0.46,
+            320,
+            1,
+          )
+          if (t < 2.6 || t > 3.32 || i % Math.max(1, Math.round(hz / 18))) continue
+          const h = g.hud,
+            m = g.motion()
+          if (h.press < 0.99 || h.air > 0 || h.how || Math.cos(h.spin) < 0 !== switchIn) vacant++
+          const side = gaps()
+          // Project the whole pose onto the tangent along the board.
+          const x = Math.sin(m[M.heading]),
+            z = -Math.cos(m[M.heading])
+          const axis = [x, -(x * m[M.nx] + z * m[M.nz]) / m[M.ny], z]
+          const along =
+            (axis.reduce((s, n, k) => s + n * (m[M.com_x + k] - m[M.x + k]), 0) * Math.cos(h.spin)) /
+            Math.hypot(...axis)
+          over = Math.max(over, Math.abs(along - m[M.centre]))
+          loaded.push(nose ? side.nose : side.tail)
+          lifted.push(nose ? side.tail : side.nose)
+          centre.push(sign * m[M.centre])
+          lean.push(sign * m[M.fore])
+          support.push(m[M.normal])
+          light = Math.max(
+            light,
+            m[nose ? M.boot_rear : M.boot_front],
+            m[nose ? M.load_tail : M.load_nose] + m[nose ? M.load_rear : M.load_front],
+          )
+        }
+        expect(g.hud.press).toBeLessThan(0.01)
+      }
+    }
+    console.log('press', nose, {
+      n: loaded.length,
+      vacant,
+      light,
+      over,
+      loaded: [Math.min(...loaded), quantile(loaded), Math.max(...loaded)],
+      lifted: Math.min(...lifted),
+      centre: Math.min(...centre),
+      lean: Math.min(...lean),
+    })
+    expect(vacant).toBe(0)
+    expect(loaded.length).toBeGreaterThan(100)
+    expect(Math.min(...support)).toBeGreaterThan(8)
+    expect(light).toBeLessThan(0.1)
+    // Within a fifth of the width of the plate.
+    expect(over).toBeLessThan(0.02)
+    expect(Math.min(...centre)).toBeGreaterThan(0.25)
+    expect(Math.min(...lean)).toBeGreaterThan(0.24)
+    expect(Math.max(...loaded)).toBeLessThan(0.002)
+    expect(Math.min(...loaded)).toBeGreaterThan(-0.04)
+    // 26 cm to the waist and 0.30 radians at full load.
+    expect(Math.min(...lifted)).toBeGreaterThan(0.04)
   })

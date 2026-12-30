@@ -96,3 +96,11 @@ Practice reads two thumbs separately. The left thumb steers. The right thumb tap
 A flick must travel 26 to 30 CSS pixels within 155 ms. The distance on its main axis must be at least 2.2 times that on the other. A tap can move 12 pixels, or stray to 15 and finish within 9. A hold can jump at 120 ms within 3 pixels, at 180 ms within 6.5, or at 240 ms within 9. A release checks the last position too. The browser may have sent no movement in between. Cancel and pause clear the pending gesture.
 
 Space jumps. J and L spin. I and K flip. Shift grabs. The normal run keeps its original controls. A script can test the separation of these commands. It cannot say how quickly a new player understands them.
+
+## Nose and tail
+
+Slide up on the left or hold Up to load the nose. Slide down or hold Down to load the tail. Move the thumb back 28 pixels to let go. A light brush earns nothing. A sustained press earns points on release after 0.7 seconds. A change of ends has to go through flat. On the real mountains down still brakes.
+
+Both bindings are 26 cm from the waist. The free half lifts through 0.30 radians at full load. Take its rise out of the relief under the free boot and far end before solving the four reactions. The board bends across the mesh weights between 22 and 74 cm. Its lowest part lies about 12 cm beyond the binding. Use that point to seat the board. Let the legs absorb four fifths of the angle so the weight of the torso balances the lifted leg.
+
+Reconstruct the centre of mass along the tangent from the joints. At steady load it must fall within 2 cm of the loaded binding. On the packed opening the low half can sink as far as twice the static compression, about 4 cm. The free half must clear the snow by at least 4 cm. Measure each in regular and switch, including the command that comes right after a jump.

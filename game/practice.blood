@@ -17,6 +17,15 @@ pub fn Game.load_board(mut g: Game) {
     g.dyn.stored = 0.5 * G * rest * n.y * n.y
 }
 
+// The legs have to start and stop the far end of the board. A first
+// order response would give the tip its full speed on the first frame.
+pub fn Rider.pivot(mut r: Rider, held: bool, dt: f32) {
+    if !held && r.press == 0.0 { return }
+    let (load,rate) = follow_angle(r.press,r.press_v,if held { 1.0 } else { 0.0 },15.0,dt)
+    r.press = if !held && load < 0.0001 { 0.0 } else { load }
+    r.press_v = if r.press == 0.0 { 0.0 } else { rate }
+}
+
 // Entering a rail, a chair or a fall ends the current contact.
 pub fn Game.drop_edge(mut g: Game) {
     g.dyn.unload()
@@ -73,7 +82,8 @@ priv fn Game.rolling(mut g: Game, mut r: Rider, patch: Contact, spot: Spot, v: V
     let speed = t.len()
     let heading = if speed > 0.2 { std.f32.atan2(t.x,-t.z) } else { r.dir }
     let guide = g.guide(r,spot,heading,speed)
-    let p = patch.pressure(g.dyn.normal,if g.hill() && g.hold > 1.5 { 0.0 } else { balance_along(r) },r.groom)
+    let base = if g.run() && r.press > 0.001 { patch.pressed(r) } else { patch }
+    let p = base.pressure(g.dyn.normal,if g.hill() && g.hold > 1.5 { 0.0 } else { balance_along(r) },r.groom)
     g.pressure = p
     g.dyn.flex(p,dt)
     g.dyn.arc(p,r,speed,guide,dt)

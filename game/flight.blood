@@ -104,7 +104,7 @@ pub fn Flight.turn_body(mut f: Flight, mut r: Rider, want: f32, held: bool, dt: 
     r.flip += r.flip_v*dt
     let grabbing = held && r.air > 0.12 && abs(r.flip_to-r.flip)<0.40
     if grabbing && r.grab < 0.12 { r.grab_kind = pick_grab(r) }
-    r.press += (0.0-r.press)*ease(9.0,dt)
+    r.pivot(false,dt)
     r.grab += ((if grabbing { 1.0 } else { 0.0 })-r.grab)*ease(11.0,dt)
 }
 
@@ -124,5 +124,5 @@ pub fn Game.free_flight(mut g: Game, mut r: Rider, dt: f32) {
     g.fresh = 0.0
     r.air += dt
     r.off += dt
-    g.flight.turn_body(mut r,g.steer,g.hold>0.5,dt)
+    g.flight.turn_body(mut r,g.steer,g.hold==1.0,dt)
 }

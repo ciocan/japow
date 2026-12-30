@@ -95,11 +95,27 @@ pub fn Contact.pressure(c: Contact, support: f32, centre: f32, firm: f32) -> Pre
     Pressure { at: share, front: fore, rear: support - fore, centre: goal }
 }
 
+// The pivot is fixed to a physical binding even when the board is turning.
+const PRESS_BEND: f32 = 0.30
+
+pub fn Rider.loaded_end(r: Rider) -> f32 { if r.nose_load { 1.0 } else { -1.0 } }
+
+// Measure relief from the bent base. Beyond the loaded foot it lies
+// down on the snow. Only the stations toward the other end lift.
+pub fn Contact.pressed(c: Contact, r: Rider) -> Contact {
+    let patch = c
+    let rise = sin(r.press * PRESS_BEND)
+    for i in 0..4u64 {
+        patch.high[i] -= max(0.0,STANCE-r.loaded_end()*STATIONS[i])*rise
+    }
+    patch
+}
+
 // Engage the front of the board as it rolls in. Settle back into the arc and
-// leave room for the nose to rise in powder. A press goes over the back foot.
+// leave room for the nose to rise in powder. A press goes over one foot.
 priv fn balance_along(r: Rider) -> f32 {
     let lead = cos(r.spin)
     let into = clamp(r.lean_v * sign(r.lean) / 3.0, -1.0, 1.0)
     let drift = (1.0 - r.groom) * sat(r.v.len() / 12.0)
-    mix((0.012 + 0.065 * into - 0.084 * drift) * lead, -STANCE, r.press)
+    mix((0.012 + 0.065 * into - 0.084 * drift) * lead, STANCE*r.loaded_end(), r.press)
 }
