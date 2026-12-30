@@ -28,6 +28,7 @@ The soft pad bends at its new position. Check each quarter of the pad against th
 Change one thing at a time. Keep the 157 cm length, 52 cm between the boots, 251 mm waist, binding angles, edge limit and inputs. Measure the mesh at rest and over the snow in play. The [Gentemstick XY 157](https://gentemstick.com/products/26-27-xy-157) is a scale reference. [Jones](https://www.jonessnowboards.com/pages/how-to-understand-snowboard-width-waist-width-flex-and-sidecut) explains the roles of the two ends. Japow has its own outline.
 
 - `POWDER_NOSE` widens the nose from 301 to 320 mm and adds 21 mm of rise. Only change the part beyond the 55.5 cm running contact. The length of steel cutting a firm piste stays the same.
+- `TAPERED_TAIL` brings the maximum tail width down to 297 mm and lowers the kick by 7.5 mm. The tip rides lower in either direction. Only a switch turn puts this smaller shovel first. Try it with the wide nose to compare 23 mm of taper with the same width at either end.
 
 Measure the change in area facing the oncoming snow by summing the height change times the mean width between successive ribs. Do this once per setup. In powder use half the density times the square of the speed along the board, multiplied by that extra area, as an estimate of the change in support. Tip the board and use the cosine of the roll twice, once for the exposed area and once for the upward share. Cap the change at 22% of the weight. Apply it to the spring travel and account for the work of stiffening in the same way as leaving powder.
 

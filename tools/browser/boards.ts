@@ -2,13 +2,16 @@
 // a tree. Keep the end of each recording as well as the matched intervals.
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { RIGHT_FOOT, FORWARD_STANCE, POWDER_NOSE } from '../../src/engine/module'
+import { RIGHT_FOOT, FORWARD_STANCE, POWDER_NOSE, TAPERED_TAIL } from '../../src/engine/module'
 import { cross, game } from '../../tests/shoulder'
 import { quantile } from '../../tests/ride'
 const folder = Bun.argv[2] ?? 'tools/shots/boards'
 mkdirSync(folder, { recursive: true })
 
-const trials = [{ name: 'nose', from: 0, to: POWDER_NOSE }]
+const trials = [
+  { name: 'nose', from: 0, to: POWDER_NOSE },
+  { name: 'tail', from: POWDER_NOSE, to: POWDER_NOSE + TAPERED_TAIL },
+]
 type Frame = ReturnType<typeof cross>[number]
 for (const { name, from, to } of trials) {
   const rows = []
@@ -29,7 +32,7 @@ for (const { name, from, to } of trials) {
           assert(drift < 0.02, 'Work at ' + name + ' ' + seed + ' ' + hz)
           const difference = (key: keyof Frame) =>
             sample.length ? quantile(sample.map((f) => b[f.i][key] - f[key])) : null
-          if (name === 'nose' && back) {
+          if ((name === 'nose' && back) || (name === 'tail' && !back)) {
             for (const f of common)
               for (const key of ['depth', 'speed', 'x', 'normal', 'balance'] as const) assert.equal(f[key], b[f.i][key])
           }
@@ -88,6 +91,10 @@ for (const { name, from, to } of trials) {
         }),
       )
       assert(sample.length > 30)
+      if (name === 'tail') {
+        assert(median('tail') < (flat ? -0.005 : -0.002))
+        if (back) assert(median('depth') > 0.0007)
+      }
       if (name === 'nose' && !back) {
         assert(median('depth') < (flat ? -0.008 : -0.003))
         assert(median('nose') > (flat ? 0.03 : 0.012))

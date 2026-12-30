@@ -26,6 +26,8 @@ pub const FORWARD_STANCE: u32 = 1024
 pub const RIGHT_FOOT: u32 = 2048
 /// A wider and higher nose beyond the front contact point.
 pub const POWDER_NOSE: u32 = 4096
+/// A narrower tail with a lower kick.
+pub const TAPERED_TAIL: u32 = 8192
 
 @derive(Copy, Default)
 @repr(C)
@@ -33,7 +35,9 @@ pub struct Setup {
     forward: bool
     right: bool
     wide: bool
+    tapered: bool
     shovel: f32  // change in projected area at the nose in square metres
+    kick: f32    // and at the tail
 }
 
 pub fn setup_for(mode: u32) -> Setup {
@@ -42,7 +46,9 @@ pub fn setup_for(mode: u32) -> Setup {
     s.forward = (mode & FORWARD_STANCE) != 0
     s.right = (mode & RIGHT_FOOT) != 0
     s.wide = (mode & POWDER_NOSE) != 0
-    if s.wide { s.shovel = s.projected() - Setup.default().projected() }
+    s.tapered = (mode & TAPERED_TAIL) != 0
+    if s.wide { s.shovel = s.projected(1.0) - Setup.default().projected(1.0) }
+    if s.tapered { s.kick = s.projected(-1.0) - Setup.default().projected(-1.0) }
     s
 }
 

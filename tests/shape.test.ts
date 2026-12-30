@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { POWDER_NOSE, FORWARD_STANCE, RIGHT_FOOT, RIDING, RUN, RIDER_FLOATS } from '../src/engine/module'
+import { POWDER_NOSE, TAPERED_TAIL, FORWARD_STANCE, RIGHT_FOOT, RIDING, RUN, RIDER_FLOATS } from '../src/engine/module'
 import { quantile } from './ride'
 import { cross, fitted, game, stock } from './shoulder'
 
@@ -90,3 +90,38 @@ test('on a deep edge the nose still cuts below the soft surface', () => {
   expect(b.nose - a.nose).toBeGreaterThan(0.012)
   expect(b.nose).toBeLessThan(-0.03)
 })
+
+test('the tail tapers without moving the front or the running edge', () => {
+  const v = fitted(POWDER_NOSE),
+    w = fitted(POWDER_NOSE + TAPERED_TAIL)
+  const old = ends(POWDER_NOSE),
+    now = ends(POWDER_NOSE + TAPERED_TAIL)
+  expect(now.width[1]).toBeCloseTo(0.297, 3)
+  expect(now.height[1] - old.height[1]).toBeCloseTo(-0.0075, 5)
+  expect(now.width[0]).toBe(old.width[0])
+  expect(ends(POWDER_NOSE + TAPERED_TAIL + RIGHT_FOOT)).toEqual(now)
+  expect(game.replay(4242, TAPERED_TAIL + RUN + RIDING, new Uint8Array([0, 0, 0, 1])).frames).toBe(0)
+  let changed = 0
+  for (let i = 0; i < v.length; i += RIDER_FLOATS) {
+    if (v[i + 6] === 5 && v[i] < -0.555) continue
+    for (let j = 0; j < RIDER_FLOATS; j++) if (v[i + j] !== w[i + j]) changed++
+  }
+  expect(changed).toBe(0)
+})
+for (const back of [false, true])
+  test('the smaller tail rides lower ' + (back ? 'in switch' : 'behind the rider'), () => {
+    for (const stance of [0, RIGHT_FOOT + FORWARD_STANCE]) {
+      const before = POWDER_NOSE + stance
+      const a = powder(cross(before, back), back),
+        b = powder(cross(before + TAPERED_TAIL, back), back)
+      expect(b.tail).toBeLessThan(a.tail - 0.005)
+      if (back) {
+        expect(b.tail).toBeGreaterThan(0.04)
+        expect(b.depth - a.depth).toBeGreaterThan(0.002)
+        expect(b.depth - a.depth).toBeLessThan(0.015)
+      } else {
+        expect(b.nose).toBe(a.nose)
+        expect(b.depth).toBe(a.depth)
+      }
+    }
+  })

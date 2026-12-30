@@ -23,12 +23,23 @@ async (page) => {
     await page.setViewportSize({ width, height })
     const seen = new Set()
     const tag = width + 'x' + height
-    for (const name of ['duck', 'forward', 'right', 'right-forward', 'stock', 'nose', 'reset']) {
+    for (const name of ['duck', 'forward', 'right', 'right-forward', 'stock', 'nose', 'taper', 'reset']) {
       const { shots, changes, bytes } = await page.evaluate(
         async ({ name, close, moves, hz }) => {
           const { aim } = await import('/tools/browser/studio.js')
-          const { M, RUN, PRACTICE, TRAINING, FORWARD_STANCE, RIGHT_FOOT, POWDER_NOSE, RIDING, JUMP, SPIN_LEFT } =
-            await import('/src/engine/module.ts')
+          const {
+            M,
+            RUN,
+            PRACTICE,
+            TRAINING,
+            FORWARD_STANCE,
+            RIGHT_FOOT,
+            POWDER_NOSE,
+            TAPERED_TAIL,
+            RIDING,
+            JUMP,
+            SPIN_LEFT,
+          } = await import('/src/engine/module.ts')
           const { game: g, renderer: r, U } = window.japow
           const { gl, canvas } = r
           const stock = r.body.v,
@@ -37,8 +48,8 @@ async (page) => {
           r.resize()
           const right = name.startsWith('right'),
             forward = name.endsWith('forward')
-          const powder = name === 'stock' || name === 'nose'
-          const setup = name === 'nose' ? POWDER_NOSE : 0
+          const powder = ['stock', 'nose', 'taper'].includes(name)
+          const setup = name === 'taper' ? POWDER_NOSE + TAPERED_TAIL : name === 'nose' ? POWDER_NOSE : 0
           const mode =
             RUN +
             (powder ? RIDING : PRACTICE) +
@@ -104,15 +115,21 @@ async (page) => {
                 build(6)
                 const steer = i < 154 || i > 476 ? 0 : Math.floor((i - 154) / 63) % 2 === 0 ? 0.92 : -0.92
                 g.frame(1 / 60, steer, 0, back && i === 72 ? JUMP | SPIN_LEFT : 0, r.aspect, 330, 1, tape.at)
+                if (i === 416 && !back && name === 'taper') frame('entry')
                 if (i === 159 && !back && close) {
-                  frame('profile', [0.578, 0.052, 0], [0.87, 0.12, 0.87], 0.33)
+                  if (name !== 'taper') frame('profile', [0.578, 0.052, 0], [0.87, 0.12, 0.87], 0.33)
+                  if (name !== 'stock') frame('tail', [-0.555, 0.038, 0], [-0.82, 0.16, 0.84], 0.39)
                   frame('plan', [0.075, 0.23, 0], [0.3, 1.93, 1.06], 0.62)
                 }
               }
               if (tape.moves || g.hud.groom > 0.32 || g.hud.tumble || g.hud.air || Math.cos(g.hud.spin) < 0 !== back)
                 throw Error('wrong powder line')
-              frame(back ? 'reverse' : 'glide')
-              if (close) frame(back ? 'trail' : 'leading', [0.62, 0.02, 0], [0.71, 0.32, 1.25], 0.55)
+              if (back || name !== 'taper') frame(back ? 'reverse' : 'glide')
+              if (close) {
+                if (back || name !== 'taper')
+                  frame(back ? 'trail' : 'leading', [0.62, 0.02, 0], [0.71, 0.32, 1.25], 0.55)
+                if (back && name !== 'stock') frame('kick', [-0.62, 0.02, 0], [-0.71, 0.32, 1.25], 0.55)
+              }
             }
             return { shots, changes, bytes: tail.byteLength }
           }

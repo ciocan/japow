@@ -7,27 +7,33 @@ priv fn rib_at(i: u32) -> f32 {
     BOARD_LONG * (t * 1.35 - t * t * t * 0.35)
 }
 
+pub fn Setup.shaped(s: Setup, x: f32) -> bool {
+    (s.wide && x > END_RUN) || (s.tapered && x < -END_RUN)
+}
+
 priv fn Setup.half(s: Setup, x: f32) -> f32 {
     let side = board_half(x)
-    if !s.wide || x <= END_RUN { return side }
+    if !s.shaped(x) { return side }
     // Keep the rounded outline where the edges meet.
-    let end = sat((x - 0.565) / (BOARD_LONG - 0.565))
-    side + 0.012 * ramp(END_RUN, 0.675, x) * sqrt(max(1.0 - end*end*end, 0.0))
+    let a = abs(x)
+    let end = sat((a - 0.565) / (BOARD_LONG - 0.565))
+    let extra = if x>0.0 { 0.012 } else { -0.0039 }
+    side + extra * ramp(END_RUN, 0.675, a) * sqrt(max(1.0 - end*end*end, 0.0))
 }
 
 priv fn Setup.rise(s: Setup, x: f32) -> f32 {
-    if !s.wide || x <= END_RUN { return board_rise(x) }
-    let t = (x - END_RUN) / (BOARD_LONG - END_RUN)
-    board_rise(x) + 0.021*t*t
+    if !s.shaped(x) { return board_rise(x) }
+    let t = (abs(x) - END_RUN) / (BOARD_LONG - END_RUN)
+    board_rise(x) + (if x>0.0 { 0.021 } else { -0.0075 })*t*t
 }
 
 // Area facing the flow as the rising end pushes snow down. Integrate
 // the actual cross sections once when fitting the board.
-pub fn Setup.projected(s: Setup) -> f32 {
+pub fn Setup.projected(s: Setup, side: f32) -> f32 {
     let area: f32 = 0.0
     let a: f32 = 0.0
     for i in (RIBS / 2 + 1)..RIBS {
-        let b = rib_at(i)
+        let b = side * rib_at(i)
         let dh = max(0.0,s.rise(b)-s.rise(a))
         area += dh * (max(s.half(a),0.0005)+max(s.half(b),0.0005))
         a = b
@@ -55,14 +61,16 @@ pub fn Setup.shape(s: Setup, mut v: [f32], j: u64) {
     v[j + 8] = (half - abs(v[j+2])) / sqrt(1.0 + run*run)
 }
 
-// Estimate the change in upward support in fresh snow from the extra
+// Estimate the change in upward support in fresh snow from the
 // snow deflected by the leading end. Use the component of speed along
 // the board. A board on edge presents less area and pushes sideways.
 pub fn Rider.yield_under(r: Rider, speed: f32, roll: f32) -> f32 {
     let rest = travel_at_rest(r.groom, speed, roll)
-    if !r.setup.wide || r.groom >= 1.0 { return rest }
-    let along = max(0.0, cos(r.spin)) * speed * cos(roll)
+    if (!r.setup.wide && !r.setup.tapered) || r.groom >= 1.0 { return rest }
+    let lead = cos(r.spin)
+    let area = if lead < 0.0 { r.setup.kick } else { r.setup.shovel }
+    let along = lead * speed * cos(roll)
     // Dynamic pressure at 80 kg/m³, shared by a 75 kg rider and kit.
-    let share = 0.5 * 80.0 * r.setup.shovel * along * along / (75.0 * G)
-    rest * (1.0 - (1.0 - r.groom)*min(share,0.22))
+    let share = 0.5 * 80.0 * area * along * along / (75.0 * G)
+    rest * (1.0 - (1.0 - r.groom)*clamp(share,-0.22,0.22))
 }

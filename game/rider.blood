@@ -556,7 +556,7 @@ pub fn fit_gear(mode: u32, mut v: [f32]) -> u32 {
         let j = i - RIDER_FLOATS
         if v[j + 6] < 4.0 { break }
         i = j
-        if setup.wide && v[j + 6] == P_BOARD && v[j] > END_RUN {
+        if v[j + 6] == P_BOARD && setup.shaped(v[j]) {
             setup.shape(mut v,j)
         }
         if setup.right && v[j + 6] == P_BOARD {

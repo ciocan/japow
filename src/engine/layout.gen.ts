@@ -13,6 +13,7 @@ export const RAIL_LINE = 512
 export const FORWARD_STANCE = 1024
 export const RIGHT_FOOT = 2048
 export const POWDER_NOSE = 4096
+export const TAPERED_TAIL = 8192
 export const MOTION = 87
 export const MOVE = 4
 export const DAY_S = 84

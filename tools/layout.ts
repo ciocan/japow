@@ -55,6 +55,7 @@ export function layout() {
     'FORWARD_STANCE',
     'RIGHT_FOOT',
     'POWDER_NOSE',
+    'TAPERED_TAIL',
     'MOTION',
     'MOVE',
     'DAY_S',
