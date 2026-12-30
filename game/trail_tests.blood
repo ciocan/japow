@@ -1,0 +1,51 @@
+namespace japow
+
+// Compare cross sections of an isolated mark away from its two ends.
+priv fn section(groom: f32, weight: f32, slip: f32, edge: f32) -> (f32,f32,f32,f32) {
+    let t = Trail { cx: 0, cz: 0, ready: 0, n: 0, rects: [0; 192] }
+    let px = Vec.filled((TRAIL_N * TRAIL_N * 2).to_u64(), 0.0f32)
+    let a = v3(0.0, 0.0, 0.25)
+    let b = v3(0.0, 0.0, -0.25)
+    t.board(mut px,a,b,edge,groom,0.18,0.0,0.0,0.0,1.0,weight,slip)
+    let width: f32 = 0.0
+    let depth: f32 = 0.0
+    let left: f32 = 0.0
+    let right: f32 = 0.0
+    for i in -48i32..48 {
+        let v = px[texel(i,0)]
+        if v < -0.001 { width += TEXEL }
+        depth = max(depth,-v)
+        if i < 0 { left = max(left,v) } else { right = max(right,v) }
+    }
+    (width,depth,left,right)
+}
+
+test "a light board, a set edge and a skid leave different cuts" {
+    let (a,b,c,d) = section(1.0,0.0,3.0,0.8)
+    assert a+b+c+d==0.0
+    let (clean,deep,left,right) = section(1.0,1.0,0.0,0.8)
+    let (skid,_,_,_) = section(1.0,1.0,4.0,0.8)
+    assert clean<=0.10 && skid>clean*3.0
+    assert left>right*4.0
+    let (_,light,bank,_) = section(1.0,0.15,0.0,0.8)
+    assert light<deep*0.5 && bank<left*0.5
+    let (wide,sink,low,high) = section(0.0,1.0,0.0,-0.8)
+    assert wide>0.5 && sink>deep*3.0 && high>low*2.0
+    let (mid,_,_,_) = section(0.5,1.0,0.0,-0.8)
+    assert mid>clean && mid<wide
+}
+
+test "crossing the corner of the trail and then skipping a lift clears both channels" {
+    let t = Trail { cx: 0, cz: 0, ready: 0, n: 0, rects: [0; 192] }
+    let px = Vec.filled((TRAIL_N * TRAIL_N * 2).to_u64(), 0.0f32)
+    t.follow(mut px, 0.0,0.0)
+    t.n = 0
+    t.board(mut px,v3(-0.2,0.0,0.2),v3(0.2,0.0,-0.2),-0.8,0.0,0.18,0.0,0.0,0.0)
+    assert t.n == 4 && px[0] < -0.05 && px[1]>0.0
+    for i in [0i32,-1] {
+        for j in [0i32,-1] { assert px[texel(i,j)] < -0.05 }
+    }
+    t.follow(mut px, 0.0,-1536.0)
+    assert t.n == 1 && t.rects[2]==TRAIL_N && t.rects[3]==TRAIL_N
+    for v in px { assert v==0.0 }
+}

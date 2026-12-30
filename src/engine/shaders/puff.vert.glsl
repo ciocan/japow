@@ -1,7 +1,22 @@
 layout(location = 0) in vec4 iAt;     // position, radius
-layout(location = 1) in vec4 iHow;    // age 0..1, seed, kind, unused
+layout(location = 1) in vec4 iHow;    // age 0..1, seed, kind, density
 layout(location = 2) in vec3 iPast;   // how it moves past the lens, metres a second
 uniform vec4 uRider;
+uniform sampler2DShadow uShadow;
+uniform sampler2DShadow uBody;
+uniform vec4 uSelf[3];
+out float vLit;
+
+// A cloud catches the shadows of both the rider and the trees.
+// A grain takes one sample. Shade broad clouds across the quad.
+float lit(vec3 p) {
+  vec4 point = vec4(p, 1.0);
+  vec3 q = (light * point).xyz * 0.5 + 0.5;
+  float s = max(abs(q.x - 0.5), abs(q.y - 0.5)) < 0.49 ? texture(uShadow, q) : 1.0;
+  vec3 b = vec3(dot(uSelf[0], point), dot(uSelf[1], point), dot(uSelf[2], point));
+  if (max(abs(b.x - 0.5), abs(b.y - 0.5)) < 0.49 && b.z <= 1.0) s *= texture(uBody, b);
+  return s;
+}
 out vec2 vQ; out vec3 vP; out vec2 vUv; flat out vec4 vI;
 const float SHUTTER = 0.011;          // seconds, a ninetieth of a second
 void main() {
@@ -18,9 +33,10 @@ void main() {
   float size = iAt.w * (grain || spark ? 1.0 : 1.35), big = size + run * (fan ? 1.6 : 0.5);
   vec2 r = x * q.x * big + y * q.y * size;
   vP = iAt.xyz + camR.xyz * r.x + camU.xyz * r.y;
-  vQ = q; vUv = vec2(q.x * big, q.y * size) / max(size, 0.001);
-  // A grain that blurs over ten times its size is a tenth as bright.
-  vI = vec4(iHow.xyz, grain ? clamp(2.2 * size / big, 0.12, 1.0) : 1.0);
+  // Keep the sun in the same place as the streak turns.
+  vQ = x * q.x + y * q.y; vUv = vec2(q.x * big, q.y * size) / max(size, 0.001);
+  // A grain that blurs down a streak reflects the same amount of light.
+  vI = vec4(iHow.xyz, grain ? clamp(2.8 * size / big, 0.12, 1.0) : 1.0);
   // Thin the snow between the rider and the lens. Fade the whole clump
   // so there is no hard outline around the rider.
   if (!grain && !spark) {
@@ -28,7 +44,13 @@ void main() {
     vec3 puff = iAt.xyz - eye.xyz;
     float along = clamp(dot(puff, axis) / max(0.01, dot(axis, axis)), 0.0, 1.0);
     float gap = length(puff - along * axis);
-    vI.w = mix(0.10, 1.0, smoothstep(0.51, 1.20 + size * 0.62, gap));
+    // The thin sheet still leaving the edge belongs in front of a
+    // boot. Only the older plume can fill the space up to the lens.
+    float pastEdge = fan && kind < 3.5 ? mix(0.52, 1.0, smoothstep(0.07, 0.26, iHow.x)) : 1.0;
+    float cover = 1.0 - smoothstep(0.65, 1.19 + size * 0.64, gap);
+    vI.w = 1.0 - pastEdge * cover * 0.94;
   }
+  vI.w *= iHow.w;
+  vLit = spark ? 1.0 : lit(iAt.xyz + 0.56 * (vP - iAt.xyz));
   gl_Position = view * vec4(vP, 1.0);
 }

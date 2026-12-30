@@ -76,6 +76,7 @@ pub fn other_tracks(mut g: Game, mut px: [f32], pieces: [f32], mut draws: [i32])
 @export("jp_other_snow")
 pub fn other_snow(mut g: Game, who: [f32], dt: f32, burst: u32) {
     if who.len() < THROWN || !whole(who) || !std.f32.is_finite(dt) { return }
+    let cut = g.cut
     let (r, rng, fan, spray, crumbs) = (g.r, g.rng, g.fan, g.spray, g.crumbs)
     let p = v3(who[0], who[1], who[2])
     let v = v3(clamp(who[3], -45.0, 45.0), clamp(who[4], -45.0, 45.0), clamp(who[5], -45.0, 45.0))
@@ -84,6 +85,11 @@ pub fn other_snow(mut g: Game, who: [f32], dt: f32, burst: u32) {
     g.rng = g.others.rng
     if burst == 0 {
         g.r = Rider { p, v, dir: who[6], lean: clamp(who[7], -1.2, 1.2), groom, sink: clamp(who[9], 0.0, 0.5), loose: ramp(0.22, 0.6, who[10]), ..Rider.default() }
+        // The live pose has no surface normal. Recover the slope
+        // in the direction of travel from the other rider's speed.
+        let tilt = -v.y / max(1.0,v.x*v.x+v.z*v.z)
+        let n = v3(v.x*tilt,1.0,v.z*tilt).norm()
+        g.cut = g.r.cut(n,g.r.lean,G,0.0,false)
         // Nobody keeps what is left of a grain for each of them. A random start comes to the same on average.
         g.fan = g.rand()
         g.spray = g.rand()
@@ -101,6 +107,7 @@ pub fn other_snow(mut g: Game, who: [f32], dt: f32, burst: u32) {
     g.others.rng = g.rng
     g.others.busy = 0
     g.r = r
+    g.cut = cut
     g.rng = rng
     g.fan = fan
     g.spray = spray
@@ -113,7 +120,7 @@ pub fn other_snow(mut g: Game, who: [f32], dt: f32, burst: u32) {
 pub fn other_puffs(mut g: Game, dt: f32, mut puffs: [f32]) -> u32 {
     if puffs.len() < OTHER_PUFFS * 12 || !std.f32.is_finite(dt) { return 0 }
     drift_all(mut g.others.puffs, mut g.others.active, clamp(dt, 0.0, 0.05))
-    g.cam.place(g.others.puffs, g.others.active, mut puffs, g.corner(), g.r.v).to_u32()
+    g.cam.place(g.others.puffs, g.others.active, mut puffs, g.corner()).to_u32()
 }
 
 // Keep the order of the single-board calls, including the other riders' random draws.

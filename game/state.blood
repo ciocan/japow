@@ -179,7 +179,8 @@ pub struct Puff {
     size: f32
     grow: f32
     seed: f32
-    kind: f32       // 0 smoke, 1 grain, 2 spark, 3 the fan of snow off the edge
+    density: f32    // fraction of a full cloud
+    kind: f32       // 0 mist, 1 grain, 2 spark, 3 sheet off the edge, 4 burst
 }
 
 @derive(Copy, Default)
@@ -294,6 +295,7 @@ pub struct Game {
     nputs: u64
     nevents: u32
     r: Rider
+    cut: SnowCut        // contact in the last step
     old: V3             // where the board last touched the snow
     body: Body
     cam: Camera

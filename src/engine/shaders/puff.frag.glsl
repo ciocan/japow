@@ -1,4 +1,4 @@
-in vec2 vQ; in vec3 vP; in vec2 vUv; flat in vec4 vI;
+in float vLit; in vec2 vQ; in vec3 vP; in vec2 vUv; flat in vec4 vI;
 out vec4 o;
 void main() {
   float r = length(vQ);
@@ -18,19 +18,26 @@ void main() {
     float a = smoothstep(0.0, fan ? 0.55 : 0.75, body * 1.25 - (1.0 - n) * (0.75 + 0.9 * age));
     // Up close it is grains, not smoke. The fan keeps them longest.
     vec2 g = vUv * vec2(fan ? 0.10 : 0.4, 0.55) + vI.y * 5.0;
-    float grain = texture(uVapour, g).a * 0.6 + texture(uVapour, g * 2.3).a * 0.4;
+    float grain = texture(uVapour, g * vec2(0.65, 0.20)).a * 0.68 + texture(uVapour, g * 1.7).a * 0.32;
+    if (fan) a *= smoothstep(0.16, 0.56, grain + n * 0.27 - 0.24 * r);
     a *= mix(0.30 + 1.25 * grain, 1.0, fan ? 0.25 * age : 0.55 + 0.45 * age);
-    a *= (1.0 - age * age) * smoothstep(0.0, fan ? 0.10 : 0.16, age) * (fan ? 0.80 : 0.46);
+    a *= (1.0 - age * age) * smoothstep(0.0, fan ? 0.048 : 0.19, age) * (fan ? 0.86 : 0.40);
     // The one filming rides through what hangs in the air, so it thins out before it covers the rider.
-    a *= vI.w * smoothstep(1.4, 5.2, dist);
+    a *= vI.w * smoothstep(1.25, 4.55, dist);
     vec2 l = vec2(dot(sunDir.xyz, camR.xyz), dot(sunDir.xyz, camU.xyz));
-    float side = clamp(0.66 + 0.30 * dot(vQ, l) + 0.40 * (n - 0.5), 0.0, 1.2);
+    // The part nearest the surface is dense. At the rim more of
+    // the light can get through the drifting grains.
+    float flank = dot(vQ, l);
+    float cap = smoothstep(-0.15, 0.50, flank + 0.42 * (n - 0.5));
+    float thin = max(age, 1.0 - body * body);
+    float side = mix(0.28, 0.91, cap) + 0.26 * thin + 0.62 * (grain - 0.5);
     // Snow in the air scatters forward, so it lights up against the sun.
-    vec3 c = sunCol.rgb * (0.60 + 1.1 * into * into * into) * side + sky * (0.78 + 0.25 * n);
+    vec3 c = sunCol.rgb * vLit * (0.70 + 1.34 * into * into * into) * side
+      + sky * (0.60 + 0.24 * n + 0.18 * thin) * vec3(0.80, 0.94, 1.06);
     a = clamp(a, 0.0, 0.95);
     o = vec4(finish(withFog(c * 0.96, vP)) * a, a);
   } else if (vI.z < 1.5) {
-    float a = (1.0 - smoothstep(0.35, 1.0, r)) * (1.0 - smoothstep(0.7, 1.0, age)) * vI.w * smoothstep(0.7, 2.0, dist);
+    float a = (1.0 - smoothstep(0.48, 1.0, r)) * (1.0 - smoothstep(0.7, 1.0, age)) * vI.w * smoothstep(0.7, 2.0, dist);
     o = vec4(finish(withFog(sunCol.rgb * (0.85 + 0.6 * into * into) + sky, vP)) * a, a);
   } else {
     vec2 q = abs(vQ);
