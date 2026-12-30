@@ -156,6 +156,8 @@ pub struct Body {
     down: f32       // 1 on the snow, 0 in the air
     fold: f32       // how far the legs are folded
     fold_v: f32
+    arc: f32        // seconds balanced on this edge
+    link: f32       // positive to pull the feet under, negative to rise
     wind: f32       // radians the shoulders run ahead of the board
     poke: f32       // how a grab turns, rolls and tips the board under the body
     roll: f32
@@ -179,7 +181,7 @@ pub fn Body.fresh(r: Rider) -> Body {
     let o = V3.default()
     Body {
         ready: 0, look: 0.0, lead: 0.0, lead_v: 0.0, hips: 0.0, hips_v: 0.0, down: 1.0, fold: r.squat, fold_v: 0.0,
-        wind: 0.0, poke: 0.0, roll: 0.0, kick: 0.0, jolt: 0.0, jolt_v: 0.0, v: r.v, pull: o,
+        arc: 0.0, link: 0.0, wind: 0.0, poke: 0.0, roll: 0.0, kick: 0.0, jolt: 0.0, jolt_v: 0.0, v: r.v, pull: o,
         hand: [o, o], hand_v: [o, o], hem: UP.mul(-1.0), hem_v: o, limp: 0.0, doll: [o; 15], was: [o; 15],
         held: Held.none(),
     }

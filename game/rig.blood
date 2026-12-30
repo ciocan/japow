@@ -148,12 +148,14 @@ const BOARD_UP: f32 = 0.012
 @derive(Copy)
 struct Lay { k: f32, toe: bool, lead: f32, at: V3, inn: V3, up: V3, along: V3 }
 
-priv fn lay_of(r: Rider, b: Stance) -> Lay {
+priv fn lay_of(r: Rider, b: Stance, link: f32) -> Lay {
     let inn = b.path.cross(r.up).mul(if r.lean > 0.0 { 1.0 } else { -1.0 })
     let square = b.m.x.dot(b.path)
+    // Let go before the board rolls flat. The chest has further to travel than the hips.
+    let load = r.laid * (1.0 - 0.50 * ramp(0.016, 0.43, -link))
     Lay {
         // Nothing at all while the lean changes sides.
-        k: r.laid * ramp(0.35, 0.85, abs(square)) * ramp(0.15, 0.75, abs(r.lean)), toe: b.m.z.dot(inn) > 0.0, lead: if square < 0.0 { -1.0 } else { 1.0 },
+        k: load * ramp(0.35, 0.85, abs(square)) * ramp(0.15, 0.75, abs(r.lean)), toe: b.m.z.dot(inn) > 0.0, lead: if square < 0.0 { -1.0 } else { 1.0 },
         at: r.p.madd(inn, EDGE * r.groom), inn, up: r.up, along: b.path,
     }
 }
@@ -190,7 +192,7 @@ priv fn Game.posture(g: Game) -> Pose {
     let y = g.body
     let b = stance(r, y)
     let m = b.m
-    let l = lay_of(r, b)
+    let l = lay_of(r, b, g.body.link)
     let shake = chatter(r)
     let deep = abs(r.lean)
     // 1 on the toe edge, -1 on the heel edge, and in between while the board turns under the rider.
@@ -208,6 +210,7 @@ priv fn Game.posture(g: Game) -> Pose {
     let front_flip: f32 = if r.flip_to < 0.0 { flips } else { 0.0 }
     let grab = r.grab * loft
     let rail = sat(r.grind * 6.0)
+    let change = ramp(1.0, 5.0, abs(r.lean_v)) * ramp(1.12, 0.20, deep) * y.down * (1.0 - r.loose) * (1.0 - rail) * (1.0 - r.press)
     let calm = sin(g.time * 2.1) * 0.012 + sin(g.time * 3.7 + 1.0) * 0.008
 
     // The line from the board to the hips leans as the turn demands. In the air it goes with the board.
@@ -268,7 +271,8 @@ priv fn Game.posture(g: Game) -> Pose {
 
     // Chest. It stays more upright than the legs, folds forward as the knees bend, and turns before the hips do.
     let stand = r.up.mix(UP, 0.5)
-    let chest_up = line.mul(1.0 - 0.42 * y.down).madd(stand, (0.42 + 0.35 * deep) * y.down)
+    let still = 0.42 * y.down + 0.12 * change
+    let chest_up = line.mul(1.0 - still).madd(stand, still + 0.35 * deep * y.down)
         .madd(m.z, 0.20 + 0.52 * low * (1.0 - 0.45 * loft) - 0.36 * toe * deep + 0.24 * heel * deep + 0.42 * grab)
         .madd(b.path, 0.07 * y.down)
     chest_up = chest_up.madd(m.z, 0.85 * front_flip - 0.75 * back_flip * ramp(0.42, 0.08, turned) + 0.45 * back_flip * ramp(0.2, 0.5, turned) * ramp(1.0, 0.75, turned))
@@ -279,7 +283,7 @@ priv fn Game.posture(g: Game) -> Pose {
     }
     // A landing folds it over the legs for a moment.
     chest_up = chest_up.madd(m.z, 0.9 * clamp(y.jolt, -0.2, 0.6))
-    let turn = 0.50 * open - 0.16 * r.lean - 0.44 * y.lead + 0.85 * y.wind + 0.35 * r.loose * r.skid_on + calm
+    let turn = 0.50 * open - 0.16 * r.lean - (0.44 - 0.10 * change) * y.lead + 0.85 * y.wind + 0.35 * r.loose * r.skid_on + calm
         + 0.05 * shake
     let chest = twist(frame_y(chest_up, m.z), turn)
     if l.k > 0.001 {
@@ -356,6 +360,9 @@ priv fn Game.posture(g: Game) -> Pose {
             }
             rest = rest.mix(far, l.k * (1.0 - r.loose))
         }
+        // Free the inside wrist and open both arms as the board passes beneath the body.
+        let free = change * (1.0 - l.k) * (0.45 + 0.55 * r.groom)
+        rest = rest.madd(m.x, 0.14 * sgn * free).madd(r.up, 0.061 * free)
         // In the air: thrown up and back to start a back flip, pulled in to spin, and holding the knees in a tuck.
         if flips > 0.0 {
             let up = shoulder.madd(chest.y, 0.40).madd(chest.x, sgn * 0.14).madd(chest.z, 0.10 - 0.18 * ramp(0.0, 0.2, turned))
@@ -407,7 +414,7 @@ priv fn Game.palm_at(g: Game, l: Lay, shoulder: V3) -> V3 {
 priv fn Game.arms(g: Game, mut p: Pose) {
     let r = g.r
     let b = Stance { m: p.m, o: p.o, path: v3(sin(r.dir), 0.0, -cos(r.dir)) }
-    let l = lay_of(r, b)
+    let l = lay_of(r, b, g.body.link)
     for i in 0..2u64 {
         let sgn: f32 = if i == 0 { 1.0 } else { -1.0 }
         // The shoulder blade follows a raised arm.
@@ -458,7 +465,7 @@ pub fn Game.figure(g: Game) -> Pose {
 /// The pose to be in: with the arms where their springs have them, or thrown about in a fall.
 priv fn Game.meant(g: Game) -> Pose {
     let p = g.posture()
-    let l = lay_of(g.r, Stance { m: p.m, o: p.o, path: v3(sin(g.r.dir), 0.0, -cos(g.r.dir)) })
+    let l = lay_of(g.r, Stance { m: p.m, o: p.o, path: v3(sin(g.r.dir), 0.0, -cos(g.r.dir)) }, g.body.link)
     for i in 0..2u64 {
         let sgn: f32 = if i == 0 { 1.0 } else { -1.0 }
         // A hand that holds the board or leans on the snow stays where it is.
@@ -499,9 +506,17 @@ pub fn Game.settle(mut g: Game, dt: f32) {
     let tuck = 0.34 + 0.70 * r.grab + 0.16 * sat(abs(r.spin_v) * 0.2)
     let aloft = tuck * ramp(0.03, 0.30, r.air) * ramp(0.05, 0.34, left)
     if flips > 0.0 { aloft = mix(aloft, 0.98 * ramp(0.10, 0.32, turned) * ramp(0.96, 0.72, turned) + 0.10, flips) }
-    // The rider sinks into a turn as it loads, and rises through the change of edge to let the board come round.
+    // At a quick change the knees come up to let the board pass under a quiet trunk.
+    // A longer arc gives the rider time to extend instead. Leave the load on the board alone.
+    let carving = on && r.grind <= 0.0 && r.press < 0.05 && r.tumble <= 0.0 && r.loose < 0.1
+    y.arc = if carving && abs(r.lean) > 0.10 { min(y.arc + dt, 1.0) } else { 0.0 }
+    let release = carving && want * r.lean < -0.10 && r.lean * r.lean_v < 0.0
+    let link = if release { mix(1.0, -0.40, ramp(0.36, 0.72, y.arc)) } else { 0.0 }
+    y.link += (link - y.link) * ease(if release { 23.0 } else { 7.5 }, dt)
+    let travel: f32 = if y.link > 0.0 { 0.34 } else { 0.20 }
+    let under = travel * y.link * ramp(1.05, 0.14, abs(r.lean)) * (0.26 + 0.74 * r.groom)
     let rise = 0.13 * sat(abs(r.lean_v) * 0.16) * ramp(0.75, 0.15, abs(r.lean))
-    let fold = if on { max(r.squat - rise, 0.0) } else { aloft }
+    let fold = if on { max(r.squat - rise + under, 0.0) } else { aloft }
     y.fold_v += ((fold - y.fold) * (if on { 900.0 } else { 260.0 }) - y.fold_v * (if on { 54.0 } else { 26.0 })) * dt
     y.fold = clamp(y.fold + y.fold_v * dt, 0.0, 1.06)
 
