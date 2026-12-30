@@ -8,7 +8,7 @@ test "column_near inverts column" {
 
 test "the grid agrees with the formula it was built from" {
     let g = Ground {
-        next: 0, probe: [0.0; 567], sun: [0.0; 189], ao: [0.0; 189], glow: [0.0; 189], groom: [0.0; 567],
+        grade: Grade.default(), rails: false, next: 0, probe: [0.0; 567], sun: [0.0; 189], ao: [0.0; 189], glow: [0.0; 189], groom: [0.0; 567],
         nodes: [Node.default(); 164864], hill: Hill.default(),
     }
     let grove = Grove { n: [0; 32], key: [-99; 32], all: [Prop.default(); 3584] }

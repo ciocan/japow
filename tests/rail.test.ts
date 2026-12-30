@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test'
-import { FALL, RAIL_LINE, RUN, RIDING } from '../src/engine/module'
+import { POWDER_BOARD } from '../src/engine/mode'
+import { FALL, FORWARD_STANCE, RAIL_LINE, RIGHT_FOOT, RUN, RIDING } from '../src/engine/module'
 import { Recorder } from '../src/engine/recording'
 import { baseOf } from './deck'
-import { recordRail, type Slide } from './rail'
+import { approaches, clearance, fullApproach, recordRail, type Slide } from './rail'
 import { loadGame } from './ride'
 
 const game = await loadGame()
@@ -138,17 +139,7 @@ test('the drawn base clears the ends and lies on top for the entire slide', () =
       recordRail(game, tape, name, hz, (bar) => {
         const h = game.hud
         if (h.metres < 25 || h.metres > 39) return
-        let gap = Infinity
-        const points = base.points().map((p) => bar.at(p))
-        for (const [a, b] of base.edges) {
-          const left = points[a],
-            right = points[b]
-          if (left.across * right.across > 0 || left.across === right.across) continue
-          const t = left.across / (left.across - right.across)
-          const along = left.along + t * (right.along - left.along)
-          if (along < 0 || along > bar.length) continue
-          gap = Math.min(gap, left.gap + t * (right.gap - left.gap))
-        }
+        const gap = clearance(base, bar)
         cut = Math.min(cut, gap)
         if (h.grind) {
           count++
@@ -159,4 +150,37 @@ test('the drawn base clears the ends and lies on top for the entire slide', () =
       expect(daylight).toBeLessThan(0.005)
       expect(cut).toBeGreaterThan(-0.005)
     }
+})
+
+function checkApproach(r: ReturnType<typeof fullApproach>, hz: number) {
+  const { frames, marks, paid, span } = r
+  const near = frames.filter((f) => f.along >= -2 && f.along <= 1)
+  const change = near.slice(1).map((f, i) => Math.abs(f.across - near[i].across))
+  expect(near.length).toBeGreaterThan(hz * 0.09)
+  expect(Math.max(...change) * hz).toBeLessThan(1.2)
+  expect(marks.entry).toBeGreaterThan(marks.approach)
+  expect(marks.land).toBeGreaterThan(marks.exit)
+  expect(marks.paid).toBe(marks.land)
+  expect(r.how).toBe(0)
+  expect(paid).toBeCloseTo(span, 1)
+  expect(frames[0].groom).toBeGreaterThan(0)
+  expect(frames.find((f) => f.grind > 0)?.groom).toBeGreaterThan(0.97)
+  expect(Math.min(...frames.map((f) => f.low))).toBeGreaterThan(-0.005)
+  expect(Math.max(...frames.filter((f) => f.grind > 0).map((f) => f.low))).toBeLessThan(0.005)
+  expect(tape.moves).toBeNull()
+}
+
+for (const hz of rates)
+  test('a straight approach in deep snow on the full mountain at ' + hz + ' Hz', () => {
+    checkApproach(fullApproach(game, tape, 4242, 41, 5, 807.2, hz), hz)
+  })
+
+for (const [seed, k, first, second] of approaches.slice(1))
+  test('reach both ends of a rail on a bend, mountain ' + seed, () => {
+    checkApproach(fullApproach(game, tape, seed, first, second, (k - 1) * 60 + 27.2), 60)
+  })
+
+test('ride the packed approach with the right foot forward on a powder board', () => {
+  const gear = POWDER_BOARD + RIGHT_FOOT + FORWARD_STANCE
+  checkApproach(fullApproach(game, tape, 4242, 41, 5, 807.2, 60, gear), 60)
 })

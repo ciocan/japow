@@ -187,6 +187,8 @@ Keep a flat base on the pipe. A 50-50 runs along it. A boardslide turns the boar
 
 The ramp rises half a metre. The pipe is 11 cm across. Measure the sloping length as well as the nine metres on the map. A board arriving beside the pipe carries on past it. On top, pressure holds the base flat. Friction slows forward and sideways motion. The hips can move between the boots to balance over the steel. Too much speed across the pipe carries the board off the side.
 
+On the full practice mountain, pack 23 metres of snow before the first support. Match the grade of the valley at the start and the plane of the pipe over the last two metres. Leave two centimetres for the snow to give under the board. Blend the sides into the existing slope. On mountain 4242 the rail is 807 metres down the run. Check the same approach on seven other bends, including one in a hollow where a straight extension would throw the board into the air.
+
 Let gravity take the board off the end, or push off with the same leg extension as a jump. The remaining yaw comes from the legs and the turning trunk. Keep the legs folded while the tail clears the end. Count a slide once at a clean landing, after at least two metres. The board must stay within 15 degrees of straight or spend over 0.18 seconds within about 15 degrees of sideways. A crooked landing can still be saved, but loses the slide.
 
 Run `bun test tests/rail.test.ts` at the six input rates. The tests cut through the drawn triangles of the base in the plane of the pipe. Check the nose on approach and the tail after leaving, as well as the boots, chest and mass while sliding. Inspect the nine `rail-*` recordings from `bun tools/browser/joints.ts`, including the bypass, the sideways fall and both ways to miss the landing.

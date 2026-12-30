@@ -103,6 +103,47 @@ async (page) => {
         }
       }
       if (seen.size !== 2) throw Error('unseen on bend: ' + [...seen])
+      // Ride the real fourth wave in powder. The cameras move only
+      // after the game has placed the board and the rail.
+      const { fullApproach } = await import('/tests/rail.ts')
+      const { Recorder } = await import('/src/engine/recording.ts')
+      const rec = (window.pipeTape ??= new Recorder(g))
+      const route = (window.pipeRoute ??= fullApproach(g, rec))
+      const { seed, mode, marks, moves } = route
+      if (!marks.entry || marks.paid !== marks.land || route.how || route.paid < 9) throw Error('did not ride the pipe')
+      const picks = new Map([
+        [marks.entry - 35, 'approach'],
+        [marks.entry, 'entry'],
+        [marks.middle, 'middle'],
+        [marks.exit, 'exit'],
+      ])
+      g.start(seed, mode)
+      for (let j = 0; build(64) !== -2; j++) if (j > 5000) throw Error('no practice start')
+      for (const [i, [push, hold, flags, time]] of moves.entries()) {
+        const strip = g.prepare()
+        if (strip >= 0) r.strip(strip, g.stage)
+        g.frame(time, push, hold, flags, r.aspect, r.quality.far, r.quality.detail)
+        const key = picks.get(i)
+        if (!key) continue
+        if (!!g.hud.grind !== (key === 'middle' || key === 'entry')) throw Error('lost the slide')
+        let index = 0
+        for (let j = 0; j < 27; j++) index += g.draws[D.counts + j]
+        const [x, y, z, scale, yaw, , tilt] = g.inst.subarray(index * 8, index * 8 + 8)
+        if (Math.abs(z + g.uni[U.org + 2] + 867.2) > 0.01) throw Error('wrong pipe')
+        const copy = g.uni.slice()
+        const f = -Math.sin(yaw),
+          q = -Math.cos(yaw)
+        const pos = (m, side, height) => [
+          x + f * m - q * side,
+          y + 0.5 * scale - tilt * m + height,
+          z + q * m + f * side,
+        ]
+        const centre = key === 'entry' ? 0 : key === 'middle' ? 4.5 : 9
+        if (key === 'approach') aim(g, U, pos(-4, 1.3, 1.05), pos(2.2, 0, 0), r.aspect < 1 ? 0.73 : 0.4, r.aspect)
+        else aim(g, U, pos(centre - 0.3, 3.2, 0.95), pos(centre + 0.12, 0, 0.7), r.aspect < 1 ? 0.9 : 0.4, r.aspect)
+        save('full-' + key, scale, tilt, index)
+        g.uni.set(copy)
+      }
       return shots
     })
     for (const { png, label, ...metrics } of frames) {

@@ -149,6 +149,20 @@ pub fn Game.balance_pose(g: Game, mut p: Pose) {
         let extend = ramp(0.38,0.07,r.eta) * ramp(0.90,0.18,r.grab)
         if extend > 0.0 { p.reach(c.sub(p.mass(r.p)).mul(1.23*extend)) }
         p.translate(c.sub(p.mass(r.p)))
+        if leaving {
+            // The mass can start to fall before the last 60 cm clear
+            // the end. Fold the legs to keep the running base above it.
+            let end = p.o.sub(r.rail_b)
+            let along = end.dot(r.rail_b.sub(r.rail_a).norm())
+            if along > -0.1 && along < 0.79 {
+                let gap = end.dot(p.m.y)
+                let need = clamp(0.012 - gap, 0.0, 0.05) * ramp(0.79, 0.53, along)
+                if need > 0.0 {
+                    p.reach(p.m.y.mul(-1.23 * need))
+                    p.translate(c.sub(p.mass(r.p)))
+                }
+            }
+        }
     } else if g.dyn.settle > 0.001 {
         // Ease into the recovery. Starting the exponential at its full
         // speed snapped the knee after a press on a single foot.

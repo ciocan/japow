@@ -1,7 +1,8 @@
 // Measure the board against the rail the page actually draws.
 import { D, E, JUMP, M, RAIL_LINE, RIDING, RUN, TRAINING, U, type Game } from '../src/engine/module'
 import type { Recorder } from '../src/engine/recording'
-import { boardAt, start } from './ride'
+import { baseOf } from './deck'
+import { boardAt, start, clamp } from './ride'
 
 export const railMode = RAIL_LINE + TRAINING + RUN + RIDING
 export const slides = ['straight', 'across', 'other', 'pop', 'hang', 'miss', 'slip', 'diagonal', 'late'] as const
@@ -179,4 +180,97 @@ export function recordRail(
     span: bar!.span,
     slope: bar!.slope,
   }
+}
+
+// Cut the running surface in the vertical plane through the pipe.
+export function clearance(base: ReturnType<typeof baseOf>, bar: ReturnType<typeof top>) {
+  let gap = Infinity
+  const points = base.points().map((p) => bar.at(p))
+  for (const [a, b] of base.edges) {
+    const left = points[a],
+      right = points[b]
+    if (left.across * right.across > 0 || left.across === right.across) continue
+    const t = left.across / (left.across - right.across)
+    const along = left.along + t * (right.along - left.along)
+    if (along < 0 || along > bar.length) continue
+    gap = Math.min(gap, left.gap + t * (right.gap - left.gap))
+  }
+  return gap
+}
+
+// A pair of turns on each mountain. The last two values are the
+// recorded steering in 127ths. Let go ten metres before the pipe.
+export const approaches = [
+  [4242, 14, 41, 5],
+  [285529, 10, -21, 51],
+  [1581985, 14, -52, 33],
+  [123472, 17, 55, -26],
+  [254661, 16, 65, -7],
+  [300963, 38, 15, -22],
+  [1504815, 10, 35, 14],
+  [3233423, 17, -33, 1],
+] as const
+
+// Start from the top with the ordinary fences and falls in practice.
+export function fullApproach(
+  g: Game,
+  tape: Recorder,
+  seed = 4242,
+  first = 41,
+  second = 5,
+  at = 807.2,
+  hz = 60,
+  gear = 0,
+) {
+  const mode = RIDING + RUN + TRAINING + gear
+  start(g, seed, mode)
+  tape.reset()
+  const base = baseOf(g)
+  const moves: number[][] = []
+  const marks: Record<string, number> = {}
+  let bar: ReturnType<typeof top> | undefined
+  let steer = 0,
+    paid = 0,
+    caught = 0
+  const frames = []
+  for (let i = 0; i < hz * 180; i++) {
+    g.prepare()
+    g.frame(1 / hz, steer, 0, 0, 1.6, 330, 1, tape.at)
+    const h = g.hud,
+      left = at - h.metres
+    moves.push([g.e.jp_record_steer(tape.at), 0, 0, g.e.jp_record_dt(tape.at)])
+    if (h.mode !== RIDING) break
+    steer =
+      left > 65
+        ? clamp(g.aim(h.speed * 0.75, false) * 2.6, -0.6, 0.6)
+        : left > 34
+          ? first / 127
+          : left > 10
+            ? second / 127
+            : 0
+    if (left > 13) continue
+    bar ??= top(g)
+    const m = g.motion()
+    const { across, along, gap } = bar.at([m[M.x], m[M.y], m[M.z]])
+    const { into, cross } = bar.speed([m[M.vx], m[M.vy], m[M.vz]])
+    const low = along >= -1 && along < bar.length + 1 ? clearance(base, bar) : Infinity
+    frames.push({ i, along, across, gap, cross, into, low, grind: h.grind, air: h.air, speed: h.speed, groom: h.groom })
+    if (along >= -1.6) marks.approach ??= i
+    if (h.grind > 0) {
+      marks.entry ??= i
+      if (along > bar.length * 0.5) marks.middle ??= i
+    } else if (marks.entry !== undefined) {
+      marks.exit ??= i
+      if (h.air <= 0) marks.land ??= i
+    }
+    for (const [code, , metres] of g.events) {
+      if (code === E.slide) {
+        marks.paid = i
+        paid = metres
+      }
+      if (code === E.bird) caught++
+    }
+    if (left < -26) break
+  }
+  return { seed, mode, moves, marks, frames, paid, caught, how: g.hud.how, span: bar?.span ?? 0 }
 }

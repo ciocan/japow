@@ -104,7 +104,7 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
         g.start_on_hill()
         return
     }
-    g.ground.reset(g.seed, 0)
+    g.ground.reset(g.seed, 0, g.training && g.run())
 
     let s = if g.course() { COURSE_S } else { 42.0 }
     // Start ten centimetres outside the line. The approach bends to the left.

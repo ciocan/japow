@@ -303,6 +303,7 @@ pub struct Row {
     calm: f32       // 1 on the smoothed run-in to a gate
     chunk: Chunk    // the chunk of the greybox run, for its drops
     drops: bool
+    ramp: Ramp
 }
 
 /// Rough snow is raked smooth on the way to a gate, so nothing throws the rider at the last moment.
@@ -327,7 +328,7 @@ pub fn row_at(seed: i32, s: f32) -> Row {
         seed, s, cx: valley(s), turn: valley_turn(s),
         base: -0.38 * s + 4.5 * sin(s * 0.0196) + 1.4 * sin(s * 0.063 + 1.0)
             + zone.roll * 0.8 * swell * sin(s * 0.2) - steeper(seed, s),
-        zone, kicks: kicks_at(seed, s), gully: gully_line(s), pipe: park_line(s), calm, chunk, drops: chunk.kind == DROP,
+        zone, kicks: kicks_at(seed, s), gully: gully_line(s), pipe: park_line(s), calm, chunk, drops: chunk.kind == DROP, ramp: Ramp.default(),
     }
 }
 
@@ -364,6 +365,7 @@ priv fn cornice(x: f32, s: f32) -> f32 {
 /// How firmly the snow is pressed at `u`: 1 on corduroy, 0 in powder.
 pub fn Row.groom(r: Row, u: f32) -> f32 {
     let pressed = r.zone.groom * (1.0 - ramp(r.zone.wide - 2.5, r.zone.wide + 0.5, abs(u)))
+    if r.ramp.groom > 0.0 { return max(pressed, r.ramp.groom * r.ramp.width(u)) }
     if r.seed != BANK_SEED { return pressed }
     // Leave the upper part of the bank soft. Both the tracks and the
     // running surface follow this boundary.
@@ -385,6 +387,10 @@ pub fn Row.height(r: Row, u: f32) -> f32 {
     if z.step > 0.001 { y += z.step * 2.7 * mix(cornice(x, r.s), 0.5, r.calm) }
     if r.drops { y += r.chunk.lift(r.s, u) }
     if r.seed == BANK_SEED { y += r.chunk.bank(r.s, u) }
+    if r.ramp.shape > 0.0 {
+        let p = r.ramp
+        y = mix(y, p.y + p.across * (u-p.u), p.shape * p.width(u))
+    }
     for k in r.kicks {
         let tail: f32 = if k.jib > 0 { 0.6 } else { 1.8 }
         if k.h > 0.0 && r.s > k.s - k.len && r.s < k.s + tail {
