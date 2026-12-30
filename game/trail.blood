@@ -124,6 +124,7 @@ pub fn Trail.follow(mut t: Trail, mut px: [f32], x: f32, z: f32) {
 /// Cut a trench along a segment. `left` and `right` are the heights of the snow thrown up beside it, over
 /// `spread` metres. `firm` is how much of the way to its depth one pass goes.
 pub fn Trail.groove(mut t: Trail, mut px: [f32], a: V3, b: V3, half: f32, deep: f32, left: f32, right: f32, spread: f32, firm: f32 = 0.8, churn: f32 = 1.0) {
+    let deep_snow = ramp(0.07, 0.28, deep) * ramp(0.14, 0.50, spread)
     let reach = half + spread + 0.02
     let x0 = floor((min(a.x, b.x) - reach) / TEXEL).to_i32()
     let x1 = floor((max(a.x, b.x) + reach) / TEXEL).to_i32() + 1
@@ -146,14 +147,33 @@ pub fn Trail.groove(mut t: Trail, mut px: [f32], a: V3, b: V3, half: f32, deep: 
             let grain = 0.75 + 0.5 * at(i, j, 3)
             let o = texel(i, j)
             if d < half {
-                let cut = -deep * (1.0 - ramp(0.55, 1.05, d / half) * 0.9)
+                let rise = ramp(0.55 - 0.21*deep_snow, 1.05 - 0.05*deep_snow, d / half)
+                let cut = -deep * (1.0 - rise * (0.9 + 0.1*deep_snow))
                 if cut < px[o] { px[o] = mix(px[o], cut, firm) }
                 px[o + 1] = max(px[o + 1], (0.55 + 0.4 * grain * ramp(0.3, 1.0, d / half)) * churn)
             } else if firm < 1.0 || (k > 0.0 && k < 1.0) {
                 // A long piece throws nothing up at its ends, where that would fill the piece before it.
                 let side = if (dx * rz - dz * rx) / l > 0.0 { right } else { left }
+                if deep_snow > 0.0 && l2 > 0.00001 && (k == 0.0 || k == 1.0) {
+                    // A moving edge pushes to either side. A round
+                    // stamp here also builds a dam across its own path.
+                    let along = (rx*dx + rz*dz) / l
+                    let end = max(-along,along-l)
+                    side *= 1.0 - deep_snow * ramp(0.0,0.22,end)
+                    if side <= 0.0 { continue }
+                }
                 let t1 = (d - half) / spread
-                let lump = side * sin(sat(t1) * PI) * grain
+                let crown = sin(sat(t1) * PI)
+                let lump = side * crown * grain
+                if side > 0.035 {
+                    // Grow clumps over several samples of the 10 cm mesh.
+                    // Keep the finer grain for the broken surface.
+                    let x = i.to_f32()
+                    let z = j.to_f32()
+                    let q = noise(0.108*x + 0.051*z, 0.108*z - 0.051*x)
+                    let bank = side * crown * (0.82 + 0.36*q) * mix(1.0, crown, 0.7*deep_snow)
+                    lump = mix(lump,bank,ramp(0.035,0.07,side))
+                }
                 if px[o] > -0.03 { px[o] = max(px[o], lump) }
                 px[o + 1] = max(px[o + 1], (1.0 - sat(t1)) * sat(side * 9.0) * grain * 0.8)
             }
@@ -184,7 +204,7 @@ pub fn Trail.board(mut t: Trail, mut px: [f32], a: V3, b: V3, lean: f32, groom: 
         // Displace a fraction of the cut into a bank on the outside
         // of the turn. The rest packs down or leaves with the spray.
         let depth = clamp(sink, 0.05, 0.5) * settle
-        let width = 0.19 + 0.14 * edge + 0.12 * skid
+        let width = 0.19 + 0.14 * edge + 0.12 * skid + 0.09 * ramp(0.22,0.56,sink)
         let bank = min(0.25, depth * width * (1.3 + edge + skid) * load)
         half = mix(half,width,soft)
         deep = mix(deep,depth,soft)

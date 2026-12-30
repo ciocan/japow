@@ -49,3 +49,41 @@ test "crossing the corner of the trail and then skipping a lift clears both chan
     assert t.n == 1 && t.rects[2]==TRAIL_N && t.rects[3]==TRAIL_N
     for v in px { assert v==0.0 }
 }
+
+test "a powder bank keeps its shape between samples of the snow mesh" {
+    let trail = Trail { cx: 0, cz: 0, ready: 0, n: 0, rects: [0; 192] }
+    let px = Vec.filled((TRAIL_N * TRAIL_N * 2).to_u64(), 0.0f32)
+    let a = v3(0.0, 0.0, 2.0)
+    let b = v3(0.0, 0.0, -2.0)
+    trail.board(mut px, a, b, -0.8, 0.0, 0.48, 0.0, 0.0, 0.0, 1.0, 1.5, 0.0)
+    // Check 60 cm out, on the lip. The mesh sees about one texel
+    // in three. Compare the ones between with the line they make.
+    let low: f32 = 1.0
+    let high: f32 = 0.0
+    let worst: f32 = 0.0
+    let total: f32 = 0.0
+    for j in -48i32..48 {
+        let v = px[texel(19,j)]
+        let either = 0.5 * (px[texel(19,j-2)] + px[texel(19,j+2)])
+        low = min(low,v)
+        high = max(high,v)
+        worst = max(worst,abs(v-either))
+        total += abs(v-either)
+    }
+    assert low > 0.16 && high-low > 0.025
+    assert worst < 0.028
+    assert total < 96.0*0.0075
+}
+
+test "a moving board throws powder sideways and leaves the next metre untouched" {
+    let trail = Trail { cx: 0, cz: 0, ready: 0, n: 0, rects: [0; 192] }
+    let px = Vec.filled((TRAIL_N * TRAIL_N * 2).to_u64(), 0.0f32)
+    let a = v3(0.0, 0.0, 0.25)
+    let b = v3(0.0, 0.0, -0.25)
+    trail.board(mut px, a, b, -0.8, 0.0, 0.48, 0.0, 0.0, 0.0, 0.8, 1.5, 0.0)
+    assert px[texel(21,0)] > 0.15
+    for j in -39i32..-22 {
+        let i = texel(0,j)
+        assert px[i] == 0.0 && px[i+1] == 0.0
+    }
+}
