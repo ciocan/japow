@@ -78,3 +78,11 @@ Before batching, with names, Blood built 67 to 68 sets of bones per frame. The l
 The counters change how long a frame takes. Time a production build on a phone with the counters off. Compare the same route, detail and rider count before and after each change. Record the median and 99th percentile frame times, frames over 16.7 ms and time spent on the CPU and GPU separately where available. If drawing dominates, measure shadows, snow and spray before moving more code to Blood.
 
 Set `globalThis.JAPOW_TIMING = true` in the Playwright runner for a separate pass without call counters. It reports page readiness, CPU step and draw submission time, intervals between animation callbacks and the count above 16.7 ms. The two percentiles cover 60 frames. The 99th is the slowest sample. Draw submission includes any wait for the driver. This does not measure GPU execution. Unrecognized or software rendering can leave the display measurements empty. Memory covers the ride's reserved Wasm bytes and the browser's JS heap estimate where available. Neither represents total memory on the device.
+
+## Crowded resorts
+
+Blood already orders the riders by distance and chooses the model and shadow. WebGL now draws consecutive riders of the same model together. The limit comes from the vertex uniforms on that device. The page still gives each rider their own pose, jacket colours and wind speed.
+
+With 36 named riders in the same Chrome test, draws per frame fell from 50.5 to 21.7 at Rusutsu and from 50.6 to 21.2 at Hirafu. About four draws covered the riders and one covered their shadows. The solo counts stayed at 16.4 and 15.9.
+
+The browser test compares the same picture with one, three and up to twelve riders per draw. Pixels and triangle counts matched across those group sizes. Against the previous shader, one 844 by 390 picture differed at 155 pixels at Rusutsu and 182 at Hirafu. The largest change was 22 of 255 in one channel. The comparison isolated the difference to shading the riders. The shadow pass matched.

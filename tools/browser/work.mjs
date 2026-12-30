@@ -199,7 +199,30 @@ async (page) => {
           together.others.frame({ type: 'frame', time: now >>> 0, gone: [], chairs: [], new: people, moves }, now)
           return sample(people.length)
         }
-        return { alone, unnamed: await crowd(false), named: await crowd(true) }
+        const unnamed = await crowd(false), named = await crowd(true)
+        if (!timed) {
+          // Restore the snow's motion so all three pictures use exactly the same uniforms.
+          const c = renderer.crowd, limit = c.limit
+          const drift = new Uint8Array(game.e.memory.buffer, renderer.drift, game.e.jp_drift_size())
+          const saved = drift.slice(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight
+          const picture = (size) => {
+            c.limit = size
+            drift.set(saved)
+            renderer.draw(game, 0)
+            const rgba = new Uint8Array(w * h * 4)
+            gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, rgba)
+            validate(36)
+            return { rgba, calls: renderer.calls, triangles: renderer.tris }
+          }
+          const single = picture(1)
+          for (const size of [Math.min(3, limit), limit]) {
+            const group = picture(size)
+            if (group.triangles !== single.triangles || group.rgba.some((v, i) => v !== single.rgba[i]))
+              throw new Error('Grouping riders changed the picture')
+            if (size > 1 && group.calls >= single.calls) throw new Error('Grouping saved no draws')
+          }
+        }
+        return { alone, unnamed, named }
       }, timed)
       if (timed) results[path || 'run'].readyMs = readyMs
     }

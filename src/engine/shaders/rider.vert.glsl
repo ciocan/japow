@@ -3,9 +3,16 @@ layout(location = 1) in vec3 aNorm;
 layout(location = 2) in vec4 aHow;    // piece, open sky, looseness, side or face
 layout(location = 3) in vec3 aBone;
 layout(location = 4) in vec2 aWeight;
+#ifdef OTHER
+// One instance has 66 bone rows followed by the two jacket colours and wind speed.
+uniform vec4 uBones[68 * OTHER];
+#ifndef DEPTH
+out vec3 vJacket[2];
+#endif
+#else
 uniform vec4 uBones[66];
 uniform vec4 uSelf[3];
-uniform float uWind;
+#endif
 out vec3 vP; out vec3 vN; out vec3 vQ; out vec3 vM; out vec4 vH; out float vBend;
 
 vec3 carry(int b, vec4 p) { return vec3(dot(uBones[b], p), dot(uBones[b + 1], p), dot(uBones[b + 2], p)); }
@@ -16,7 +23,13 @@ void main() {
   vec4 p = vec4(aPos, 1.0), n = vec4(aNorm, 0.0);
   // Loose cloth ripples in the wind of riding, in waves that run back along it.
 #ifdef OTHER
-  float wind = uWind;
+  int start = gl_InstanceID * 68;
+  b += ivec3(start);
+  float wind = uBones[start + 67].w;
+#ifndef DEPTH
+  vJacket[0] = uBones[start + 66].xyz;
+  vJacket[1] = uBones[start + 67].xyz;
+#endif
 #else
   float wind = misc.y;
 #endif

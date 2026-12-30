@@ -8,8 +8,8 @@ import riderFrag from './shaders/rider.frag.glsl?raw'
 const guest = '#define OTHER\n'
 
 /** Other riders have their own wind and share the mountain's shadow map. */
-export const riderVs = (depth: boolean, other = false) =>
-  HEAD + (other ? guest : '') + (depth ? '#define DEPTH\n' : '') + riderVert
+export const riderVs = (depth: boolean, riders = 0) =>
+  HEAD + (riders ? '#define OTHER ' + riders + '\n' : '') + (depth ? '#define DEPTH\n' : '') + riderVert
 export const riderFs = (depth: boolean, other = false) =>
   depth ? DEPTH_FS : HEAD + LIGHT + (other ? guest : BODY_SHADOW) + riderFrag
 

@@ -3,7 +3,12 @@ out vec4 o;
 uniform vec4 uRider;
 uniform float uGlow;
 uniform sampler2D uMarks;   // lettering and badges, white on black
+#ifdef OTHER
+in vec3 vJacket[2];
+#define uJacket vJacket
+#else
 uniform vec3 uJacket[2];    // the body, and the shoulders and forearms
+#endif
 
 // ── Drawing on cloth ──
 

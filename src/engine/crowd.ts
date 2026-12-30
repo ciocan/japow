@@ -6,11 +6,14 @@ import { NEIGHBOURS } from './layout.gen'
 import { JACKETS } from './jackets'
 import { OTHER_PUFFS, RIDER_FLOATS, U, type Game } from './module'
 import type { Other, Others } from './others'
+import { BONES } from './pose'
 import type { Renderer } from './render'
 import { riderFs, riderVs } from './rider'
 import { simplify } from './simple'
 
-const coats = JACKETS.map((pair) => new Float32Array(pair.flat()))
+// The two colours follow the bone rows. The last lane carries the wind for that jacket.
+const STRIDE = BONES + 8
+const coats = JACKETS.map(([body, shoulders]) => Float32Array.of(...body, 0, ...shoulders, 0))
 const CELLS = [0.02, 0.04, 0.06] // metres to a cell of each model
 
 interface Drawn {
@@ -23,7 +26,9 @@ interface Drawn {
 
 export class Crowd {
   /** Those in the picture and those with a shadow, nearest first. */
-  private drawn: Drawn[] = []
+  private readonly drawn: Drawn[] = []
+  private readonly batch: Float32Array
+  private readonly limit: number
   private readonly available: Other[] = []
   private readonly models: { vao: WebGLVertexArrayObject; count: number }[]
   /** The snow that they throw, as the module writes it. */
@@ -37,9 +42,13 @@ export class Crowd {
   ) {
     const { gl } = r,
       { v, ix } = r.body
+    // Leave room for the frame uniforms. Smaller devices can draw the same list in shorter groups.
+    const vectors = gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS) as number
+    this.limit = Math.max(1, Math.min(12, Math.floor((vectors - 32) / (STRIDE / 4))))
+    this.batch = new Float32Array(STRIDE * this.limit)
     r.add({
-      other: [riderVs(false, true), riderFs(false, true)],
-      otherD: [riderVs(true, true), riderFs(true, true)],
+      other: [riderVs(false, this.limit), riderFs(false, true)],
+      otherD: [riderVs(true, this.limit), riderFs(true, true)],
     })
     this.models = CELLS.map((cell) => {
       const m = simplify(v, ix, cell),
@@ -70,11 +79,13 @@ export class Crowd {
   /** Choose who is drawn in this picture, and how. */
   gather(game: Game) {
     const f = game.uni,
-      [ox, oy, oz] = f.subarray(U.org, U.org + 3),
+      ox = f[U.org],
+      oy = f[U.org + 1],
+      oz = f[U.org + 2],
       scene = this.hill.scenery,
       { people, riders } = scene,
       { available } = this
-    this.drawn.length = available.length = 0
+    available.length = 0
     for (const r of this.others.all.values()) {
       if (!r.here || r.inside) continue
       people.set(r.at, available.length * 3)
@@ -86,39 +97,57 @@ export class Crowd {
       const o = 4 * i,
         r = available[riders[o]],
         bones = r.bones(ox, oy, oz)
-      this.drawn.push({ r, model: riders[o + 1], seen: !!riders[o + 2], shadow: !!riders[o + 3], bones })
+      const d = (this.drawn[i] ??= { r, model: 0, seen: false, shadow: false, bones })
+      d.r = r
+      d.bones = bones
+      d.model = riders[o + 1]
+      d.seen = !!riders[o + 2]
+      d.shadow = !!riders[o + 3]
     }
+    this.drawn.length = n
   }
 
-  private one({ r, model, bones }: Drawn, u: Record<string, WebGLUniformLocation | null>) {
+  private send(location: WebGLUniformLocation | null, model: number, n: number) {
     const { gl } = this.r,
       { vao, count } = this.models[model]
-    gl.uniform4fv(u.uBones, bones)
-    gl.uniform1f(u.uWind, Math.hypot(...r.v))
+    gl.uniform4fv(location, this.batch, 0, n * STRIDE)
     gl.bindVertexArray(vao)
-    gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0)
+    gl.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0, n)
     this.r.calls++
-    this.r.tris += count / 3
+    this.r.tris += (count / 3) * n
   }
 
-  /** Into the shadow map that everything around the player shares. */
+  // Blood already puts each model together, nearest first. Keep that order for both passes.
+  private groups(use: Renderer['use'], shadow: boolean) {
+    let n = 0,
+      model = 0,
+      location: WebGLUniformLocation | null = null
+    for (const d of this.drawn) {
+      if (!(shadow ? d.shadow : d.seen)) continue
+      const next = shadow ? Math.max(d.model, 1) : d.model
+      if (!location) location = use(shadow ? 'otherD' : 'other').uBones
+      if (n && (model !== next || n === this.limit)) {
+        this.send(location, model, n)
+        n = 0
+      }
+      model = next
+      const at = n * STRIDE
+      this.batch.set(d.bones, at)
+      if (!shadow) this.batch.set(coats[d.r.colour], at + BONES)
+      this.batch[at + STRIDE - 1] = Math.hypot(...d.r.v)
+      n++
+    }
+    if (n) this.send(location, model, n)
+  }
+
   shadow(use: Renderer['use']) {
-    const some = this.drawn.filter((d) => d.shadow)
-    if (!some.length) return
-    const u = use('otherD')
-    for (const d of some) this.one({ ...d, model: Math.max(d.model, 1) }, u)
+    this.groups(use, true)
   }
 
   draw(use: Renderer['use']) {
-    if (!this.drawn.length) return
-    const { gl } = this.r,
-      u = use('other')
-    for (const d of this.drawn) {
-      if (!d.seen) continue
-      gl.uniform3fv(u.uJacket, coats[d.r.colour])
-      this.one(d, u)
-    }
+    this.groups(use, false)
   }
+
   /** The snow in the air, which is see-through and so comes last. */
   mist(use: Renderer['use']) {
     const { gl } = this.r,
