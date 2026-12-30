@@ -30,6 +30,8 @@ pub const POWDER_NOSE: u32 = 4096
 pub const TAPERED_TAIL: u32 = 8192
 /// Move both bindings back on the same board.
 pub const SET_BACK: u32 = 16384
+/// A forgiving nose and a firmer tail.
+pub const DIRECTIONAL_FLEX: u32 = 32768
 
 @derive(Copy, Default)
 @repr(C)
@@ -38,6 +40,7 @@ pub struct Setup {
     right: bool
     wide: bool
     tapered: bool
+    directional: bool
     setback: f32 // metres toward the tail
     shovel: f32  // change in projected area at the nose in square metres
     kick: f32    // and at the tail
@@ -50,6 +53,7 @@ pub fn setup_for(mode: u32) -> Setup {
     s.right = (mode & RIGHT_FOOT) != 0
     s.wide = (mode & POWDER_NOSE) != 0
     s.tapered = (mode & TAPERED_TAIL) != 0
+    s.directional = (mode & DIRECTIONAL_FLEX) != 0
     if (mode & SET_BACK) != 0 { s.setback = 0.018 }
     if s.wide { s.shovel = s.projected(1.0) - Setup.default().projected(1.0) }
     if s.tapered { s.kick = s.projected(-1.0) - Setup.default().projected(-1.0) }

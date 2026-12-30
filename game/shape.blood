@@ -87,3 +87,18 @@ pub fn Setup.trim(s: Setup, depth: f32, firm: f32) -> f32 {
     let spread = outer * END_RUN * END_RUN + (1.0-outer) * (STANCE*STANCE + outer*s.setback*s.setback)
     (1.0-firm) * outer*s.setback*clamp(depth,0.0,0.32) / spread
 }
+
+// Relative bending stiffness. The nose and tail keep their response
+// even when the tail leads. These are tuning values for this board.
+pub fn Setup.stiffness(s: Setup, side: f32) -> f32 {
+    if !s.directional { return 1.0 }
+    if side > 0.0 { 0.76 } else { 1.14 }
+}
+
+// During a press the legs and the loaded end bend in series. Give
+// the legs three times the spring rate of the reference board.
+// The same stroke bends the softer end further.
+pub fn Rider.bend(r: Rider) -> f32 {
+    if !r.setup.directional { return PRESS_BEND }
+    PRESS_BEND * 4.0 / (3.0 + r.setup.stiffness(r.loaded_end()))
+}

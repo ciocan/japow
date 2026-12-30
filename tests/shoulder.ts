@@ -66,6 +66,8 @@ export function cross(flag = 0, switched = false, seed = 1, hz = 60, out = 476) 
       depth: p[M.compression],
       spin: front,
       balance: p[M.centre],
+      tipBend: p[M.flex_nose],
+      tailBend: p[M.flex_tail],
       speed: p[M.speed],
       energy: account(p),
       normal: p[M.normal],

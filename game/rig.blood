@@ -147,7 +147,7 @@ pub fn Game.stance(g: Game) -> Stance {
         let pivot = o.madd(nose, foot)
         let base: f32 = if loaded { BOARD_UP } else { 0.02 }
         pivot = pivot.madd(r.up, -r.press * (pivot.sub(r.p).dot(r.up) - EDGE * sin(abs(over)) - base))
-        let angle = -r.loaded_end() * PRESS_BEND * r.press
+        let angle = -r.loaded_end() * r.bend() * r.press
         nose = rotate(nose, toe, angle)
         up = rotate(up, toe, angle)
         o = pivot.madd(nose, -foot)
@@ -265,7 +265,7 @@ priv fn Game.posture(g: Game) -> Pose {
     if g.training && g.run() && r.rolls == 0.0 && r.press > 0.0 {
         // Let the deck turn under the legs. A fifth of the tilt at the
         // trunk balances the mass of the leg coming off the snow.
-        let balance = rotate(m.y,m.z,0.8*r.loaded_end()*first*PRESS_BEND*r.press)
+        let balance = rotate(m.y,m.z,0.8*r.loaded_end()*first*r.bend()*r.press)
         line = line.mix(balance,ramp(0.0,0.5,r.press)).norm()
     } else if r.rolls != 0.0 || r.press > 0.01 { line = m.y }
     let tall = mix(0.900, 0.400, low) + 0.012 * shake - 0.072 * grab
@@ -903,8 +903,8 @@ pub fn Game.pose_rider(g: Game, mut out: [f32], o: u64, org: V3) {
     let right = -STANCE + r.setup.mid()
     // A brake lays the whole edge down. A press bends only the loaded end.
     let press = if g.hill() { 0.0 } else { r.press }
-    let up_front = load + (if front > 0.0 { float } else { 0.0 }) + (if r.nose_load != r.setup.right { PRESS_BEND } else { -0.05 }) * press
-    let up_back = load + (if front < 0.0 { float } else { 0.0 }) + (if r.nose_load != r.setup.right { -0.05 } else { PRESS_BEND }) * press
+    let up_front = load + (if front > 0.0 { float } else { 0.0 }) + (if r.nose_load != r.setup.right { r.bend() } else { -0.05 }) * press
+    let up_back = load + (if front < 0.0 { float } else { 0.0 }) + (if r.nose_load != r.setup.right { -0.05 } else { r.bend() }) * press
     if g.training && r.grind > 0.0 {
         up_front = 0.0
         up_back = 0.0

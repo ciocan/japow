@@ -79,8 +79,15 @@ pub fn Dynamics.unload(mut d: Dynamics) {
 // without jumping lets the snow absorb the work.
 pub fn Dynamics.preload(mut d: Dynamics, p: Pressure, r: Rider) {
     if r.press <= 0.0 && d.coiled == 0.0 { return }
-    let travel = r.setup.arm(r.loaded_end())*sin(PRESS_BEND*r.press)
+    let angle = r.bend()
+    let travel = r.setup.arm(r.loaded_end())*sin(angle*r.press)
     let force = clamp((p.front-p.rear)*r.loaded_end(),0.0,G)
+    if r.setup.directional {
+        // Torque is proportional to the angle times the stiffness.
+        // Set the reference stroke at nine tenths of the load so
+        // even the stiff end never uses more than the boot supplies.
+        force *= min(1.0,0.90*r.setup.stiffness(r.loaded_end())*angle/PRESS_BEND)
+    }
     let held = 0.5*force*travel
     if r.kick > 0.0 || r.pressed <= 0.0 { held = min(held,d.coiled) }
     d.work += max(0.0,held-d.coiled)
@@ -171,7 +178,9 @@ pub fn Dynamics.absorb(mut d: Dynamics, vn: f32) -> f32 {
 pub fn Dynamics.arc(mut d: Dynamics, p: Pressure, r: Rider, speed: f32, guide: f32, dt: f32) -> f32 {
     let firm = r.groom
     let pair = 2.0 * min(p.front, p.rear) / max(d.normal, 0.001)
-    let span = 2.0 * min(p.at[0], p.at[3]) / max(d.normal * mix(0.54, 0.28, firm), 0.001)
+    let nose = p.at[0] / r.setup.stiffness(1.0)
+    let tail = p.at[3] / r.setup.stiffness(-1.0)
+    let span = 2.0 * min(nose, tail) / max(d.normal * mix(0.54, 0.28, firm), 0.001)
     let flex = sat(0.45 * pair + 0.35 * min(span, 1.0) + 0.20 * sat(d.normal/G))
     d.radius = max(GRIP, SIDECUT * cos(d.roll)) / mix(0.52, 1.0, flex)
     let engaged = ramp(0.0, 0.22, abs(d.roll))
@@ -226,8 +235,8 @@ priv fn step_count(time: f32, speed: f32) -> u32 {
 pub fn Dynamics.flex(mut d: Dynamics, p: Pressure, dt: f32, s: Setup) {
     let move_to = if d.normal > 0.0 { p.centre } else { -s.setback }
     d.fore += (move_to-d.fore)*ease(15.0,dt)
-    let nose = clamp((p.at[0]-0.14*G)*s.arm(1.0)*0.021,-0.01,0.07)
-    let back = clamp((p.at[3]-0.14*G)*s.arm(-1.0)*0.021,-0.01,0.07)
+    let nose = clamp((p.at[0]-0.14*G)*s.arm(1.0)*0.021/s.stiffness(1.0),-0.01,0.07)
+    let back = clamp((p.at[3]-0.14*G)*s.arm(-1.0)*0.021/s.stiffness(-1.0),-0.01,0.07)
     d.tip += (nose-d.tip) * ease(32.0,dt)
     d.tail += (back-d.tail) * ease(32.0,dt)
 }

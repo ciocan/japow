@@ -8,6 +8,7 @@ import {
   POWDER_NOSE,
   TAPERED_TAIL,
   SET_BACK,
+  DIRECTIONAL_FLEX,
   RIGHT_FOOT,
   FORWARD_STANCE,
   M,
@@ -325,7 +326,8 @@ for (const switched of [false, true])
 // The press goes over a binding. The opposite boot and the snow beyond
 // it must both unload. Check the rendered halves of the bent board too.
 const aft = POWDER_NOSE + TAPERED_TAIL + SET_BACK
-for (const flags of [0, aft, aft + RIGHT_FOOT + FORWARD_STANCE])
+const soft = aft + DIRECTIONAL_FLEX
+for (const flags of [0, aft, aft + RIGHT_FOOT + FORWARD_STANCE, soft + FORWARD_STANCE, soft + RIGHT_FOOT])
   for (const nose of [false, true])
     test('practice can press the ' + (nose ? 'nose' : 'tail') + ' in both directions ' + flags, () => {
       const points = flags ? sampleSkin(flags) : POINTS,

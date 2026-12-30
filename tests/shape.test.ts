@@ -3,6 +3,7 @@ import {
   POWDER_NOSE,
   TAPERED_TAIL,
   SET_BACK,
+  DIRECTIONAL_FLEX,
   FORWARD_STANCE,
   RIGHT_FOOT,
   RIDING,
@@ -171,3 +172,13 @@ for (const back of [false, true])
       expect(b.tail).toBeLessThan(a.tail)
     }
   })
+
+test('directional flex leaves the shape at rest and the ranked run alone', () => {
+  const flags = POWDER_NOSE + TAPERED_TAIL + SET_BACK
+  for (const boot of [0, RIGHT_FOOT]) {
+    const a = fitted(flags + boot)
+    const b = fitted(flags + boot + DIRECTIONAL_FLEX)
+    expect(a.every((value, i) => value === b[i])).toBe(true)
+  }
+  expect(game.replay(4242, DIRECTIONAL_FLEX + RUN + RIDING, new Uint8Array([0, 0, 0, 1])).frames).toBe(0)
+})

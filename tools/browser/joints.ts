@@ -21,6 +21,7 @@ import {
   TRAINING,
   U,
 } from '../../src/engine/module'
+import { POWDER_BOARD } from '../../src/engine/mode'
 import { Recorder } from '../../src/engine/recording'
 import { flat, flatMove, turns, type Flat } from '../../tests/flat'
 import { slides, recordRail } from '../../tests/rail'
@@ -305,6 +306,8 @@ function continuous(name: string, peaks: ReturnType<typeof watch>['peak']) {
     assert(peak.a < hz * hz * 0.393 * 0.5, name + ' ' + part + ' reversed at ' + peak.when)
   }
 }
+const feet = [0, FORWARD_STANCE, RIGHT_FOOT, RIGHT_FOOT + FORWARD_STANCE]
+const alternatives = [...feet.slice(1), ...feet.map((f) => f + POWDER_BOARD)]
 let changes = 0,
   steps = 0,
   fastest = 0
@@ -313,17 +316,26 @@ for (const scene of captures) {
   if (!(scene.mode & RUN)) continue
   // Play the same inputs with the bindings turned and the other foot
   // first. The names on these bones refer to the unposed left foot first.
-  for (const setup of [FORWARD_STANCE, RIGHT_FOOT, RIGHT_FOOT + FORWARD_STANCE]) {
+  for (const setup of alternatives) {
     start(game, scene.seed, scene.mode + setup)
     const drill = flat.find((f) => f === scene.name)
-    const { at, peak } = watch(scene.name, scene.marks, drill, false)
+    // Changing the spring changes the time of the next landing.
+    const marks: Record<string, number> = {}
+    const { at, peak } = watch(scene.name, marks, drill, false)
     for (const [i, [steer, hold, flags, time = dt]] of scene.moves.entries()) {
       game.build(3)
       game.build(3)
       game.frame(time, steer, hold, flags, 1.6, 330, 1)
+      const h = game.hud
+      if (h.air) marks.air ??= i
+      else if (marks.air) marks.land ??= i
+      if (h.grind) marks.entry ??= i
       at(i, game.motion())
       steps++
     }
+    if (drill === 'ollie' || drill === 'nollie' || drill === 'nudge') assert(marks.land > marks.air)
+    if (scene.name.startsWith('rail-') && scene.marks.entry !== undefined)
+      assert(marks.entry > 0, scene.name + ' missed the rail')
     continuous(scene.name + ' setup ' + setup, peak)
     fastest = Math.max(fastest, ...Object.values(peak).map((p) => p.v))
     changes++

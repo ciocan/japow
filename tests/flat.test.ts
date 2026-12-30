@@ -1,5 +1,18 @@
 import { expect, test } from 'bun:test'
-import { E, FALL, M, RIDING, RUN, TRAINING } from '../src/engine/module'
+import {
+  E,
+  FALL,
+  M,
+  POWDER_NOSE,
+  TAPERED_TAIL,
+  SET_BACK,
+  DIRECTIONAL_FLEX,
+  RIGHT_FOOT,
+  FORWARD_STANCE,
+  RIDING,
+  RUN,
+  TRAINING,
+} from '../src/engine/module'
 import { Recorder } from '../src/engine/recording'
 import { flatMove, pops, turns, turnMove } from './flat'
 import { loadGame, start } from './ride'
@@ -64,8 +77,8 @@ test('practice buttons cannot press the board in a normal run', () => {
 
 // Work and the spring are both part of the balance. A return to motion
 // cannot also count as work by the rider.
-function jump(name: (typeof pops)[number], hz: number, seed = 4242) {
-  start(game, seed, TRAINING + RUN + RIDING)
+function jump(name: (typeof pops)[number], hz: number, seed = 4242, setup = 0) {
+  start(game, seed, TRAINING + RUN + RIDING + setup)
   tape.reset()
   let first = NaN,
     error = 0,
@@ -121,7 +134,10 @@ function jump(name: (typeof pops)[number], hz: number, seed = 4242) {
   expect(error).toBeLessThan(0.02)
   expect(left).toBe(0)
   expect(back).toBeLessThanOrEqual(bent)
-  expect(bent).toBeLessThanOrEqual(0.5 * 9.81 * 0.295 * Math.sin(0.3) + 0.00001)
+  const sign = name === 'ollie' ? -1 : 1
+  const arm = 0.295 + (setup & SET_BACK ? 0.018 * sign : 0)
+  const angle = setup & DIRECTIONAL_FLEX ? 1.2 / (3 + (sign > 0 ? 0.76 : 1.14)) : 0.3
+  expect(bent).toBeLessThanOrEqual(0.5 * 9.81 * arm * Math.sin(angle) + 0.00001)
   expect(game.hud).toMatchObject({ how: 0, skid: 0, air: 0 })
   expect(tape.moves).toBeNull()
   return { end, back, flight, peak, bent, error }
@@ -154,6 +170,27 @@ test('rebound is limited to one loaded release and distinguishes a nollie from a
     }
   }
   console.log('loaded jump', { low, high, error: max })
+})
+
+test('with directional flex the tail puts more work back into the jump than the nose', () => {
+  const board = POWDER_NOSE + TAPERED_TAIL + SET_BACK + DIRECTIONAL_FLEX
+  const scores = []
+  for (const hz of rates) {
+    const flags =
+      board +
+      (hz === 30 || hz === 120 || hz === 144 ? RIGHT_FOOT : 0) +
+      (hz === 60 || hz === 120 || hz === 240 ? FORWARD_STANCE : 0)
+    const nose = jump('nollie', hz, 4242, flags)
+    const tail = jump('ollie', hz, 4242, flags)
+    const early = jump('early', hz, 4242, flags)
+    expect(nose.end).toBe(1)
+    expect(tail.end).toBe(-1)
+    expect(early.back).toBe(0)
+    expect(nose.back).toBeGreaterThan(0.28)
+    expect(tail.back).toBeGreaterThan(nose.back + 0.01)
+    scores.push({ hz, nose: nose.back, tail: tail.back, error: Math.max(nose.error, tail.error) })
+  }
+  console.log('directional rebound', scores)
 })
 
 test('press, butter, switch carve and next edge need one clean contact each', () => {

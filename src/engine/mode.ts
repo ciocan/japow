@@ -1,7 +1,22 @@
 // Which game the address asks for. Nothing means the game itself. `?old` is the gates game it replaced, and `?edge`,
 // `?edge=ask`, `?edge=course` and `?edge=run` are the playtest builds of docs/greybox.md.
 
-import { BANK_LINE, COURSE, LAB, RAIL_LINE, RESORT, RUN, TRAINING } from './module'
+import {
+  BANK_LINE,
+  COURSE,
+  POWDER_NOSE,
+  TAPERED_TAIL,
+  SET_BACK,
+  DIRECTIONAL_FLEX,
+  LAB,
+  RAIL_LINE,
+  RESORT,
+  RUN,
+  TRAINING,
+} from './module'
+
+// One complete setup. The individual changes can also be measured on their own.
+export const POWDER_BOARD = POWDER_NOSE + TAPERED_TAIL + SET_BACK + DIRECTIONAL_FLEX
 
 /** Choose a first line without touching the rules of the ordinary run. */
 export const OPENINGS = [

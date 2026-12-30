@@ -7,7 +7,7 @@ async (page) => {
     checked = [],
     counts = []
   const { hz, captures } = JSON.parse(await readFile('../joints/poses.json', 'utf8'))
-  const moves = ['japan', 'nollie'].map((name) => captures.find((c) => c.name === name))
+  const moves = ['japan', 'nollie', 'ollie'].map((name) => captures.find((c) => c.name === name))
   page.on('pageerror', (e) => problems.push(e.message))
   await mkdir('tools/shots', { recursive: true })
   await page.addInitScript(() => {
@@ -23,7 +23,18 @@ async (page) => {
     await page.setViewportSize({ width, height })
     const seen = new Set()
     const tag = width + 'x' + height
-    for (const name of ['duck', 'forward', 'right', 'right-forward', 'stock', 'nose', 'taper', 'setback', 'reset']) {
+    for (const name of [
+      'duck',
+      'forward',
+      'right',
+      'right-forward',
+      'stock',
+      'nose',
+      'taper',
+      'setback',
+      'flex',
+      'reset',
+    ]) {
       const { shots, changes, bytes } = await page.evaluate(
         async ({ name, close, moves, hz }) => {
           const { aim } = await import('/tools/browser/studio.js')
@@ -49,15 +60,18 @@ async (page) => {
           r.resize()
           const right = name.startsWith('right'),
             forward = name.endsWith('forward')
-          const powder = ['stock', 'nose', 'taper', 'setback'].includes(name)
+          const powder = ['stock', 'nose', 'taper', 'setback', 'flex'].includes(name)
+          const { POWDER_BOARD } = await import('/src/engine/mode.ts')
           const setup =
-            name === 'setback'
-              ? POWDER_NOSE + TAPERED_TAIL + SET_BACK
-              : name === 'taper'
-                ? POWDER_NOSE + TAPERED_TAIL
-                : name === 'nose'
-                  ? POWDER_NOSE
-                  : 0
+            name === 'flex'
+              ? POWDER_BOARD
+              : name === 'setback'
+                ? POWDER_NOSE + TAPERED_TAIL + SET_BACK
+                : name === 'taper'
+                  ? POWDER_NOSE + TAPERED_TAIL
+                  : name === 'nose'
+                    ? POWDER_NOSE
+                    : 0
           const mode =
             RUN +
             (powder ? RIDING : PRACTICE) +
@@ -128,7 +142,7 @@ async (page) => {
                   if (name === 'stock' || name === 'nose') frame('profile', [0.578, 0.052, 0], [0.87, 0.12, 0.87], 0.33)
                   if (name === 'nose' || name === 'taper') frame('tail', [-0.555, 0.038, 0], [-0.82, 0.16, 0.84], 0.39)
                   if (name === 'setback' || name === 'taper') frame('boots', [0, 0.065, 0], [0.09, 1.56, 0.52], 0.49)
-                  frame('plan', [0.075, 0.23, 0], [0.3, 1.93, 1.06], 0.62)
+                  if (name !== 'flex') frame('plan', [0.075, 0.23, 0], [0.3, 1.93, 1.06], 0.62)
                 }
               }
               if (tape.moves || g.hud.groom > 0.32 || g.hud.tumble || g.hud.air || Math.cos(g.hud.spin) < 0 !== back)
@@ -140,6 +154,20 @@ async (page) => {
                 if (back && name !== 'stock') frame('kick', [-0.62, 0.02, 0], [-0.71, 0.32, 1.25], 0.55)
               }
             }
+            if (name === 'setback' || name === 'flex')
+              for (const run of moves.slice(1)) {
+                const nose = run.name === 'nollie'
+                g.start(run.seed, run.mode + setup)
+                for (let k = 0; build(64) !== -2; k++) if (k > 5000) throw Error('unfinished mountain')
+                for (const [steer, hold, flags, dt = 1 / hz] of run.moves.slice(0, run.marks.extend - 3)) {
+                  build(6)
+                  g.frame(dt, steer, hold, flags, r.aspect, 330, 1)
+                }
+                const sample = g.motion()
+                if (sample[M.coiled] < 0.28 || sample[M.centre] > 0 !== nose) throw Error('unloaded jump')
+                frame(run.name)
+                if (close) frame(run.name + '-edge', [0, 0.07, 0], [0.1, 0.48, 1.9], 0.57)
+              }
             return { shots, changes, bytes: tail.byteLength }
           }
           ride(154)
@@ -167,7 +195,7 @@ async (page) => {
           frame('packed')
           if (close) frame('reset-edge', [0, 0.18, 0], [0.55, -1.32, right ? -1.15 : 1.15], 0.66)
           if (close)
-            for (const run of moves) {
+            for (const run of moves.slice(0, 2)) {
               const grab = run.name === 'japan'
               g.start(run.seed, run.mode + (right ? RIGHT_FOOT : 0) + (forward ? FORWARD_STANCE : 0))
               for (let j = 0; build(64) !== -2; j++) if (j > 5000) throw Error('Unfinished mountain')

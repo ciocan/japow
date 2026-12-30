@@ -2,7 +2,14 @@
 // a tree. Keep the end of each recording as well as the matched intervals.
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { RIGHT_FOOT, FORWARD_STANCE, POWDER_NOSE, TAPERED_TAIL, SET_BACK } from '../../src/engine/module'
+import {
+  RIGHT_FOOT,
+  FORWARD_STANCE,
+  POWDER_NOSE,
+  TAPERED_TAIL,
+  SET_BACK,
+  DIRECTIONAL_FLEX,
+} from '../../src/engine/module'
 import { cross, game } from '../../tests/shoulder'
 import { quantile } from '../../tests/ride'
 const folder = Bun.argv[2] ?? 'tools/shots/boards'
@@ -12,6 +19,11 @@ const trials = [
   { name: 'nose', from: 0, to: POWDER_NOSE },
   { name: 'tail', from: POWDER_NOSE, to: POWDER_NOSE + TAPERED_TAIL },
   { name: 'setback', from: POWDER_NOSE + TAPERED_TAIL, to: POWDER_NOSE + TAPERED_TAIL + SET_BACK },
+  {
+    name: 'flex',
+    from: POWDER_NOSE + TAPERED_TAIL + SET_BACK,
+    to: POWDER_NOSE + TAPERED_TAIL + SET_BACK + DIRECTIONAL_FLEX,
+  },
 ]
 const only = Bun.argv[3]
 if (only)
@@ -62,6 +74,8 @@ for (const { name, from, to } of trials) {
             tail: difference('tailGap'),
             speed: difference('speed'),
             balance: difference('balance'),
+            tipBend: difference('tipBend'),
+            tailBend: difference('tailBend'),
           })
         }
     }
@@ -85,7 +99,8 @@ for (const { name, from, to } of trials) {
   for (const back of [false, true])
     for (const flat of [false, true]) {
       const sample = rows.filter((r) => r.back === back && r.flat === flat && r.ticks >= r.hz * 0.12)
-      const median = (k: 'nose' | 'tail' | 'depth' | 'balance' | 'speed') => quantile(sample.map((r) => r[k]!))
+      const median = (k: 'nose' | 'tail' | 'depth' | 'balance' | 'speed' | 'tipBend' | 'tailBend') =>
+        quantile(sample.map((r) => r[k]!))
       console.log(
         back ? 'switch' : 'forward',
         flat ? 'glide' : 'carve',
@@ -96,9 +111,15 @@ for (const { name, from, to } of trials) {
           tail: median('tail'),
           balance: median('balance'),
           speed: median('speed'),
+          tipBend: median('tipBend'),
+          tailBend: median('tailBend'),
         }),
       )
       assert(sample.length > 30)
+      if (name === 'flex') {
+        assert(median('tipBend') > 0.001 && median('tailBend') < -0.0004)
+        assert(median('nose') > 0 && median('tail') < 0)
+      }
       if (name === 'setback') {
         assert(Math.abs(median('balance') + 0.018) < 0.0001)
         assert(median('nose') > 0.003 && median('tail') < -0.003)
