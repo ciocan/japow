@@ -51,7 +51,7 @@ export function stand() {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     const loc = r.use(lod === 0 ? 'close' : 'prop')
     gl.uniform1f(loc.uFlap, 0)
-    gl.uniform1f(loc.uTilt, kind === 15 ? 1 : 0)
+    gl.uniform1f(loc.uTilt, kind === 13 || kind === 15 ? 1 : 0)
     r.standing(instance, kind * 3 + lod, 0, 1)
     r.present()
     const px = new Uint8Array(4 * w * h)

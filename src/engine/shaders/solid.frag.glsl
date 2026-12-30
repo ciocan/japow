@@ -43,7 +43,7 @@ void main() {
   float gloss = 0.0, fur = 0.0, wrap = 0.12, sheen = 24.0;
   vec3 emit = vec3(0.0);
   float night = sunDir.w;
-  if (vMat == 1.0 || vMat == 18.0 || vMat == 30.0) {                                   // snow
+  if (vMat == 1.0 || vMat == 18.0 || vMat == 30.0 || vMat == 39.0) {                                   // snow
     wrap = 0.35;
     if (dist < 40.0) n = normalize(n + vec3(texture(uSnow, vQ.xz * 0.9).xy - 0.5, 0.0).xzy * (0.7 * (1.0 - smoothstep(18.0,40.0,dist))));
   } else if (vMat == 25.0) {              // the rolled lip over a rock
@@ -299,6 +299,150 @@ void main() {
     col *= 1.0-0.52*collar;
     gloss = 0.26;
     sheen = 49.0;
+  } else if (vMat == 31.0) {              // rubber belts under steel grousers
+    vec2 p = vec2(abs(vQ.z)-1.68,vQ.y-0.392);
+    float arc = p.x>0.0 ? 1.68+0.448*atan(p.x,p.y) : (p.y>0.0 ? abs(vQ.z) : 4.76743-abs(vQ.z));
+    float tooth = batten(arc*(28.0/4.76743),0.17);
+    float belt = batten((abs(vQ.x)-0.804)*5.5,0.368);
+    float frost = texture(uSnow,vQ.xz*1.35).b;
+    col = mix(vec3(0.012,0.014,0.018),vec3(0.045,0.047,0.052),belt);
+    col = mix(col,vec3(0.19,0.211,0.232)*(0.80+0.43*frost),tooth);
+    float slush = texture(uVapour,vec2(vQ.x,vQ.z+vQ.y)*2.65).b;
+    float ice = smoothstep(0.53,0.91,slush)*smoothstep(0.49,0.82,vQ.y);
+    col = mix(col,vec3(0.69,0.74,0.79),ice);
+    col *= 0.42+0.58*smoothstep(0.697,1.224,abs(vQ.x));
+    gloss = 0.054+tooth*0.25;
+  } else if (vMat == 32.0) {              // six road wheels
+    vec2 p = vec2(vQ.z,vQ.y-0.392);
+    float pitch = 0.672;
+    p.x -= pitch * (clamp(floor(p.x/pitch),-3.0,2.0)+0.5);
+    float rad = length(p);
+    float tap = max(fwidth(rad)*0.63,0.0025);
+    float rim = 1.0-smoothstep(0.258-tap,0.258+tap,rad);
+    float hub = 1.0-smoothstep(0.091-tap,0.091+tap,rad);
+    float tyre = 1.0-smoothstep(0.329-tap,0.329+tap,rad);
+    float ring = 1.0-smoothstep(0.012,0.021+tap,abs(rad-0.217));
+    float steel = smoothstep(0.364-tap,0.395+tap,length(vec2(max(0.0,abs(vQ.z)-1.68),p.y)));
+    float teeth = batten((vQ.z+0.056)*5.88,0.175);
+    float bowl = clamp(0.48-1.42*p.y,0.19,0.91);
+    col = mix(vec3(0.007,0.008,0.011),vec3(0.033,0.036,0.041),tyre);
+    col = mix(col,vec3(0.136,0.144,0.157)*bowl,rim);
+    col += vec3(0.15,0.16,0.17)*(ring+teeth*steel);
+    col = mix(col,vec3(0.25,0.24,0.223),hub);
+    float spoke = (1.0-smoothstep(0.087-tap,0.106+tap,abs(abs(p.x)-abs(p.y))));
+    float bolt = length(vec2(abs(p.x),abs(p.y))-0.106);
+    float pins = 1.0-smoothstep(0.020-tap,0.025+tap,bolt);
+    float core = smoothstep(0.066-tap,0.075+tap,rad);
+    col *= 0.4+0.6*core;
+    col *= 1.0-0.43*spoke*(1.0-hub)*rim;
+    col += vec3(0.23,0.225,0.235)*pins;
+    float rimIce = texture(uVapour,vQ.zy*2.7).a;
+    col += vec3(0.52,0.60,0.71)*smoothstep(0.5,0.93,rimIce)*steel;
+    gloss = 0.024+0.133*ring+0.21*hub+0.14*pins;
+  } else if (vMat == 33.0) {              // painted panels and vents
+    float y = vQ.y;
+    float seam = batten((y-1.21)*3.64,0.027);
+    float intake = smoothstep(0.035,0.051,vQ.z)*(1.0-smoothstep(0.29,0.31,abs(vQ.z-0.63)));
+    intake *= smoothstep(0.934,1.02,y)*(1.0-smoothstep(1.195,1.236,y));
+    float grille = batten((vQ.z-y*0.36)*12.0,0.32)*intake;
+    col *= 1.0-0.42*seam-0.90*grille;
+    if (vQ.z>2.065) {
+      float stop = smoothstep(0.54,0.63,abs(vQ.x))*(1.0-smoothstep(0.78,0.86,abs(vQ.x)));
+      stop *= 1.0-smoothstep(0.047,0.062,abs(y-1.116));
+      emit = vec3(0.53,0.037,0.012)*night*stop;
+    }
+    float strap = smoothstep(0.891,0.922,y)*(1.0-smoothstep(0.967,1.007,y));
+    col *= (1.0-0.58*strap)*(1.0-0.41*smoothstep(1.21,1.34,y));
+    if (vQ.z < -1.942) {
+      float wash = 1.0-smoothstep(0.067,0.084,abs(y-1.13));
+      float side = abs(abs(vQ.x)-0.58);
+      float surround = wash*(1.0-smoothstep(0.134,0.159,side));
+      float marker = wash*(1.0-smoothstep(0.062,0.097,side));
+      col *= 1.0-0.79*surround;
+      col += vec3(0.59,0.60,0.61)*marker;
+      emit += vec3(0.46,0.39,0.28)*marker*night;
+    }
+    gloss = 0.15;
+    sheen = 36.0;
+  } else if (vMat == 34.0) {              // glass and corner pillars
+    vec2 uv = vC.xy;
+    float x = min(uv.x,1.0-uv.x), y = min(uv.y,1.0-uv.y);
+    float face = round(vC.z);
+    float pane = 1.0-step(0.5,mod(face,2.0));
+    float rim = min(x,y*0.68);
+    float width = max(0.002,fwidth(rim)*0.78);
+    pane *= smoothstep(0.026-width,0.026+width,rim);
+    float post = face==0.0 || face==4.0 ? abs(vQ.x) : abs(vQ.z+1.031);
+    float split = 1.0-smoothstep(0.022-width,0.022+width,post);
+    pane *= 1.0-0.94*split;
+    float rubber = 1.0-smoothstep(0.032-width,0.038+width,rim);
+    float seal = smoothstep(0.014-width,0.023+width,rim) * rubber;
+    vec3 screen = reflect(-v,n);
+    float horizonLine = screen.y+(uv.y-0.58)*0.21;
+    vec2 ray = screen.xz*0.63+vec2(horizonLine*0.11,0.0);
+    float ridge = texture(uVapour,ray).b;
+    float copse = texture(uVapour,ray*vec2(4.0,1.08)).b;
+    float sky = smoothstep(-0.02,0.02,horizonLine+0.09-0.16*ridge-0.06*copse);
+    float woods = smoothstep(-0.235,-0.072,horizonLine+0.04*copse);
+    vec3 slope = (skyLight(vec3(0,1,0))+sunCol.rgb*max(sunDir.y,0.0))*vec3(0.53,0.61,0.67);
+    vec3 trees = (zenith.rgb+horizon.rgb)*vec3(0.05,0.069,0.085)*(0.4+copse*1.41);
+    vec3 reflected = mix(mix(slope,trees,woods),airCol(screen),sky);
+    float seat = (1.0-smoothstep(0.096,0.146,abs(uv.x-0.685)))*(1.0-smoothstep(0.48,0.59,uv.y));
+    float low = smoothstep(0.08,0.17,uv.y)*(1.0-smoothstep(0.78,1.0,uv.y));
+    col = mix(vec3(0.014,0.015,0.018),vec3(0.027,0.049,0.070)*(0.42+uv.y+0.21*low-0.44*seat),pane);
+    emit = reflected*vec3(0.143,0.184,0.207)*pane*(0.39+low*0.54);
+    col += vec3(0.070,0.082,0.088)*seal;
+    if (face==0.0) {
+      // Wipers rest low on the windscreen.
+      float across = abs(vQ.x);
+      float blade = abs(vQ.y-1.530-0.077*across);
+      float arm = abs(vQ.y-1.370-0.35*across);
+      float wiper = min(blade,max(arm,across-0.58));
+      float fw = max(0.001,fwidth(wiper));
+      float ink = (1.0-smoothstep(0.012-fw,0.012+fw,wiper))*min(1.0,0.023/fw);
+      ink *= smoothstep(0.05,0.094,across)*(1.0-smoothstep(0.63,0.68,across));
+      col *= 1.0-0.85*ink;
+      emit *= 1.0-0.98*ink;
+    }
+    gloss = 0.039+pane*0.117;
+    sheen = 96.0;
+  } else if (vMat == 35.0) {              // paint, reinforcement and cutting steel
+    float x = abs(vQ.x), y = vQ.y;
+    float cut = 1.0-smoothstep(0.094,0.104,y);
+    float bolt = batten(x*5.2,0.155)*(1.0-smoothstep(0.014,0.023,abs(y-0.047)));
+    float wing = 1.0-smoothstep(0.010,0.03,abs(x-1.55));
+    float rub = texture(uVapour,vec2(vQ.x*0.89,y*1.45)).b;
+    float slot = batten(x*12.3,0.24)*smoothstep(0.901,0.928,y)*(1.0-smoothstep(1.009,1.033,y));
+    col *= (0.63+0.33*smoothstep(0.11,0.72,y)+0.32* rub)*(1.0-0.71*wing)*(1.0-0.95*slot);
+    col = mix(col,vec3(0.147,0.159,0.171)*(0.60+0.56*rub+0.51*bolt),cut);
+    float rail = max(1.0-smoothstep(0.017,0.031,abs(y-0.899)),wing);
+    float scrape = texture(uVapour,vec2(vQ.x*0.25,y*7.0)).b;
+    float load = 1.0-smoothstep(0.11,0.35,y+rub*0.14);
+    col *= vec3(0.81,0.69,0.43)*(0.81+0.27*scrape)*(1.0-0.41*rail);
+    col = mix(col,vec3(0.68,0.78,0.86),load*(1.0-cut)*0.84);
+    gloss = 0.049+cut*0.17;
+  } else if (vMat == 36.0) {              // the comb behind the tiller
+    float tooth = batten(vQ.x/0.055,0.21);
+    float apron = smoothstep(3.128,3.187,vQ.z);
+    col = mix(col,vec3(0.064,0.069,0.079)*(1.0-0.75*tooth),apron);
+    col *= 1.0-0.81*batten((vQ.x+0.18)*1.71,0.046);
+    gloss = 0.12;
+  } else if (vMat == 37.0) {              // frame, mirrors and lights
+    if (vQ.z < -1.777 && vQ.y > 2.536) {
+      float lens = 1.0-smoothstep(0.031,0.049,abs(vQ.y-2.61));
+      lens *= 1.0-smoothstep(0.103,0.159,abs(abs(vQ.x)-0.608));
+      col += lens*vec3(0.32,0.38,0.46);
+      emit = lens*vec3(0.63,0.54,0.38)*night;
+    }
+    if (abs(vQ.x)>0.96 && vQ.z > -1.266 && vQ.y>2.082) {
+      float pane = max(abs(abs(vQ.x)-1.07),abs(vQ.y-2.27));
+      col += vec3(0.15,0.191,0.203)*(1.0-smoothstep(0.08,0.094,pane));
+    }
+    gloss = 0.245;
+  } else if (vMat == 38.0) {              // amber lens
+    col *= 0.72+0.28*batten(vQ.y*49.0,0.26);
+    gloss = 0.36;
+    emit = col*0.24*night;
   }
   // Trees on a real mountain carry a mark. Frozen fog makes every twig of the high ones white, and the others are the
   // brown that a birch wood is in winter.

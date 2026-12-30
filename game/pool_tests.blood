@@ -1,7 +1,7 @@
 namespace japow
 
 priv fn lamp_field(kind: u32, at: V3, scale: f32, k: i32) -> Grove {
-    let grove = Grove { n: [0; 32], key: [-99; 32], all: [Prop.default(); 3584] }
+    let grove = Grove { n: [0; 32], key: [-99; 32], all: [Prop.default(); 3584], parked: [V3.default(); 32] }
     let slot = ring(k)
     grove.key[slot] = k
     grove.n[slot] = 1

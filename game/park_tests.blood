@@ -6,7 +6,8 @@ priv fn prop_margin(kind: u32, scale: f32, tilt: f32) -> f32 {
     let reach: f32 = 0.0
     for i in 0..m.count().to_u64() {
         let v = i*FLOATS
-        let p = v3(m.v[v],m.v[v+1]+tilt*m.v[v+2],m.v[v+2]).mul(scale)
+        let q = v3(m.v[v],m.v[v+1],m.v[v+2]).mul(scale)
+        let p = if kind==CAT { parked_axes(v3(0.0,0.0,tilt)).apply(q) } else { q.madd(UP,tilt*q.z) }
         reach = max(reach,p.madd(UP,-h).len())
     }
     r-reach

@@ -25,7 +25,7 @@ test "height has no cliffs on the rideable part" {
 }
 
 test "the natural line stays rideable and clear" {
-    let g = Grove { n: [0; 32], key: [0; 32], all: [Prop.default(); 3584] }
+    let g = Grove { n: [0; 32], key: [0; 32], all: [Prop.default(); 3584], parked: [V3.default(); 32] }
     for k in 0i32..570 {
         g.sow(7, k)
         let slot = ring(k)
@@ -127,7 +127,7 @@ test "rails sit clear above the snow, on the park line, with a jump between them
 // The prop shader tilts the mesh, then scales its height and length
 // together. The running base must see the same surface on each bend.
 test "the drawn tops of pipes and boxes follow the contact line at both ends" {
-    let g = Grove { n: [0; 32], key: [0; 32], all: [Prop.default(); 3584] }
+    let g = Grove { n: [0; 32], key: [0; 32], all: [Prop.default(); 3584], parked: [V3.default(); 32] }
     let pipes: u32 = 0
     let boxes: u32 = 0
     for seed in [7i32, 219, -2147, -2398, RAIL_SEED] {

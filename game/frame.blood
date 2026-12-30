@@ -653,7 +653,7 @@ priv fn bulk(p: Prop) -> (f32, f32) {
         10 => (0.3, 9.6 * p.scale),
         11 => (0.1, 1.3 * p.scale),
         12 => (4.5, 5.2),
-        13 => (1.05, 4.12+1.44*abs(p.tilt)),
+        13 => (0.0, 4.24),
         14 => (0.78, 1.26),
         15 => (0.01 - 1.5*p.tilt, 3.14 + 1.5*abs(p.tilt)),
         _ => (0.9, 1.2),
@@ -736,9 +736,17 @@ priv fn Game.place(mut g: Game, pose: Pose, mut inst: [f32], mut draws: [i32], o
         let seed = phase - floor(phase) + (if p.kind == TORII { 2.0 } else if p.kind == HUT { 3.0 } else { 0.0 })
         if woody(p.kind) && p.tilt < -2.0 { seed = p.tilt }
         // Things laid along a slope send its tilt where trees send their shake.
-        let shake = if (p.kind >= RAIL && p.kind <= LIP) || p.kind == CAT || p.kind == FENCE {
+        let shake = if (p.kind >= RAIL && p.kind <= LIP) || p.kind == FENCE {
             p.tilt
         } else if woody(p.kind) { p.shake } else { 0.0 }
+        if p.kind==CAT {
+            // The tracks need a rigid frame. Send both slopes in the two
+            // channels reserved for the wind and phase of a tree.
+            let slope = g.grove.parked[(tag>>9).to_u64()/PER]
+            shake = slope.z
+            seed = slope.x
+            q.y += slope.y
+        }
         if (tag & 255) != 0 {
             let b = ((tag & 255) - 1).to_u64()
             put_inst(mut inst, place[b], q, p.scale, p.yaw, p.glow, shake, seed)

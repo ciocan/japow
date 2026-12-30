@@ -9,7 +9,7 @@ priv fn wall_height(p: Prop, seed: i32, x: f32, z: f32) -> f32 {
 }
 
 test "the farmhouse stands on a bank" {
-    let g = Grove { n: [0; 32], key: [-99; 32], all: [Prop.default(); 3584] }
+    let g = Grove { n: [0; 32], key: [-99; 32], all: [Prop.default(); 3584], parked: [V3.default(); 32] }
     let low: f32 = 0.0
     let high: f32 = 0.0
     let step: f32 = 0.0
@@ -107,7 +107,7 @@ test "the farmhouse carries an unbroken snow cap without folded faces" {
 }
 
 test "the farmhouse keeps trunks out of the walls and the trees beside it in sight" {
-    let g = Grove { n: [0; 32], key: [-99; 32], all: [Prop.default(); 3584] }
+    let g = Grove { n: [0; 32], key: [-99; 32], all: [Prop.default(); 3584], parked: [V3.default(); 32] }
     let touched: u32 = 0
     let hidden: u32 = 0
     for seed in [3i32,24,56,123,246,424,4242,-1003,-1024,-1123,-1424,-2005,-2024,-2056,-2123,-2246,-2424] {

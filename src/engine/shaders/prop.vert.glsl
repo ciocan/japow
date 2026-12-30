@@ -104,14 +104,23 @@ void main() {
     vC.z += 0.23*sin(angle*0.63);
     n = vec3(front.x,0.0,front.y);
   }
-  p.y += aPos.z * iHow.z * uTilt;
+  bool machine = aCol.w >= 31.0 && aCol.w <= 39.0;
+  if (machine) {
+    // Roll on the bank, then turn downhill. The windscreen and the
+    // tracks stay square to one another on both the draw and shadow passes.
+    vec3 right = normalize(vec3(1.0,iHow.w,0.0));
+    vec3 up = normalize(vec3(-iHow.w,1.0,-iHow.z));
+    mat3 ground = mat3(right,up,cross(right,up));
+    p = ground*p;
+    n = ground*n;
+  } else p.y += aPos.z * iHow.z * uTilt;
   // Use the same wind phase when a survey tree joins the ride.
   float seed = aCol.w == 4.0 || aCol.w == 6.0 ? fract(iHow.x) : iHow.w;
   float sway = (1.0 - uTilt) * iHow.z * sin(t * 30.0 + seed * 9.0) * 0.045;
   if (aCol.w == 4.0 || aCol.w == 6.0) sway += sin(t * 1.3 + seed * 30.0) * 0.004;
   p.x += sway * max(p.y - 0.6, 0.0) * (1.0 - uFlap);
   float grow = iAt.w * (1.0 - smoothstep(uFar * 0.86, uFar, range));
-  vQ = uFlap > 0.0 ? aPos : p;
+  vQ = uFlap > 0.0 || machine ? aPos : p;
   p *= grow;
   vP = iAt.xyz + vec3(p.x * c + p.z * s, p.y, p.z * c - p.x * s);
   vN = vec3(n.x * c + n.z * s, n.y, n.z * c - n.x * s);
