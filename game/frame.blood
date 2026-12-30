@@ -52,6 +52,7 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
     if (mode & RESORT) != 0 { g.seed = HILL_SEED }
     g.mode = mode & 7
     g.training = (mode & TRAINING) != 0
+    if g.training && g.run() && (mode & BANK_LINE) != 0 { g.seed = BANK_SEED }
     g.dyn = Dynamics.default()
     g.flight = Flight.default()
     g.pressure = Pressure.none()
@@ -263,7 +264,7 @@ const MOVE: u64 = 4
 @export("jp_replay")
 pub fn replay(mut g: Game, mut px: [f32], mut stage: [f32], seed: u32, mode: u32, moves: [u8], mut out: [f32]) -> u32 {
     if px.len() < (TRAIL_N * TRAIL_N * 2).to_u64() || stage.len() < STRIP_FLOATS * 2 || out.len() < 5 { return 0 }
-    if (mode & TRAINING) != 0 {
+    if (mode & (TRAINING | BANK_LINE)) != 0 {
         for i in 0..5u64 { out[i] = 0.0 }
         return 0
     }

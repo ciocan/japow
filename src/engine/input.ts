@@ -23,8 +23,9 @@ const KEYS: Record<string, Key | undefined> = {
 }
 const BUTTONS: Record<Key, number> = { up: BACK, down: FRONT, left: SPIN_LEFT, right: SPIN_RIGHT, grab: GRAB }
 
-/** Whether a key is going into a text field, and so is not for the game. */
-export const typing = (e: KeyboardEvent) => e.target instanceof HTMLInputElement
+/** Whether a key is going into a field, and so is not for the game. */
+export const typing = (e: KeyboardEvent) =>
+  e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement
 
 /** The readout draws the thumbs at their current positions and marks where they started. */
 interface Thumb {

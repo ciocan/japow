@@ -91,7 +91,17 @@ async (page) => {
   await title()
   expect(local && (await page.locator('#daily,#top,#real,#best').count()) === 0, 'ranked choices')
   await page.waitForTimeout(500)
-  await sizes('top', 'practice-link about-link sound go unranked')
+  await page.evaluate(() => document.getElementById('opening').focus())
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Escape')
+  expect(await page.isVisible('#unranked'), 'menu keys reached the ride')
+  await page.locator('#opening').selectOption({ label: 'Side bank' })
+  await page.waitForTimeout(700)
+  expect(
+    await page.evaluate(() => document.querySelector('#opening option:checked').textContent === 'Side bank'),
+    'choose bank',
+  )
+  await sizes('top', 'practice-link about-link sound go opening unranked')
   await page.evaluate(() => {
     const { game } = window.japow
     window.starts = []
@@ -146,7 +156,8 @@ async (page) => {
   await riding()
   const starts = await page.evaluate(() => window.starts)
   expect(
-    starts.length === 3 && starts.every(([seed, mode]) => seed === starts[0][0] && mode & 128 && (mode & 7) === 1),
+    starts.length === 3 &&
+      starts.every(([seed, mode]) => seed === starts[0][0] && mode & 128 && mode & 256 && (mode & 7) === 1),
     'start changed',
   )
   await page.keyboard.press('p')

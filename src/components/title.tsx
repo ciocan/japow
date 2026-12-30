@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode, Ref } from 'react'
-import { RULES, type Mode } from '../engine/mode'
+import { OPENINGS, RULES, type Mode } from '../engine/mode'
 import { dayName, type Records } from '../engine/records'
 import { BigButton } from './big-button'
 import { SMALL } from './small-button'
@@ -28,6 +28,7 @@ interface Props {
   day: string | null // null until the page is running, since it is built on another day
   onGo: () => void
   onDaily: () => void
+  onOpening: (index: number) => void
 }
 
 const CHOICE = `${SMALL} min-w-[158px] text-center max-[350px]:min-w-0 max-[350px]:px-3.5 max-[350px]:text-[15px]`,
@@ -47,7 +48,7 @@ function Daily({ records, day, onDaily }: Pick<Props, 'records' | 'day' | 'onDai
 }
 
 /** The way in: the logo, how to play, and a button or two. The mountain is already moving behind it. */
-export function Title({ logo, mode, records, day, onGo, onDaily }: Props) {
+export function Title({ logo, mode, records, day, onGo, onDaily, onOpening }: Props) {
   return (
     <main
       id="title"
@@ -100,6 +101,30 @@ export function Title({ logo, mode, records, day, onGo, onDaily }: Props) {
           <BigButton id="go" onClick={onGo}>
             Drop in
           </BigButton>
+          {mode === 'practice' && (
+            <label className="pointer-events-auto relative block">
+              <span className="sr-only">Where to start</span>
+              <select
+                id="opening"
+                className={`${SMALL} min-h-12 min-w-[228px] appearance-none pr-10 pl-5 text-center`}
+                defaultValue="0"
+                onChange={(e) => onOpening(e.currentTarget.selectedIndex)}
+              >
+                {OPENINGS.map(({ title, flag }, i) => (
+                  <option value={i} key={flag}>
+                    {title}
+                  </option>
+                ))}
+              </select>
+              <svg
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                className="pointer-events-none absolute top-3 right-4 size-6 fill-none stroke-shu stroke-[3.5] [stroke-linecap:round] [stroke-linejoin:round]"
+              >
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </label>
+          )}
           {mode === 'play' && (
             <div className="flex items-stretch gap-3">
               <Daily records={records} day={day} onDaily={onDaily} />

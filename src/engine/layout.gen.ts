@@ -8,7 +8,8 @@ export const COURSE = 16
 export const RUN = 32
 export const RESORT = 64
 export const TRAINING = 128
-export const MOTION = 81
+export const BANK_LINE = 256
+export const MOTION = 82
 export const MOVE = 4
 export const DAY_S = 84
 export const JUMP = 1
@@ -208,4 +209,5 @@ export const M = {
   flex_nose: 78,
   flex_tail: 79,
   fold: 80,
+  rise: 81,
 } as const

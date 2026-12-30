@@ -2,7 +2,7 @@
 async (page) => {
   const { readFile, mkdir, writeFile } = await import('node:fs/promises')
   const { hz, captures } = JSON.parse(await readFile('../joints/poses.json', 'utf8'))
-  if (hz !== 120 || captures.length !== 12) throw Error('Run joints.ts first')
+  if (hz !== 120 || captures.length !== 16) throw Error('Run joints.ts first')
   const problems = [],
     checked = [],
     report = []
@@ -14,6 +14,19 @@ async (page) => {
   await page.goto('http://localhost:4173/?edge=run')
   await page.waitForFunction(() => window.japow, null, { polling: 100, timeout: 15000 })
   const frames = {
+    bypass: [['gap', 0]],
+    low: [
+      ['crest', 0],
+      ['return', 0],
+    ],
+    high: [
+      ['approach', 0],
+      ['crest', 0],
+      ['return', 0],
+      ['gap', 0],
+      ['post', 0],
+    ],
+    miss: [['post', 10]],
     indy: [['grip', 0]],
     mute: [['grip', 0]],
     stalefish: [['grip', 0]],
@@ -63,12 +76,12 @@ async (page) => {
             if (k >= 0) r.strip(k, g.stage)
             return k
           }
-          const dt = 1 / hz
+          const interval = 1 / hz
           g.start(seed, mode)
           for (let i = 0; build(64) !== -2; i++) if (i > 5000) throw Error('Unfinished mountain')
           r.freshTrail = r.freshEye = true
           const results = []
-          for (const [i, [steer, hold, flags]] of moves.entries()) {
+          for (const [i, [steer, hold, flags, dt = interval]] of moves.entries()) {
             build(3)
             build(3)
             g.frame(dt, steer, hold, flags, r.aspect, r.quality.far, r.quality.detail)

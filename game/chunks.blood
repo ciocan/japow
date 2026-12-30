@@ -21,6 +21,7 @@ pub const KICKER: u32 = 4           // how big a trick?
 pub const TREES: u32 = 5            // through, or around?
 pub const JIB: u32 = 6              // a rail: can I line up in time?
 pub const DROP: u32 = 7             // fly it, or roll it?
+const SIDEWALL: u32 = 8             // ride the bank, or pass on its left?
 
 /// One chunk. `side` is where its risky line goes, -1 or 1. `ease` is 1 at the top of the whole run and 0 from its
 /// fourth wave on: the tight places start out wider, so that daring pays a beginner too.
@@ -35,6 +36,19 @@ pub struct Point { s: f32, u: f32, up: f32 }
 /// are the bare piste of step 1.
 pub fn on_course(seed: i32) -> bool { seed <= -1000 }
 pub fn on_run(seed: i32) -> bool { seed <= -2000 }
+
+// Outside the range of ordinary course seeds. Use one fixed opening
+// for practice. The usual waves continue after the first gate.
+pub const BANK_SEED: i32 = -5001
+
+// Blend a shelf into the piste at both ends. Leave the centre and the
+// whole left side untouched, even when the bank reaches full height.
+pub fn Chunk.bank(c: Chunk, s: f32, u: f32) -> f32 {
+    if c.kind != SIDEWALL { return 0.0 }
+    let q = s - c.from
+    let rise = ramp(9.0, 24.0, q) * (1.0 - ramp(35.0, 53.0, q))
+    4.15 * rise * ramp(3.2, 13.6, u)
+}
 
 // ── Waves ────────────────────────────────────────────────────────────────────
 
@@ -118,6 +132,7 @@ priv fn planned(seed: i32, k: i32) -> Chunk {
 /// The chunk at place `k`, where 1 is the first. In step 2 every fourth is an open slope to rest on, and between
 /// rests no chunk comes twice in a row.
 pub fn chunk_in(seed: i32, k: i32) -> Chunk {
+    if seed == BANK_SEED && k == 1 { return Chunk { k, from: CHUNK_M, kind: SIDEWALL, side: 1.0, ease: 1.0 } }
     if on_run(seed) { return planned(seed, k) }
     let lead = wrap_cell(k - 1, 4)
     let first = k - lead
@@ -144,6 +159,7 @@ priv fn Chunk.aloft(c: Chunk, q: f32, u: f32, up: f32) -> Point { Point { s: c.f
 /// the twin gates, 26 round the bend and 23 in the slalom. Spread them wider and that fails.
 pub fn Chunk.risky(c: Chunk) -> [Point; 3] {
     let none = Point.default()
+    if c.kind == SIDEWALL { return [c.point(20.0,4.0), c.point(32.0,8.7), c.point(48.0,4.0)] }
     if c.kind == TWIN { return [c.point(45.0, 9.5 + c.narrow()), none, none] }
     if c.kind == BEND { return [c.point(26.0, 5.2), c.point(41.0, 9.0), c.point(56.0, 5.2)] }
     if c.kind == SLALOM { return [c.point(20.0, 4.0), c.point(39.0, 0.7), c.point(58.0, 4.0)] }
@@ -156,6 +172,7 @@ pub fn Chunk.risky(c: Chunk) -> [Point; 3] {
 
 /// The one point that the safe line has to pass. Between chunks it comes back toward the middle.
 pub fn Chunk.safe(c: Chunk) -> Point {
+    if c.kind == SIDEWALL { return c.point(56.0,0.0) }
     if c.kind == TWIN { c.point(45.0, -2.0) } else if c.kind == BEND { c.point(41.0, 2.8) }
         else if c.kind == SLALOM { c.point(39.0, -2.0) } else if c.kind == KICKER || c.kind == TREES { c.point(32.0, -2.0) }
         else if c.kind == JIB { c.point(30.0, -1.0) } else if c.kind == DROP { c.point(34.0, -4.5) } else { c.point(30.0, 0.0) }
@@ -195,7 +212,9 @@ priv fn Chunk.narrow(c: Chunk) -> f32 { 2.3 + 1.2 * c.ease }
 /// The openings in a chunk's fence, the safe one first. The narrow one keeps its inner post where it is.
 pub fn Chunk.gates(c: Chunk) -> [Gap; 2] {
     let all = [Gap.default(); 2]
-    if c.kind == TWIN {
+    if c.kind == SIDEWALL {
+        all[0] = Gap { s: c.from + 56.0, u: 0.0, scale: 5.7 / POST }
+    } else if c.kind == TWIN {
         all[0] = Gap { s: c.from + 45.0, u: -2.0 * c.side, scale: 5.0 / POST }
         all[1] = Gap { s: c.from + 45.0, u: (9.5 + c.narrow()) * c.side, scale: c.narrow() / POST }
     } else if c.kind == BEND {
@@ -271,6 +290,12 @@ pub fn Grove.lay_out(mut g: Grove, seed: i32, k: i32, s0: f32) {
             let y = row_at(seed, s).height(u)
             lay(mut g, k, LIP, v3(valley(s) + u, y + 0.04, -s), 3.6, 0.0, (row_at(seed, s - 0.7).height(u) - y) / 0.7)
             for edge in [1.4f32, 11.0] { plant(mut g, k, seed, FLAG, edge * c.side, s, 1.0, 0.0, 0.0) }
+        }
+        if c.kind == SIDEWALL {
+            // Trace the upper edge where the piste gives way to soft snow.
+            for p in [c.point(28.0,12.5), c.point(37.0,10.6), c.point(44.0,9.0)] {
+                if inside(p.s, s0) { plant(mut g, k, seed, FLAG, p.u, p.s, 1.2, 0.0, 0.0) }
+            }
         }
         if c.kind != BEND && c.kind != SLALOM { continue }
         // A flag on the inside of each turn: go round it, not across it.

@@ -362,7 +362,13 @@ priv fn cornice(x: f32, s: f32) -> f32 {
 }
 
 /// How firmly the snow is pressed at `u`: 1 on corduroy, 0 in powder.
-pub fn Row.groom(r: Row, u: f32) -> f32 { r.zone.groom * (1.0 - ramp(r.zone.wide - 2.5, r.zone.wide + 0.5, abs(u))) }
+pub fn Row.groom(r: Row, u: f32) -> f32 {
+    let pressed = r.zone.groom * (1.0 - ramp(r.zone.wide - 2.5, r.zone.wide + 0.5, abs(u)))
+    if r.seed != BANK_SEED { return pressed }
+    // Leave the upper part of the bank soft. Both the tracks and the
+    // running surface follow this boundary.
+    pressed * (1.0 - ramp(1.7, 3.9, r.chunk.bank(r.s, u)))
+}
 
 pub fn Row.height(r: Row, u: f32) -> f32 {
     let x = r.cx + u
@@ -378,6 +384,7 @@ pub fn Row.height(r: Row, u: f32) -> f32 {
     if z.pipe > 0.001 { y += z.pipe * 4.2 * ramp(4.5, 10.5, abs(u - r.pipe)) }
     if z.step > 0.001 { y += z.step * 2.7 * mix(cornice(x, r.s), 0.5, r.calm) }
     if r.drops { y += r.chunk.lift(r.s, u) }
+    if r.seed == BANK_SEED { y += r.chunk.bank(r.s, u) }
     for k in r.kicks {
         let tail: f32 = if k.jib > 0 { 0.6 } else { 1.8 }
         if k.h > 0.0 && r.s > k.s - k.len && r.s < k.s + tail {

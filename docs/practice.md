@@ -76,3 +76,9 @@ Test the first approach with each foot leading. Compare the drawn board normal w
 On a resort the hold is a brake. It sets the whole edge down. It cannot earn a butter on release. Neither mountain awards points. The trial solver stops the tangent motion through both halves of a step. At rest the downhill pull is balanced for the full step, so the static brake does no work. When comparing the render with the ground, include the 4 mm of rise at the waist of the board.
 
 On each survey find six sustained approaches on pressed snow inclined 21 to 30 degrees. Coast for two seconds, brake for six and stay on the brake for ten more. Use the existing resort limits of 0.3 m/s stopped and 20 cm of movement during the hold. Check the balance between the two boots, release, and check the board gets moving again. The test starts from generated positions. It records no player locations.
+
+## Side bank
+
+Choose Side bank on the practice title. Stay in the middle to pass it by. Start right about six metres in to climb the bank. As the first bird comes up, change edges. Let the board run back toward the opening. The upper snow is softer. The flags trace its edge. Every route meets the same gate at 56 m. There is no extra multiplier.
+
+The bank blends into the piste at both ends. Its rise across the slope is 4.15 m over 10.4 m. These are design dimensions. For a run down it, `rise` is the difference between the snow under the board and the middle of the piste at that moment. Entry speed is measured at 19 m. Count time more than 25 cm above the middle separately from time actually travelling uphill. Measure the return direction at 38 m and the offset at the gate. See the four CSVs and `poses.json` in `tools/shots/joints`. The inputs include each rounded frame time in seconds.

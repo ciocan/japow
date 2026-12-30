@@ -9,7 +9,7 @@ import { Input, typing } from './input'
 import wasmUrl from './japow.wasm?url'
 import { drawLogo } from './logo'
 import type { Minimap, Size } from './minimap'
-import { RULES, type Mode } from './mode'
+import { OPENINGS, RULES, type Mode } from './mode'
 import { CAN, SCREEN, D, type Game, load, RIDING, TITLE, U, type Readout } from './module'
 import { Online } from './online'
 import type { Overview } from './overview'
@@ -68,6 +68,8 @@ export interface Host {
 export interface Controls {
   /** Ride again: the same daily mountain if that was the last one, or a new mountain. */
   ride: () => void
+  /** Change the first line in practice. */
+  opening: (index: number) => void
   /** Change between the daily mountain and new ones, and ride. */
   choose: (daily: boolean) => void
   /** Leave the run and go back to the title. */
@@ -176,7 +178,8 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     recorder = new Recorder(game)
   drawLogo(host.logo)
 
-  let actions = 0,
+  let startFlag = 0,
+    actions = 0,
     screen: Screen = 'loading',
     last = 0,
     paused = false,
@@ -205,7 +208,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
       game.startHill()
       hill.scenery.reset()
     } else {
-      game.start(practice ? PRACTICE_SEED : seed, how + RULES[mode].flag)
+      game.start(practice ? PRACTICE_SEED : seed, how + RULES[mode].flag + startFlag)
       for (;;) {
         const k = game.prepare(true)
         if (k === -2) break
@@ -271,6 +274,14 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
         begin(RIDING, day ? dailySeed(game, day) : seed)
         go()
       })
+  }
+
+  function opening(index: number) {
+    if (!practice || screen !== 'title') return
+    const next = OPENINGS[index]
+    if (!next || next.flag === startFlag) return
+    startFlag = next.flag
+    whiteout(() => begin(TITLE))
   }
 
   function choose(daily: boolean) {
@@ -607,6 +618,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   return {
     ride,
     choose,
+    opening,
     home,
     pause,
     toggleSound,

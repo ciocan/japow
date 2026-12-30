@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { BACK, FRONT, JUMP, LAB, M, PRACTICE, RUN, SPIN_LEFT, SPIN_RIGHT, TRAINING, U } from '../../src/engine/module'
+import { Recorder } from '../../src/engine/recording'
+import { banks, recordBank } from '../../tests/drills'
 import { loadGame, start, clamp } from '../../tests/ride'
 const game = await loadGame()
 const folder = Bun.argv[2] ?? 'tools/shots/joints'
@@ -154,10 +156,21 @@ play('melon', 0, true)
 play('short', BACK)
 play('wash', 0)
 play('turn', 0)
-writeFileSync(folder + '/poses.json', JSON.stringify({ hz, captures }) + '\n')
 for (const scene of captures)
   for (const [part, peak] of Object.entries(scene.peak)) {
     // One half a shin in a single 120 Hz picture is already a visible jump.
     assert(peak.v < hz * 0.393 * 0.5, scene.name + ' ' + part + ' jumped at ' + peak.at)
     assert(peak.a < hz * hz * 0.393 * 0.5, scene.name + ' ' + part + ' reversed at ' + peak.when)
   }
+
+// Reuse the exact rounded frames behind the route assertions.
+const tape = new Recorder(game)
+for (const name of banks) {
+  const { path, ...capture } = recordBank(game, tape, name, hz)
+  assert(capture.marks.post > capture.marks.gap)
+  assert(tape.moves === null)
+  writeFileSync(folder + '/' + name + '.csv', path.join('\n') + '\n')
+  captures.push(capture)
+  console.log(name, JSON.stringify(capture.summary))
+}
+writeFileSync(folder + '/poses.json', JSON.stringify({ hz, captures }) + '\n')

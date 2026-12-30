@@ -16,6 +16,8 @@ pub const COURSE: u32 = 16
 pub const RUN: u32 = 32
 /// Local practice with its own physics. RIDING still has fences and falls. PRACTICE can collect long traces.
 pub const TRAINING: u32 = 128
+/// An opening for riding a side bank. Only changes a practice run.
+pub const BANK_LINE: u32 = 256
 
 // What ended a run.
 pub const WASHED: u32 = 1       // held a deep lean through a skid

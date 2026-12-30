@@ -50,6 +50,7 @@ export function layout() {
     'RUN',
     'RESORT',
     'TRAINING',
+    'BANK_LINE',
     'MOTION',
     'MOVE',
     'DAY_S',

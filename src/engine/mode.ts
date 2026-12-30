@@ -1,7 +1,13 @@
 // Which game the address asks for. Nothing means the game itself. `?old` is the gates game it replaced, and `?edge`,
 // `?edge=ask`, `?edge=course` and `?edge=run` are the playtest builds of docs/greybox.md.
 
-import { COURSE, LAB, RESORT, RUN, TRAINING } from './module'
+import { BANK_LINE, COURSE, LAB, RESORT, RUN, TRAINING } from './module'
+
+/** Choose a first line without touching the rules of the ordinary run. */
+export const OPENINGS = [
+  { title: 'Full mountain', flag: 0 },
+  { title: 'Side bank', flag: BANK_LINE },
+] as const
 
 export type Mode = 'play' | 'practice' | 'old' | 'resort' | 'edge' | 'ask' | 'course' | 'run'
 
