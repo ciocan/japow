@@ -45,6 +45,7 @@ export class RunHud {
     game: Game,
     app: HTMLElement,
     private readonly teach: boolean,
+    private readonly practice: boolean,
   ) {
     this.meter = new Meter(game)
     this.coach = new Coach(
@@ -102,7 +103,8 @@ export class RunHud {
         replay(this.tally)
         break
       case E.carve:
-        if (a > 1) this.call(`Clean carve x${a}`, points)
+        if (this.practice && b < -0.75) this.call('Switch carve', points)
+        else if (a > 1) this.call(`Clean carve x${a}`, points)
         break
       case E.bird:
         if (points) this.call('Full flock', points)

@@ -17,6 +17,7 @@ import {
   TRAIL_N,
   U,
 } from '../src/engine/module'
+import { turnMove } from './flat'
 import { loadGame, quantile, seedOf, start } from './ride'
 
 setDefaultTimeout(90_000)
@@ -200,6 +201,13 @@ function carve(mountain: number, opening: Opening, { seen, count }: ReturnType<t
   }
 }
 
+function checkKnees(sample: Record<string, number[]>) {
+  for (const part of ['front thigh', 'back thigh', 'front shin', 'back shin']) {
+    expect(sample[part]?.length ?? 0).toBeGreaterThan(20)
+    expect(Math.min(...sample[part])).toBeGreaterThan(-0.03)
+  }
+}
+
 type Rules = Partial<Record<Pose, Record<string, [lo: number, hi: number]>>>
 
 /** Where each part should be, in centimetres above the snow. */
@@ -229,6 +237,7 @@ for (const [opening, name] of [
       `${opening}: ${((count.on + count.off) / 60).toFixed(0)} s of carving, ${(air * 100).toFixed(1)}% off the snow, ${count.hops} hops`,
     )
     for (const [pose, parts] of Object.entries(rules(opening)) as [Pose, Record<string, [number, number]>][]) {
+      if (pose === 'toe') checkKnees(seen[pose])
       const samples = seen[pose].board?.length ?? 0
       if (samples <= 20) {
         wrong.push(`${pose}: only ${samples} samples`)
@@ -304,6 +313,7 @@ for (const switched of [false, true])
     for (const kind of ['toe', 'heel', 'tall'] as const) {
       const parts = bands[kind]!
       const sample = seen[kind]
+      if (kind === 'toe') checkKnees(sample)
       if ((sample.board?.length ?? 0) < 21) wrong.push('too few ' + kind)
       for (const [part, [low, high]] of Object.entries(parts)) {
         const mid = 100 * quantile(sample[part] ?? [])
@@ -404,3 +414,71 @@ for (const nose of [false, true])
     // 26 cm to the waist and 0.30 radians at full load.
     expect(Math.min(...lifted)).toBeGreaterThan(0.04)
   })
+
+// The loaded end cannot hover when a butter is broadside to the slope.
+test('the pivot stays on the snow with the weight over the foot through a butter', () => {
+  let low = 1,
+    high = -1,
+    free = 1,
+    error = 0,
+    across = 0,
+    tilt = 0
+  for (const name of ['link', 'reverse', 'shortfall', 'overturn'] as const) {
+    start(g, 4242, RIDING + RUN + TRAINING)
+    for (let i = 0; i < 420; i++) {
+      const cmd = turnMove(name, i, 120)
+      g.build(6)
+      g.frame(1 / 120, ...cmd, 1.6, 330, 1)
+      if (i < 291 || i % 3) continue
+      const h = g.hud,
+        m = g.motion()
+      if (h.press < 0.96) continue
+      const gap = gaps()
+      if (Math.abs(Math.cos(h.spin)) < 0.36) across++
+      low = Math.min(low, gap.tail)
+      high = Math.max(high, gap.tail)
+      free = Math.min(free, gap.nose)
+      tilt = Math.max(tilt, Math.abs(m[M.roll]))
+      const x = Math.sin(m[M.heading] + h.spin),
+        z = -Math.cos(m[M.heading] + h.spin)
+      const axis = [x, -(x * m[M.nx] + z * m[M.nz]) / m[M.ny], z]
+      const along = axis.reduce((s, n, k) => s + n * (m[M.com_x + k] - m[M.x + k]), 0) / Math.hypot(...axis)
+      error = Math.max(error, Math.abs(along - m[M.centre]))
+    }
+  }
+  console.log('butter', { low, high, free, error, across, tilt })
+  expect(across).toBeGreaterThan(10)
+  expect(low).toBeGreaterThan(-0.04)
+  expect(high).toBeLessThan(0.002)
+  expect(free).toBeGreaterThan(0.04)
+  // During rotation the load can travel across the plate. Keep it
+  // within the width of one boot, even on the way into a skid.
+  expect(error).toBeLessThan(0.1)
+})
+
+test('a linked toe carve keeps the legs above packed snow on both lead feet', () => {
+  let low = 1,
+    knee = 1,
+    boot = 1,
+    frames = 0
+  for (const name of ['link', 'reverse', 'shortfall', 'overturn'] as const) {
+    start(g, 4242, RIDING + RUN + TRAINING)
+    for (let i = 0; i < 735; i++) {
+      const cmd = turnMove(name, i, 120)
+      g.build(6)
+      g.frame(1 / 120, ...cmd, 1.6, 330, 1)
+      if (i < 426 || i % 3 || g.hud.groom < 0.9) continue
+      const gap = gaps()
+      low = Math.min(low, gap['front thigh'], gap['back thigh'])
+      knee = Math.min(knee, gap['front shin'], gap['back shin'])
+      boot = Math.min(boot, gap['front boot'], gap['back boot'])
+      frames++
+    }
+  }
+  console.log('knee clearance', { low, knee, boot, frames })
+  expect(frames).toBeGreaterThan(300)
+  // Two centimetres of packing and another centimetre for the cloth.
+  expect(low).toBeGreaterThan(-0.03)
+  expect(knee).toBeGreaterThan(-0.03)
+  expect(boot).toBeGreaterThan(-0.03)
+})

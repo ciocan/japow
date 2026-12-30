@@ -28,6 +28,73 @@ priv fn Pose.upper(mut p: Pose, delta: V3) {
     }
 }
 
+// The boots and hips fix a circle on which each knee can move. Move
+// along that circle until the trousers clear the snow. Out is to each
+// side of the duck stance. Keep the extra motion out of recorded falls.
+@derive(Copy)
+@repr(C)
+pub struct Clearance {
+    stretch: V3
+    turn: [f32;2]
+}
+
+pub fn Clearance.none() -> Clearance {
+    Clearance { stretch: V3.default(), turn: [0.0f32;2] }
+}
+
+priv fn Game.open_knee(g: Game, hip: V3, bent: Bend, axis: V3, out: f32) -> f32 {
+    let r = g.r
+    let at = bent.at
+    if at.sub(r.p).dot(r.up)>0.26 { return 0.0 }
+    let snow = g.ground.height(g.seed,at.x,at.z)
+    // 11 cm over the joint, with room for the boot to flex in a deep turn.
+    let room = 0.111 + 0.040*ramp(0.68,0.96,abs(r.lean)) - (1.0-r.groom)*min(0.13,r.sink)
+    let low = room - (at.y-snow)*r.up.y
+    if low<=0.0 { return 0.0 }
+    let outward = axis.cross(r.up)
+    let lift = outward.len()
+    let radius = at.sub(hip).dot(bent.side)
+    if lift*radius < 0.001 { return 0.0 }
+    let along = outward.mul(1.0/lift)
+    let up = along.cross(axis)
+    let rise = clamp(bent.side.dot(up) + low/(lift*radius),-1.0,1.0)
+    let side = up.mul(rise).madd(along,out*sqrt(1.0-rise*rise))
+    std.f32.atan2(bent.side.cross(side).dot(axis),bent.side.dot(side))
+}
+
+// Reach a little further across the hill on the toe edge to avoid a
+// sharp bend at the ankle. Carry the motion through changes of edge.
+pub fn Game.clear_legs(g: Game, mut p: Pose, mut c: Clearance, dt: f32) {
+    let r = g.r
+    let on = dt>0.0 && r.tumble<=0.0 && r.air<=0.0 && r.grind<=0.0 && abs(r.lean)>0.2
+    let want = V3.default()
+    let toe = false
+    if on {
+        let path = v3(sin(r.dir),0.0,-cos(r.dir))
+        let inn = path.cross(r.up).mul(sign(r.lean))
+        toe = p.m.z.dot(inn)>0.0
+        if toe {
+            let far = (0.12 + 0.034*r.laid) * ramp(0.65,1.05,abs(r.lean))*r.groom
+            want = p.m.of(inn.mul(far))
+        }
+    }
+    if dt>0.0 { c.stretch = go_toward(c.stretch,want,1.65*dt) }
+    if c.stretch.len()>0.00001 { p.reach(p.m.apply(c.stretch)) }
+    for i in 0..2u64 {
+        if !toe && c.turn[i]==0.0 { continue }
+        let axis = p.ankle[i].sub(p.hip[i]).norm()
+        if dt>0.0 {
+            let sgn = if i==0 { 1.0 } else { -1.0 }
+            let turn = if toe { g.open_knee(p.hip[i],p.knee[i],axis,sgn) } else { 0.0 }
+            c.turn[i] += clamp(turn-c.turn[i],-16.0*dt,16.0*dt)
+        }
+        if c.turn[i]!=0.0 {
+            let side = rotate(p.knee[i].side,axis,c.turn[i])
+            p.knee[i] = joint(p.hip[i],p.ankle[i],THIGH,SHIN,side)
+        }
+    }
+}
+
 priv fn Pose.translate(mut p: Pose, delta: V3) {
     p.o = p.o.add(delta)
     p.hips = p.hips.add(delta)

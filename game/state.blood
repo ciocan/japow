@@ -72,6 +72,8 @@ pub struct Rider {
     nose_load: bool // the nose stays the nose when riding switch
     pressed: f32    // seconds in this press
     twirl: f32      // radians turned during it
+    butter: f32     // half turns waiting for both feet to come down
+    loaded_for: f32 // duration of that press, negative for the nose
     facing: f32     // half turns the board already had when it left the snow
     grab_kind: u32  // 1 indy, 2 mute, 3 stalefish, 4 melon, 5 japan
     edge: f32       // side of the last clean carve, -1 or 1
@@ -180,6 +182,7 @@ pub struct Body {
     doll: [V3; 15]
     was: [V3; 15]
     held: Held      // where each joint was a step ago
+    clear: Clearance
 }
 
 /// A body at rest on a rider who has just been set down.
@@ -189,7 +192,7 @@ pub fn Body.fresh(r: Rider) -> Body {
         ready: 0, look: 0.0, lead: 0.0, lead_v: 0.0, hips: 0.0, hips_v: 0.0, down: 1.0, fold: r.squat, fold_v: 0.0,
         arc: 0.0, link: 0.0, wind: 0.0, poke: 0.0, roll: 0.0, kick: 0.0, jolt: 0.0, jolt_v: 0.0, v: r.v, pull: o,
         hand: [o, o], hand_v: [o, o], hem: UP.mul(-1.0), hem_v: o, limp: 0.0, doll: [o; 15], was: [o; 15],
-        held: Held.none(),
+        held: Held.none(), clear: Clearance.none(),
     }
 }
 
@@ -320,6 +323,8 @@ pub const COMBO_S: f32 = 4.0
 /// Bank a trick. Tricks landed close together build a combo, and the park pays double.
 pub fn Game.trick(mut g: Game, base: f32) -> f32 {
     if !g.live() || g.hill() { return 0.0 }
+    // Practice uses the flock, like a run. Only the old mountain stacks combos.
+    if g.training && g.run() { return g.earn(base) }
     g.combo += 1.0
     g.combo_t = COMBO_S
     g.earn(base * (1.0 + 0.25 * min(g.combo - 1.0, 8.0)) * (1.0 + g.park))

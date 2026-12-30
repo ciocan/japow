@@ -203,7 +203,7 @@ pub fn Game.ground_body(mut g: Game, mut r: Rider, want: f32, edge: f32, vf: f32
         let nose = g.hold > 2.5
         // Ease the lifted end down before pivoting on the other binding.
         if r.press < 0.01 { r.nose_load = nose }
-        if r.nose_load != nose || g.dyn.normal <= 0.0 { pressing = false }
+        if r.skid>0.0 || r.nose_load != nose || g.dyn.normal <= 0.0 { pressing = false }
     }
     if g.training && g.run() { r.pivot(pressing,dt) }
     else { r.press += ((if pressing { 1.0 } else { 0.0 }) - r.press) * ease(11.0, dt) }
@@ -216,7 +216,9 @@ pub fn Game.ground_body(mut g: Game, mut r: Rider, want: f32, edge: f32, vf: f32
             r.spin_v += ((r.spin_to - r.spin) * 90.0 - r.spin_v * 17.0) * dt
             r.spin += r.spin_v * dt
         } else {
-            r.spin_v += (want * 6.4 - r.spin_v) * ease(8.0, dt)
+            // Find the pivot before turning the board on it.
+            let turn = if g.training && g.run() { ramp(0.3,0.9,r.press) } else { 1.0 }
+            r.spin_v += (want * 6.4 * turn - r.spin_v) * ease(8.0, dt)
             r.spin += r.spin_v * dt
             r.twirl += r.spin_v * dt
         }
@@ -236,6 +238,7 @@ pub fn Game.ground_body(mut g: Game, mut r: Rider, want: f32, edge: f32, vf: f32
     if abs(r.flip) < 0.001 { r.flip = 0.0 }
     r.grab += (0.0 - r.grab) * ease(14.0, dt)
 
+    if r.butter != 0.0 { g.check_butter(mut r) }
     g.link(mut r, dt)
     if edge > 0.72 && vf > 8.0 && r.tumble <= 0.0 && r.groom < 0.4 && !g.run() {
         r.slash += dt
@@ -317,6 +320,7 @@ priv fn Game.finish_step(mut g: Game, mut r: Rider, spot: Spot, climb: f32, touc
 
 /// The moment the board leaves the snow.
 pub fn Game.leave(mut g: Game, mut r: Rider) {
+    r.butter = 0.0
     r.held = 0.0
     r.threw = 0.0
     r.flip_to = 0.0
@@ -540,7 +544,7 @@ priv fn sign(x: f32) -> f32 { if x < 0.0 { -1.0 } else { 1.0 } }
 priv fn Game.landing_side(g: Game) -> f32 { if abs(g.steer) > 0.35 { sign(g.steer) } else { 0.0 } }
 
 /// The board lets go. Holding the thumb toward `side` from here is what washes out.
-priv fn Game.lose_edge(mut g: Game, mut r: Rider, side: f32) {
+pub fn Game.lose_edge(mut g: Game, mut r: Rider, side: f32) {
     r.wear = 1.0
     r.skid = 0.0001
     r.skid_on = side
@@ -597,7 +601,9 @@ priv fn Game.link(mut g: Game, mut r: Rider, dt: f32) {
 priv fn Game.end_press(mut g: Game, mut r: Rider) {
     let half = floor(abs(r.twirl) / PI + 0.35)
     let jump = g.training && g.run() && (g.jump > 0.0 || r.kick > 0.0 || r.since < 0.0)
-    if !g.hill() && (half >= 1.0 || (!jump && r.pressed > 0.7)) {
+    if g.training && g.run() && abs(r.twirl)>CROOKED {
+        if !jump { g.finish_butter(mut r) }
+    } else if !g.hill() && (half >= 1.0 || (!jump && r.pressed > 0.7)) {
         let got = g.trick(half * 65.0 + min(r.pressed, 4.0) * 45.0)
         g.tell(BUTTER, if r.twirl < 0.0 { -half } else { half }, if r.nose_load { -r.pressed } else { r.pressed }, got)
     }
@@ -843,6 +849,7 @@ pub fn Game.wipe_out(mut g: Game, mut r: Rider, keep: f32, how: u32) {
     r.grab = 0.0
     r.press = 0.0
     r.press_v = 0.0
+    r.butter = 0.0
     r.pressed = 0.0
     r.chain = 0.0
     r.arc = 0.0

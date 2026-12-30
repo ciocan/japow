@@ -103,7 +103,7 @@ pub fn motion(g: Game, mut out: [f32]) {
     let n = v3(-spot.dx,1.0,-spot.dz).norm()
     let side = v3(sin(r.dir),0.0,-cos(r.dir)).cross(n).norm()
     let board = g.stance()
-    let pose = g.figure()
+    let pose = g.figure(true)
     let centre = pose.mass(V3.default())
     if g.training {
         board.m = pose.m

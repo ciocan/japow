@@ -167,7 +167,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   const { hill } = renderer
   const input = new Input(view, signal, game, practice),
     old = mode === 'old' ? new Hud(game, signal) : null,
-    now = old ? null : new RunHud(game, host.app, mode === 'play'),
+    now = old ? null : new RunHud(game, host.app, mode === 'play', practice),
     hud = (old ?? now)!,
     pads = new Pads(),
     sound = new Sound(game),

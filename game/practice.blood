@@ -49,7 +49,11 @@ pub fn Game.drop_edge(mut g: Game) {
 priv fn Game.incline(mut g: Game, mut r: Rider, speed: f32, dt: f32) -> f32 {
     let high = r.groom * sat((speed - 9.0) / 6.0)
     let limit = min(mix(1.04, 1.30, high), std.f32.atan(speed*speed / (GRIP*G)))
-    let deepest = limit * (1.0 - 0.75 * r.press)
+    // When the boot takes over as the pivot the thumb turns the board.
+    // Continuing to roll it around the direction of travel lifts the
+    // pivot off the surface halfway through a butter.
+    let edge = if g.run() { 1.0 - ramp(0.0,0.94,r.press) } else { 1.0-0.75*r.press }
+    let deepest = limit * edge
     let want = if r.air == 0.0 { g.steer*deepest } else { 0.0 }
     let (lean, rate) = follow_angle(r.lean, r.lean_v, want, 10.0, dt)
     r.lean = lean
@@ -204,4 +208,36 @@ pub fn Game.practice_step(mut g: Game, mut r: Rider, spot: Spot, dt: f32, mut px
     g.wind_up(r)
     g.spring_up(mut r,n,dt)
     true
+}
+
+// Include the spin still to come as the snow brakes a released press.
+// The same crooked angle as a landing gives the rider a skid to save.
+pub fn Game.finish_butter(mut g: Game, mut r: Rider) {
+    if g.dyn.normal <= 0.0 || r.skid > 0.0 || r.tumble > 0.0 || r.press < 0.75 { return }
+    let finish = r.spin + r.spin_v/15.0
+    let facing = floor(finish/PI+0.5)
+    let from = floor((r.spin-r.twirl)/PI+0.5)
+    if abs(finish-facing*PI) > CROOKED {
+        if r.safe<=0.0 { g.lose_edge(mut r,sign(r.twirl)) }
+    } else if facing != from {
+        r.butter = facing-from
+        r.loaded_for = if r.nose_load { -r.pressed } else { r.pressed }
+    }
+}
+
+// A landing, another press or a loss of contact before both bindings
+// settle cancels the claim. Spinning close to 180 degrees is not enough.
+pub fn Game.check_butter(mut g: Game, mut r: Rider) {
+    if r.butter == 0.0 { return }
+    if r.since>0.8 || r.skid>0.0 || r.air>0.0 || r.tumble>0.0 || r.pressed>0.0 || g.dyn.normal<=0.0 || r.kick>0.0 {
+        r.butter = 0.0
+        return
+    }
+    let off = r.spin-floor(r.spin/PI+0.5)*PI
+    let feet = min(g.pressure.front,g.pressure.rear)
+    if abs(off)<0.14 && abs(r.spin_v)<0.90 && r.press<0.18 && feet>0.25*g.dyn.normal {
+        let got = g.earn(65.0*abs(r.butter) + min(abs(r.loaded_for),4.0)*45.0)
+        g.tell(BUTTER,r.butter,r.loaded_for,got)
+        r.butter = 0.0
+    }
 }

@@ -138,6 +138,30 @@ async (page) => {
       else await page.keyboard.up('ArrowDown')
       await watch(1, end, (s) => s.flags === 1 && s.hold === (end === 'Nollie' ? 3 : 2) && !s.air)
     }
+    // Press, slide sideways and let go as the board comes around.
+    // Wait on the angle in the ride. Wall time varies with the display.
+    await start()
+    const reach = await page.evaluate(() => window.japow.input.reach)
+    await touch(1, l, y)
+    await touch(1, l, y + 48)
+    await page.waitForFunction(() => window.japow.game.hud.press > 0.96, null, { timeout: 2500 })
+    await touch(1, l + 0.68 * reach, y + 48)
+    await page.waitForFunction(() => window.japow.game.hud.spin > 2.65, null, { timeout: 3500 })
+    await up(1)
+    await page.waitForFunction(() => document.querySelector('#run-calls')?.textContent.includes('Butter 180'), null, {
+      timeout: 2000,
+    })
+    await shot('butter')
+    await touch(1, l, y)
+    await touch(1, l - 0.83 * reach, y)
+    const carveAt = await page.evaluate(() => window.japow.game.hud.clock)
+    await page.waitForFunction((t) => window.japow.game.hud.clock > t + 0.79, carveAt, { timeout: 3500 })
+    await touch(1, l + 0.83 * reach, y)
+    await page.waitForFunction(() => document.querySelector('#run-calls')?.textContent.includes('Switch carve'), null, {
+      timeout: 2000,
+    })
+    await shot('switch')
+    await up(1)
     await start()
     await page.keyboard.press('Space')
     await air()

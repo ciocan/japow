@@ -94,14 +94,18 @@ pub fn Game.stance(g: Game) -> Stance {
         let drift = 0.20 * r.lean * (1.0 - r.groom) * y.down
         yaw = -r.spin - drift - 0.10 * (if r.lean > 0.0 { 1.0 } else { -1.0 }) * r.wear * r.wear * (0.6 + 0.4 * sin(r.wear_t * 23.0))
     }
-    let up = rotate(r.up, along, over)
     let nose = rotate(along,r.up,yaw)
+    // In a skid the edge follows the board, not the direction of travel.
+    // Fade down to a flat base when the board is broadside.
+    let axis = if loaded { nose } else { along }
+    if loaded { over *= along.dot(nose) }
+    let up = rotate(r.up, axis, over)
     nose = nose.madd(up, -nose.dot(up)).norm()
     let toe = nose.cross(up)
     // On pressed snow the board rolls on to its lower edge, not about its middle, which would bury the boots.
     let low: f32 = if over > 0.0 { 1.0 } else { -1.0 }
-    let flat = along.cross(r.up).mul(low)
-    let o = r.p.madd(flat.sub(rotate(flat, along, over)), EDGE * r.groom).madd(up, BOARD_UP + 0.014 * abs(shake) + buzz(r, y))
+    let flat = axis.cross(r.up).mul(low)
+    let o = r.p.madd(flat.sub(rotate(flat, axis, over)), EDGE * r.groom).madd(up, BOARD_UP + 0.014 * abs(shake) + buzz(r, y))
     if g.hill() && r.press > 0.0 && r.air == 0.0 {
         // The spring includes compression below the base. Show the top
         // of a stopped board on hard snow, with 2 mm of edge still in it.
@@ -519,13 +523,17 @@ priv fn Pose.holds(p: Pose, kind: u32) -> bool {
 }
 
 /// The rider as drawn. `Held` keeps any joint from jumping between two frames.
-pub fn Game.figure(g: Game) -> Pose {
+pub fn Game.figure(g: Game, draw: bool = false) -> Pose {
     let p = g.meant()
     if g.body.ready > 0 {
         let h = g.body.held
         // Practice already stepped the joints in settle. An extra step
         // here would jump the wrist ahead at the instant of a fall.
         h.follow(mut p, g.r, g.body.limp, if g.training { 0.0 } else { STEP })
+    }
+    if draw || g.training {
+        let c = g.body.clear
+        g.clear_legs(mut p,mut c,0.0)
     }
     if g.training { g.balance_pose(mut p) }
     p
@@ -647,6 +655,9 @@ pub fn Game.settle(mut g: Game, dt: f32) {
     g.tumble_on(dt)
     let now = g.meant()
     g.body.held.follow(mut now, r, g.body.limp, if snap { 1000.0 } else { dt })
+    let c = g.body.clear
+    g.clear_legs(mut now,mut c,dt)
+    g.body.clear = c
     if g.training && r.air > 0.0 && r.grab > 0.60 && r.tumble <= 0.0 {
         // Use the same wrist and shoulder as the hand the player sees.
         g.balance_pose(mut now)
@@ -664,7 +675,7 @@ pub fn Game.planted(g: Game) -> V3 {
 
 /// Balls standing in for the rider's body, so the snow beneath can darken as it closes in: x, y, z, radius.
 pub fn Game.pose_shade(g: Game, mut out: [f32], o: u64, org: V3) {
-    let p = g.figure()
+    let p = g.figure(true)
     let l = if p.wrist[0].y < p.wrist[1].y { p.wrist[0] } else { p.wrist[1] }
     let at = [p.hips, p.ribs.madd(p.chest.y, 0.12), p.ankle[0], p.ankle[1], p.knee[0].at.mix(p.knee[1].at, 0.5), l]
     let size: [f32; 6] = [0.17, 0.19, 0.12, 0.12, 0.14, 0.060]
@@ -688,7 +699,7 @@ priv fn sided(v: V3, sgn: f32) -> V3 { v3(v.x * sgn, v.y, v.z) }
 pub fn Game.pose_rider(g: Game, mut out: [f32], o: u64, org: V3) {
     let r = g.r
     let y = g.body
-    let p = g.figure()
+    let p = g.figure(true)
     put_bone(mut out, bone_at(o, B_PELVIS), p.pelvis, PELVIS, p.hips.sub(org))
     put_bone(mut out, bone_at(o, B_BELLY), p.waist, BELLY, p.belly.sub(org))
     put_bone(mut out, bone_at(o, B_CHEST), p.chest, CHEST, p.ribs.sub(org))

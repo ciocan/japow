@@ -114,3 +114,13 @@ The model treats the bend as a spring. The travel is the distance from the bindi
 The centre of pressure must travel at least 85% of the way from waist to binding when the legs start extending. At release it must still be at least 70% of the way to that same binding. Allow a small shift as the rider rises. Add the remaining energy once along the snow normal. The readout includes `coiled` in `stored`. The amount already delivered, `rebound`, is part of the rider's motion. Counting it again as work would hide an energy gain.
 
 Compare the same flat hop with both loaded jumps, an early release, a short push and a second tap in the air. Include every step from the approach through landing. Compare peak height and time off the snow at six rates from 30 to 240 Hz. Check the first knee movement after contact at 120 Hz too.
+
+## From a press to the next edge
+
+During a press slide the left thumb sideways, or hold left or right. Wait until the board is nearly round to let go. A butter keeps the loaded end in the snow while the board turns. A half turn takes you into switch. Release across the slope and the board skids. Ease off to save it. Hold on and it washes out.
+
+The steering changes from tipping the edge to turning on the loaded foot. Friction slows the rotation. Estimate how much is left using the current angular speed divided by the braking rate of 15 per second. A release further than 0.44 radians from the nearest half turn starts a skid. This is the same tolerance as a jump landing. Confirm a butter when the board is within 0.14 radians, turning slower than 0.9 radians per second and both boots carry at least a quarter of the load. A jump, new press, skid or loss of support cancels it. Only the flock multiplies the award.
+
+The sequence saved as `link` goes from a nollie to a tail press, butter, switch carve and next edge. `reverse` mirrors the turn. Compare the release with `shortfall`, `overturn` and `rush`. In the first two, the rider eases off. In the last the rider keeps pushing.
+
+On the toe edge, measure the clothing against the actual snow. Hold each ankle in its binding. The knee can move around a circle fixed by the hip, ankle and both bone lengths. Let the rider reach further across the slope, then turn the knee out just enough to clear the snow. The motion carries through the next frame. The old ride still begins a fall from the original joints so that its board coordinates stay the same.

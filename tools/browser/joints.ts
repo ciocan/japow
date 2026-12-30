@@ -4,6 +4,8 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import {
   BACK,
+  E,
+  FALL,
   FRONT,
   JUMP,
   LAB,
@@ -17,7 +19,7 @@ import {
   U,
 } from '../../src/engine/module'
 import { Recorder } from '../../src/engine/recording'
-import { flat, flatMove, type Flat } from '../../tests/flat'
+import { flat, flatMove, turns, type Flat } from '../../tests/flat'
 import { banks, recordBank } from '../../tests/drills'
 import { loadGame, start, clamp } from '../../tests/ride'
 const game = await loadGame()
@@ -71,7 +73,17 @@ function play(name: string, flag: number, lip = false, seed = 4242, drill?: Flat
   const peak: Record<string, { v: number; at: number; a: number; when: number }> = {}
   const marks: Record<string, number> = {}
   const rows = ['frame,metres,air,tumble,part,x,y,z,speed,acceleration']
-  const stop = drill ? 512 : lip ? 1640 : name === 'wash' ? 1820 : 780
+  const stop = turns.some((t) => t === name)
+    ? name === 'rush'
+      ? 424
+      : 735
+    : drill
+      ? 512
+      : lip
+        ? 1640
+        : name === 'wash'
+          ? 1820
+          : 780
   let seen = false,
     down = false
   for (let i = 0; i < stop; i++) {
@@ -125,6 +137,11 @@ function play(name: string, flag: number, lip = false, seed = 4242, drill?: Flat
       )
       if (m[M.pop] > 0) marks.extend ??= i
       if (hold >= 2) marks.begin ??= i
+      if (now.press > 0.85 && Math.abs(Math.cos(now.spin)) < 0.15) marks.side ??= i
+      for (const [code] of game.events) {
+        if (code === E.butter) marks.butter ??= i
+        if (code === E.save) marks.save ??= i
+      }
       if (now.press > 0.99 && m[M.normal] > 0) {
         if (m[M.centre] > 0) marks.nose ??= i
         else marks.tail ??= i
@@ -182,7 +199,7 @@ function play(name: string, flag: number, lip = false, seed = 4242, drill?: Flat
     lastRate = next
   }
   if (drill) {
-    assert(!tape.moves && !game.hud.how)
+    assert(!tape.moves && game.hud.how === (name === 'rush' ? FALL.wash : 0))
     writeFileSync(folder + '/' + name + '-board.csv', trace.join('\n') + '\n')
   } else if (name === 'short' || name === 'wash') assert(marks.up > marks.fall, 'Missing recovery in ' + name)
   else if (name !== 'turn') assert(marks.land > marks.air, 'Missing landing in ' + name)

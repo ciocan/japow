@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
-import { E, M, RIDING, RUN, TRAINING } from '../src/engine/module'
+import { E, FALL, M, RIDING, RUN, TRAINING } from '../src/engine/module'
 import { Recorder } from '../src/engine/recording'
-import { flatMove, pops } from './flat'
+import { flatMove, pops, turns, turnMove } from './flat'
 import { loadGame, start } from './ride'
 
 const game = await loadGame()
@@ -41,7 +41,7 @@ test('a change of feet goes through flat and a short load earns no press', () =>
           if (code !== E.butter) continue
           expect(Math.abs(half)).toBe(0)
           expect(Math.abs(duration)).toBeGreaterThan(0.7)
-          expect(score).toBeGreaterThan(0)
+          expect(score).toBe(Math.floor(45 * Math.abs(duration) * (1 + h.flock)))
           seen.push(Math.sign(duration))
         }
       }
@@ -154,4 +154,68 @@ test('rebound is limited to one loaded release and distinguishes a nollie from a
     }
   }
   console.log('loaded jump', { low, high, error: max })
+})
+
+test('press, butter, switch carve and next edge need one clean contact each', () => {
+  for (const name of turns)
+    for (const hz of rates) {
+      start(game, 4242, TRAINING + RUN + RIDING)
+      tape.reset()
+      const moves: string[] = [],
+        edges: number[] = []
+      let switchAt = 0,
+        fastest = 0,
+        far = 0
+      for (let i = 0; i < 6.12 * hz; i++) {
+        const [steer, hold, flags] = turnMove(name, i, hz)
+        game.build(6)
+        game.frame(1 / hz, steer, hold, flags, 1.6, 330, 1, tape.at)
+        const h = game.hud,
+          p = game.motion()
+        if (i / hz >= 2.4 && h.press > 0.95 && !moves.includes('press')) moves.push('press')
+        if (i / hz > 3.7 && h.air) throw Error('butter jumped')
+        for (const [code, a, b, pts] of game.events) {
+          if (code === E.pop) {
+            expect(a).toBe(1)
+            moves.push('nollie')
+          }
+          if (code === E.skid) moves.push('skid')
+          if (code === E.save) moves.push('save')
+          if (code === E.butter) {
+            expect(h.press).toBeLessThan(0.2)
+            expect(p[M.normal]).toBeGreaterThan(0)
+            expect(a).toBe(name === 'reverse' ? -1 : 1)
+            expect(Math.abs(h.spin - a * Math.PI)).toBeLessThan(0.15)
+            expect(Math.abs(p[M.spin_rate])).toBeLessThan(1.0)
+            expect(pts).toBe(Math.floor((65 + Math.abs(b) * 45) * (1 + h.flock)))
+            switchAt = i
+            moves.push('butter')
+          }
+          if (code === E.carve && switchAt) {
+            expect(b).toBeLessThan(-0.75)
+            expect(Math.cos(h.spin)).toBeLessThan(-0.98)
+            expect(pts).toBeGreaterThan(0)
+            edges.push(Math.sign(h.lean))
+            moves.push('switch ' + a)
+          }
+        }
+        fastest = Math.max(fastest, p[M.speed])
+        far = h.metres
+        if (h.how) break
+      }
+      if (name === 'link' || name === 'reverse') {
+        expect(moves).toEqual(['nollie', 'press', 'butter', 'switch 1', 'switch 2'])
+        expect(edges[0]).toBe(-edges[1])
+        expect(game.hud).toMatchObject({ skids: 0, how: 0 })
+        expect(far).toBeGreaterThan(60)
+        expect(fastest).toBeGreaterThan(10)
+      } else if (name === 'rush') {
+        expect(moves).toEqual(['nollie', 'press', 'skid'])
+        expect(game.hud.how).toBe(FALL.wash)
+      } else {
+        expect(moves).toEqual(['nollie', 'press', 'skid', 'save'])
+        expect(game.hud.how).toBe(0)
+      }
+      expect(tape.moves).toBeNull()
+    }
 })
