@@ -95,6 +95,10 @@ priv fn chatter(r: Rider) -> f32 {
 
 priv fn Game.stopped(g: Game, r: Rider) -> bool { if g.contact { r.stopping } else { g.hill() } }
 
+priv fn Game.pivot_load(g: Game, r: Rider) -> f32 {
+    if !g.contact && g.hill() { 0.0 } else { r.one_end() }
+}
+
 pub fn Game.stance(g: Game) -> Stance {
     let r = g.r
     let y = g.body
@@ -120,9 +124,12 @@ pub fn Game.stance(g: Game) -> Stance {
     }
     let nose = rotate(along,r.up,yaw)
     // In a skid the edge follows the board, not the direction of travel.
-    // Fade down to a flat base when the board is broadside.
+    // A butter needs a flat base broadside. A stop still needs the edge.
     let axis = if loaded { nose } else { along }
-    if loaded { over *= along.dot(nose) }
+    if loaded {
+        let front = along.dot(nose)
+        over *= if r.stopping { sign(front) } else { front }
+    }
     let up = rotate(r.up, axis, over)
     nose = nose.madd(up, -nose.dot(up)).norm()
     let toe = nose.cross(up)
@@ -131,10 +138,11 @@ pub fn Game.stance(g: Game) -> Stance {
     let flat = axis.cross(r.up).mul(low)
     let o = r.p.madd(flat.sub(rotate(flat, axis, over)), EDGE * r.groom).madd(up, BOARD_UP + 0.014 * abs(shake) + buzz(r, y))
     if g.stopped(r) && r.press > 0.0 && r.air == 0.0 {
-        // The spring includes compression below the base. Show the top
-        // of a stopped board on hard snow, with 2 mm of edge still in it.
+        // As the edge bites into the ledge, leave the top of the
+        // board just proud of the snow between the bindings.
         let rest = r.press * ramp(2.0,0.15,r.v.len()) * ramp(0.78,0.95,r.groom)
-        o = o.madd(r.up,rest * clamp(r.sink*r.up.y-0.0065,-0.012,0.055))
+        let ledge = if loaded { max(0.0,EDGE * abs(sin(over))*r.groom - 0.003) } else { 0.0 }
+        o = o.madd(r.up,rest * (clamp(r.sink*r.up.y-0.0065,-0.012,0.055)-ledge))
     }
     // In deep snow the nose rides high.
     let float = 0.095 * (1.0 - r.groom) * y.down * (1.0 - r.press)
@@ -150,6 +158,7 @@ pub fn Game.stance(g: Game) -> Stance {
         nose = rotate(nose,toe,trim)
         up = rotate(up,toe,trim)
     }
+    let press = g.pivot_load(r)
     let a = r.flip - r.rolls
     if a != 0.0 {
         // Flips turn about the hips. Start from where the board is now, so a tiny angle is a tiny change.
@@ -157,15 +166,15 @@ pub fn Game.stance(g: Game) -> Stance {
         nose = rotate(nose, toe, a)
         up = rotate(up, toe, a)
         o = hips.madd(up, -0.70)
-    } else if (r.press > 0.01 || (loaded && r.press > 0.0)) && !g.stopped(r) {
+    } else if press > 0.01 || (loaded && press > 0.0) {
         // Bend the loaded end back into the plane of the snow.
         // The middle and end bones blend between 22 and 74 cm.
         // The low point falls 12 cm beyond the binding in a full press.
         let foot = r.loaded_end() * (if loaded { STANCE + 0.12 } else { 0.28 }) - r.setup.setback
         let pivot = o.madd(nose, foot)
         let base: f32 = if loaded { BOARD_UP } else { 0.02 }
-        pivot = pivot.madd(r.up, -r.press * (pivot.sub(r.p).dot(r.up) - EDGE * sin(abs(over)) - base))
-        let angle = -r.loaded_end() * r.bend() * r.press
+        pivot = pivot.madd(r.up, -press * (pivot.sub(r.p).dot(r.up) - EDGE * sin(abs(over)) - base))
+        let angle = -r.loaded_end() * r.bend() * press
         nose = rotate(nose, toe, angle)
         up = rotate(up, toe, angle)
         o = pivot.madd(nose, -foot)
@@ -292,17 +301,25 @@ priv fn Game.posture(g: Game, picture: bool) -> Pose {
     // A turn is in radians. A blend past one would throw the hips beyond the nose as a flip comes round.
     let follow = sat(max(1.0, abs(r.flip - r.rolls) * 4.0) * loft)
     let line = rotate(r.up, b.path, r.lean * 1.03).mix(m.y, follow).norm()
-    if g.contact && !r.stopping && r.rolls == 0.0 && r.press > 0.0 {
+    let press = g.pivot_load(r)
+    if g.contact && r.rolls == 0.0 && press > 0.0 {
         // Let the deck turn under the legs. A fifth of the tilt at the
         // trunk balances the mass of the leg coming off the snow.
-        let balance = rotate(m.y,m.z,0.8*r.loaded_end()*first*r.bend()*r.press)
-        line = line.mix(balance,ramp(0.0,0.5,r.press)).norm()
+        let balance = rotate(m.y,m.z,0.8*r.loaded_end()*first*r.bend()*press)
+        line = line.mix(balance,ramp(0.0,0.5,press)).norm()
     } else if r.rolls != 0.0 || r.press > 0.01 { line = m.y }
     let tall = mix(0.900, 0.400, low) + 0.012 * shake - 0.072 * grab
     // Sitting back loads the heel edge, and driving the hips and knees over the toes loads the other one.
     let across = -0.030 - 0.115 * low * (1.0 - 0.6 * loft) + 0.120 * toe * deep - 0.085 * heel * deep - (if heel_grab { 0.066 } else { 0.0 }) * grab
+    let stop = if g.contact && r.stopping {
+        ramp(0.055,0.46,abs(g.dyn.roll)) * r.press * y.down
+    } else { 0.0 }
+    let flat = m.x.cross(r.up)
+    let heels = stop * ramp(0.04,0.38, -flat.dot(m.y))
+    // The thighs fold into a heel stop. On toes the shins go
+    // further uphill while the shoulders stay over the board.
+    across += 0.055 * heels
     // Weight moves toward the nose to start a turn and settles back as it ends. Powder is ridden off the back foot.
-    let press = if g.stopped(r) { 0.0 } else { r.press }
     let fore = lead * (0.045 * ramp(0.7, 0.2, deep) * sat(abs(y.lead) * 1.5) * y.down - 0.075 * soft + 0.02) + r.loaded_end() * first * 0.20 * press + r.setup.mid()
     if g.contact && r.tumble <= 0.0 {
         // Keep the seat between the bindings as the board passes
@@ -318,6 +335,7 @@ priv fn Game.posture(g: Game, picture: bool) -> Pose {
     let hips = b.o.madd(legs, rise).madd(m.z, across - 0.061 * cross - 0.064 * change * toe * firm).madd(m.x, fore)
     let spine = line.madd(m.z, 0.06 + 0.42 * low * (1.0 - 0.7 * loft) - 0.34 * toe * deep + 0.18 * heel * deep)
         .madd(r.up, 0.42 * deep * y.down * (1.0 - 0.6 * toe)).madd(b.path, 0.27 * cross)
+    if stop > 0.0 { spine = spine.mix(r.up.madd(flat,0.19),stop) }
     // Upside down the back is round over the knees for a front flip, and long at the start of a back one.
     spine = spine.madd(m.z, 0.5 * front_flip - 0.30 * back_flip * ramp(0.45, 0.10, turned) + 0.30 * back_flip * ramp(0.2, 0.45, turned))
     // In duck stance the hips and shoulders stay near the line of the board, a little open to the nose.
@@ -442,6 +460,10 @@ priv fn Game.posture(g: Game, picture: bool) -> Pose {
     let turn = 0.86 * drive + 0.50 * open - 0.16 * r.lean - (0.44 - 0.10 * change) * (if suspended { 0.0 } else { y.lead }) + 0.85 * y.wind + 0.35 * r.loose * r.skid_on + calm
         + 0.05 * shake
     if grab > 0.0 { turn = mix(turn, reach * (if heel_grab { 0.32 } else { -0.66 }), grab) }
+    if stop > 0.0 {
+        chest_up = chest_up.mix(r.up.madd(flat,0.26),stop)
+        turn = mix(turn,lead * (0.32 - 0.25 * heels),stop)
+    }
     let chest = twist(frame_y(chest_up, m.z), turn * (1.0 - unwind) + counter)
     if hook > 0.0 {
         let over = if heel_grab { v3(1.25*reach,1.0,-0.16) } else { v3(0.47*reach,1.0,1.01) }
@@ -477,6 +499,13 @@ priv fn Game.posture(g: Game, picture: bool) -> Pose {
     let see = chest.of(gaze.norm())
     let yaw = clamp(std.f32.atan2(see.x, see.z), -1.30, 1.30)
     let pitch = clamp(std.f32.asin(clamp(see.y, -1.0, 1.0)), -0.75, 0.85)
+    if g.contact && r.stopping {
+        // Follow the leading shoulder round onto the toes. Looking
+        // down the fall line here would pin the neck at its limit.
+        let scan = ramp(0.0,0.98,-flat.dot(b.path)) * ramp(0.01,0.08,r.press) * ramp(0.08,0.90,y.scan) * y.down
+        yaw = mix(yaw,lead*(0.66 + 0.18*ramp(0.0,5.0,r.v.len())),scan)
+        pitch = mix(pitch,-0.05,scan)
+    }
     let eyes = chest.z.mul(cos(yaw)).madd(chest.x, sin(yaw)).mul(cos(pitch)).madd(chest.y, sin(pitch))
     let head = frame_z(eyes, chest.y.mul(mix(0.55, 1.6, flips)).madd(UP, 0.75))
 
@@ -932,7 +961,10 @@ priv fn Limbs.swing(mut arms: Limbs, p: Pose, r: Rider, pull: V3, snap: bool, dt
         }
         // Arms are heavy. They lag behind a hard push and swing through after it.
         let k: f32 = if r.air > 0.0 { 150.0 } else { 190.0 }
-        let a = to.sub(arms.hand[i]).mul(k).madd(arms.hand_v[i], -19.0).madd(pull, -0.30)
+        // Brace the arms as the edge bites. Critical damping at
+        // full load keeps a turning press from swinging past the stop.
+        let damping = if r.stopping { mix(19.0, 27.57, r.press) } else { 19.0 }
+        let a = to.sub(arms.hand[i]).mul(k).madd(arms.hand_v[i], -damping).madd(pull, -0.30)
         arms.hand_v[i] = arms.hand_v[i].madd(a, dt)
         arms.hand[i] = arms.hand[i].madd(arms.hand_v[i], dt)
     }
@@ -952,6 +984,8 @@ pub fn Game.settle(mut g: Game, dt: f32) {
     // Eyes first, then shoulders, then hips. Each lead fades as the lean catches up with the thumb.
     let reach = clamp(r.lean / 0.95, -1.0, 1.0)
     y.look += (want - y.look) * ease(11.0, dt)
+    let scan = if r.stopping { 1.0 - r.lowering } else { 0.0 }
+    y.scan += (scan - y.scan) * ease(3.0, dt)
     y.lead_v += ((0.45 * reach + (want - reach) * 0.85 - y.lead) * 150.0 - y.lead_v * 19.0) * dt
     y.lead += y.lead_v * dt
     y.hips_v += ((0.40 * reach + (want - reach) * 0.45 - y.hips) * 80.0 - y.hips_v * 14.0) * dt
@@ -1243,7 +1277,7 @@ pub fn Game.pose_rider(g: Game, p: Pose, mut out: [f32], o: u64, org: V3) {
     let left = STANCE + r.setup.mid()
     let right = -STANCE + r.setup.mid()
     // A brake lays the whole edge down. A press bends only the loaded end.
-    let press = if g.stopped(r) { 0.0 } else { r.press }
+    let press = g.pivot_load(r)
     let up_front = load + (if front > 0.0 { float } else { 0.0 }) + (if r.nose_load != r.setup.right { r.bend() } else { -0.05 }) * press
     let up_back = load + (if front < 0.0 { float } else { 0.0 }) + (if r.nose_load != r.setup.right { -0.05 } else { r.bend() }) * press
     if g.contact && r.grind > 0.0 {

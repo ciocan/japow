@@ -98,10 +98,10 @@ pub fn Rider.cut(r: Rider, n: V3, roll: f32, support: f32, balance: f32, pressin
     let lead: f32 = if nose.dot(along) < 0.0 { -1.0 } else { 1.0 }
     let path = nose.mul(lead)
     let across = path.cross(n)
-    let angle = roll * abs(path.dot(along))
+    let angle = if r.stopping { roll } else { roll * abs(path.dot(along)) }
     let off = mark_out(angle,r.groom)
     let at = r.p.madd(across, if roll > 0.0 { off } else { -off })
-    let press = if pressing { r.press } else { 0.0 }
+    let press = if pressing { r.one_end() } else { 0.0 }
     if press > 0.0 {
         at = at.madd(nose,(r.loaded_end()*STANCE-r.setup.setback)*press)
     }
@@ -156,6 +156,42 @@ priv fn Game.split_snow(mut g: Game, dt: f32, run: f32) {
     }
 }
 
+// A stop scrapes almost the full length of the edge. Lift short
+// sheets and chips from the loaded side in the direction of slip.
+// Share the distance counter with the wake in soft snow. The slot
+// gives the variation without drawing from the ride's random stream.
+priv fn Game.scrape(mut g: Game, dt: f32, run: f32) {
+    let c = g.cut
+    let slip = -sign(c.roll)*c.slip
+    let drive = ramp(0.7,7.0,slip) * ramp(0.08,0.42,abs(c.roll)) * min(1.0,c.weight)
+    if drive == 0.0 { return }
+    let out = c.across.mul(sign(c.slip))
+    let soft = 1.0 - g.r.groom
+    let rate = min(115.0, slip * (3.4 + 2.4*drive))
+    g.plough += dt*rate
+    while g.plough >= 1.0 {
+        g.plough -= 1.0
+        let k = (g.nputs % 16777216).to_i32()
+        let a = at(k,0,71)
+        let b = at(k,0,72)
+        let h = at(k,0,73)
+        let lag = g.plough / rate
+        let p = c.at.madd(c.path, (a-0.5)*1.32 - run*lag).madd(out,0.025-slip*lag)
+        p.y = g.ground.height(g.seed,p.x,p.z) + 0.027
+        let throw = min(13.0,slip) * (0.32 + 0.41*b)
+        let v = c.path.mul(0.64*run).madd(out,throw)
+            .madd(c.up,(0.65+0.14*throw)*(0.75+0.66*h+0.40*soft))
+        g.add_puff(Puff { p, v, age: 0.0, life: 0.20+0.16*b+0.09*soft,
+            size: 0.052 + 0.038*drive, grow: 0.56+0.39*soft, seed: at(k,0,74), kind: 3.0, density: drive })
+        for j in 0i32..2 {
+            let grain = at(k,j,75)
+            let lift = v.madd(out,throw*(0.62*grain-0.21)).madd(c.up,1.36*at(k,j,76))
+            g.add_puff(Puff { p, v: lift, age: 0.0, life: 0.31+0.22*a, size: 0.008+0.012*grain,
+                grow: -0.01, seed: at(k,j,77), kind: 1.0, density: drive })
+        }
+    }
+}
+
 /// Snow thrown by the board this step. Three things leave an edge that is cutting: a fan of snow that stands off the
 /// board and rides along with it, grains that fly out of the fan, and smoke that hangs where the board has been.
 pub fn Game.throw_snow(mut g: Game, dt: f32) {
@@ -187,7 +223,10 @@ pub fn Game.throw_snow(mut g: Game, dt: f32) {
     let run = max(r.v.dot(f),0.0)
     let base = cut.at.madd(UP, r.sink*0.85 + 0.012).madd(f,cut.centre)
 
-    if g.others.busy == 0 && r.sink > 0.18 { g.split_snow(dt,run) }
+    if g.others.busy == 0 {
+        if r.stopping { g.scrape(dt, run) }
+        else if r.sink > 0.18 { g.split_snow(dt,run) }
+    }
 
     // The fan. Most of it comes off behind the front foot, where the board is deepest.
     g.fan += dt * flow * (bite * mix(70.0, 88.0, soft) + 7.0 * soft) * burst

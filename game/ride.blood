@@ -73,6 +73,7 @@ pub fn Game.ride(mut g: Game, mut px: [f32], dt: f32) {
             if !r.stopping {
                 r.pressed = 0.0
                 r.twirl = 0.0
+                r.lowering = r.press
                 r.butter = 0.0
                 r.press_v = 0.0
                 g.dyn.damper += g.dyn.coiled
@@ -80,7 +81,15 @@ pub fn Game.ride(mut g: Game, mut px: [f32], dt: f32) {
                 g.dyn.spring_end = 0.0
             }
             r.stopping = true
-        } else if r.press < 0.01 { r.stopping = false }
+        } else if r.stopping && r.press < 0.01 {
+            r.stopping = false
+            r.press_v = 0.0
+        }
+        if r.stopping && r.lowering > 0.0 {
+            let (left,rate) = follow_angle(r.lowering,r.press_v,0.0,23.0,dt)
+            r.lowering = if left < 0.001 { 0.0 } else { left }
+            r.press_v = rate
+        }
         let on = g.contact_step(mut r, spot, dt, mut px)
         if r.tumble > 0.0 { r.p = r.p.madd(r.v,dt) }
         g.finish_step(mut r, spot, climb, on, r.groom * g.piste, dt, mut px)
@@ -233,7 +242,20 @@ pub fn Game.ground_body(mut g: Game, mut r: Rider, want: f32, edge: f32, vf: f32
         r.pressed += dt
         if brake {
             // A quarter turn, whichever way the thumb leans.
-            if r.pressed <= dt * 1.5 { r.spin_to = floor(r.spin / PI + 0.5) * PI + (if want < 0.0 { -1.45 } else { 1.45 }) }
+            if r.pressed <= dt * 1.5 {
+                let base = floor(r.spin / PI + 0.5) * PI
+                let turn = r.spin-base
+                let direction = sign(want)
+                if g.contact && abs(turn) > 0.82 {
+                    // When a butter is already broadside the nearest edge
+                    // takes the load. Check the rotation before it crosses
+                    // the fall line and changes the leading foot.
+                    direction = sign(turn)
+                    let room = max(0.0,1.45-abs(turn))
+                    if r.spin_v*turn > 0.0 { r.spin_v = direction * min(abs(r.spin_v),10.0*room) }
+                }
+                r.spin_to = base + 1.45*direction
+            }
             r.spin_v += ((r.spin_to - r.spin) * 90.0 - r.spin_v * 17.0) * dt
             r.spin += r.spin_v * dt
         } else {
@@ -306,6 +328,10 @@ priv fn Game.finish_step(mut g: Game, mut r: Rider, spot: Spot, climb: f32, touc
     let fold = if r.tumble > 0.0 { 0.85 } else if r.air > 0.0 { mix(0.32 + 0.52 * r.grab, 0.04, ramp(0.42, 0.14, r.eta) * sat(r.air * 4.0)) }
         else { mix(0.30 + 0.34 * min(abs(r.lean), 1.0) + clamp((r.push - G) * mix(0.040, 0.016, firm), -0.22, mix(1.5, 0.55, firm)), 0.45, max(r.laid, 0.6 * firm))
             - 0.36 * firm * ramp(0.7, 0.1, abs(r.lean)) + 0.22 * r.press }     // stand tall between edges
+    if g.contact && r.stopping && r.air == 0.0 && r.tumble <= 0.0 {
+        let bite = ramp(0.04,0.43,abs(g.dyn.roll)) * r.press
+        fold = mix(fold,0.52,bite)
+    }
     // The legs carry the body: a landing drops it on to them in a tenth of a second, and they take most of a
     // second to stand it up again. Laid over on the piste they work faster. In the air they reach for the snow
     // just before it comes.
@@ -474,7 +500,7 @@ priv fn Game.carve(mut g: Game, n: V3, mut px: [f32]) {
     let down = r.air == 0.0 && r.grind == 0.0 && r.tumble <= 0.0
     // The original ride stores the vertical component of the reaction.
     let support = if !down { 0.0 } else if g.contact { g.dyn.normal } else { r.push/n.y }
-    let cut = r.cut(n, edge, support, g.pressure.centre, g.contact && !r.stopping)
+    let cut = r.cut(n, edge, support, g.pressure.centre, g.contact)
     g.cut = cut
     if cut.weight > 0.0 {
         let d = cut.at.sub(g.old)

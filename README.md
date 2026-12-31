@@ -40,6 +40,8 @@ Hold the phone in both hands. The left thumb has the snow and the right thumb ha
 
 The controls are the same in every mode. Let the board come flat after a carve or a stop. A jump or flick during the turn is lost. Tap again to jump. Start a spin or flip before takeoff and leave time to finish it. Flips need a kicker or a drop.
 
+To stop, hold B or pull farther down on the left. Steer as you start to choose which way to turn across the hill. Stay on the brake to hold the edge. Let go to ride on with the same foot forward.
+
 At the title, press Enter to drop in. P opens Practice, A opens About, T opens the top 10, D starts the daily mountain and R opens Real resorts. On the leaderboard, press 1 for Today or 2 for All-time. In Real resorts, press 1 for Rusutsu or 2 for Grand Hirafu. Esc goes back. At a resort, press N to enter your name. Shortcuts wait while you type or choose an option. In Practice, O selects where to start, E opens board setup and U saves it. Pause with P or Esc. R starts Practice over from pause. After a run, S shares it and D switches between the daily mountain and a new one.
 
 Use Tab and Shift+Tab to reach every button, link and option. Enter follows a link or presses a button. Space presses a button too. Use the arrows to change a selection, including the two lists on the leaderboard. Esc closes a dialog and returns to the button that opened it.
@@ -185,6 +187,8 @@ Tests that need long rides use `PRACTICE` mode, where fences do not stop the rid
 - Run `bun tools/browser/gaps.ts` after `waves.ts`. Check the view of both lines at 42 m, the way past posts and trunks, and the camera through falls. `node tools/browser/smoke.mjs approach` checks the same recordings with snow, birds, trees and gates in the picture. It follows one bird across the line frame by frame.
 - After `joints.ts`, run `node tools/browser/smoke.mjs clear` to check the score, speed, trick, captions and edge warning against the rider. It saves 230 views with touch or keyboard controls, including two with room for a phone's camera.
 - `tests/rail.test.ts` checks contact with the steel, slide distance, turning both ways, jumping off and landing. `tests/deck.ts` measures the underside of the actual board. `node tools/browser/smoke.mjs steel` checks both the pipe and the box on a bend, then a slide, a brush and a fall from the top of the full practice mountain. `node tools/browser/smoke.mjs rails` checks the same line from the title. Ride straight, drag across, jump off and hold through a fall.
+- `tests/stops.test.ts` checks the edge under both feet. `tests/stop-entry.test.ts` follows a press and a butter into a stop. `tests/stop-controls.test.ts` compares a key with a long pull and replays the score.
+- `bun tools/browser/stopping.ts` measures 92 stops on hard snow, in powder and on both mountains. `node tools/browser/smoke.mjs stops` checks both edges with the game camera and from the side.
 - `tests/hill-force.test.ts` stops on surveyed slopes on both mountains, stays still for ten seconds and rides away. `node tools/browser/smoke.mjs brake` checks both the ordinary brake and the practice solver in twelve views.
 - `tests/physics.test.ts` measures how the rider moves and works back to the forces: turning against lean, gravity, flight path, energy, landings, spins, flips and leg travel.
 - `tests/gates.test.ts` plays 40 whole runs with each of seven kinds of player. It fails if a rider who holds the line cannot pass 50 gates in half of them, which would make the course unfair, or if a beginner gets past 10.

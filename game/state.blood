@@ -112,7 +112,8 @@ pub struct Rider {
     groom: f32      // how pressed the snow underfoot is, smoothed
     laid: f32       // 0..1, body laid out along the snow in a carve
     stopping: bool  // turn the board across the slope with both boots down
-    press: f32      // 0..1, weight over one binding
+    press: f32      // 0..1, weight over one binding or the stopping edge
+    lowering: f32   // how much of a press is left as both ends come down to brake
     press_v: f32    // rate of lifting the free end
     nose_load: bool // the nose stays the nose when riding switch
     pressed: f32    // seconds in this press
@@ -228,6 +229,7 @@ pub fn Limbs.fresh() -> Limbs {
 @repr(C)
 pub struct Body {
     ready: u32      // 0 until the springs have somewhere to start from
+    scan: f32       // how far the gaze has followed the turn onto the toes
     look: f32       // where the eyes are turned, -1..1
     lead: f32       // how far the shoulders have gone into the next turn
     lead_v: f32
@@ -260,7 +262,7 @@ pub struct Body {
 pub fn Body.fresh(r: Rider) -> Body {
     let o = V3.default()
     Body {
-        ready: 0, look: 0.0, lead: 0.0, lead_v: 0.0, hips: 0.0, hips_v: 0.0, down: 1.0, fold: r.squat, fold_v: 0.0,
+        ready: 0, scan: 0.0, look: 0.0, lead: 0.0, lead_v: 0.0, hips: 0.0, hips_v: 0.0, down: 1.0, fold: r.squat, fold_v: 0.0,
         arc: 0.0, link: 0.0, wind: 0.0, clasp: 0.0, poke: 0.0, roll: 0.0, kick: 0.0, jolt: 0.0, jolt_v: 0.0, v: r.v, pull: o,
         limbs: Limbs.fresh(), hem: UP.mul(-1.0), hem_v: o, limp: 0.0, doll: [o; 15], was: [o; 15],
         clear: Clearance.none(),
