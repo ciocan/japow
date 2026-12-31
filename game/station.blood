@@ -74,6 +74,40 @@ pub fn Platform.enter(p: Platform, r: Rider, gauge: f32, steer: f32, start: bool
     abs(a - abs(gauge) * 0.5 - 1.72) < 1.05 && b > p.rear - 3.0 && b <= p.rear && facing.dot(p.on) > 0.54
 }
 
+// The hut can leave a gap narrower than the board. A push away
+// from one wall could put a map start beyond the other. The
+// nearest open point is on a face or where two faces meet.
+priv fn Platform.around(p: Platform, pos: V3) -> V3 {
+    if p.hut == 0.0 || p.hall > 0 || !p.near(pos) { return pos }
+    let across = p.across()
+    let a = pos.sub(p.at).dot(across)
+    let b = pos.sub(p.at).dot(p.on)
+    let room = TIP + 0.003
+    let left = p.left - room
+    let right = p.right + room
+    let rear = p.rear - room
+    let front = p.front + room
+    let lo = p.hut - p.half - room
+    let hi = p.hut + p.half + room
+    let back = p.along - p.length - room
+    let face = p.along + p.length + room
+    if (a <= left || a >= right || b <= rear || b >= front) &&
+       (a <= lo || a >= hi || b <= back || b >= face) { return pos }
+    let best = pos
+    let distance: f32 = 1.0e8
+    for u in [a, left, right, lo, hi] {
+        for v in [b, rear, front, back, face] {
+            if u > left && u < right && v > rear && v < front { continue }
+            if u > lo && u < hi && v > back && v < face { continue }
+            let d = (u - a) * (u - a) + (v - b) * (v - b)
+            if d >= distance { continue }
+            distance = d
+            best = pos.madd(across, u - a).madd(p.on, v - b)
+        }
+    }
+    best
+}
+
 // A point picked on the uphill rope starts at the marked queue.
 // A tap on the return line or in the machinery starts on open snow.
 pub fn Game.start_by_lift(mut g: Game) {
@@ -97,6 +131,10 @@ pub fn Game.start_by_lift(mut g: Game) {
         return
     }
     let r = g.r
+    for k in 0..g.lift.count {
+        r.p = g.lift.all[k].base.around(r.p)
+        r.p = g.lift.all[k].summit.around(r.p)
+    }
     g.stop_at_stations(mut r, 0.0)
     // Closely spaced pairs can share a fence. If the nearest
     // side is in the next queue, put a map start behind the wheels.
@@ -290,7 +328,7 @@ pub fn Game.stop_at_stations(mut g: Game, mut r: Rider, dt: f32) {
             g.outside(mut r, p, a, b, p.left, p.right, p.rear, p.front, dt)
             if p.hut != 0.0 {
                 let to = r.p.sub(p.at)
-                g.outside(mut r, p, to.dot(p.across()) - p.hut, to.dot(p.on) - p.along, -1.75, 1.75, -2.2, 2.2, dt)
+                g.outside(mut r, p, to.dot(p.across()) - p.hut, to.dot(p.on) - p.along, -p.half, p.half, -p.length, p.length, dt)
             }
         }
     }

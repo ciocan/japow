@@ -59,11 +59,14 @@ pub fn Game.by_walls(g: Game, mut c: Camera, dt: f32, aspect: f32, cut: bool) {
     let back = v3(c.p.x - at.x, 0.0, c.p.z - at.z)
     let far = max(0.1, back.len())
     let s = Sight { at, ray: back.mul(1.0 / far), reach: far, limit: far }
-    if g.lift.free() {
-        for k in 0..g.lift.count {
-            s.station(g.lift.all[k].base)
-            s.station(g.lift.all[k].summit)
-        }
+    // A passenger can enter a hall. The staff huts are solid
+    // even on the way through the neighbouring queue.
+    let free = g.lift.free()
+    for k in 0..g.lift.count {
+        if free || g.lift.all[k].base.hut != 0.0 { s.station(g.lift.all[k].base) }
+        if free || g.lift.all[k].summit.hut != 0.0 { s.station(g.lift.all[k].summit) }
+    }
+    if free {
         let west = min(at.x, c.p.x) - 2.1
         let east = max(at.x, c.p.x) + 2.1
         let north = min(at.z, c.p.z) - 2.1

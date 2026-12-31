@@ -63,7 +63,8 @@ async (page) => {
         // behind a return wheel. Use the actual camera in all three.
         window.facingOut = (kind) => {
           const house = kind === 'street',
-            hut = kind === 'hut',
+            queue = kind === 'queue',
+            hut = queue || kind === 'hut',
             rusu = name === 'rusutsu'
           let x, z, dir, away
           if (house) {
@@ -75,7 +76,7 @@ async (page) => {
             z = (p[1] + p[3]) * 0.5
             away = 0.7
           } else {
-            const l = g.map.lifts[hut ? (rusu ? 3 : 0) : rusu ? 0 : 2]
+            const l = g.map.lifts[queue ? 8 : hut ? (rusu ? 3 : 0) : rusu ? 0 : 2]
             const k = hut || rusu ? 0 : 1,
               { line } = l,
               m = l.sheds[k]
@@ -83,8 +84,9 @@ async (page) => {
             const [u, v] = platform(l, k).hut
             const t = k ? line.length - 3 : 0
             const along = hut ? v : m.long * 0.3,
-              side = hut ? u + 1.75 : m.wide / 2
-            dir = a + Math.PI * 0.5
+              sign = queue ? -1 : 1,
+              side = hut ? u + sign * 1.75 : m.wide / 2
+            dir = a + sign * Math.PI * 0.5
             x = (hut ? line[t] : m.x) + side * Math.cos(a) + along * Math.sin(a)
             z = (hut ? line[t + 2] : m.z) + side * Math.sin(a) - along * Math.cos(a)
             away = hut ? 1.6 : 2
@@ -94,12 +96,15 @@ async (page) => {
           g.startHill(x + dx * away, z + dz * away, dir)
           g.setLifts(0, true)
           r.hill.scenery.reset()
-          for (let j = 0; j < 2; j++) {
+          // Turn into the next queue and wait for the back foot
+          // to come loose. The camera is still next to this hut.
+          for (let j = 0; j < (queue ? 151 : 2); j++) {
             const trees = r.hill.scenery.nearby(g.boardX, g.boardZ)
             if (trees) g.plantHill(trees)
             g.fillHill()
-            g.frame(1 / 60, 0, 0, 0, r.aspect, r.quality.far, r.quality.detail)
+            g.frame(1 / 60, queue && j >= 58 && j < 125 ? -0.66 : 0, 0, 0, r.aspect, r.quality.far, r.quality.detail)
           }
+          if (queue && !g.onFoot) throw Error('Missed the queue')
           r.freshTrail = r.freshEye = true
           r.draw(g, 0)
           const png = canvas.toDataURL(),
@@ -113,7 +118,9 @@ async (page) => {
           return { room, seen, full, png }
         }
       }, name)
-      for (const kind of ['street', 'hall', 'hut']) {
+      const views = ['street', 'hall', 'hut']
+      if (name === 'rusutsu') views.push('queue')
+      for (const kind of views) {
         const { room, seen, full, png } = await page.evaluate((k) => window.facingOut(k), kind)
         const id = 'lens-' + name + '-' + kind + '-' + w + 'x' + h
         if (
