@@ -1,0 +1,43 @@
+namespace japow
+
+// A knot turns the summer growth around the cut end of a branch.
+// One square covers four boards and just over three metres of grain.
+priv fn branch(x: f32, y: f32) -> (f32,f32) {
+    let a = x*9.5
+    let b = y*6.6
+    let d = a*a + b*b
+    (ramp(0.033,0.004,d), b*ramp(1.0,0.0,d))
+}
+
+priv fn timber(mut px: [u8]) {
+    for j in 0..SIDE {
+        for i in 0..SIDE {
+            let x = i.to_f32()/SIDE.to_f32()
+            let y = j.to_f32()/SIDE.to_f32()
+            let tide = tile_noise(x*3.0,y*6.0,3,200,6)
+            let (a,u) = branch(x-0.21,y-0.36)
+            let (b,v) = branch(x-0.75,y-0.78)
+            let sweep = tide*1.96-(u+v)*3.29
+            let broad = tile_noise(x*2.0+0.14,y*7.0+sweep*0.36,2,201,7)
+            let fine = tile_noise(x*16.0,y*121.0+sweep*3.4,16,202,121)
+            let ring = y*45.0+sweep+broad*2.18+fine*0.18
+            // A narrow band of darker grain at the end of each year.
+            let late = ramp(0.225,0.04,abs(ring-floor(ring)-0.58))
+            let o = (j*SIDE+i)*4
+            px[o] = byte(0.445+0.29*broad+0.12*fine-0.19*late-0.37*(a+b))
+            px[o+1] = byte(0.74*fine+0.26*tide)
+        }
+    }
+    // A dark ring stands a little proud of the softer wood.
+    for y in 0..SIDE {
+        for x in 0..SIDE {
+            let left = px[(y*SIDE+(x+SIDE-1)%SIDE)*4].to_f32()
+            let right = px[(y*SIDE+(x+1)%SIDE)*4].to_f32()
+            let up = px[(((y+1)%SIDE)*SIDE+x)*4].to_f32()
+            let down = px[(((y+SIDE-1)%SIDE)*SIDE+x)*4].to_f32()
+            let k = (y*SIDE+x)*4
+            px[k+2] = byte(0.5+(right-left)/640.0)
+            px[k+3] = byte(0.5+(up-down)/180.0)
+        }
+    }
+}

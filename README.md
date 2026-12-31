@@ -160,6 +160,7 @@ Save an old build with `git show 6ca4f45:src/engine/japow.wasm > /tmp/original.w
 Tests that need long rides use `PRACTICE` mode, where fences do not stop the rider and falls get back up. The game itself never does.
 
 - `blood test` covers the terrain, course, tracks, models and sounds. Run it in `resort/` for the trees, ground and camera of a real mountain. `bun run wasm` runs both and gives the native terrain test 16 MiB of stack where the default is smaller.
+- `tests/timber.test.ts` follows the grain along and across a board. It checks the slope on both sides of each join.
 - `tests/crust.test.ts` measures the step in height at each join in the snow. It compares the ripples along the wind and across it.
 - `tests/textures.test.ts` rebuilds both snow textures from the uploads during a ride, including turns, jumps and new starts.
 - `tests/mesh.test.ts` checks the three densities of the strips and the edges of the patch under the board.

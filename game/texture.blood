@@ -1,6 +1,6 @@
 namespace japow
 
-// The snow, the clouds and the distant peak, painted once at start-up.
+// The snow, the clouds, the distant peak and the timber, painted once at start-up.
 
 const SIDE: u64 = 256
 
@@ -55,11 +55,13 @@ test "the wind crust meets itself along the whole edge" {
 
 /// Kind 0, snow: normal x, normal z, height, glint. Kind 1, vapour: cloud, wisp, billow, white noise.
 /// Kind 2, the mountain on the horizon, is 512 x 128.
+/// Kind 3, cedar, holds the rings, fibres and two slopes.
 @export("jp_texture")
 pub fn texture(kind: u32, mut px: [u8]) {
     if px.len() < 262144 { return }
     if kind == 0 { snow_tile(mut px); return }
     if kind == 2 { peak(mut px); return }
+    if kind == 3 { timber(mut px); return }
     let one = 1.0 / SIDE.to_f32()
     for y in 0..SIDE {
         for x in 0..SIDE {

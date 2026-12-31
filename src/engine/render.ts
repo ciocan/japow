@@ -226,6 +226,7 @@ export class Renderer {
       uAcross: 10,
       uScene: 11,
       uPeak: 12,
+      uCedar: 15,
     }
     for (const [name, p] of linked) {
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
@@ -259,8 +260,8 @@ export class Renderer {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap)
       return t
     }
-    for (const kind of [0, 1]) {
-      make(kind, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR, gl.REPEAT)
+    for (const kind of [0, 1, 3]) {
+      make(kind === 3 ? 15 : kind, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR, gl.REPEAT)
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, game.texture(kind))
       gl.generateMipmap(gl.TEXTURE_2D)
       if (aniso && kind === 0) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4)

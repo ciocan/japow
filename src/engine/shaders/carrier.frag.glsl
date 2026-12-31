@@ -78,6 +78,12 @@ void main() {
       n=normalize(n+vec3(grain.x,0.0,grain.y)*0.45*near);
     }
     shine = 0.06;
+  } else if (mat == 25.0 || mat == 28.0) {
+    // Cut posts and rails along the grain.
+    float across = dot(vQ.xz,n.zx*vec2(-1,1));
+    if (mat == 28.0) cedar(col, n, vQ.y, across*4.8, 0.0, true);
+    else cedar(col, n, across, vQ.y*4.8, 0.0, false);
+    shine = 0.033;
   } else if (mat == 27.0) {
     // Stretch marks in the vinyl between the straps of a pad.
     float close = 1.0-smoothstep(7.0,22.0,length(ap));
@@ -112,7 +118,8 @@ void main() {
     float fade=face*(1.0-smoothstep(0.14,0.78,w));
     float grit=texture(uVapour,vec2(along,vQ.y)*(wood?vec2(0.24,2.1):vec2(0.66,0.16))).b;
     col *= (1.0-0.46*fade*ridge)*(0.91+0.18*grit);
-    if(!wood)n=normalize(n+vec3(-n.z,0,n.x)*(0.106*sin(6.283185*t))*fade);
+    if (wood) cedar(col, n, along, t+0.5, floor(t+0.5), false);
+    else n=normalize(n+vec3(-n.z,0,n.x)*(0.106*sin(6.283185*t))*fade);
     shine=wood?0.034:0.138;
   } else if (mat == 32.0) {
     spec=col*0.80;
@@ -195,7 +202,7 @@ void main() {
       fill *= pastLap(vP,n);
     }
   }
-  if (vOccupied < -0.5 && abs(n.y) < 0.65 && (mat == 0.0 || mat == 31.0 || mat == 33.0)) {
+  if (vOccupied < -0.5 && abs(n.y) < 0.65 && (mat == 0.0 || mat == 25.0 || mat == 28.0 || mat == 31.0 || mat == 33.0)) {
     vec2 foot = atWall(vP);
     float close = smoothstep(0.47, 0.89, foot.x);
     float edge = 1.0 - smoothstep(0.0, 0.24, foot.y);

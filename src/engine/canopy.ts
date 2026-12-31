@@ -179,8 +179,10 @@ export function booth(m: Shape, l: LiftMap, k: number, close: boolean) {
     : s.kind === 'dome'
       ? [0.22, 0.195, 0.161, 31]
       : [0.185, 0.104, 0.062, 33]
-  const beam: Paint = modern ? ink : [0.062, 0.034, 0.02, 0]
-  const sash: Paint = modern ? edge : [0.3, 0.23, 0.15, 5]
+  const beam: Paint = modern ? ink : [0.062, 0.034, 0.02, 25]
+  const post: Paint = modern ? ink : [0.062, 0.034, 0.02, 28]
+  const sash: Paint = modern ? edge : [0.3, 0.23, 0.15, 25]
+  const stile: Paint = modern ? edge : [0.3, 0.23, 0.15, 28]
   const pos = (x: number, y: number, z: number) => at(a + x, low + y, b + z - WHEEL_CM / 100)
   const box = (x: number, y: number, z: number, w: number, h: number, d: number, p: Paint) =>
     m.box(pos(x, y, z), v(w, right), up(h), v(d, on), p)
@@ -204,7 +206,7 @@ export function booth(m: Shape, l: LiftMap, k: number, close: boolean) {
       const head = pos(0, eave + rise - 0.06, dir * 2.176)
       m.face([pos(-1.69, 2.55, dir * 2.176), pos(1.69, 2.55, dir * 2.176), head, head], board)
       for (const end of [-1, 1]) {
-        box(dir * 1.584, 1.42, end * 2.081, 0.109, 1.164, 0.109, beam)
+        box(dir * 1.584, 1.42, end * 2.081, 0.109, 1.164, 0.109, post)
       }
       const top = (t: number, y: number, z: number) => pos(t * dir * 2.052, eave + rise * (1 - t) + y, z)
       const row = (t: number, y: number, h: number) => [top(t, y, h), top(t, y, -h)]
@@ -252,8 +254,8 @@ export function booth(m: Shape, l: LiftMap, k: number, close: boolean) {
       box(0, y, side * 2.133, 1.59, 0.05, 0.051, sash)
     }
     // Sliding window latches and a narrow corner blind.
-    for (const z of [-1.22, -0.03, 1.22]) box(side * 1.656, 1.57, z, 0.043, 0.615, 0.033, sash)
-    for (const x of [-0.57, 0.57]) box(x, 1.57, side * 2.147, 0.036, 0.615, 0.039, sash)
+    for (const z of [-1.22, -0.03, 1.22]) box(side * 1.656, 1.57, z, 0.043, 0.615, 0.033, stile)
+    for (const x of [-0.57, 0.57]) box(x, 1.57, side * 2.147, 0.036, 0.615, 0.039, stile)
     box(0, 2.107, side * 2.145, 1.49, 0.059, 0.021, rail)
     box(0, 2.491, side * 2.353, 0.292, 0.034, 0.055, light)
     // Slotted vent below the sill. Keep the handle clear.

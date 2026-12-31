@@ -1,6 +1,7 @@
 // GLSL for every pass. `Frame` matches the start of the uniform block Blood fills.
 
 import HEAD from './shaders/frame.glsl?raw'
+import CEDAR from './shaders/cedar.glsl?raw'
 import LIGHT from './shaders/light.glsl?raw'
 import BODY_SHADOW from './shaders/body.glsl?raw'
 import snow from './shaders/snow.glsl?raw'
@@ -24,7 +25,7 @@ import flakeFrag from './shaders/flake.frag.glsl?raw'
 import displayFrag from './shaders/display.frag.glsl?raw'
 import lensFrag from './shaders/lens.frag.glsl?raw'
 
-export { HEAD, LIGHT, BODY_SHADOW }
+export { HEAD, LIGHT, BODY_SHADOW, CEDAR }
 
 const nearView = '#define NEAR\n'
 const resort = '#define RESORT\n'
@@ -46,7 +47,7 @@ export const PATCH_FS = patchFs()
 export const propVs = (depth: boolean) => HEAD + projection(depth) + propVert
 export const skinVs = (depth: boolean) => HEAD + projection(depth) + skinVert
 export const solidFs = (depth: boolean, near = false) =>
-  depth ? DEPTH_FS : HEAD + (near ? nearView : '') + LIGHT + solidFrag
+  depth ? DEPTH_FS : HEAD + (near ? nearView : '') + LIGHT + CEDAR + solidFrag
 
 export const SKY_VS = HEAD + skyVert
 export const skyFs = (hill: boolean) => HEAD + (hill ? resort : '') + LIGHT + skyFrag

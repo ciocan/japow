@@ -214,6 +214,7 @@ void main() {
       vec3 wood = mix(vC, vec3(0.161,0.132,0.108),seed);
       col = wood*(0.55+0.68*grain.r+0.25*edge-0.46*lip);
       if (y>2.32 && (seed>0.42 || end)) col = vec3(0.52,0.48,0.39)*(0.91+0.12*grain.g);
+      else cedar(col, n, x+seed*3.4, row, floor(row), false);
       float roof = 5.28-0.8*abs(vQ.z);
       col *= mix(0.34,1.0,smoothstep(0.02,0.66,roof-y));
     } else if (vMat == 20.0) {              // window with paper screens
