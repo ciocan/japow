@@ -490,8 +490,11 @@ priv fn Game.show(
     let mx = floor(mid.dot(lr) / unit_m) * unit_m
     let my = floor(mid.dot(lu) / unit_m) * unit_m
     let mz = mid.dot(sky.dir)
-    let leye = lr.mul(mx).madd(lu, my).madd(sky.dir, mz + 60.0).sub(org)
-    put_view(mut uni, U_LIGHT, lr, lu, sky.dir.mul(-1.0), leye, 1.0 / half, 1.0 / half, 2.0 / 120.0, -1.0, false)
+    // A tower nearly 80 m tall casts over 150 m of shade at Rusutsu.
+    // Move the eye up the sunbeam. Keep the same width per texel.
+    let reach: f32 = if g.hill() { 218.0 } else { 60.0 }
+    let leye = lr.mul(mx).madd(lu, my).madd(sky.dir, mz + reach).sub(org)
+    put_view(mut uni, U_LIGHT, lr, lu, sky.dir.mul(-1.0), leye, 1.0 / half, 1.0 / half, 2.0 / (reach + 60.0), -1.0, false)
 
     put3(mut uni, U_EYE, eye, g.time)
     put3(mut uni, U_SKY, sky.dir, sky.night)

@@ -1,0 +1,141 @@
+namespace resort
+
+// Heights are above a tilted plane, in centimetres. Use zero
+// for a square we have yet to cross, one for a height of zero.
+priv fn bottom(h: [u16], width: u64, stride: u64, x: u64, z: u64) -> u32 {
+    let value = 65535u32
+    for row in z*stride..std.num.min(h.len()/width,(z+1)*stride) {
+        for col in x*stride..std.num.min(width,(x+1)*stride) {
+            value = std.num.min(value,h[row*width+col].to_u32())
+        }
+    }
+    value+1
+}
+
+// A roof sends a strip of shade across the survey. Shear the grid
+// along the sun so each ray keeps one coordinate. Only walk the
+// columns touched by an edge. A bank shortens the throw of a roof.
+pub fn roofs(s: Survey, h: [u16], edges: [f64], mut sun: [u8]) {
+    if s.cols < 1.0 || s.rows < 1.0 || s.step <= 0.0 { return }
+    let light = s.light
+    let along_z = std.f64.abs(light[2]) > std.f64.abs(light[0])
+    let main = if along_z { light[2] } else { light[0] }
+    if main == 0.0 || light[1] <= 0.0 { return }
+    let shear = (if along_z { light[0] } else { light[2] })/main
+    let fall = s.step*light[1]/std.f64.abs(main)
+    let rows = if along_z { s.rows } else { s.cols }
+    let cols = if along_z { s.cols } else { s.rows }
+    // The survey stores nonnegative heights above a tilted plane.
+    // Once a ray dips under that plane it cannot reach any more snow.
+    let grade = if along_z { s.south+shear*s.east } else { s.east+shear*s.south }
+    let sign: f64 = if main > 0.0 { 1.0 } else { -1.0 }
+    let drop = fall - grade*s.step*sign
+    let width = s.cols.to_u64()
+    // Trace eight points in a cell only where an edge crosses it.
+    // A bit stands for the same point in every face and every house.
+    let x = [-7.0f64,1.0,7.0,-1.0,3.0,-5.0,5.0,-3.0]
+    let z = [-3.0f64,-7.0,3.0,7.0,-1.0,5.0,-5.0,1.0]
+    let span = 0.5*(1.0+std.f64.abs(shear))
+    // Cache the lowest ground in each square the light reaches.
+    // On a tilted survey a ray can pass hundreds of rows below the snow.
+    let low = [0u32;2048]
+    let stride = 64u64
+    let size = h.len()/width
+    let line = (width+stride-1)/stride
+    let fits = line*((size+stride-1)/stride) <= low.len()
+    let start = sun.len()
+    let stop = 0u64
+    for k in 0..edges.len()/6 {
+        let j = k*6
+        let ax = (edges[j]-s.x)/s.step
+        let az = (edges[j+2]-s.z)/s.step
+        let bx = (edges[j+3]-s.x)/s.step
+        let bz = (edges[j+5]-s.z)/s.step
+        // a and b are along the sun. u and v run across the beam.
+        let a = if along_z { az } else { ax }
+        let b = if along_z { bz } else { bx }
+        let u = (if along_z { ax } else { az }) - a*shear
+        let v = (if along_z { bx } else { bz }) - b*shear
+        if std.f64.abs(v-u) < 0.000001 { continue }
+        let top = edges[j+1]
+        let end = edges[j+4]
+        let ha = top - s.up - s.step*(ax*s.east+az*s.south)
+        let hb = end - s.up - s.step*(bx*s.east+bz*s.south)
+        let ceiling = std.num.max(ha,hb)+0.5*s.step*(std.f64.abs(s.east)+std.f64.abs(s.south))
+        let length = if drop <= 0.0 { rows+std.f64.abs(a)+std.f64.abs(b) } else { std.num.max(0.0,ceiling/drop) }
+        let first = std.num.min(a,b) - (if main > 0.0 { length } else { 0.0 })
+        let last = std.num.max(a,b) + (if main < 0.0 { length } else { 0.0 })
+        let begin = std.num.clamp(first-0.5,0.0,rows).to_u64()
+        let past = std.num.clamp(last+1.5,0.0,rows).to_u64()
+        let across = 1.0/(v-u)
+        // Maximum change in t, distance and height within half a cell.
+        let side = span*std.f64.abs(across)
+        let back = 0.5+std.f64.abs(b-a)*side
+        let band = 0.5*fall+std.f64.abs(end-top-sign*(b-a)*fall)*side
+        let from = begin
+        while from < past {
+            let to = std.num.min(past,((from/stride)+1)*stride)
+            let first_row = from.to_f64()
+            let last_row = (to-1).to_f64()
+            let first_col = std.num.min(u,v)+std.num.min(first_row*shear,last_row*shear)
+            let last_col = std.num.max(u,v)+std.num.max(first_row*shear,last_row*shear)
+            let left_tile = std.num.clamp(first_col-span,0.0,cols).to_u64()/stride
+            let right_tile = (std.num.clamp(last_col+span+1.0,0.0,cols).to_u64()+stride-1)/stride
+            let distance = if main > 0.0 { std.num.min(a,b)-last_row } else { first_row-std.num.max(a,b) }
+            let height = (ceiling-std.num.max(0.0,distance-0.5)*drop)*100.0
+            let open = !fits || drop <= 0.0
+            if !open {
+                for col in left_tile..right_tile {
+                    let i = if along_z { col } else { from/stride }
+                    let j = if along_z { from/stride } else { col }
+                    let q = j*line+i
+                    if low[q] == 0 { low[q] = bottom(h,width,stride,i,j) }
+                    if (low[q]-1).to_f64() <= height {
+                        open = true
+                        break
+                    }
+                }
+            }
+            let row_start = from
+            from = to
+            if !open { continue }
+            for row in row_start..to {
+                let at = row.to_f64()
+                let shift = at*shear
+                let left = std.num.clamp(std.num.min(u,v)+shift-span,0.0,cols).to_u64()
+                let right = std.num.clamp(std.num.max(u,v)+shift+1.0+span,0.0,cols).to_u64()
+                for col in left..right {
+                    let t = (col.to_f64()-shift-u)*across
+                    let d = (a+t*(b-a)-at)*sign
+                    if d < -back { continue }
+                    let o = if along_z { row*width+col } else { col*width+row }
+                    let y = ha + t*(hb-ha) - d*drop
+                    let above = h[o].to_f64()*0.01-y
+                    if above > band || sun[o] == 0 { continue }
+                    if above < -band && d >= back && t > side && t < 1.0-side {
+                        sun[o] = 0
+                        continue
+                    }
+                    let mask = sun[o].to_u32()
+                    for r in 0..8u64 {
+                        let dt = (x[r]-z[r]*shear)*across/16.0
+                        let delta = sign*(dt*(b-a)-z[r]/16.0)
+                        if t+dt < 0.0 || t+dt > 1.0 || d+delta < 0.0 { continue }
+                        if above < dt*(end-top)-delta*fall-0.000001 {
+                            mask = mask & (255u32 ^ (1u32 << r.to_u32()))
+                        }
+                    }
+                    sun[o] = mask.to_u8()
+                    start = std.num.min(start,o)
+                    stop = std.num.max(stop,o+1)
+                }
+            }
+        }
+    }
+    for o in start..stop {
+        if sun[o] == 0 || sun[o] == 255 { continue }
+        let count = 0u32
+        for bit in 0..8u32 { count += (sun[o].to_u32() >> bit) & 1 }
+        sun[o] = ((count*255+4)/8).to_u8()
+    }
+}

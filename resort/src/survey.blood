@@ -66,7 +66,7 @@ pub fn pressed(s: Survey, groom: [u8], x: f64, z: f64) -> f64 {
 
 // Recreate the shadows here so the map only has to carry the shade cast by the mountain.
 @export("jp_shadows")
-pub fn shadows(s: Survey, h: [u16], trees: [f32], kind: [u8], shade: [u8], mut sun: [u8]) {
+pub fn shadows(s: Survey, h: [u16], trees: [f32], kind: [u8], shade: [u8], edges: [f64], mut sun: [u8]) {
     let flat = std.f64.sqrt(s.light[0]*s.light[0]+s.light[2]*s.light[2])
     if flat == 0.0 { flat = 1.0 }
     let lx = -s.light[0]/flat
@@ -75,6 +75,7 @@ pub fn shadows(s: Survey, h: [u16], trees: [f32], kind: [u8], shade: [u8], mut s
     let step = s.step
     let count = kind.len()
     for o in 0..sun.len() { sun[o] = 255 }
+    if edges.len() > 0 { roofs(s,h,edges,mut sun) }
     for k in 0..count {
         let x = (trees[k].to_f64()-s.x)/step
         let z = (trees[k+count].to_f64()-s.z)/step

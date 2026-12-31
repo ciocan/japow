@@ -34,7 +34,8 @@ export function cut(p: Flat[]): [Flat, Flat, Flat][] {
 }
 
 /** Walls with rows of windows. The panes lie between pieces of wall instead of on it, so nothing flickers far away. */
-function walls(m: Shape, ring: Flat[], from: number, to: number, storey: number, pitch: number, paint: Paint) {
+function walls(m: Shape | Roof, ring: Flat[], from: number, to: number, storey: number, pitch: number, paint: Paint) {
+  if (m instanceof Roof) return
   const rows = Math.max(Math.round((to - from) / storey), 1),
     tall = (to - from) / rows
   ring.forEach((a, k) => {
@@ -78,7 +79,11 @@ function walls(m: Shape, ring: Flat[], from: number, to: number, storey: number,
   })
 }
 
-function lid(m: Shape, ring: Flat[], y: number, paint: Paint) {
+function lid(m: Shape | Roof, ring: Flat[], y: number, paint: Paint) {
+  if (m instanceof Roof) {
+    m.face(ring.map(([x, z]) => [x, y, z]))
+    return
+  }
   for (const [a, b, c] of cut(ring))
     m.face(
       [
@@ -92,7 +97,7 @@ function lid(m: Shape, ring: Flat[], y: number, paint: Paint) {
 }
 
 /** A pointed roof over a house with four corners, with its ridge along the longer way. */
-function gable(m: Shape, ring: Flat[], y: number, paint: Paint) {
+function gable(m: Shape | Roof, ring: Flat[], y: number, paint: Paint) {
   const len = (a: Flat, b: Flat) => Math.hypot(b[0] - a[0], b[1] - a[1]),
     [a, b, c, d] = len(ring[0], ring[1]) >= len(ring[1], ring[2]) ? ring : [ring[1], ring[2], ring[3], ring[0]],
     top = y + Math.min(len(b, c) * 0.38, 5)
@@ -107,7 +112,7 @@ function gable(m: Shape, ring: Flat[], y: number, paint: Paint) {
 }
 
 /** The tall hotel: brown brick with a window for each room, and a dark roof that leans in. */
-function tower(m: Shape, ring: Flat[], floor: number, high: number) {
+function tower(m: Shape | Roof, ring: Flat[], floor: number, high: number) {
   const eave = floor + high - 5.5,
     mx = ring.reduce((s, p) => s + p[0], 0) / ring.length,
     mz = ring.reduce((s, p) => s + p[1], 0) / ring.length
@@ -130,7 +135,7 @@ function tower(m: Shape, ring: Flat[], floor: number, high: number) {
 }
 
 /** The long hotel by the road: cream walls, and a row of white gables along the roof. */
-function hotel(m: Shape, ring: Flat[], floor: number, high: number) {
+function hotel(m: Shape | Roof, ring: Flat[], floor: number, high: number) {
   const eave = floor + high
   walls(m, ring, floor + 1, eave, 3.3, 3.8, CREAM)
   lid(m, ring, eave, SNOW)
@@ -161,6 +166,41 @@ function hotel(m: Shape, ring: Flat[], floor: number, high: number) {
   })
 }
 
+function house(m: Shape | Roof, { look, floor, high, wall, p }: House, n: number) {
+  const ring = Array.from({ length: p.length / 2 }, (_, i): Flat => [p[i * 2], p[i * 2 + 1]])
+  if (look === 'tower') tower(m, ring, floor, high)
+  else if (look === 'hotel') hotel(m, ring, floor, high)
+  else {
+    const paint: Paint = wall
+      ? [...wall, look === 'lodge' ? 33 : 20]
+      : look === 'plain'
+        ? CONCRETE
+        : LODGES[n % LODGES.length]
+    walls(m, ring, floor + 1.4, floor + 1.4 + high, 3, look === 'plain' ? 5 : 3.4, paint)
+    if (ring.length === 4 && look === 'lodge') gable(m, ring, floor + 1.4 + high, paint)
+    else lid(m, ring, floor + 1.4 + high, SNOW)
+  }
+}
+
+// For distant shadows only the outline of each sheet matters. Keep
+// the line of the eaves and ridges from the same model as the rider sees.
+class Roof {
+  readonly edges: number[] = []
+  face(corners: Triple[]) {
+    let a = corners[corners.length - 1]
+    for (const b of corners) {
+      if (a[0] !== b[0] || a[2] !== b[2]) this.edges.push(...a, ...b)
+      a = b
+    }
+  }
+}
+
+export function eaves(houses: House[]) {
+  const roof = new Roof()
+  houses.forEach((h, i) => house(roof, h, i))
+  return roof.edges
+}
+
 const MOST = 60_000 // corners that one model can have
 
 class Street extends Shape {
@@ -175,23 +215,10 @@ export function town(houses: House[]): Street[] {
   const row = houses.map(({ p }, id) => ({ id, block: Math.floor(p[0] / 100), z: p[1] }))
   row.sort((a, b) => a.block - b.block || a.z - b.z)
   for (const { id: n } of row) {
-    const { look, floor, high, wall, p } = houses[n]
     if (out[out.length - 1].vertices > MOST - 16_000) out.push(new Street())
-    const m = out[out.length - 1],
-      ring = Array.from({ length: p.length / 2 }, (_, i): Flat => [p[i * 2], p[i * 2 + 1]])
+    const m = out[out.length - 1]
     m.cuts.push(m.vertices)
-    if (look === 'tower') tower(m, ring, floor, high)
-    else if (look === 'hotel') hotel(m, ring, floor, high)
-    else {
-      const paint: Paint = wall
-        ? [...wall, look === 'lodge' ? 33 : 20]
-        : look === 'plain'
-          ? CONCRETE
-          : LODGES[n % LODGES.length]
-      walls(m, ring, floor + 1.4, floor + 1.4 + high, 3, look === 'plain' ? 5 : 3.4, paint)
-      if (ring.length === 4 && look === 'lodge') gable(m, ring, floor + 1.4 + high, paint)
-      else lid(m, ring, floor + 1.4 + high, SNOW)
-    }
+    house(m, houses[n], n)
   }
   return out
 }

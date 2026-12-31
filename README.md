@@ -223,9 +223,10 @@ Tests that need long rides use `PRACTICE` mode, where fences do not stop the rid
 - `node tools/browser/smoke.mjs pylon` checks the wheels, the full view up the line and the foot of the tower at three sizes. It compares two angles of the spokes and counts the triangles saved on distant towers.
 - `tests/foundations.test.ts` checks the lower edges of the halls and village walls against the snow every 25 cm on both mountains.
 - `tests/station-roof.test.ts` fits both cables under the roof, checks the signs on the gables and looks for the floor under a raised platform.
+- `tests/roofs.test.ts` follows the shade of a roof in four directions, across a bank and to the edge of a map. The plane under the survey can tilt without moving the shadow.
 - `tests/windows.test.ts` checks that the corners of the glass line up with the opening in each wall on both mountains. It fits every triangle of a house in the sphere the camera tests.
 - `tests/lift-light.test.ts` checks the reach of each shadow, the fit of each booth and the space between the wheel and its cover. Every edge of the snow on a booth must meet snow or timber.
-- `node tools/browser/smoke.mjs sills` looks along the foot of the wall at a lift and a house on each mountain. Check the shade on the snow and on the wall separately. Clear it on the open piste and return from a different direction. Draw the whole village too and require the same pixels.
+- `node tools/browser/smoke.mjs sills` looks along the foot of the wall at a lift and a house on each mountain. Check the shade on the snow and on the wall separately. Clear it on the open piste and return from a different direction. Draw the whole village for the camera and the sun too. Require the same pixels.
 - `node tools/browser/smoke.mjs cushions` sits on a chair and in a cabin at both resorts. Measure how much light the passenger keeps off the seat. Repeat with the same seat marked empty.
 - `node tools/browser/smoke.mjs terminal` looks at each end of every cable at three sizes. It compares the shadows on and off and checks that the fine parts go away in the distance.
 - `tests/cabin.test.ts` checks the floor, the gap at the seals, the glass and the faces on each gondola. It also measures how long the doors stay open and which side opens.

@@ -268,7 +268,7 @@ export class Scenery {
       this.view.byteOffset,
       16,
       this.casters.byteOffset,
-      this.firstHouse * 7,
+      this.casterCount * 7,
       this.shadows.byteOffset,
       this.shadows.length,
     )

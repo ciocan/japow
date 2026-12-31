@@ -23,7 +23,7 @@ test.skipIf(!rusutsu.made)('keep buildings between the sun and the rider, includ
   scene.casters.set([
     401, 650, 515, 1, 1, 30, 18, 402, 650, 515, 2, 1, 48, 30, 406, 650, 515, 3, 1, 78, 24, 401, 650, 515, 2, 2, 12, 30,
   ])
-  scene.casterCount = scene.firstHouse = 4
+  scene.casterCount = 4
   const n = scene.cast(u)
   expect(n).toBe(2)
   expect([...scene.shadows.subarray(0, n * 3)]).toEqual([1, 30, 48, 2, 12, 30])
@@ -174,6 +174,13 @@ test.skipIf(!rusutsu.made)('only streets inside the frame reach the camera', () 
   scene.buildings(u)
   expect(scene.streetCount).toBe(2)
   expect([...scene.street.subarray(0, 6)]).toEqual([1, 9, 36, 1, 18045, 6])
+  // A house just behind the lens still blocks the sun.
+  for (const j of [0, 5, 10, 15]) u[U.light + j] = 1
+  u[U.light] = 1.1
+  u[U.light + 10] = 0.1
+  const n = scene.cast(u)
+  expect(n).toBe(1)
+  expect([...scene.shadows.subarray(0, 3)]).toEqual([1, 0, 45])
   u[U.org + 2] = 546
   scene.look(u)
   scene.buildings(u)

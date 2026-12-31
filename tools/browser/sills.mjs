@@ -94,18 +94,32 @@ async (page) => {
         // made the shorter list, even when the eye is against a wall.
         const { houses, scenery } = r.hill
         const short = r.tris
-        const view = scenery.look
+        const view = scenery.look,
+          cast = scenery.cast,
+          first = r.hill.lifts.length
+        let sent = false
         let full
         try {
           scenery.look = function (f) {
             view.call(this, f)
             this.streetCount = houses.length
-            houses.forEach((h, i) => this.street.set([i, 0, h.count], i * 3))
+            houses.forEach((h, i) => this.street.set([r.hill.lifts.length + i, 0, h.count], i * 3))
+          }
+          // Check the view from the sun too. Keep all lift parts.
+          scenery.cast = function (f) {
+            const n = cast.call(this, f)
+            let i = 0
+            while (i < n && this.shadows[i * 3] < first) i++
+            sent = i < n
+            houses.forEach((h, j) => this.shadows.set([first + j, 0, h.count], (i + j) * 3))
+            return i + houses.length
           }
           full = read()
         } finally {
           scenery.look = view
+          scenery.cast = cast
         }
+        if (s.house != null && !sent) throw Error('Missing house in the shadow map')
         let changed = 0
         for (let i = 0; i < full.length; i++) if (full[i] !== normal[i]) changed++
         const saved = r.tris - short
@@ -179,7 +193,8 @@ async (page) => {
             problems.push(key + ' ' + what + ' dark ' + dark + ' pale ' + pale + ' peak ' + peak)
           checked.push(key + '-' + what)
         }
-        if (changed || saved < 0) problems.push(key + ' changed ' + changed + ' channels, saved ' + saved + ' triangles')
+        if (changed || saved < 0)
+          problems.push(key + ' changed ' + changed + ' channels, saved ' + saved + ' triangles')
         skipped += saved
         checked.push(key + '-street')
         if (!blank || jump > 2) problems.push(key + ' empty ' + blank + ' change ' + jump)

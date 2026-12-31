@@ -1,5 +1,6 @@
 // Lay out the survey once. The browser keeps views of the same layers for WebGL and the ride.
 import { BOARD_M, OFF_M, CHAIR_CM, CABIN_CM, BUCKET, INST, SMALL, QUADS, RINGS, RAYS, SECTORS } from './layout.gen'
+import { eaves } from './houses'
 import { Workspace } from './resort-module'
 import { CABIN, platform, type House, type Resort } from './resort'
 
@@ -28,7 +29,7 @@ class Survey {
   readonly room: number
   readonly result: Float64Array
 
-  constructor(map: Mountain | Packed, full?: MapData) {
+  constructor(map: Mountain | Packed, full?: MapData, roofBytes = 0) {
     const { cols, rows, step, trees } = map,
       n = cols * rows,
       count = 'wood' in trees ? trees.wood[3].length : trees.x.length,
@@ -71,7 +72,7 @@ class Survey {
           12 * cols * 32 + full.roads.reduce((n, r) => n + 8 * (3 + r.p.length), 0),
         )
       : 0
-    this.room = Math.ceil(room / 8) * 8
+    this.room = Math.ceil(Math.max(room, roofBytes) / 8) * 8
     this.at = this.work.reserve(bytes + this.room)
     this.scratch = this.at + bytes
     meta().set([cols, rows, step, map.x0, map.z0, ...(map.lean ?? [0, 0, 0]), ...map.light])
@@ -238,8 +239,9 @@ class Survey {
     board.set(p)
   }
 
-  light() {
+  light(roofs: number[]) {
     const { heights: h, forest: f, kind: k, shade, sun } = this
+    new Float64Array(this.work.buffer, this.scratch, roofs.length).set(roofs)
     this.work.e.jp_shadows(
       this.at,
       h.byteOffset,
@@ -250,6 +252,8 @@ class Survey {
       k.length,
       shade.byteOffset,
       shade.length,
+      this.scratch,
+      roofs.length,
       sun.byteOffset,
       sun.length,
     )
@@ -321,7 +325,8 @@ export function survey(map: Resort) {
 }
 
 export function assemble(map: Packed): Resort {
-  const s = new Survey(map, map),
+  const roofs = eaves(map.houses),
+    s = new Survey(map, map, roofs.length * 8),
     { heights, across, groom, shade, forest, kind } = s,
     n = kind.length
   const result = {
@@ -332,15 +337,16 @@ export function assemble(map: Packed): Resort {
     shade,
     sky: s.sky,
     peak: s.peak,
-    sun: s.light(),
+    sun: s.light(roofs),
     trees: { x: forest.subarray(0, n), z: forest.subarray(n, 2 * n), tall: forest.subarray(2 * n), kind },
   }
   surveys.set(result, s)
   return result
 }
 
-export function shadows(map: Mountain) {
-  return new Survey(map).light().slice()
+export function shadows(map: Mountain & { houses?: House[] }) {
+  const roofs = eaves(map.houses ?? [])
+  return new Survey(map, undefined, roofs.length * 8).light(roofs).slice()
 }
 
 const outline = new Workspace()
