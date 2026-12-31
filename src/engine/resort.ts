@@ -1,7 +1,7 @@
 // The map of a real resort: the shape of the ground, the trees, the lifts and the country around. `tools/resort/bake.ts`
 // writes it from survey data, and the page, the tests and the module read it. x is metres east, z is metres south.
 
-import { SKATE_CM, WALK_CM } from './layout.gen'
+import { MAX_POSTS, SKATE_CM, WALK_CM } from './layout.gen'
 import { assemble } from './survey'
 export { heightAt, pressedAt, indoors, landing, pointAt, shadows } from './survey'
 
@@ -16,6 +16,9 @@ export interface Forest {
   tall: Float32Array
   kind: Uint8Array
 }
+
+/** The tapered square posts need a wider wrap than the pipes. */
+export const padRadius = (l: LiftMap) => (l.look.round ? 0.58 : 0.68)
 
 export interface Tower {
   x: number
@@ -176,6 +179,11 @@ export function liftData(l: LiftMap, _: number, all: LiftMap[]) {
             return b.kind === 'gable' && Math.hypot(s.x - b.x, s.z - b.z) < b.long / 2
           })
     data.push(p.left, p.right, p.rear, p.front, p.gate, p.reach, ...p.hut, host + 1)
+  }
+  if (l.way !== 'back') {
+    if (l.towers.length > MAX_POSTS) throw Error('Too many towers on a lift')
+    data.push(padRadius(l))
+    for (const t of l.towers) data.push(t.x, t.top, t.z)
   }
   return data
 }

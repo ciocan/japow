@@ -32,9 +32,11 @@ function along(l: LiftMap, k: number, d: number): Triple {
   return [q(0), q(1), q(2)]
 }
 
-// The extra height falls away before the jaws close on the rope.
+// The rail and the rope meet just beyond the last set of tyres.
+// King No.3 Six has a bank of wheels less than two metres on.
+const join = 14.85
 function rise(l: LiftMap, d: number) {
-  const u = Math.max(0, Math.min(1, (d - 6) / 12))
+  const u = Math.max(0, Math.min(1, (d - 6) / (join - 6)))
   return l.creep < l.full ? 0.51 * (1 - u * u * (3 - 2 * u)) : 0
 }
 
@@ -122,6 +124,11 @@ export function cables(m: Shape, l: LiftMap) {
     point(inset)
     for (let i = 1; i < l.line.length / 3 - 1; i++) {
       const d = i * l.gap
+      if (l.full > l.creep) {
+        for (const t of [join, end - join]) {
+          if (d - l.gap < t - 0.05 && d > t + 0.05) point(t)
+        }
+      }
       if (d > inset + 0.05 && d < end - inset - 0.05) point(d)
     }
     point(end - inset)

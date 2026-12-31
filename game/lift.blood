@@ -12,9 +12,10 @@ const CHAIR_CM: f32 = 374.0        // distance from the rope to the board in cen
 const CABIN_CM: f32 = 302.0
 const DAY_S: f32 = 84.0             // the clock starts again after this. The time between chairs has to divide it.
 const WHEEL_CM: f32 = 335.0        // inset of each return wheel from the end of the survey
-const HANGER: u64 = 7              // position, yaw, time, ownership and bar or door travel
+const HANGER: u64 = 8              // position, yaw, time, ownership, bar or door travel and pitch
 const CABLE_N: u64 = 512
 const LIFTS: u64 = 24
+const MAX_POSTS: u64 = 32
 const ROOM_M: f32 = 4.0             // metres to keep from the walls of a station on the way out of it
 const AWAY_M: f32 = 45.0            // and how far from it the board finds its own way again
 const CATCH_UP: f32 = 0.08          // how much faster or slower the lifts run while their clock is put right
@@ -44,6 +45,37 @@ pub struct Cable {
     line: [V3; 512]
 }
 
+// The return of a two-way cable has no posts of its own.
+// Skip a whole line outside the box around its padded bases.
+@repr(C)
+pub struct Posts {
+    n: u64
+    pad: f32
+    bounds: Block
+    all: [V3; 32]
+}
+
+priv fn Posts.load(mut posts: Posts, row: [f64]) {
+    posts.n = 0
+    if row.len() < 39 { return }
+    posts.pad = row[35].to_f32()
+    posts.n = min_u64((row.len() - 36) / 3, MAX_POSTS)
+    let room = posts.pad + 2.4
+    for i in 0..posts.n {
+        let j = 36 + i * 3
+        let p = v3(row[j].to_f32(), row[j + 1].to_f32(), row[j + 2].to_f32())
+        posts.all[i] = p
+        if i == 0 {
+            posts.bounds = Block { west: p.x - room, east: p.x + room, north: p.z - room, south: p.z + room }
+        } else {
+            posts.bounds.west = min(posts.bounds.west, p.x - room)
+            posts.bounds.east = max(posts.bounds.east, p.x + room)
+            posts.bounds.north = min(posts.bounds.north, p.z - room)
+            posts.bounds.south = max(posts.bounds.south, p.z + room)
+        }
+    }
+}
+
 @repr(C)
 pub struct Lift {
     count: u64
@@ -60,6 +92,7 @@ pub struct Lift {
     sides: [Fence; 4]
     touches: u64
     all: [Cable; 24]
+    posts: [Posts; 24]
 }
 
 /// Seconds since the last chair set off. Adding up small steps loses a little each time, so everything about a lift comes
@@ -130,6 +163,7 @@ pub fn hill_lift(mut g: Game, which: u32, line: [f32], about: [f64]) {
     let on = g.lift.all[k].on()
     g.lift.all[k].base = platform(g.lift.all[k].line[0], on, about, 17)
     g.lift.all[k].summit = platform(g.lift.all[k].line[n - 1], on.mul(-1.0), about, 26)
+    g.lift.posts[k].load(about)
     if k + 1 > g.lift.count { g.lift.count = k + 1 }
     g.lift.ride = -1.0
     g.lift.off = 0.0
@@ -458,7 +492,7 @@ pub fn Game.chair(g: Game) -> f32 {
 
 /// Where to draw the chair. Use the same cable and clock as the board, also at the slow ends.
 priv fn Cable.hang(l: Cable, mut out: [f32], i: u64, along: f32, back: bool, t: f32, own: bool) {
-    let (p, _) = l.place(along)
+    let (p, axis) = l.place(along)
     let on = l.on()
     if back { p = p.madd(v3(-on.z, 0.0, on.x), -l.gauge) }
     out[i] = p.x
@@ -467,6 +501,9 @@ priv fn Cable.hang(l: Cable, mut out: [f32], i: u64, along: f32, back: bool, t: 
     out[i + 3] = std.f32.atan2(on.x, -on.z) + if back { 3.14159265 } else { 0.0 }
     out[i + 4] = t
     out[i + 5] = if own { 1.0 } else { 0.0 }
+    // jp_riding only needs the first six. The jaw follows the
+    // pitch of the rope. A chair below it always hangs plumb.
+    if i + HANGER <= out.len() { out[i + 7] = if back { -axis.y } else { axis.y } }
 }
 
 // The last empty metres of a line curve round the wheel. The
@@ -487,9 +524,10 @@ priv fn Cable.bend(l: Cable, mut out: [f32], i: u64, top: bool, a: f32, t: f32) 
     out[i + 4] = t
     out[i + 5] = 0.0
     out[i + 6] = if l.seat == CABIN || l.seat == SINGLE { 0.0 } else { 1.22 }
+    out[i + 7] = 0.0
 }
 
-/// Seven floats per chair. A two-way lift gives the other side of its
+/// Eight floats per chair. A two-way lift gives the other side of its
 /// cable and the lower turn to the return journey.
 @export("jp_chairs")
 pub fn chairs(g: Game, which: u32, clock: f32, ride: f32, both: u32, mut out: [f32]) -> u32 {

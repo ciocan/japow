@@ -1,6 +1,6 @@
 namespace resort
 
-const HOOK: u64 = 7                // HANGER in game/lift.blood
+const HOOK: u64 = 8                // HANGER in game/lift.blood
 
 /// The glass, bar and cushions share one place and one clock.
 /// Close seats fill the list from the front and distant ones from the back.
@@ -27,7 +27,7 @@ pub fn hooks(s: Scene, chairs: [f32], mut seats: [f32], mut counts: [u32]) {
         seats[o] = (x - s.ox).to_f32()
         seats[o + 1] = (y - s.oy).to_f32()
         seats[o + 2] = (z - s.oz).to_f32()
-        seats[o + 3] = 1.0
+        seats[o + 3] = chairs[j + 7]
         seats[o + 4] = -chairs[j + 3]
         seats[o + 5] = chairs[j + 5]
         // Ease a close chair out before the lens reaches it.
@@ -44,7 +44,7 @@ test "the chair behind the rider is still there before they sit" {
         ox: 0.0, oy: 0.0, oz: 0.0, ex: 0.0, ey: 2.1, ez: 4.1, planted: false, x: 0.0, z: 0.0 }
     let counts = [0u32; 2]
     let seats = [0.0f32; 16]
-    let cable = [0.0f32, 3.74, 0.85, 0.0, 0.0, 0.0, 1.22, 0.0, 3.74, 3.6, 0.0, 0.0, 0.0, 1.22]
+    let cable = [0.0f32, 3.74, 0.85, 0.0, 0.0, 0.0, 1.22, 0.0, 0.0, 3.74, 3.6, 0.0, 0.0, 0.0, 1.22, 0.0]
     hooks(s, cable, mut seats, mut counts)
     assert counts[0] == 1 && counts[1] == 0 && seats[2] == 0.85 && seats[7] == 1.22
 }
@@ -54,10 +54,10 @@ test "keep the occupied seat and its moving hood even beside the lens" {
         ox: 0.0, oy: 0.0, oz: 0.0, ex: 0.0, ey: 0.0, ez: 0.0, planted: false, x: 0.0, z: 0.0 }
     let counts = [0u32; 2]
     let seats = [0.0f32; 16]
-    let cable = [0.0f32, 3.0, 0.0, 0.0, 0.0, 1.0, 1.22, 10.0, 3.0, 0.0, 0.1, 0.0, 0.0, 1.22, 0.0, 3.0, 0.0, 0.0, 0.0, 0.0, 1.22]
+    let cable = [0.0f32, 3.0, 0.0, 0.0, 0.0, 1.0, 1.22, 0.362, 10.0, 3.0, 0.0, 0.1, 0.0, 0.0, 1.22, 0.0, 0.0, 3.0, 0.0, 0.0, 0.0, 0.0, 1.22, 0.0]
     hooks(s, cable, mut seats, mut counts)
     assert counts[0] == 2 && counts[1] == 0
-    assert seats[5] == 1.0 && seats[7] == 1.22 && seats[8] == 10.0
+    assert seats[3] == 0.362 && seats[5] == 1.0 && seats[7] == 1.22 && seats[8] == 10.0
 }
 
 test "both cabin doors follow the cable through a change in origin" {
@@ -65,7 +65,7 @@ test "both cabin doors follow the cable through a change in origin" {
         ox: 256.0, oy: 0.0, oz: 0.0, ex: 261.0, ey: 2.2, ez: 0.0, planted: false, x: 266.0, z: 0.0 }
     let counts = [0u32; 2]
     let seats = [0.0f32; 16]
-    let cable = [266.0f32, 3.02, 0.0, 0.0, 0.0, 0.0, 1.22, 279.0, 3.02, 0.0, 0.1, 0.0, 0.0, 1.22]
+    let cable = [266.0f32, 3.02, 0.0, 0.0, 0.0, 0.0, 1.22, 0.0, 279.0, 3.02, 0.0, 0.1, 0.0, 0.0, 1.22, 0.0]
     hooks(s, cable, mut seats, mut counts)
     assert counts[0] == 2 && counts[1] == 0
     assert seats[0] == 10.0 && seats[8] == 23.0
@@ -79,7 +79,7 @@ test "two cables share the same close and distant chairs" {
     let seats = [0.0f32; 32]
     for k in 1..3u64 {
         let x = k.to_f32()
-        let cable = [x*50.0, 3.74, 0.0, 0.0, 0.0, 0.0, 1.22, x*6.0, 3.74, 0.0, 0.0, 0.0, 0.0, 1.22]
+        let cable = [x*50.0, 3.74, 0.0, 0.0, 0.0, 0.0, 1.22, 0.0, x*6.0, 3.74, 0.0, 0.0, 0.0, 0.0, 1.22, 0.0]
         hooks(s, cable, mut seats, mut counts)
     }
     assert counts[0] == 2 && counts[1] == 2
@@ -171,4 +171,154 @@ test "spin the wheels on the lift clock and leave out the hidden end" {
     assert out[0] == 2.0 && out[2] == 4.0 && out[4] == -7.5
     assert wheels(scene, 6.0, hubs, [7u32, 7], mut out) == 2
     assert out[0] == 14.0 && out[3] == 2.4 && out[12] == -9.0
+}
+
+// Each tower has two banks of six sheaves. Measure the axles
+// once, against the same rope that carries the seats.
+const SHEAVES: u64 = 6
+const LINER_MM: u64 = 155
+const BOGIE: u64 = 23        // head, right, radius, side, speed, yaw, grade, six axles and ground
+const CABLE_RADIUS: f64 = 0.035
+
+priv fn height_on_line(line: [f32], gap: f64, d: f64) -> f64 {
+    let n = line.len()/3
+    let at = std.num.clamp(d/gap, 0.0, (n-1).to_f64())
+    let i = std.num.min(at.to_u64(), n-2)
+    let y = line[i*3+1].to_f64()
+    y + (line[i*3+4].to_f64()-y) * (at-i.to_f64())
+}
+
+// Under a bend, the next length of rope can touch a wheel before
+// the one above the hub does. Find the first tangent to either span.
+priv fn axle(line: [f32], gap: f64, d: f64, side: f64) -> f64 {
+    let r = LINER_MM.to_f64()/1000.0 + CABLE_RADIUS
+    let n = line.len()/3
+    let a = std.num.max(0.0,(d-r)/gap).to_u64()
+    let b = std.num.min(n-1, (std.num.max(0.0,d+r)/gap).to_u64()+1)
+    let limit: f64 = 10000000.0
+    for i in a..b {
+        let start = gap*i.to_f64()
+        let y = line[3*i+1].to_f64()
+        let slope = (line[3*i+4].to_f64()-y)/gap
+        let hit = std.num.clamp(d-start-side*r*slope/std.f64.sqrt(1.0+slope*slope),0.0,gap)
+        let offset = start+hit-d
+        limit = std.num.min(limit, side*(y+slope*hit)-std.f64.sqrt(std.num.max(0.0,r*r-offset*offset)))
+    }
+    limit*side
+}
+
+@export("jp_bogies")
+pub fn bogies(line: [f32], gap: f64, gauge: f64, speed: f64, day: f64, mut heads: [f64]) {
+    if line.len() < 6 || gap <= 0.0 || day <= 0.0 { return }
+    let n = line.len()/3
+    let dx = line[3*n-3].to_f64()-line[0].to_f64()
+    let dz = line[3*n-1].to_f64()-line[2].to_f64()
+    let len = std.f64.sqrt(dx*dx+dz*dz)
+    if len == 0.0 { return }
+    let x = dx/len
+    let z = dz/len
+    // Round to a whole number of spokes over a day. Local X always
+    // points away from the post, even on the opposite rope.
+    let step = 6.283185307179586/(6.0*day)
+    let omega = step*std.f64.floor(0.5+speed*1000.0/(LINER_MM.to_f64()*step))
+    let sign: f64 = if gauge > 0.0 { -1.0 } else { 1.0 }
+    for i in 0..heads.len()/BOGIE {
+        let j = i*BOGIE
+        let d = (heads[j]-line[0].to_f64())*x + (heads[j+2]-line[2].to_f64())*z
+        let top = height_on_line(line,gap,d)
+        let a = (top-height_on_line(line,gap,d-1.6))/1.6
+        let b = (height_on_line(line,gap,d+1.6)-top)/1.6
+        let side: f64 = if b > a + 0.000001 { -1.0 } else { 1.0 }
+        let grade = (a+b)*0.5
+        let pitch = 0.45/std.f64.sqrt(1.0+grade*grade)
+        heads[j+1] = top
+        heads[j+3] = -z
+        heads[j+4] = x
+        heads[j+5] = std.f64.abs(gauge)*0.5
+        heads[j+6] = side
+        heads[j+7] = omega*sign*side
+        heads[j+8] = -std.f64.atan2(x,-z)
+        heads[j+9] = grade
+        for k in 0..SHEAVES {
+            let at = j+10+2*k
+            let along = (k.to_f64()-2.5)*pitch
+            heads[at] = along
+            heads[at+1] = axle(line,gap,d+along,side)-top
+        }
+    }
+}
+
+// One batch across all the lines on the mountain, including
+// the opposite direction of each two-way crossing.
+@export("jp_roll")
+pub fn roll(s: Scene, clock: f64, heads: [f64], mut out: [f32], mut near: [u32]) -> u32 {
+    if near.len() == 0 { return 0 }
+    let used: u64 = 0
+    let visible: u64 = 0
+    for i in 0..heads.len()/BOGIE {
+        let j = i*BOGIE
+        let x = heads[j]
+        let y = heads[j+1]
+        let z = heads[j+2]
+        let dx = x-s.ex
+        let dy = y-s.ey
+        let dz = z-s.ez
+        if heads[j+5] <= 0.0 || dx*dx+dy*dy+dz*dz > 108.0*108.0 { continue }
+        // The foot of a ladder can still be in shot when we
+        // pass under the wheels. Test the two heights separately.
+        let half = 0.5 * (y - heads[j + BOGIE - 1])
+        if seen(s, x - s.ox, y - half - s.oy, z - s.oz, half + 4.0) == 0 { continue }
+        if visible + 1 >= near.len() { break }
+        visible += 1
+        near[visible] = i.to_u32()
+        if seen(s, x - s.ox, y - s.oy, z - s.oz, 4.0) == 0 || used + 16 * SHEAVES > out.len() { continue }
+        let c = heads[j+3]
+        let t = heads[j+4]
+        let turn = (clock*heads[j+7]).to_f32()
+        for h in 0..2u64 {
+            let hand: f64 = if h == 0 { 1.0 } else { -1.0 }
+            let a = heads[j+5]*hand
+            let yaw = (heads[j+8]+h.to_f64()*3.141592653589793).to_f32()
+            for k in 0..SHEAVES {
+                let b = heads[j+10+2*k]
+                out[used] = (x-s.ox+c*a+t*b).to_f32()
+                out[used+1] = (y-s.oy+heads[j+11+2*k]).to_f32()
+                out[used+2] = (z-s.oz+t*a-c*b).to_f32()
+                out[used+3] = 1.0
+                out[used+4] = yaw
+                out[used+5] = -1.0
+                out[used+6] = 0.0
+                out[used+7] = turn
+                used += 8
+            }
+        }
+    }
+    near[0] = visible.to_u32()
+    (used / 8).to_u32()
+}
+
+test "the tower carries both ropes, the other bank faces out" {
+    let scene = Scene { x0: 0.0, z0: 0.0, width: 0.0, depth: 0.0, planes: [Plane.default(); 4],
+        ox: 100.0, oy: 30.0, oz: 200.0, ex: 100.0, ey: 40.0, ez: 171.0, planted: false, x: 0.0, z: 0.0 }
+    let line = [100.0f32, 41.0, 200.0, 100.0, 42.0, 180.0, 100.0, 40.0, 160.0]
+    let heads = [0.0f64; 23]
+    heads[0] = 100.0
+    heads[2] = 180.0
+    heads[22] = 30.0
+    bogies(line, 20.0, 5.2, 4.0, 84.0, mut heads)
+    assert heads[6] == 1.0 && heads[7] < 0.0 && heads[22] == 30.0
+    let out = [0.0f32; 96]
+    let near = [0u32; 2]
+    assert roll(scene, 1.0, heads, mut out, mut near) == 12
+    assert near[0] == 1 && near[1] == 0
+    assert out[0] == 2.6 && out[48] == -2.6
+    assert out[2] == out[50] && out[1] == out[49]
+    assert out[7] < 0.0 && out[7] == out[55]
+    assert out[52] - out[4] > 3.14
+    let small = [0.0f32; 48]
+    assert roll(scene, 1.0, heads, mut small, mut near) == 0
+    assert near[0] == 1
+    scene.ex += 121.0
+    assert roll(scene, 1.0, heads, mut out, mut near) == 0
+    assert near[0] == 0
 }

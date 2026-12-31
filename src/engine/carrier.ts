@@ -80,53 +80,68 @@ function bolt(m: Shape, x: number, y: number, z: number, w: number, r: number, p
   m.loft([ring(-w, r), ring(w, r)], paint, 'solid')
 }
 
-// A spring jaw grips the haul rope. Rollers guide the truck through the station.
-export function grip(m: Shape, fine: boolean) {
+// The jaw keeps both running faces of the rope clear. The hanger
+// drops outside the wheels, to the left on a left-running line.
+export function grip(m: Shape, fine: boolean, hand: number, fixed = false) {
+  const cast: Paint = [0.168, 0.192, 0.216, 37],
+    jaw: Paint = [0.41, 0.481, 0.557, 37],
+    tread: Paint = [0.014, 0.016, 0.024, 37]
+  const x = 0.228 * hand
   m.bar(
     [
-      [0, 0, -0.224],
-      [0, 0, 0.224],
+      [0, 0, 0],
+      [x, 0, 0],
     ],
-    0.074,
-    CAST,
-    fine ? 10 : 3,
+    0.016,
+    jaw,
+    fine ? 8 : 4,
   )
   if (!fine) return
-  m.box([0.053, -0.041, 0], [0.111, 0, 0], up(0.074), [0, 0, 0.092], STEEL, 0.87)
+  const side = 0.047 * hand
+  for (const s of [-1, 1]) {
+    const a = side * s
+    m.bar(
+      [
+        [a, 0, -0.074],
+        [a, 0, 0.074],
+      ],
+      0.014,
+      cast,
+      7,
+    )
+  }
+  m.box([0.149 * hand, 0, 0], [0.083, 0, 0], up(0.043), [0, 0, 0.065], cast, 0.86)
+  bolt(m, x, 0, 0, 0.065, 0.079, jaw)
+  bolt(m, x, 0, 0, 0.081, 0.043, cast)
+  if (fixed) return
   for (const s of [-1, 1]) {
     const z = 0.139 * s
     m.bar(
       [
-        [0, 0, z - 0.036],
-        [0, 0, z + 0.036],
-      ],
-      0.087,
-      STEEL,
-      10,
-    )
-    m.bar(
-      [
-        [0.112, -0.032, z * 0.3],
-        [0.156, 0.043, z],
-        [0.16, 0.077, z * 1.65],
+        [0.146 * hand, 0, z * 0.28],
+        [0.175 * hand, 0.035, z],
+        [0.19 * hand, 0.066, z * 1.65],
       ],
       0.032,
-      CAST,
+      cast,
       7,
     )
-    bolt(m, 0.185, 0.077, z * 1.65, 0.031, 0.086, RUBBER)
-    bolt(m, 0.218, 0.077, z * 1.65, 0.012, 0.041, STEEL)
-    bolt(m, -0.068, -0.064, 0.052 * s, 0.017, 0.023, BRIGHT)
+    bolt(m, 0.197 * hand, 0.066, z * 1.65, 0.029, 0.084, tread)
+    bolt(m, 0.227 * hand, 0.066, z * 1.65, 0.013, 0.041, jaw)
+    bolt(m, 0.228 * hand, 0, 0.039 * s, 0.087, 0.013, jaw)
   }
 }
 
 // King No.4 has a short fixed grip and one cranked post.
 // Its padded square sits on a red pan with a rail underneath.
-function single(w: number, fine: boolean) {
+function single(w: number, fine: boolean, hand: number) {
   const m = new Shape(),
     sides = fine ? 9 : 4
   const post: Triple[] = [
-    [0, -0.02, 0],
+    [0.228 * hand, 0, 0],
+    [0.228 * hand, -0.47, 0],
+    [0.189 * hand, -0.55, 0],
+    [0.03 * hand, -0.729, 0],
     [0, -0.8, 0],
     [0.009, -0.866, 0],
     [0.038, -0.923, 0],
@@ -142,27 +157,19 @@ function single(w: number, fine: boolean) {
     [0.245, -3.535, 0.044],
     [-0.185, -3.535, 0.044],
   ]
-  m.bar(fine ? post : [post[0], post[1], post[8], post[9], post[10], post[12], post[14]], 0.027, CAST, sides)
-  m.bar(
-    [
-      [0, 0, -0.123],
-      [0, 0, 0.123],
-    ],
-    0.054,
-    TRAY,
-    sides,
-  )
+  m.bar(fine ? post : [post[0], post[1], post[4], post[11], post[12], post[13], post[15], post[17]], 0.027, CAST, sides)
+  grip(m, fine, hand, true)
   if (fine) {
     m.bar(
       [
-        [0, -0.025, 0],
-        [0, -0.235, 0],
+        [0.228 * hand, -0.025, 0],
+        [0.228 * hand, -0.235, 0],
       ],
       0.039,
       TRAY,
       9,
     )
-    bolt(m, 0, -0.107, 0, 0.05, 0.023, BRIGHT)
+    bolt(m, 0.228 * hand, -0.107, 0, 0.05, 0.023, BRIGHT)
     m.bar(
       [
         [0.347, -2.36, 0],
@@ -399,19 +406,19 @@ function hood(m: Shape, w: number, colour: Exclude<Look['hood'], 'none'>, fine: 
 
 // The cross tube sits above a standing rider's helmet. Both sides
 // turn into runners under the pan. The foot of the hanger sits aft.
-export function chair(w: number, seat: number, fine: boolean, cover: Look['hood'] = 'none', panes?: Shape) {
-  if (seat === SINGLE) return single(w, fine)
+export function chair(w: number, seat: number, fine: boolean, cover: Look['hood'] = 'none', panes?: Shape, hand = 1) {
+  if (seat === SINGLE) return single(w, fine, hand)
   const m = new Shape(),
     n = seat === QUAD ? 4 : seat === PAIR ? 2 : 6,
     side = w + 0.027,
     sides = fine ? 9 : 3
-  grip(m, fine)
+  grip(m, fine, hand)
   restraint(m, side, n, fine)
   const neck: Triple[] = [
-    [0, -0.02, 0],
-    [0.087, -0.242, 0.004],
-    [0.093, -0.52, 0.052],
-    [0.039, -0.744, 0.152],
+    [0.228 * hand, -0.02, 0],
+    [0.228 * hand, -0.377, 0.004],
+    [0.214 * hand, -0.516, 0.052],
+    [0.061 * hand, -0.744, 0.152],
     [0, -1.02, 0.358],
     [0, -1.178, 0.51],
     [0, -1.29, 0.591],
@@ -421,8 +428,8 @@ export function chair(w: number, seat: number, fine: boolean, cover: Look['hood'
   m.bar(fine ? neck : [neck[0], neck[2], neck[6], neck[8]], 0.054, STEEL, sides)
   // Mounting saddle, bearing and clamp.
   if (fine) {
-    bolt(m, 0, -0.109, 0, 0.109, 0.066, TRAY)
-    bolt(m, 0, -0.109, 0, 0.123, 0.031, BRIGHT)
+    bolt(m, 0.228 * hand, -0.109, 0, 0.109, 0.066, TRAY)
+    bolt(m, 0.228 * hand, -0.109, 0, 0.123, 0.031, BRIGHT)
     m.box([0, -1.716, 0.615], [0.124, 0, 0], up(0.096), [0, 0, 0.079], CAST, 0.78)
     m.bar(
       [

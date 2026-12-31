@@ -134,6 +134,16 @@ interface Exports {
   jp_moved: (s: number) => void
   jp_send: (s: number, now: number, lift: number, ride: number, every: number, air: number, tumble: number) => number
   jp_departed: (s: number) => number
+  jp_bogies: (
+    line: number,
+    n: number,
+    gap: number,
+    gauge: number,
+    speed: number,
+    day: number,
+    heads: number,
+    m: number,
+  ) => void
   jp_width: (seat: number) => number
   jp_places: (seat: number, own: number, out: number, n: number) => number
   jp_pack: (bones: number, n: number, bytes: number, room: number) => void

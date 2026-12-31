@@ -34,7 +34,8 @@ void main() {
   if ((vOccupied > 0.5 && pole) || (vOccupied < 0.5 && !panel && dot(ap,ap) < 49.0)) {
     vec3 ab = uShade[1].xyz-eye.xyz;
     float t = dot(ap,ab)/max(dot(ab,ab),0.001);
-    float d = length(ap-ab*t);
+    // Only the segment between the lens and the helmet can hide it.
+    float d = length(ap-ab*clamp(t,0.0,1.0));
     if (vOccupied < 0.5) {
       vec3 knees = uShade[4].xyz-eye.xyz;
       d = min(d, length(ap-knees*clamp(dot(ap,knees)/max(dot(knees,knees),0.001),0.0,1.0)));
@@ -67,6 +68,16 @@ void main() {
       n=normalize(n+vec3(grain.x,0.0,grain.y)*0.45*near);
     }
     shine = 0.06;
+  } else if (mat == 27.0) {
+    // Stretch marks in the vinyl between the straps of a pad.
+    float close = 1.0-smoothstep(7.0,22.0,length(ap));
+    float t = dot(vQ.xz,vec2(0.75,0.66));
+    float pressure = texture(uVapour,vec2(0.52*t,0.22*vQ.y)).b-0.5;
+    float creases = sin(t*31.0+vQ.y*1.83+pressure*5.4);
+    n = normalize(n+vec3(-n.z,0,n.x)*(0.065*creases+pressure*0.26)*close);
+    col *= 1.0+(0.075*creases+pressure*0.34)*close;
+    shine = 0.128;
+    power = 33.0;
   } else if (mat == 29.0 || mat == 34.0) {
     bool steel = mat == 29.0;
     spec=outside(ray,steel?0.21:0.14)*(steel?0.076:0.031)*(1.0+1.94*rim);
@@ -96,7 +107,7 @@ void main() {
   } else if (mat == 32.0) {
     spec=col*0.80;
     shine=0.03;
-  } else if (mat == 40.0 || mat == 46.0 || mat == 51.0) {
+  } else if (mat == 37.0 || mat == 40.0 || mat == 46.0 || mat == 51.0) {
     vec3 sky = outside(ray,0.135);
     spec = sky * (0.33 + 0.43 * rim) * col;
     col *= 0.53;

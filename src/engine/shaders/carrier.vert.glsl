@@ -18,6 +18,20 @@ void main() {
   vec3 p = aPos, n = aNorm;
   float pane = step(70.0,aCol.a);
   float mat = aCol.a-32.0*pane;
+  if (mat == 35.0 || mat == 36.0) {
+    float c = cos(iHow.w), s = sin(iHow.w);
+    mat2 spin = mat2(c,s,-s,c);
+    p.yz = spin*p.yz;
+    n.yz = spin*n.yz;
+    mat = mat == 35.0 ? 42.0 : 29.0;
+  }
+  if (mat == 37.0) {
+    // Follow the rope with the jaws, leave the hanger vertical.
+    float s = iAt.w, c = sqrt(max(1.0-s*s,0.0));
+    mat2 incline = mat2(c,s,-s,c);
+    p.yz = incline*p.yz;
+    n.yz = incline*n.yz;
+  }
   if (mat == 44.0 || mat == 45.0) {
     // The visor clears a larger arc than the safety bar.
     vec2 pivot = vec2(-2.84,0.184);
@@ -60,8 +74,8 @@ void main() {
     vec2 toward = eye.xz-iAt.xz;
     vSide = dot(yaw*side,toward)*inversesqrt(max(dot(side,side)*dot(toward,toward),0.0001));
   }
-  // The drive wheel uses the measured radius. Every chair has scale one.
-  p.xz = yaw * (p.xz*iAt.w);
+  // The drive wheel uses the measured radius. Chairs store the sine of the slope instead.
+  p.xz = yaw * (p.xz*max(iAt.w,1.0));
   n.xz = yaw * n.xz;
   vP = iAt.xyz + p;
   vN = n;

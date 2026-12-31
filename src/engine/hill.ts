@@ -1,6 +1,7 @@
 // Draws a real mountain: the country around it, the ground in squares that are finer close to the camera, and the
 // trees beyond the few that the module looks after.
 
+import { bogies, sheave } from './tower'
 import { bullwheel, wheels } from './wheel'
 import { lane } from './platform'
 import { town } from './houses'
@@ -9,7 +10,7 @@ import { type Game, INST, RIDER_BONES, U } from './module'
 import { HANGER } from './layout.gen'
 import { Scenery } from './scenery'
 import { resortModule, Workspace } from './resort-module'
-import type { Shape } from './shape'
+import { Shape } from './shape'
 import { country, square, summit, textures } from './land'
 import type { Resort } from './resort'
 import type { Renderer } from './render'
@@ -38,6 +39,7 @@ interface Part {
   count: number
   first: number
   copies: number
+  offset: number
 }
 
 // Each batch has its own part. Both passes can read its position
@@ -64,8 +66,10 @@ export class Hill {
   private readonly buffer: WebGLBuffer
   private readonly lifts: { seat: number; stands: Part; entry: Part; exit: Part }[]
   private readonly opaque: Part[] = []
+  private readonly fittings: Part[] = []
   private readonly moving: Part[] = []
   private readonly panes: Part[] = []
+  private readonly pulley: Part
   private readonly rotor: Part
   private readonly seats: { near: Part; far: Part; panes?: Part }[]
   private readonly hooks: WebGLBuffer
@@ -124,7 +128,7 @@ export class Hill {
     gl.bindVertexArray(null)
     this.buffer = gl.createBuffer()
     this.hooks = gl.createBuffer()
-    const part = (shape: Shape, id = 0, cuts?: number[]) => {
+    const part = (shape: Shape, id = 0, cuts?: number[], towers?: number[]) => {
       const { v, ix } = shape.build(workshop)
       if (cuts) this.scenery.addLift(id, v, ix, cuts)
       const vao = this.object(v, ix, [
@@ -136,25 +140,45 @@ export class Hill {
         gl.enableVertexAttribArray(at)
         gl.vertexAttribDivisor(at, 1)
       }
-      return { vao, count: ix.length, first: 0, copies: 1 }
+      // Keep one set of buffers per line. A visible ladder needs
+      // only its own slice of the index buffer.
+      if (towers) {
+        let first = 0
+        for (let i = 0; i < towers.length; i++) {
+          const end = towers[i + 1] ?? shape.vertices
+          let after = first
+          while (after < ix.length && ix[after] < end) after++
+          this.fittings.push({ vao, count: after - first, first: 0, copies: 1, offset: first })
+          first = after
+        }
+      }
+      return { vao, count: ix.length, first: 0, copies: 1, offset: 0 }
     }
     this.rotor = part(bullwheel())
+    this.pulley = part(sheave())
     this.seats = kinds.map((model) => ({
       near: part(model.near),
       far: part(model.far),
       panes: model.panes && part(model.panes),
     }))
+    let at = 0
     this.lifts = map.lifts.map((l, i) => {
       const cuts: number[] = []
       const n = l.line.length,
         middle = [0, 1, 2].map((a) => (l.line[a] + l.line[n - 3 + a]) / 2),
         far = Math.hypot(l.line[0] - middle[0], l.line[1] - middle[1], l.line[2] - middle[2]) + 40
       const ends = l.sheds.flatMap((s) => [s.x, s.floor + 1, s.z, Math.hypot(s.wide / 2, s.long / 2) + 17])
+      const heads = bogies(l)
+      this.scenery.heads.set(heads, at)
+      at += heads.length
       this.scenery.hubs.set(wheels(l), i * 8)
       this.scenery.lifts.set([...middle, far, ...ends], 12 * i)
+      const fine = { mesh: new Shape(), cuts: [] as number[] }
+      const stands = part(still(l, map.lifts[i + 1], map.lifts, cuts, heads, fine), i, cuts)
+      if (fine.cuts.length) part(fine.mesh, i, undefined, fine.cuts)
       return {
         seat: of[i],
-        stands: part(still(l, map.lifts[i + 1], map.lifts, cuts), i, cuts),
+        stands,
         entry: part(lane(map, l, 0)),
         exit: part(lane(map, l, 1)),
       }
@@ -304,7 +328,7 @@ export class Hill {
     for (const part of this.panes) this.group(part)
   }
 
-  private group(part: Part, offset = 0, count = part.count) {
+  private group(part: Part, offset = part.offset, count = part.count) {
     const gl = this.gl,
       { first, copies: n } = part
     gl.bindVertexArray(part.vao)
@@ -341,6 +365,12 @@ export class Hill {
     this.panes.length = 0
     if (scene.wheelCount) this.moving.push(copies(this.rotor, 1, scene.wheelCount))
     let used = 1 + scene.wheelCount
+    if (scene.sheaveCount) {
+      this.moving.push(copies(this.pulley, used, scene.sheaveCount))
+      used += scene.sheaveCount
+    }
+    const { nearTowers } = scene
+    for (let i = 1; i <= nearTowers[0]; i++) this.moving.push(this.fittings[nearTowers[i]])
     this.seats.forEach((shape, i) => {
       const n = scene.hanging[2 * i],
         far = scene.hanging[2 * i + 1]

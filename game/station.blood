@@ -238,6 +238,35 @@ priv fn Game.exit_lane(mut g: Game, mut r: Rider, dt: f32) -> bool {
     true
 }
 
+// Touch the pad on the side we came from. Its tangent gives the
+// falling rider the same support as the wall of a station.
+priv fn Game.stop_at_posts(mut g: Game, mut r: Rider, k: u64, dt: f32) {
+    if g.lift.posts[k].n == 0 { return }
+    let b = g.lift.posts[k].bounds
+    if r.p.x < b.west || r.p.x > b.east || r.p.z < b.north || r.p.z > b.south { return }
+    let pad = g.lift.posts[k].pad
+    let range = pad + 2.4
+    for i in 0..g.lift.posts[k].n {
+        let p = g.lift.posts[k].all[i]
+        let away = v3(r.p.x - p.x, 0.0, r.p.z - p.z)
+        let d2 = away.dot(away)
+        if d2 > range * range || r.p.y > p.y { continue }
+        let d = sqrt(d2)
+        // The first post can be just past the boarding lane. Start
+        // a tap in its centre on the open side, clear of the ropes.
+        let normal = if d > 0.001 { away.mul(1.0 / d) } else {
+            let end = g.lift.all[k].summit
+            if end.near(p) { end.on } else { g.lift.all[k].base.on }
+        }
+        let wall = Fence { at: p.madd(normal, pad), normal }
+        g.barrier(mut r, normal, pad + TIP - away.dot(normal), dt)
+        if g.lift.touches < 4 {
+            g.lift.sides[g.lift.touches] = wall
+            g.lift.touches += 1
+        }
+    }
+}
+
 pub fn Game.stop_at_stations(mut g: Game, mut r: Rider, dt: f32) {
     g.lift.touches = 0
     if g.lift.leaving {
@@ -245,6 +274,7 @@ pub fn Game.stop_at_stations(mut g: Game, mut r: Rider, dt: f32) {
         g.lift.leaving = false
     }
     for k in 0..g.lift.count {
+        g.stop_at_posts(mut r, k, dt)
         for j in 0..2u64 {
             let p = if j == 0 { g.lift.all[k].base } else { g.lift.all[k].summit }
             if p.hall > 0 || !p.near(r.p) { continue }

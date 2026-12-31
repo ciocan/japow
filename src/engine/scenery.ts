@@ -1,5 +1,5 @@
 // Copy the survey into the scene once. Read the draw lists straight from Blood.
-import { BUCKET, HANGER, INST, LARGE, NEIGHBOURS, PER, SECTORS, SMALL, STRIPS, U } from './layout.gen'
+import { BOGIE, SHEAVES, BUCKET, HANGER, INST, LARGE, NEIGHBOURS, PER, SECTORS, SMALL, STRIPS, U } from './layout.gen'
 import type { Resort } from './resort'
 import { survey } from './survey'
 
@@ -59,6 +59,7 @@ interface Exports {
   jp_trees: (scene: number, reach: number, detail: number, all: number, ...buffers: number[]) => number
   jp_cast: (scene: number, ...buffers: number[]) => number
   jp_wheels: (scene: number, clock: number, ...buffers: number[]) => number
+  jp_roll: (scene: number, clock: number, ...buffers: number[]) => number
   jp_hooks: (scene: number, ...buffers: number[]) => void
   jp_tiles: (scene: number, bounds: number, n: number, tiles: number, room: number) => number
 }
@@ -88,6 +89,9 @@ export class Scenery {
   readonly people: Float64Array
   readonly riders: Uint32Array
   readonly starts: number[]
+  readonly nearTowers: Uint32Array
+  readonly heads: Float64Array
+  sheaveCount = 0
   wheelCount = 0
   casterCount = 0
   readonly casters: Float64Array
@@ -118,7 +122,9 @@ export class Scenery {
       return () => new Type(e.memory.buffer, offset, length)
     }
     this.scene = room(e.jp_scene_size())
-    let places = 1 + map.lifts.length * 2 // static scenery, then the wheels
+    const towers = map.lifts.reduce((n, l) => n + (l.way === 'back' ? 0 : l.towers.length), 0)
+    // Static scenery, drive wheels, tower wheels, then the seats.
+    let places = 1 + map.lifts.length * 2 + 2 * SHEAVES * towers
     this.starts = capacities.map((n) => {
       places += n
       return places - n
@@ -127,6 +133,8 @@ export class Scenery {
     const parts = map.lifts.reduce((n, l) => n + l.towers.length + 2, 0)
     const casters = reserve(Float64Array, parts * 7),
       shadows = reserve(Uint32Array, parts * 3),
+      nearTowers = reserve(Uint32Array, towers + 1),
+      heads = reserve(Float64Array, towers * BOGIE),
       hubs = reserve(Float64Array, map.lifts.length * 8),
       lifts = reserve(Float64Array, map.lifts.length * 12),
       visible = reserve(Uint32Array, map.lifts.length),
@@ -148,6 +156,9 @@ export class Scenery {
       tiles = reserve(Float32Array, TILES * 3)
     this.casters = casters()
     this.shadows = shadows()
+    this.nearTowers = nearTowers()
+    this.heads = heads()
+    this.heads.fill(0)
     this.hubs = hubs()
     this.lifts = lifts()
     this.visible = visible()
@@ -302,6 +313,17 @@ export class Scenery {
       this.visible.length,
       this.hooks.byteOffset + INST * 4,
       this.visible.length * 2 * INST,
+    )
+    const start = 1 + this.wheelCount
+    this.sheaveCount = this.e.jp_roll(
+      this.scene,
+      f[U.misc + 3],
+      this.heads.byteOffset,
+      this.heads.length,
+      this.hooks.byteOffset + start * INST * 4,
+      (this.starts[0] - start) * INST,
+      this.nearTowers.byteOffset,
+      this.nearTowers.length,
     )
     this.hanging.fill(0)
     for (let i = 0; i < 3; i++) this.hooks[i] = -f[U.org + i]

@@ -58,7 +58,8 @@ function distant(m: Shape, c: Car) {
   m.loft([rim(-3.06), rim(sill - 0.082)], paint, 'solid')
   m.loft([rim(sill - 0.082), rim(sill)], belt, 'tube')
   m.loft([rim(sill), rim(-1.78), rim(-1.082)], [c.window[0], c.window[1], c.window[2], 57], 'tube')
-  m.loft([rim(-1.082), rim(-0.984)], paint, 'solid')
+  const [cap, w, l] = sizes(c, -0.984)
+  m.loft([rim(-1.082), loop([cap, w, l - 0.141], r, 1)], paint, 'solid')
   for (const a of [-1, 1])
     for (const b of [-1, 1]) {
       const post = [sill, -1.78, -1.082].map((y) => {
@@ -68,17 +69,17 @@ function distant(m: Shape, c: Car) {
       m.bar(post, 0.059, paint, 3)
     }
 }
-function hanger(m: Shape, c: Car, fine: boolean) {
-  grip(m, fine)
+function hanger(m: Shape, c: Car, fine: boolean, hand: number) {
+  grip(m, fine, hand)
   const neck: Triple[] = [
-    [0, 0.025, 0],
-    [0, -0.224, 0],
-    [-0.016, -0.336, 0],
-    [-0.061, -0.432, 0],
-    [-0.141, -0.515, 0],
-    [-0.264, -0.58, 0],
-    [-0.432, -0.642, 0],
-    [-0.532, -0.706, 0],
+    [0.228 * hand, -0.02, 0],
+    [0.228 * hand, -0.345, 0],
+    [0.221 * hand, -0.433, 0],
+    [0.201 * hand, -0.515, 0],
+    [0.115 * hand, -0.604, 0],
+    [0, -0.672, 0],
+    [-0.256, -0.71, 0],
+    [-0.472, -0.735, 0],
     [-0.55, -0.797, 0],
   ]
   m.bar(fine ? neck : [neck[0], neck[3], neck[8]], fine ? 0.066 : 0.053, c === cars.black ? dark : steel, fine ? 10 : 4)
@@ -337,17 +338,19 @@ function cabinEnds(m: Shape, c: Car) {
     plate,
     'solid',
   )
+  // Roll the outer lip down to the window. A square roof hits
+  // the first wheel on the steepest pitch at King Gondola.
   m.loft(
     [
       loop([x, z, w], c.r, 4),
-      loop([x + 0.068, z + 0.005, w + 0.006], c.r, 4),
-      loop([-0.977, z - 0.058, w - 0.058], c.r, 4),
+      loop([x + 0.039, z + 0.005, w - 0.032], c.r, 4),
+      loop([-0.977, z - 0.058, w - 0.181], c.r, 4),
     ],
     roof,
     'solid',
   )
   m.loft(
-    [loop([x + 0.012, z + 0.018, w + 0.018], c.r, 4), loop([x + 0.033, z + 0.018, w + 0.018], c.r, 4)],
+    [loop([x + 0.006, z + 0.018, w + 0.006], c.r, 4), loop([x + 0.026, z + 0.018, w - 0.013], c.r, 4)],
     seal,
     'tube',
   )
@@ -478,10 +481,10 @@ function baskets(m: Shape, c: Car) {
     }
 }
 
-export function cabin(which: keyof typeof cars, fine: boolean, lettering = true, panes?: Shape) {
+export function cabin(which: keyof typeof cars, fine: boolean, lettering = true, panes?: Shape, hand = 1) {
   const m = new Shape(),
     c = cars[which]
-  hanger(m, c, fine)
+  hanger(m, c, fine, hand)
   if (fine) {
     cabinEnds(m, c)
     benches(m, c)
