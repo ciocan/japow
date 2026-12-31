@@ -252,5 +252,6 @@ Radu asked to record how the game is used with Cloudflare's Analytics Engine.
 - **Every mode has to say what it counts.** Radu asked for a rule for new modes. `RULES` has no default, so the types fail without an answer. The old game and the test builds answer with nothing.
 - **Send between runs.** Claude. A batch waits for the end of the run or for the page to be hidden or closed. If it cannot be sent, it is lost, because sending it again could count it twice.
 - **Leave out an event the server does not know, and keep the rest of the batch.** Claude. A page can stay open while a new version goes online.
+- **Give every row an index of its own.** Claude. The player's ID was the index at first. Cloudflare thins out an index that fills quickly, and a page sends a whole run at once, so the first real visit lost its start and its quit. The docs advise against this for large datasets, where it makes queries slow. The ID is now a column.
 - **Give the stats a rate limit of their own.** Claude. Counting must not keep a run off the leaderboard.
 - **Do not count keys.** Claude. One listener counts the clicks on every button. On a computer the presses are therefore too low.

@@ -88,12 +88,15 @@ export function check(sent: unknown): Batch {
   return { id, device, events: events.flatMap(known) }
 }
 
-/** tools/stats.ts reads these columns by number. */
+/** tools/stats.ts reads these columns by number.
+ *
+ *  Cloudflare thins out the rows of an index that fills quickly, and a page sends the whole of a run at once. With the
+ *  player's ID as the index, 7 events came out as 4 rows. So every row has an index of its own. */
 export function write(points: Points, { id, device, events }: Batch) {
   for (const e of events)
     points.writeDataPoint({
-      indexes: [id],
-      blobs: [e.event, e.where, e.what, device, e.browser ?? '', e.version ?? '', e.machine ?? ''],
+      indexes: [`${id}:${crypto.randomUUID()}`],
+      blobs: [e.event, e.where, e.what, device, e.browser ?? '', e.version ?? '', e.machine ?? '', id],
       doubles: NUMBERS.map((name) => e[name] ?? 0),
     })
 }

@@ -134,7 +134,8 @@ const ran = (r: Answer) => ({
 if (import.meta.main) {
   const days = Number(Bun.argv[2] ?? 7)
   if (!Number.isInteger(days) || days < 1 || days > 90) throw new Error('give a number of days from 1 to 90')
-  const since = `timestamp > NOW() - INTERVAL '${days}' DAY`,
+  // The rows of the first hour have no player in blob8. They were thinned out, so they say nothing.
+  const since = `timestamp > NOW() - INTERVAL '${days}' DAY AND blob8 != ''`,
     n = 'SUM(_sample_interval) AS n',
     on = 'blob4 AS device, blob5 AS browser, blob6 AS version, blob7 AS machine'
   const [rows, seen, slow] = await Promise.all([
@@ -145,7 +146,7 @@ if (import.meta.main) {
        FROM japow WHERE ${since} GROUP BY event, place, what, device, browser, version, machine, nth`,
     ),
     ask(
-      `SELECT blob3 AS what, COUNT(DISTINCT index1) AS players FROM japow WHERE ${since} AND blob1 = 'open' GROUP BY what`,
+      `SELECT blob3 AS what, COUNT(DISTINCT blob8) AS players FROM japow WHERE ${since} AND blob1 = 'open' GROUP BY what`,
     ),
     ask(
       `SELECT ${on}, ${n} FROM japow WHERE ${since} AND blob1 = 'frames' AND double5 < ${SLOW}
