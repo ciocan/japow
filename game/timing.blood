@@ -9,7 +9,15 @@ pub struct Timing {
     buzz: f64
     motor: f64
     sum: f64
-    before: f64
+    worst: f64
+    second: f64
+    best: f64
+    smooth: f64
+    delay: f64
+    steady: f64
+    ceiling: f64
+    trial: u32
+    late: u32
     skip: u32
     frames: u32
 }
@@ -79,35 +87,88 @@ pub fn pulses(mut t: Timing, f: [f32], dt: f64, old: u32) -> i32 {
     warning.to_i32()
 }
 
-priv fn wait_for_frames(mut t: Timing) {
+priv fn wait_for_frames(mut t: Timing, skip: u32) {
     t.sum = 0.0
+    t.worst = 0.0
+    t.second = 0.0
+    t.best = 50.0
     t.frames = 0
-    t.skip = 45
+    t.late = 0
+    t.skip = skip
 }
 
 @export("jp_settle")
-pub fn settle_frames(mut t: Timing) { wait_for_frames(mut t) }
+pub fn settle_frames(mut t: Timing) {
+    wait_for_frames(mut t,12)
+    // A restart can begin partway down the scale.
+    t.steady = -1.0
+    t.smooth = 0.0
+    t.trial = 0
+    t.delay = 8000.0
+}
 
-// Allow the display to settle, then measure 50 frames. A negative answer means the display itself is capped.
+// Judge a group of frames after a resize. Ignore the single longest
+// interval. One expensive upload need not change the whole ride.
 @export("jp_level")
 pub fn level(mut t: Timing, ms: f64, current: i32) -> i32 {
-    if ms > 200.0 { return current }
+    if ms <= 0.0 { return current }
     if t.skip > 0 {
-        t.skip -= 1
+        // Do not wait several seconds at a handful of frames per second.
+        let count = if ms >= 120.0 { 4u32 } else { 1u32 }
+        t.skip -= std.num.min(t.skip,count)
         return current
     }
-    t.sum += ms
+    let time = std.num.min(ms,50.0)
+    t.sum += time
+    t.best = std.num.min(t.best,time)
+    t.second = std.num.max(t.second,std.num.min(t.worst,time))
+    t.worst = std.num.max(t.worst,time)
     t.frames += 1
-    if t.frames < 50 { return current }
-    let mean = t.sum / t.frames.to_f64()
-    wait_for_frames(mut t)
-    if mean < 17.6 {
-        t.before = 0.0
-        return current
+    // Do not wait for a whole turn if every frame takes two refreshes.
+    t.late = if time >= 31.0 { t.late + 1 } else { 0u32 }
+    if t.frames < 36 && t.late < 8 { return current }
+    let period = (t.sum-t.worst)/(t.frames-1).to_f64()
+    let even = t.second-t.best <= 2.5 && period < 48.0
+    let span = t.sum
+    wait_for_frames(mut t,0)
+
+    // A regular clock that stayed the same through the remaining sizes
+    // needs no more probes. Listen for a change in its pace.
+    if t.ceiling > 0.0 {
+        if even && std.f64.abs(period-t.ceiling) < 0.8 { return current }
+        // A window can straddle the change back to 60 Hz. Keep the
+        // new cadence for one group before lowering the resolution.
+        let faster = period < t.ceiling-0.8 && time < 17.6
+        t.ceiling = 0.0
+        if faster { return current }
     }
-    if t.before > 0.0 && current >= 2 && mean > t.before*0.92 { return -1 }
-    if current >= LEVELS - 1 { return current }
-    if t.before == 0.0 { t.before = mean }
+    if period < 17.6 {
+        t.steady = 0.0
+        t.smooth += span
+        if t.smooth > 2500.0 { t.trial = 0 }
+        if current == 0 || t.smooth < t.delay { return current }
+        // Try the next size only after several seconds of easy turns.
+        t.smooth = 0.0
+        t.trial = 1
+        t.delay = 8000.0
+        t.skip = 8
+        return current-1
+    }
+
+    t.smooth = 0.0
+    // If the extra detail cost a frame, keep the old size for longer.
+    if t.trial > 0 { t.delay = 36000.0 }
+    t.trial = 0
+    if current == 0 || t.steady < 0.0 { t.steady = period }
+    if !even || std.f64.abs(period-t.steady) >= 0.8 { t.steady = 0.0 }
+    if current >= LEVELS-1 {
+        if t.steady == 0.0 { return current }
+        t.ceiling = period
+        t.steady = 0.0
+        t.skip = 8
+        return 0
+    }
+    t.skip = 8
     current+1
 }
 

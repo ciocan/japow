@@ -149,7 +149,7 @@ The [engine review](docs/engine-review.md) covers the ride, drawing and the [Blo
 
 On `bun dev` a resort is ridden alone, so that nobody shows up on the real mountains by accident. Add `?live` to the address to join the real server, or `?live=ws://localhost:9410` for one of your own. [live/README.md](live/README.md) says how to run it.
 
-If a phone cannot hold 60 frames a second, Blood lowers the resolution and detail, then draws fewer distant trees. The steps are in `QUALITY` in `game/timing.blood`.
+If a phone cannot hold 60 frames a second, Blood lowers the resolution and detail, then draws fewer distant trees. The steps are in `QUALITY` in `game/timing.blood`. A single slow frame does not change the picture. Several seconds of steady riding can bring detail back.
 
 ## Tests
 
@@ -179,6 +179,7 @@ Tests that need long rides use `PRACTICE` mode, where fences do not stop the rid
 - `tests/bank.test.ts` rides the bank high and low, passes it by and misses the return at six input rates. Run `bun tools/browser/joints.ts` then `node tools/browser/smoke.mjs stance` for the marked frames and the gate.
 - `tests/side-bank.test.ts` checks two continuous banks on the baked survey grids, with nearby trees and real clearance. `node tools/browser/smoke.mjs banks` saves 30 views and the inputs for each crossing.
 - `tests/lineup.test.ts` checks the same keys against the board, pressure, brakes and rotation in all modes, the daily mountain and both real resorts.
+- `tests/display.test.ts` feeds the display clock missed frames, a steady 30 Hz, a long stall and a recovery. Run `node tools/browser/smoke.mjs detail` to check the picture on the frame that changes size.
 - `tests/paused.test.ts` turns a phone during a paused jump. It checks the projection and the exact next frames on a run and in practice. A direct `game.frame` with zero time redraws an existing frame. The recorder always supplies a positive time.
 - `bun tools/browser/waves.ts /tmp/original.wasm` compares the whole readout and events at every ranked step, then scores the same recording on both builds. It checks every pair of chunks through twelve waves, both practice openings and all six orders of the old gates game. See [the long rides](docs/practice.md#long-rides).
 - `tests/motion.test.ts` checks the optional [force readout](docs/practice.md) and keeps local practice recordings off the leaderboard. After `lines.ts`, run `bun tools/browser/forces.ts` for two sets of traces in `tools/shots/lines/`. Each uses the recorded inputs. The first uses the original rules of the line, the second adds `TRAINING`. A blank radius means a straight path. Heights at the nose and tail are taken before the ends bend.

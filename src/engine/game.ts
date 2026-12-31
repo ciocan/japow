@@ -127,8 +127,7 @@ class Governor {
     if (this.fixed) return
     const level = this.game.e.jp_level(this.timing, ms, this.r.level)
     if (level === this.r.level) return
-    if (level < 0) this.fixed = true
-    this.r.level = Math.max(0, level)
+    this.r.level = level
     this.r.resize()
   }
 }
@@ -540,9 +539,11 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     const ms = last ? now - last : 16.7
     last = now
     if (ms <= 0) return
-    const dt = game.e.jp_elapsed(timing, ms)
     const counter = screen === 'riding' && !wiping ? meter : undefined
     const start = counter ? performance.now() : 0
+    // A resize clears the canvas. Draw the new size before returning to the browser.
+    governor.frame(ms)
+    const dt = game.e.jp_elapsed(timing, ms)
     step(dt, game.e.jp_real_time(timing))
     const drawn = counter ? performance.now() : 0
     renderer.draw(game, dt)
@@ -553,7 +554,6 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
         if (label && label.textContent !== reading) label.textContent = reading
       }
     }
-    governor.frame(ms)
   }
 
   // One touch anywhere and you are riding again. The short wait saves you from a thumb that was still jumping.
