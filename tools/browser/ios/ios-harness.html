@@ -17,7 +17,7 @@
 <script>
   const f = document.querySelector('iframe')
   const mode = new URLSearchParams(location.search).get('test')
-  if (['native', 'portrait', 'landscape'].includes(mode) && location.origin === 'http://localhost:4173') {
+  if (['dual', 'native', 'portrait', 'landscape'].includes(mode) && location.origin === 'http://localhost:4173') {
     f.addEventListener(
       'load',
       () => {

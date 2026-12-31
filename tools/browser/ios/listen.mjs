@@ -8,7 +8,7 @@ const server = http.createServer((req, res) => {
   if (
     req.headers.origin !== origin ||
     req.method !== 'POST' ||
-    !['/native', '/portrait', '/landscape'].includes(req.url)
+    !['/dual', '/native', '/portrait', '/landscape'].includes(req.url)
   ) {
     res.writeHead(403)
     res.end()

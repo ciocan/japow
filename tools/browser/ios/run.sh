@@ -45,7 +45,7 @@ cleanup() {
     fi
   done
   if [[ "$status" -eq 0 ]]; then
-    echo 'All 27 simulator views and the native touch checks passed.'
+    echo 'All 55 simulator views and the native touch checks passed.'
   else
     echo "Incomplete. Check the logs in $out." >&2
   fi

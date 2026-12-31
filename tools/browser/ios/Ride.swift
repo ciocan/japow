@@ -35,4 +35,25 @@ final class Ride: XCTestCase {
         XCTAssertTrue(pause.waitForExistence(timeout: 5))
         sleep(1)
     }
+
+    func testHands() {
+        continueAfterFailure = false
+        safari.activate()
+        let web = safari.webViews.firstMatch
+        XCTAssertTrue(web.waitForExistence(timeout: 20))
+        // A rotation starts on either side of the centre of the web view.
+        // Pinching can catch Safari's address bar and close the tab.
+        web.rotate(1.2, withVelocity: 1.0)
+        sleep(1)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertEqual(XCUIDevice.shared.orientation, .landscapeLeft)
+    }
+    func testReturn() {
+        continueAfterFailure = false
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(safari.wait(for: .runningBackground, timeout: 10) ||
+                      safari.state == .runningBackgroundSuspended)
+        safari.activate()
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 10))
+    }
 }
