@@ -16,6 +16,7 @@ import {
   PUFFS,
   RESORT,
   RIDER_FLOATS,
+  SOUNDS,
   STRIP_FLOATS,
   TRAIL_N,
   U,
@@ -128,7 +129,7 @@ interface Exports {
   ) => void
   jp_music_size: () => number
   jp_listen: (m: number, time: number) => void
-  jp_layers: (m: number, f: number, n: number, time: number, out: number, room: number) => number
+  jp_layers: (m: number, state: number, zone: number, time: number, out: number, room: number) => number
   jp_next_beat: (m: number) => number
   jp_beat: (
     m: number,
@@ -618,6 +619,10 @@ export class Game {
   texture(kind: number) {
     const n = 256 * 256 * 4
     return new Uint8Array(this.scratch(n, (p) => this.e.jp_texture(kind, p, n)))
+  }
+
+  mix(music: number, time: number, out: number) {
+    return this.e.jp_layers(music, this.state, this.uni[U.hud + 5], time, out, SOUNDS)
   }
 
   voice(kind: number, hz: number, rate: number, seconds: number) {

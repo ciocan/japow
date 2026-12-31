@@ -8,6 +8,7 @@ pub const BELL: u32 = 2
 pub const THUMP: u32 = 3
 pub const HISS: u32 = 4
 pub const YIP: u32 = 5
+pub const SNAP: u32 = 6
 
 /// Fill `pcm` with one voice at `rate` samples a second. `hz` is the pitch where a voice has one.
 @export("jp_voice")
@@ -20,6 +21,7 @@ pub fn voice(kind: u32, hz: f32, rate: f32, mut pcm: [f32]) {
         3 => thump(rate, mut pcm),
         4 => hiss(mut pcm),
         5 => yip(hz, rate, mut pcm),
+        6 => snap(rate, mut pcm),
         _ => (),
     }
     settle(mut pcm, if kind == HISS { 0 } else { 256 })
@@ -122,6 +124,21 @@ priv fn thump(rate: f32, mut pcm: [f32]) {
         softer += (soft - softer) * 0.35
         let low = hum(46.0 * t + 5.5 * (1.0 - std.f32.exp(-t * 14.0))) * std.f32.exp(-t * 11.0)
         pcm[i] = low * 0.9 + softer * 1.5 * std.f32.exp(-t * 5.0) * ramp(0.0, 0.01, t)
+    }
+}
+
+/// First the board flexes, then the edge scatters a handful of ice.
+priv fn snap(rate: f32, mut pcm: [f32]) {
+    let high: f32 = 0.0
+    let low: f32 = 0.0
+    for i in 0..pcm.len() {
+        let t = i.to_f32()/rate
+        let white = at(i.to_i32(),4,219)*2.0-1.0
+        high += (white-high)*min(0.94,24000.0/rate)
+        low += (high-low)*min(0.80,4900.0/rate)
+        let grain = (high-low)*std.f32.exp(-47.0*t)*(0.65+0.35*hum(t*137.0))
+        let wood = 0.44*hum(t*246.0 + 1.8*(1.0-std.f32.exp(-t*82.0)))*std.f32.exp(-72.0*t)
+        pcm[i] = (wood+grain)*ramp(0.0,0.0016,t)
     }
 }
 

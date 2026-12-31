@@ -200,7 +200,7 @@ Tests that need long rides use `PRACTICE` mode, where fences do not stop the rid
 - `tests/course.test.ts` rides step 2 of the same greybox, `?edge=course`, with careful, clumsy and brave players. It fails if daring does not pay, or if any chunk's risky line is never finished or always is.
 - `tests/run.test.ts` rides the course of the game itself, with powder and jumps. It fails if a flip thrown in time does not land, if a late one does, or if the safe line ever needs a jump.
 - `tests/records.test.ts` checks the best scores, the daily mountain, the words on the end screen and that the coach says one thing at a time.
-- `tests/sound.test.ts` compares the valley reverb with its original envelope at three sample rates.
+- `tests/sound.test.ts` checks that the board goes quiet at a stop and compares the valley reverb with its original envelope at three sample rates. Run `node tools/browser/smoke.mjs audio` to listen through the browser's own graph without using the speakers. It checks both channels on the same stop, simultaneous hits, the output peak, mute, pause and recovery after an interruption.
 - `tests/season.test.ts` puts the same board on the same line in Practice and on the new leaderboard. The judge must read the same score, distance, flock and fall. It refuses practice starts and board setups.
 - `tests/replay.test.ts` plays 32 runs the way the page does, by thumb and by keys at four frame rates. It fails if riding a recording again gives another score.
 - `tests/passengers.test.ts` checks the boots, boards and room on a shared lift. `tests/lift-kit.test.ts` checks which boots and bindings each model draws.

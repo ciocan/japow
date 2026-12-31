@@ -460,8 +460,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     audible = !audible
     host.onSound(audible)
     sound.toggle(audible)
-    sound.start()
-    if (paused) sound.pause()
+    if (!paused) sound.start()
   }
 
   /** `real` is the time that passed, which is more than `dt` in slow motion. */
@@ -485,6 +484,8 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     input.air = h.air > 0
     // Keep the last support through takeoff and a missed landing.
     if (practice && h.mode === RIDING && !input.air) rail = h.grind > 0
+    // Give each sound the snow and pan under the board at impact.
+    sound.frame()
     for (const e of game.events) {
       const [code, a, b] = e
       hud.event(e)
@@ -502,7 +503,6 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     hud.frame(h, dt)
     pads.frame(input)
     if (h.mode === RIDING) test?.frame(h, dt)
-    sound.frame()
     const outcome = game.outcome(session, performance.now())
     if (outcome === 1) {
       host.onResult(finish(h))
@@ -550,6 +550,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     'keydown',
     (e) => {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return
+      if (!paused && e.key.toLowerCase() !== 'm') sound.wake()
       host.app.removeAttribute('data-touched')
       host.app.toggleAttribute('data-keys', true)
     },

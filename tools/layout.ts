@@ -98,6 +98,7 @@ export function layout() {
     'BELL',
     'YIP',
     'HISS',
+    'SNAP',
     'PICTURE',
     'BODY_TEXELS',
     'INST',
