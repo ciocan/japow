@@ -384,14 +384,26 @@ test('each number has a column of its own', () => {
       ),
     ),
   )
-  expect(points).toEqual([
-    { indexes: [ID], blobs: ['end', 'play', 'edge', 'mobile', '', '', ''], doubles: [31.5, 2, 640, 2100, 0, 0] },
+  expect(points.map(({ blobs, doubles }) => ({ blobs, doubles }))).toEqual([
+    { blobs: ['end', 'play', 'edge', 'mobile', '', '', '', ID], doubles: [31.5, 2, 640, 2100, 0, 0] },
     {
-      indexes: [ID],
-      blobs: ['frames', 'hirafu', '', 'mobile', 'Safari', '26.1', 'iPhone'],
+      blobs: ['frames', 'hirafu', '', 'mobile', 'Safari', '26.1', 'iPhone', ID],
       doubles: [90, 0, 0, 0, 57.5, 2],
     },
   ])
+})
+
+test('no two rows share an index, because Cloudflare drops rows of an index that fills quickly', () => {
+  const points: Point[] = [],
+    press = { event: 'press', where: 'play', what: 'sound' },
+    full = check(batch(...Array.from({ length: MOST }, () => press)))
+  for (let i = 0; i < 2; i++) write({ writeDataPoint: (p) => void points.push(p) }, full)
+  const indexes = points.map((p) => p.indexes[0])
+  expect(new Set(indexes).size).toBe(MOST * 2)
+  for (const index of indexes) {
+    expect(index.startsWith(`${ID}:`)).toBe(true)
+    expect(index.length).toBeLessThanOrEqual(96) // the longest that Cloudflare takes
+  }
 })
 
 test('every mode that is counted gets through to the server', () => {
