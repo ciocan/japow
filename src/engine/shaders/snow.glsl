@@ -38,6 +38,14 @@ float underBody(vec3 p, vec3 n) {
   return underDeck(p) * (1.0 - 0.88 * min(dark * 1.3, 1.0));
 }
 
+// At a shallow angle one pixel can cover a long strip of snow. Take
+// four staggered samples across it. Keep the rider's own map sharp.
+float footprint(vec3 q, vec3 dx, vec3 dy) {
+  vec3 a = dx * 0.375 + dy * 0.125;
+  vec3 b = dy * 0.375 - dx * 0.125;
+  return 0.25 * (shadow1(q + a) + shadow1(q - a) + shadow1(q + b) + shadow1(q - b));
+}
+
 // groom: how pressed the snow is. u: metres across the slope. Ridges run down it.
 vec3 shadeSnow(vec3 p, vec3 n, float baked, float ao, float glow, float churn, float groom, float u) {
   vec3 toEye = eye.xyz - p;
@@ -79,7 +87,8 @@ vec3 shadeSnow(vec3 p, vec3 n, float baked, float ao, float glow, float churn, f
   if (edge < 0.98) s = mix(shadow4(q), baked, smoothstep(0.72, 0.98, edge));
   if (s > 0.0) s = min(s, pastBody(p + n * 0.01, uBlur));
 #else
-  if (edge < 0.98) s = mix(shadow1(q), baked, smoothstep(0.72, 0.98, edge));
+  vec3 dx = dFdx(q), dy = dFdy(q);
+  if (edge < 0.98) s = mix(footprint(q, dx, dy), baked, smoothstep(0.72, 0.98, edge));
 #ifdef NEAR
   if (s > 0.0 && dot(p.xz - uRider.xz, p.xz - uRider.xz) < 900.0) s = min(s, pastBody(p + n * 0.01, uBlur));
 #endif
