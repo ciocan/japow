@@ -211,7 +211,7 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
     high += c.ridge
     // On a chair the ground is far below, so the view keeps to the chair: over its back, looking on past the rider.
     if g.hill() && g.lift.ride >= 0.0 {
-        let over = if g.lift.all[g.lift.at].seat == CABIN { 2.24 } else { 1.68 }
+        let over = if g.lift.all[g.lift.at].seat == CABIN { 2.36 } else { 1.68 }
         // Rise as we come in to see over the passengers beside the rider.
         high = mix(high, c.y + over + 4.1 * crossing, chair)
     }

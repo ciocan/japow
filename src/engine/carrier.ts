@@ -81,7 +81,7 @@ function bolt(m: Shape, x: number, y: number, z: number, w: number, r: number, p
 }
 
 // A spring jaw grips the haul rope. Rollers guide the truck through the station.
-function grip(m: Shape, fine: boolean) {
+export function grip(m: Shape, fine: boolean) {
   m.bar(
     [
       [0, 0, -0.224],

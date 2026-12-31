@@ -91,7 +91,8 @@ for (const { made, resort, ride: g } of [rusutsu, hirafu]) {
       g.setLifts(1000 * (12 / lift.creep - 1.23), true)
       const { line, gauge } = lift
       const [, , angle] = lane(lift)
-      const half = width.e.jp_width(lift.seat)
+      // The ski baskets on the sliding doors also reach into the lane.
+      const half = lift.seat === CABIN ? 1.32 : width.e.jp_width(lift.seat)
       let room = Infinity
       function measure() {
         const x = g.hud.x - line.at(-3)!,
@@ -177,15 +178,13 @@ for (const { made, resort, ride: g } of [rusutsu, hirafu]) {
       if (lift.seat === CABIN) expect(carried).toBeGreaterThan(45)
       expect(clear).toBeGreaterThan(lift.seat === CABIN ? 2.0 : 5.9)
       expect(g.hud.speed).toBeGreaterThan(0.5)
-      if (lift.seat !== CABIN) {
-        // Follow the turn after strapping in, past the other cable.
-        for (let i = 0; i < 60 * 6; i++) {
-          g.fillHill()
-          g.frame(1 / 60, 0, 0, 0, 844 / 390, 300, 1)
-          measure()
-        }
-        expect(room).toBeGreaterThan(1.0)
+      // Follow the turn after strapping in, past the other cable.
+      for (let i = 0; i < 60 * 6; i++) {
+        g.fillHill()
+        g.frame(1 / 60, 0, 0, 0, 844 / 390, 300, 1)
+        measure()
       }
+      expect(room).toBeGreaterThan(1.0)
     })
   }
 }

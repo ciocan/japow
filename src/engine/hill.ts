@@ -51,7 +51,8 @@ export class Hill {
   private readonly houses: Part[]
   private readonly buffer: WebGLBuffer
   private readonly lifts: { seat: number; stands: Part }[]
-  private readonly seats: ({ near: Part; far?: Part } | null)[][]
+  private readonly panes: [Part, number, number][] = []
+  private readonly seats: ({ near: Part; far?: Part; panes?: Part } | null)[][]
   private readonly hooks: WebGLBuffer
   private readonly corner: [number, number]
 
@@ -122,7 +123,14 @@ export class Hill {
       return { vao, count: ix.length }
     }
     this.seats = kinds.map((kind) =>
-      kind.map((model) => model && { near: part(model.near), far: model.far && part(model.far) }),
+      kind.map(
+        (model) =>
+          model && {
+            near: part(model.near),
+            far: model.far && part(model.far),
+            panes: model.panes && part(model.panes),
+          },
+      ),
     )
     this.lifts = map.lifts.map((l, i) => {
       const n = l.line.length,
@@ -131,7 +139,7 @@ export class Hill {
       this.scenery.lifts.set([...middle, far], 4 * i)
       return {
         seat: of[i],
-        stands: part(still(l)),
+        stands: part(still(l, map.lifts[i + 1])),
       }
     })
     this.houses = town(map.houses).map(part)
@@ -269,6 +277,26 @@ export class Hill {
     this.kit = g.onBench(this.passenger)
   }
 
+  /** The clear panes share their car's instances. Draw these only
+   * after the mountain, the passengers and both seats. */
+  glass(use: Renderer['use']) {
+    if (!this.panes.length) return
+    const gl = this.gl
+    use('carrier')
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.hooks)
+    for (const [part, first, n] of this.panes) this.group(part, first, n)
+  }
+
+  private group({ vao, count }: Part, first: number, n: number) {
+    const gl = this.gl
+    gl.bindVertexArray(vao)
+    gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 32, first * 32)
+    gl.vertexAttribPointer(4, 4, gl.FLOAT, false, 32, first * 32 + 16)
+    gl.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0, n)
+    this.r.calls++
+    this.r.tris += (count / 3) * n
+  }
+
   /** The lifts, and their chairs where the module has them. */
   lift(use: Renderer['use']) {
     const gl = this.gl,
@@ -285,6 +313,7 @@ export class Hill {
       scene.hang(seat, this.game.chairs(i, f[U.misc + 3], i === lift ? chair : -1), f)
     })
     // Seat and hood ranges are in ascending order. Closing each gap cannot overwrite a later range.
+    this.panes.length = 0
     let used = 1
     this.seats.forEach((kind, k) =>
       kind.forEach((shape, which) => {
@@ -296,6 +325,7 @@ export class Hill {
         if (n) scene.hooks.copyWithin(used * INST, scene.starts[i] * INST, (scene.starts[i] + n) * INST)
         if (far)
           scene.hooks.copyWithin((used + n) * INST, (scene.starts[i + 1] - far) * INST, scene.starts[i + 1] * INST)
+        if (shape.panes && n) this.panes.push([shape.panes, used, n])
         if (!shape.far) draws.push([shape.near, used, n + far])
         else {
           if (n) draws.push([shape.near, used, n])
@@ -306,24 +336,18 @@ export class Hill {
     )
     gl.bindBuffer(gl.ARRAY_BUFFER, this.hooks)
     gl.bufferData(gl.ARRAY_BUFFER, scene.hooks, gl.DYNAMIC_DRAW, 0, used * INST)
-    const u = use('prop')
+    const u = use(this.kit === 2 ? 'close' : 'prop')
     gl.uniform1f(u.uFar, 1e6)
     gl.uniform1f(u.uFlap, 0)
     gl.uniform1f(u.uTilt, 1)
     let hanging = false
-    for (const [{ vao, count }, first, n] of draws) {
+    for (const [part, first, n] of draws) {
       // The first instance is for the valley, towers and stations.
       if (first && !hanging) {
         use('carrier')
         hanging = true
       }
-      gl.bindVertexArray(vao)
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.hooks)
-      gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 32, first * 32)
-      gl.vertexAttribPointer(4, 4, gl.FLOAT, false, 32, first * 32 + 16)
-      gl.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0, n)
-      this.r.calls++
-      this.r.tris += (count / 3) * n
+      this.group(part, first, n)
     }
   }
 }

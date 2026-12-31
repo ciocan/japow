@@ -288,14 +288,21 @@ pub fn Queue.walking(q: Queue, m: M3, o: V3, sgn: f32) -> (M3, V3) {
     (foot, sole.mix(to, carry).madd(UP, 0.05 * sin(PI * carry)))
 }
 
+// Curl the fingers around the edge. Leave the thumb on the base.
+pub fn M3.carry_at(board: M3, centre: V3) -> V3 {
+    centre.madd(board.x, 0.092).madd(board.y, -0.104).madd(board.z, 0.165)
+}
+
+pub fn M3.carry_hand(board: M3) -> M3 { frame_y(board.y, board.z.mul(-1.0)) }
+
 // Stand the board on end by the front hand. Lift the centre
 // with the angle, so the tail cannot go through the floor.
 pub fn Queue.upright(q: Queue, m: M3, o: V3) -> (M3, V3) {
     let t = q.carry()
     let face = q.forward(m)
-    let up = M3 { x: UP, y: face.x.mul(-1.0), z: face.z }
+    let up = M3 { x: UP, y: face.x, z: face.z.mul(-1.0) }
     let board = m.blend(up, t)
-    let p = o.madd(face.x, 0.338 * t).madd(face.z, 0.086 * t)
+    let p = o.madd(face.x, 0.398 * t).madd(face.z, 0.047 * t)
     (board, p.madd(UP, 0.835 * abs(board.x.y) + 0.044 * t))
 }
 
@@ -358,9 +365,9 @@ pub fn Game.queue_pose(g: Game, mut p: Pose) {
         if q.cabin {
             let frame = q.forward(m)
             if i == 0 {
-                let (_, centre) = q.upright(m, p.o)
+                let (board, centre) = q.upright(m, p.o)
                 hand = hand.mix(p.o.add(m.apply(v3(0.308, 0.216, 0.136))), load)
-                let grip = centre.madd(UP, 0.07).madd(frame.x, -0.062).madd(frame.z, 0.113)
+                let grip = board.carry_at(centre)
                 hand = hand.mix(grip, carry)
             } else {
                 hand = hand.mix(p.o.add(m.apply(v3(-0.25, 0.45, 0.273))), load)
@@ -370,4 +377,8 @@ pub fn Game.queue_pose(g: Game, mut p: Pose) {
         p.wrist[i] = p.wrist[i].mix(hand, k)
     }
     g.arms(mut p)
+    if carry > 0.0 {
+        let (board, _) = q.upright(m, p.o)
+        p.hand[0] = p.hand[0].blend(board.carry_hand(), carry)
+    }
 }

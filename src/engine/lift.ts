@@ -2,6 +2,7 @@
 // The shapes and colours come from photos and videos of each lift, see
 // docs/resorts/rusutsu.md.
 
+import { cabin } from './cabin'
 import { chair } from './carrier'
 import { Workspace } from './resort-module'
 import { RIDER_FLOATS } from './layout.gen'
@@ -36,7 +37,6 @@ const POSTS: Record<Look['post'], Paint> = {
   },
   STEEL: Paint = [0.3, 0.32, 0.34, 0],
   FRAME: Paint = [0.52, 0.54, 0.56, 5],
-  SEAT: Paint = [0.018, 0.018, 0.02, 0],
   SMOKE: Paint = [0.035, 0.042, 0.05, 5],
   CLAD: Paint = [0.36, 0.39, 0.41, 0],
   PANEL: Paint = [0.1, 0.33, 0.6, 0],
@@ -47,13 +47,10 @@ const POSTS: Record<Look['post'], Paint> = {
   GLASS: Paint = [0.012, 0.014, 0.018, 5],
   DARK: Paint = [0.05, 0.055, 0.06, 0],
   INK: Paint = [0.03, 0.035, 0.05, 0],
-  WHITE: Paint = [0.86, 0.87, 0.88, 0],
-  RED: Paint = [0.38, 0.012, 0.026, 5],
-  TINT: Paint = [0.045, 0.03, 0.026, 5],
-  SHADE: Paint = [0.05, 0.062, 0.078, 0] // glass that does not catch the sun
+  WHITE: Paint = [0.86, 0.87, 0.88, 0]
 
 /** Everything that stands still, in metres on the map. */
-function standing(map: LiftMap) {
+function standing(map: LiftMap, reverse?: LiftMap) {
   const m = new Shape()
   // The way back hangs on a cable that is drawn already.
   if (map.way === 'back') return m
@@ -121,7 +118,10 @@ function standing(map: LiftMap) {
     const t = Math.max(0, Math.min(n - 1, k ? n - 1 - into : into)),
       i = Math.min(n - 2, Math.floor(t))
     const cable = line[i * 3 + 1] + (line[i * 3 + 4] - line[i * 3 + 1]) * (t - i) - s.floor
-    draws[s.kind](m, s, face, [-face[1], face[0]], look, gauge, end, k ? -door : 0, cable)
+    // The other direction uses the same building. Give its
+    // passengers the exit on the side they leave from.
+    const gate = k ? -door : map.way === 'both' && reverse?.way === 'back' ? -reverse.door : 0
+    draws[s.kind](m, s, face, [-face[1], face[0]], look, gauge, end, gate, cable)
   }
   return m
 }
@@ -185,7 +185,7 @@ function shed(
     // The shader turns a face towards whoever looks at it, so each wall is drawn once.
     if (door === side) {
       // A wide doorway beside the end of the cable.
-      const [p, q] = [Math.max(end - 3, -l), Math.min(end + 9, l)],
+      const [p, q] = [Math.max(end - 6.5, -l), Math.min(end + 6.5, l)],
         lintel = Math.min(3.4, eave - 0.4)
       for (const [a, b, y] of [
         [-l, p, -2],
@@ -493,112 +493,6 @@ function bubble(shell: Paint, W: number) {
   return m
 }
 
-/** Half the width and half the length of a cabin, and its colours: the corners, the panels, and the two ends. */
-const CABINS = {
-  red: { W: 0.92, L: 0.98, corner: RED, panel: RED, front: RED, glass: TINT, words: 'ルスツ高原' }, // six people
-  white: { W: 1, L: 1.16, corner: WHITE, panel: WHITE, front: INK, glass: SHADE, words: 'HIRAFU' }, // eight
-  black: { W: 1.1, L: 1.32, corner: INK, panel: INK, front: INK, glass: SHADE, words: '' }, // ten
-}
-
-/** A cabin without its walls: the hanger, the roof, the corners, the floor and the two benches. */
-function frame({ W, L, corner }: (typeof CABINS)['red']) {
-  const m = new Shape()
-  // The hanger swings out to one side and comes back over the middle.
-  m.bar(
-    [
-      [0, 0.12, 0],
-      [0.02, -0.12, 0],
-      [0.24, -0.38, 0],
-      [0.24, -0.66, 0],
-      [0, -0.96, 0],
-    ],
-    0.055,
-    FRAME,
-    6,
-  )
-  m.box([0, 0.03, 0], [0.09, 0, 0], [0, 0.14, 0], [0, 0, 0.36], STEEL)
-  m.box([0, -1.02, 0], [W * 0.84, 0, 0], [0, 0.05, 0], [0, 0, L * 0.84], DARK)
-  // A rail along the roof on both sides.
-  for (const a of [-1, 1])
-    m.bar(
-      [
-        [a * W * 0.8, -0.9, -L * 0.8],
-        [a * W * 0.8, -0.9, L * 0.8],
-      ],
-      0.03,
-      INK,
-      4,
-    )
-  m.box([0, -3.06, 0], [W * 0.92, 0, 0], [0, 0.05, 0], [0, 0, L * 0.92], DARK)
-  for (const a of [-1, 1]) {
-    // The benches are the same distance apart in all three cabins.
-    m.box([0, -2.62, a * 0.665], [W - 0.08, 0, 0], [0, 0.033, 0], [0, 0, 0.216], SEAT)
-    m.box([0, -2.344, a * 0.885], [W - 0.08, 0, 0], [0, 0.017, a * 0.003], [0, 0, 0.017], FRAME)
-    for (const b of [-1, 1]) {
-      m.box([b * (W - 0.21), -2.646, a * 0.848], [0.023, 0, 0], [0, 0.37, a * 0.04], [0, 0, 0.023], FRAME)
-      m.box([b * (W - 0.21), -2.706, a * 0.659], [0.02, 0, 0], [0, 0.025, 0], [0, 0, 0.17], STEEL)
-    }
-    for (const b of [-1, 1])
-      m.bar(
-        [
-          [a * W * 0.78, -1.05, b * L * 0.78],
-          [a * W, -1.9, b * L],
-          [a * W * 0.96, -3.05, b * L * 0.96],
-        ],
-        0.034,
-        corner,
-        5,
-      )
-  }
-  return m
-}
-
-/** Its walls: brown glass above, panels below, and the name of the place in plain letters. */
-function walls({ W, L, panel, front, glass, words }: (typeof CABINS)['red']) {
-  const m = new Shape(),
-    rings: [number, number, number, Paint][] = [
-      [-1.03, 0.74, 0.78, panel],
-      [-1.13, 0.78, 0.82, panel],
-      [-1.8, 0.93, 0.99, glass],
-      [-2.24, 0.95, 1.01, glass],
-      [-2.34, 0.95, 1.01, INK],
-      [-2.86, 0.92, 0.98, panel],
-      [-3.12, 0.82, 0.88, panel],
-    ]
-  for (let i = 1; i < rings.length; i++) {
-    const [y0, w0, l0] = rings[i - 1].map((q, k) => (k ? Number(q) * [0, W / 0.92, L / 0.98][k] : Number(q))),
-      [y1, w, l, paint] = rings[i],
-      [w1, l1] = [(w * W) / 0.92, (l * L) / 0.98]
-    for (const s of [-1, 1]) {
-      m.face(
-        [
-          [-w0, y0, s * l0],
-          [w0, y0, s * l0],
-          [w1, y1, s * l1],
-          [-w1, y1, s * l1],
-        ],
-        paint === panel ? front : paint,
-      )
-      m.face(
-        [
-          [s * w0, y0, -l0],
-          [s * w0, y0, l0],
-          [s * w1, y1, l1],
-          [s * w1, y1, -l1],
-        ],
-        paint,
-      )
-    }
-  }
-  for (const s of [-1, 1]) {
-    // The doors meet in the middle of each side.
-    m.box([(s * 0.95 * W) / 0.92, -2.1, 0], [0.012, 0, 0], [0, 0.95, 0], [0, 0, 0.03], INK)
-    if (words)
-      m.words(words, [0, -2.62, (s * 1.01 * L) / 0.98], [s, 0, 0], [0, 1, 0], 0.17, WHITE, 'italic 900 30px sans-serif')
-  }
-  return m
-}
-
 export const still = standing
 
 /** Half the width of a chair. */
@@ -631,13 +525,14 @@ const name = ({ seat, look }: LiftMap) => `${seat} ${seat === CABIN ? (look.cabi
 /** Everything that hangs from the cables: a model for each kind, first what the rider sits in and then what closes it, and
  *  which kind each lift has. */
 export function seats(lifts: LiftMap[]) {
-  type Model = { near: Shape; far?: Shape }
+  type Model = { near: Shape; far?: Shape; panes?: Shape }
   const names = [...new Set(lifts.map(name))]
   const kinds = names.map((n): [Model, Model | null] => {
     const { seat, look } = lifts.find((l) => name(l) === n)!
     if (seat === CABIN) {
-      const cabin = CABINS[look.cabin ?? 'red']
-      return [{ near: frame(cabin) }, { near: walls(cabin) }]
+      const kind = look.cabin ?? 'red',
+        panes = new Shape()
+      return [{ near: cabin(kind, true, true, panes), far: cabin(kind, false), panes }, null]
     }
     const W = bench.e.jp_width(seat)
     return [

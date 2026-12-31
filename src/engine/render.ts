@@ -592,6 +592,7 @@ export class Renderer {
     // Snow in the air.
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+    this.hill?.glass(this.use)
     if (puffs) {
       this.use('puff')
       gl.bindVertexArray(this.puffVao)
@@ -652,6 +653,12 @@ export class Renderer {
     hill.lift(this.use)
     hill.trees(this.use, level.far * 2, level.detail, true)
     hill.draw(this.use, level.far * 2)
+    gl.depthMask(false)
+    gl.enable(gl.BLEND)
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+    hill.glass(this.use)
+    gl.disable(gl.BLEND)
+    gl.depthMask(true)
     this.present()
   }
 }

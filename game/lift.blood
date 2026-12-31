@@ -9,7 +9,7 @@ const OFF_M: f32 = 6.0              // and where they get off, metres before the
 const CHAIR_CM: f32 = 374.0        // distance from the rope to the board in centimetres
 const CABIN_CM: f32 = 302.0
 const DAY_S: f32 = 84.0             // the clock starts again after this. The time between chairs has to divide it.
-const HANGER: u64 = 7              // position, yaw, time, ownership and hinge angle
+const HANGER: u64 = 7              // position, yaw, time, ownership and bar or door travel
 const CABLE_N: u64 = 512
 const LIFTS: u64 = 24
 const ROOM_M: f32 = 4.0             // metres to keep from the walls of a station on the way out of it
@@ -201,12 +201,10 @@ priv fn Game.waits(g: Game, r: Rider) -> u64 {
 priv fn Cable.view_from(l: Cable, gone: f32, steer: f32) -> f32 {
     let start = max(l.in_m() + 3.0 * l.full, l.station + 6.0)
     let open = ramp(start, start + 20.0, min(gone, l.long() - gone))
-    // Look through the aisle between the two facing benches.
+    // Stay on the uphill view through the aisle. Swinging around a
+    // cabin puts the opposite bench right across the lens.
     if l.seat == CABIN {
-        let arc = if steer * l.gauge < 0.0 { 0.06 } else { 2.82 }
-        // Look past the side of the upper station as the car enters.
-        let rear: f32 = if gone > 0.5 * l.long() { 0.55 } else { 0.11 }
-        return -sign(l.gauge) * mix(rear, 3.12, open) + steer * mix(0.10, arc, open)
+        return -sign(l.gauge) * mix(0.11, 0.02, open) + steer * mix(0.10, 0.155, open)
     }
     // On a narrow chair the post is closer to the helmet.
     // The opening reaches 5.2 m from the centre of the hall. Leave
@@ -337,7 +335,7 @@ pub fn Game.take_lift(mut g: Game, mut r: Rider, dt: f32) -> bool {
     r.hand = 0.0
     r.laid = 0.0
     let angle = g.lift.all[at].view_from(gone, g.steer)
-    let limit: f32 = if g.lift.all[at].seat == CABIN { 0.5 } else { 0.408 }
+    let limit: f32 = 0.408
     g.lift.look += clamp(angle - g.lift.look, -limit, limit) * ease(2.0, dt)
     if g.lift.ride >= g.lift.all[at].takes() - OFF_M / g.lift.all[at].creep {
         // Up, and straight on, out of the way of the next ones.
@@ -372,7 +370,7 @@ pub fn Lift.homing(l: Lift, p: V3, down: f32, steep: f32) -> (f32, f32) {
     let along = off.dot(on)
     // A turn across the rope has to go round the wheel. The other
     // side is a moving row of empty chairs, even on a short platform.
-    let cross = turn * l.all[l.at].gauge < 0.0 && l.all[l.at].seat != CABIN
+    let cross = turn * l.all[l.at].gauge < 0.0
     if cross && along < 1.35 { return (way, 1.0) }
     if along < l.all[l.at].beyond + ROOM_M {
         // A long hall has a gate ahead. Clear the last car before
@@ -393,7 +391,16 @@ priv fn Cable.stroke(l: Cable, t: f32) -> f32 {
 }
 
 priv fn Cable.swing(l: Cable, t: f32) -> f32 {
-    if l.seat == CABIN || l.seat == SINGLE { return 0.0 }
+    if l.seat == CABIN {
+        // Positive opens the right door, negative the left. Walk in
+        // beside an open car. It closes only after the stripe.
+        let from = t - BOARD_M / l.creep
+        let left = l.takes() - OFF_M / l.creep - t
+        let enter = ramp(-6.0, -3.2, from) * ramp(1.86, 0.21, from)
+        let exit = ramp(4.0, 2.0, left) * ramp(-4.33, -2.31, left)
+        return sign(l.gauge) * enter + l.exit_side * exit
+    }
+    if l.seat == SINGLE { return 0.0 }
     1.22 * ramp(7.46, 6.04, l.stroke(t))
 }
 
@@ -449,7 +456,7 @@ pub fn chairs(g: Game, which: u32, clock: f32, ride: f32, both: u32, mut out: [f
         i += HANGER
         if both != 0 && i + HANGER <= out.len() {
             l.hang(mut out, i, l.long() - s, true, t, false)
-            out[i + 6] = angle
+            out[i + 6] = if l.seat == CABIN { 0.0 } else { angle }
             i += HANGER
         }
         t += l.every

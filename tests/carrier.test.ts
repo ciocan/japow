@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { still } from '../src/engine/lift'
 import { rusutsu } from './hill'
 import { chair } from '../src/engine/carrier'
-import { PAIR, QUAD, SINGLE, SIX } from '../src/engine/resort'
+import { CABIN, PAIR, QUAD, SINGLE, SIX } from '../src/engine/resort'
 import { Workspace } from '../src/engine/resort-module'
 
 const work = new Workspace()
@@ -187,4 +187,35 @@ if (rusutsu.made)
       expect(gap).toBeGreaterThan(1.65)
       expect(gap).toBeLessThan(3)
     }
+  })
+
+if (rusutsu.made)
+  test('the way back from East Mountain has a side gate past the wheel', () => {
+    const lifts = rusutsu.resort.lifts
+    const slot = lifts.findIndex((l) => l.way === 'back' && l.seat === CABIN)
+    const home = lifts[slot],
+      hall = home.sheds[1]
+    // The automatic exit crosses this wall 4.3 m beyond the cable.
+    const { v, ix } = still(lifts[slot - 1], home).build(work)
+    const x = home.line.at(-3)!,
+      z = home.line.at(-1)!
+    const dir = Math.atan2(x - home.line[0], home.line[2] - z),
+      c = Math.cos(dir),
+      s = Math.sin(dir)
+    let room = Infinity
+    for (let i = 0; i < ix.length; i += 3) {
+      const tri = ix.subarray(i, i + 3)
+      if (
+        !tri.every(
+          (k) => Math.abs((v[10 * k] - hall.x) * c + (v[10 * k + 2] - hall.z) * s - (home.door * hall.wide) / 2) < 0.08,
+        )
+      )
+        continue
+      if (tri.every((k) => v[10 * k + 1] > hall.floor + 2.35) || tri.every((k) => v[10 * k + 1] < hall.floor - 0.1))
+        continue
+      const axis = Array.from(tri, (k) => (v[10 * k] - x) * s - (v[10 * k + 2] - z) * c - 4.3)
+      room = Math.min(room, Math.max(0, Math.min(...axis), -Math.max(...axis)))
+    }
+    expect(Number.isFinite(room)).toBe(true)
+    expect(room).toBeGreaterThan(1.0)
   })

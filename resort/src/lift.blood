@@ -117,7 +117,7 @@ pub fn places(seat: u32, own: u32, mut out: [f64]) -> u32 {
         }
         // Two facing benches. The boots rest just short of the aisle.
         let back: f64 = 3.141592653589793
-        let cabin = [-0.55f64, 0.15, back, 0.55, -0.15, 0.0, 0.55, 0.15, back, -0.55, -0.15, 0.0]
+        let cabin = [-0.589f64, 0.15, back, 0.589, -0.15, 0.0, 0.589, 0.15, back, -0.589, -0.15, 0.0]
         for i in 0..12u64 { out[i] = cabin[i] }
         return 4
     }

@@ -726,6 +726,11 @@ pub fn Game.arms(g: Game, mut p: Pose, seated: f32 = 0.0, pull: f32 = 0.0) {
             pole = pole.mix(bend, l.k)
         }
         if l.k > 0.001 && (sgn == l.lead) != l.toe { pole = pole.mix(l.dir(-0.3, 0.6, -0.5), l.k) }
+        // Keep the sleeve behind the upper binding.
+        if i == 0 && g.hill() && g.lift.queue.cabin {
+            let tucked = p.chest.x.mul(0.12).madd(p.chest.z, -1.00).madd(p.chest.y, -0.04)
+            pole = pole.mix(tucked, g.lift.queue.carry())
+        }
         // Tuck the elbows in. A place is 56 cm wide.
         if seated > 0.0 {
             let at = p.chest.x.mul(sgn * 0.088).madd(UP, -0.9).sub(b.path)
@@ -850,6 +855,12 @@ priv fn Game.sit(g: Game, mut p: Pose, k: f32) {
     }
     let pull: f32 = 0.0
     let hold = p.hand[1]
+    let carry = p.hand[0]
+    if cabin {
+        let (board, centre) = g.lift_board(p.m, p.o, p.hips, bench, true, 0.0, k, true)
+        carry = board.carry_hand()
+        p.wrist[0] = board.carry_at(centre)
+    }
     if !cabin && k > 0.0 {
         let (reach, angle, single) = g.lift.hold_on()
         pull = k * reach
@@ -873,6 +884,7 @@ priv fn Game.sit(g: Game, mut p: Pose, k: f32) {
         }
     }
     g.arms(mut p, k, pull)
+    if cabin { p.hand[0] = carry }
     if pull > 0.0 { p.hand[1] = p.hand[1].blend(hold,pull) }
 }
 
@@ -1115,16 +1127,20 @@ pub fn Game.lift_board(g: Game, m: M3, o: V3, hips: V3, bench: M3, cabin: bool, 
     let front = hips.madd(bench.x, 0.124).madd(ahead, 0.425).madd(UP, -0.510)
     let centre = o.madd(m.x, STANCE).mix(front, k).madd(deck.x, -STANCE)
     if cabin {
-        // Lay the boards flat under each facing bench, one per shelf.
-        let shelf: f32 = if right < -0.1 { 0.10 } else if right > 0.1 { 0.20 } else { 0.0 }
-        let rack = hips.madd(bench.x, right).madd(UP, shelf - 0.584)
-        if own && g.lift.queue.cabin && k < 1.0 {
+        if own {
             let frame = if k > 0.0 { twist(bench, -PI * 0.5) } else { m }
             let (carry, raised) = g.lift.queue.upright(frame, o)
-            deck = carry.blend(bench, k)
-            centre = raised.mix(rack, k)
-            centre.y = max(centre.y, o.y + 0.823 * abs(deck.x.y))
-        } else { centre = o.mix(rack, k) }
+            // Pass the tail in front of the boots, then stand it
+            // on the floor with the upper strap clear of the elbow.
+            let settle = ramp(0.385, 1.0, k)
+            deck = carry.blend(tilt(twist(nod(bench, -0.348), 2.533), PI * 0.5 - 0.098), settle)
+            let place = o.madd(bench.x, 0.184).madd(ahead, 0.041).madd(UP, 0.692)
+            centre = raised.mix(place, settle).madd(ahead, 0.130 * sin(settle * PI))
+        } else {
+            let shelf: f32 = if right < -0.1 { 0.10 } else { 0.20 }
+            let rack = hips.madd(bench.x, right).madd(UP, shelf - 0.584)
+            centre = o.mix(rack, k)
+        }
     }
     (deck, centre)
 }

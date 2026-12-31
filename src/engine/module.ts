@@ -428,7 +428,7 @@ export class Game {
     this.e.jp_hill_trees(this.state, this.at.stage, trees.length)
   }
 
-  /** The next call that uses the strip buffer replaces this list. Each chair has x, y, z, direction, time, ownership and hinge angle. */
+  /** The next call that uses the strip buffer replaces this list. Each chair has x, y, z, direction, time, ownership and bar angle or signed door opening. */
   chairs(which: number, clock: number, ride: number) {
     const both = this.map!.lifts[which].way === 'up'
     const n = this.e.jp_chairs(this.state, which, clock, ride, +both, this.at.stage, this.stage.length)
