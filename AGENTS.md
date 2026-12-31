@@ -34,6 +34,7 @@ The rides use every core for up to a minute, and on a busy machine for longer. R
 - `live/` does not go online by a push. `live/deploy.sh` does that, on the server itself, and interrupts everybody who is riding. Ask first.
 - The repository is public. Keep keys, account IDs, server addresses and private email addresses out of files and commits. Check `git config user.email` before the first commit.
 - Commit subjects are a type and then what changed for the player or the developer, as in "feat: add East Mountain and its six lifts". `release-please-config.json` lists the types. release-please makes the version and the changelog from them, and leaves out a subject without a type.
+- Merge a pull request with `gh pr merge --rebase`. A merge commit repeats its title, and release-please then lists the change twice.
 - Merging the release pull request makes a tag and a GitHub release, and it is a push to `main` like any other. Merge it only when you are asked to.
 - Changes in the tree that you did not make belong to somebody else. Leave them, keep them out of your commit, and mention them.
 - For work beside another agent, use `git worktree add`. The dev server only runs on port 4173, so one worktree can run it at a time.
