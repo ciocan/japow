@@ -67,12 +67,19 @@ priv fn rumple(p: V3, along: f32, per_m: f32, seed: f32) -> f32 {
     (t * t * (3.0 - 2.0 * t) - 0.5) * (0.25 + 0.75 * noise(along * 9.0 + seed, p.x * 9.0 + p.z * 6.0 + 60.0))
 }
 
+// A lip of cloth above a tight crease. Give the hanging side
+// more room than the underside where the cloth doubles back.
+priv fn pleat(at: f32, wide: f32) -> f32 {
+    let v = at / wide
+    ramp(-1.5, -0.34, v) * ramp(0.18, -0.34, v) - 0.63 * ramp(-0.15, 0.29, v) * ramp(1.0, 0.29, v)
+}
+
 /// Half width, half depth and middle of the jacket at a height.
 priv fn girth(y: f32) -> V3 {
-    let at: [f32; 9] = [0.720, 0.780, 0.860, 0.960, 1.060, 1.180, 1.280, 1.340, 1.395]
-    let w: [f32; 9] = [0.206, 0.208, 0.200, 0.187, 0.183, 0.192, 0.188, 0.150, 0.096]
-    let d: [f32; 9] = [0.166, 0.166, 0.158, 0.145, 0.139, 0.142, 0.133, 0.112, 0.090]
-    let z: [f32; 9] = [-0.004, -0.004, -0.002, 0.004, 0.008, 0.009, 0.002, -0.006, -0.010]
+    let at: [f32; 9] = [0.720, 0.786, 0.855, 0.960, 1.060, 1.180, 1.280, 1.340, 1.395]
+    let w: [f32; 9] = [0.220, 0.224, 0.231, 0.227, 0.226, 0.226, 0.211, 0.173, 0.106]
+    let d: [f32; 9] = [0.168, 0.178, 0.185, 0.172, 0.165, 0.162, 0.147, 0.121, 0.092]
+    let z: [f32; 9] = [-0.010, -0.014, -0.011, -0.006, -0.003, 0.002, 0.002, -0.006, -0.010]
     let i: u64 = 0
     while i < 7 && y > at[i + 1] { i += 1 }
     let t = ramp(at[i], at[i + 1], y)
@@ -81,7 +88,6 @@ priv fn girth(y: f32) -> V3 {
 
 priv fn jacket_field(p: V3) -> f32 {
     let q = v3(abs(p.x), p.y, p.z)
-    // A boxy trunk, a little fuller than an ellipse.
     let g = girth(p.y)
     let a = p.x / g.x
     let b = (p.z - g.z) / g.y
@@ -89,77 +95,132 @@ priv fn jacket_field(p: V3) -> f32 {
     let b2 = b * b
     let round = sqrt(a2 + b2)
     let square = sqrt(sqrt(a2 * a2 + b2 * b2))
-    let d = (mix(round, square, 0.45) - 1.0) * g.y
+    let d = (mix(round, square, 0.53) - 1.0) * g.y
     d = max(d, p.y - 1.41)
     if d < 0.05 {
-        // It hangs loose: deep folds above the hem, and almost none across the chest.
-        let deep = 0.003 + 0.014 * ramp(1.12, 0.89, p.y) * ramp(0.72, 0.86, p.y) + 0.005 * ramp(0.86, 0.74, p.y)
-        d += deep * rumple(p, p.y + 0.38 * abs(p.x), 10.5, 3.0)
+        // The middle hangs straight. The side seams gather above
+        // the drawcord and the back of the jacket falls lower.
+        let side = ramp(0.065, 0.205, q.x)
+        let bend = 0.3 * p.z - 0.20 * q.x + 0.048 * p.x
+        d -= 0.012 * pleat(0.813 + bend - p.y, 0.046) * (0.32 + 0.68 * side)
+        d -= 0.011 * pleat(0.903 - 0.36 * p.z - p.y, 0.065) * side
+        let drop = p.x + 0.17 * p.z + 0.14 * (1.13 - p.y)
+        d += 0.015 * rumple(p, drop, 6.5, 3.0) * ramp(1.31, 0.89, p.y)
     }
-    d = fuse(d, capsule(q, v3(0.060, 1.318, -0.004), SHOULDER, 0.074, 0.082), 0.075)
-    // Sleeves.
-    if q.x > 0.10 && p.y > 0.86 {
+    // A dropped shoulder. The sleeve hangs below the elbow
+    // and collects above the strap around the wrist.
+    let seam = v3(0.232, 1.290, -0.010)
+    d = fuse(d, capsule(q, v3(0.062, 1.308, -0.004), seam, 0.089, 0.104), 0.058)
+    if q.x > 0.10 && p.y > 0.83 {
         let up = ELBOW.sub(SHOULDER).norm()
         let low = WRIST.sub(ELBOW).norm()
-        let s0 = capsule(q, SHOULDER, ELBOW, 0.083, 0.075)
-        let s1 = capsule(q, ELBOW, ELBOW.madd(low, 0.225), 0.075, 0.057)
-        if min(s0, s1) < 0.05 {
-            let u = q.sub(SHOULDER).dot(up)
-            let v = q.sub(ELBOW).dot(low)
-            s0 += (0.006 + 0.010 * ramp(0.12, 0.30, u)) * rumple(p, u - 0.42 * p.z, 12.0, 11.0)
-            s1 += (0.013 - 0.008 * ramp(0.16, 0.24, v)) * rumple(p, v + 0.34 * p.z, 14.0, 17.0)
-            // The cuff closes over the glove.
+        let u = q.sub(SHOULDER).dot(up)
+        let v = q.sub(ELBOW).dot(low)
+        let end = ELBOW.add(v3(-0.005, -0.015, -0.005))
+        let s0 = capsule(q, seam, end, 0.110, 0.102)
+        let s1 = capsule(q, end, ELBOW.madd(low, 0.223), 0.105, 0.089)
+        if min(s0, s1) < 0.045 {
+            let slant = (p.z - 0.016) * 0.33
+            let under = (q.x - 0.401) * 0.694 + (p.y - 1.131) * 0.720
+            let gather = ramp(0.062, -0.084, under)
+            s0 -= 0.018 * pleat(u - 0.235 - slant, 0.049) * gather
+            s0 -= 0.011 * pleat(u - 0.180 + 0.16 * p.z, 0.044) * ramp(0.069, -0.058, p.z)
+            s0 += 0.017 * rumple(p, u - 0.51 * p.z, 7.5, 11.0)
+            s1 -= 0.016 * pleat(v + slant - 0.123, 0.046) * gather
+            s1 -= 0.015 * pleat(v - 0.172 + 0.30 * under, 0.041)
+            s1 += 0.015 * rumple(p, v + 0.4 * p.z, 9.0, 17.0)
+            s1 += 0.026 * ramp(0.17, 0.213, v)
             s1 = max(s1, v - 0.236)
         }
-        d = fuse(d, s0, 0.045)
-        d = fuse(d, s1, 0.020)
+        // The pad holds the inside of the sleeve against the arm
+        // where it passes a knee. Leave the outside loose.
+        let inner = (ELBOW.x + v * low.x - q.x) * 1.155
+        s1 = -fuse(-s1, 0.048 - 0.017 * ramp(0.048, 0.154, v) - inner, 0.040)
+        s1 = -fuse(-s1, 0.061 + inner, 0.040)
+        let back = 0.030 * ramp(0.153, 0.301, u) * ramp(0.023, -0.040, p.z)
+        s0 += back
+        s1 += back
+        s0 += 0.036 * ramp(0.273, 0.146, u) * ramp(0.004, 0.080, p.z)
+        s0 += 0.060 * ramp(1.243, 1.130, p.y) * ramp(0.384, 0.258, q.x)
+        d = fuse(d, s0, 0.032)
+        d = fuse(d, s1, 0.030)
     }
-    if p.y > 1.24 {
-        // A stiff collar, open at the top, and a hood that has fallen back.
+    if p.y > 1.20 {
         let nz = p.z + 0.004
-        let neck = sqrt(q.x * q.x * 1.10 + nz * nz) - 0.094
-        let collar = max(max(neck, -(neck + 0.020)), max(p.y - (1.462 + 0.10 * p.z), 1.34 - p.y))
+        let neck = sqrt(q.x * q.x * 1.10 + nz * nz) - 0.102
+        let collar = max(max(neck, -(neck + 0.022)), max(p.y - (1.462 + 0.10 * p.z), 1.34 - p.y))
         d = fuse(d, collar, 0.018)
-        let hood = ellipsoid(p, v3(0.0, 1.362, -0.122), v3(0.142, 0.092, 0.078))
-        hood += 0.012 * rumple(p, p.y + 0.6 * p.z, 12.0, 29.0)
-        hood = max(hood, -ellipsoid(p, v3(0.0, 1.435, -0.098), v3(0.095, 0.062, 0.050)))
-        d = fuse(d, hood, 0.022)
+        let hood = ellipsoid(p, v3(0.0, 1.326, -0.145), v3(0.18, 0.104, 0.090))
+        hood -= 0.018 * pleat(p.y - 1.335 - 0.28 * q.x, 0.048)
+        hood += 0.014 * rumple(p, p.y + 0.71 * p.z, 6.0, 29.0)
+        hood = max(hood, -ellipsoid(p, v3(0.0, 1.409, -0.143), v3(0.133, 0.091, 0.069)))
+        d = fuse(d, hood, 0.020)
     }
-    // Hollow under the hem.
-    d = max(d, 0.732 - p.y)
-    max(d, -max((round - 0.86) * g.y, p.y - 0.800))
+    let hem = 0.729 + 0.140 * p.z + 0.083 * q.x
+    d = max(d, hem - p.y)
+    max(d, -max((round - 0.86) * g.y, p.y - 0.815))
 }
 
 priv fn pants_field(p: V3) -> f32 {
     let q = v3(abs(p.x), p.y, p.z)
-    let d = ellipsoid(p, v3(0.0, 0.862, -0.012), v3(0.172, 0.132, 0.146))
-    d = fuse(d, ellipsoid(q, v3(0.072, 0.815, -0.062), v3(0.092, 0.095, 0.092)), 0.05)
+    let d = ellipsoid(p, v3(0.0, 0.831, -0.028), v3(0.189, 0.159, 0.166))
+    d = fuse(d, ellipsoid(q, v3(0.063, 0.795, -0.067), v3(0.112, 0.131, 0.109)), 0.048)
     let up = KNEE.sub(HIP).norm()
     let low = ANKLE.sub(KNEE).norm()
-    // The thighs taper into the seat under the hem.
-    let s0 = capsule(q, v3(0.098, 0.815, 0.004), KNEE, 0.100, 0.092)
-    let s1 = capsule(q, KNEE, ANKLE.madd(low, -0.010), 0.092, 0.095)
-    if min(s0, s1) < 0.06 {
-        let u = q.sub(HIP).dot(up)
-        let v = q.sub(KNEE).dot(low)
-        s0 += (0.006 + 0.010 * ramp(0.26, 0.40, u) + 0.006 * ramp(0.16, 0.05, u)) * rumple(p, u - 0.4 * q.x, 11.0, 47.0)
-        // The legs stack up over the boots.
-        s1 += (0.009 + 0.016 * ramp(0.14, 0.31, v)) * rumple(p, v + 0.25 * p.z, 12.0, 53.0)
+    let u = q.sub(HIP).dot(up)
+    let v = q.sub(KNEE).dot(low)
+    let side = sign(p.x)
+    // Run the outside of the trouser leg straight down. Keep the
+    // inside of the knee clear of the other boot in a low turn.
+    let s0 = capsule(q, v3(0.112, 0.791, -0.014), KNEE, 0.128, 0.119)
+    let s1 = capsule(q, KNEE, ANKLE.madd(low, -0.009), 0.119, 0.132)
+    if min(s0, s1) < 0.048 {
+        let front = p.z - 0.157 + 0.45 * v
+        let outer = q.x - 0.242
+        let lean = outer * side
+        s0 += 0.012 * rumple(p, q.x + 0.31 * p.z, 7.0, 47.0)
+        s0 -= 0.012 * pleat(u - 0.343 - 0.48 * p.z, 0.062) * ramp(0.22, 0.05, p.z)
+        // Each fold dies out before it reaches the opposite seam.
+        let back = ramp(0.045, -0.095, front)
+        let outside = ramp(-0.069, 0.109, outer)
+        let ridge = 0.024 * pleat(v - 0.103 + 0.35 * lean - 0.14 * front, 0.060)
+        s1 -= ridge * back
+        s1 -= 0.018 * pleat(v - 0.192 + 0.40 * front - 0.26 * lean, 0.065) * outside
+        s1 -= 0.013 * pleat(v - 0.126 - 0.60 * lean, 0.047) * ramp(0.001, 0.086, front)
+        s1 -= 0.021 * pleat(v - 0.257 + 0.61 * lean + 0.11 * front, 0.046) * (1.0 - back)
+        s1 -= 0.026 * pleat(p.y - 0.180 + 0.22 * lean - 0.18 * p.z, 0.041) * max(back, outside)
+        // Vertical tucks continue into the stack at the heel.
+        s1 += 0.027 * rumple(p, outer - 0.37 * p.z + v * 0.21, 6.5, 53.0)
+        s1 += 0.023 * ramp(0.146, 0.103, p.y)
     }
+    // The knee panel lies flat over the pad and the top of
+    // the boot. Let the folds gather either side of the shin.
+    let knee = ramp(0.586, 0.460, p.y) * ramp(0.108, 0.228, p.y)
+    let guard = ramp(0.026, 0.094, p.z - 0.157 + v * 0.45)
+    let pad = 0.023 * knee * guard
+    s0 += pad
+    s1 += pad
     d = fuse(d, s0, 0.055)
-    d = fuse(d, s1, 0.030)
-    // A cargo pocket on the outside of each thigh.
-    let c = q.sub(HIP.madd(KNEE.sub(HIP), 0.62).add(v3(0.074, 0.010, 0.006)))
-    let along = c.dot(up)
-    let out = c.dot(v3(0.880, 0.385, 0.279))
-    let over = c.dot(v3(-0.300, 0.0, 0.954))
-    let flap = ramp(-0.02, -0.035, along)
-    let box = max(max(abs(along) - 0.078, abs(over) - 0.062), abs(out) - 0.022 - 0.008 * flap)
-    d = fuse(d, box, 0.012)
+    d = fuse(d, s1, 0.028)
+    // The top flap overhangs the pleat. A gusset holds the
+    // bottom out from the thigh even when the knee comes up.
+    let across = v3(0.904, 0.417, 0.080)
+    let along = u - 0.290
+    let out = q.sub(HIP).dot(across)
+    let over = q.sub(HIP).dot(up.cross(across))
+    let flap = ramp(-0.028, -0.050, along)
+    let depth = 0.135 + 0.017 * flap + 0.011 * ramp(-0.008, 0.081, along) - 1.65 * over * over
+    let pleated = 0.012 * ramp(0.023, 0.002, abs(over)) * (1.0 - flap)
+    let edge = max(abs(along) - 0.086, abs(over) - 0.075)
+    let box = max(edge, abs(out - depth + pleated + 0.023) - 0.023) - 0.011
+    d = fuse(d, box, 0.010)
+    // Gather just the top of the leg under the jacket.
+    let hip = 0.188 + 0.270 * ramp(0.814, 0.593, p.y)
+    d = -fuse(-d, hip - q.x, 0.035)
     d = max(d, p.y - 0.955)
-    d = max(d, 0.082 - p.y)
+    d = max(d, 0.084 + 0.062 * p.z - 0.025 * (q.x - 0.26) - p.y)
     let shin = sqrt((q.x - 0.260) * (q.x - 0.260) + (p.z + 0.010) * (p.z + 0.010))
-    max(d, -max(shin - 0.084, p.y - 0.108))
+    max(d, -max(shin - 0.089, p.y - 0.112))
 }
 
 /// Helmet, goggles and a neck tube pulled up over the nose.
@@ -302,36 +363,42 @@ priv fn hold(piece: u32, p: V3) -> Hold {
     if piece == P_JACKET {
         // A raised thigh carries part of the hem with it. Share the centre between both legs.
         if p.y < 0.816 {
-            let leg = 0.68 * ramp(0.816, 0.730, p.y) * ramp(-0.115, 0.148, p.z)
+            let side = 0.56 * ramp(0.127, 0.223, q.x)
+            let leg = 0.68 * ramp(0.816, 0.730, p.y) * max(side, ramp(-0.115, 0.148, p.z))
             let front = leg * ramp(-0.105, 0.105, p.x)
             return Hold { bone: [B_HEM, B_LEG, B_LEG + 2.0], w: [1.0 - leg, front, leg - front] }
         }
         // Follow the shoulder first, then the sleeve. Do not bind a point on the ribs to a nearby elbow.
         let arm = B_ARM + 2.0 * back
-        if q.x > 0.306 {
+        if q.x > 0.271 {
             let at = q.sub(ELBOW).dot(WRIST.sub(SHOULDER).norm())
             let bent = ramp(-0.096, 0.094, at)
             return Hold { bone: [arm, arm + 1.0, arm], w: [1.0 - bent, bent, 0.0] }
         }
-        if p.y > 1.115 {
-            let shoulder = ramp(1.115, 1.36, p.y)
-            let root = mix(0.142, 0.071, shoulder)
-            let lift = ramp(root, mix(0.290, 0.266, shoulder), q.x)
-            let sleeve = lift * ramp(0.118, 0.290, q.x)
-            return Hold { bone: [B_CHEST, B_CLAV + back, arm], w: [1.0 - lift, lift - sleeve, sleeve] }
+        if p.y > 0.980 {
+            // The sleeve joins the shoulder above a deep underarm.
+            // Carry the weight up the side as well as across the top.
+            let over = ramp(0.982, 1.206, p.y)
+            let lift = ramp(0.079, 0.270, q.x) * mix(over, 1.0, ramp(0.238, 0.271, q.x))
+            let sleeve = lift * ramp(0.106, 0.270, q.x)
+            if p.y < 1.096 {
+                let chest = (1.0 - sleeve) * ramp(0.991, 1.096, p.y)
+                return Hold { bone: [B_BELLY, B_CHEST, arm], w: [1.0 - sleeve - chest, chest, sleeve] }
+            }
+            let clav = (lift - sleeve) * ramp(1.096, 1.213, p.y)
+            return Hold { bone: [B_CHEST, B_CLAV + back, arm], w: [1.0 - sleeve - clav, clav, sleeve] }
         }
         if p.y < 0.899 {
             let waist = ramp(0.816, 0.899, p.y)
             return Hold { bone: [B_HEM, B_PELVIS, B_HEM], w: [1.0 - waist, waist, 0.0] }
         }
-        let ribs = ramp(0.899, 1.017, p.y)
-        let chest = ramp(0.998, 1.115, p.y)
-        return Hold { bone: [B_PELVIS, B_BELLY, B_CHEST], w: [1.0 - ribs, ribs - chest, chest] }
+        let ribs = ramp(0.899, 0.980, p.y)
+        return Hold { bone: [B_PELVIS, B_BELLY, B_BELLY], w: [1.0 - ribs, ribs, 0.0] }
     }
     if p.y > 0.575 {
         // Blend across the seat so bending the legs cannot split the crotch down the middle.
-        let thigh = ramp(0.889, 0.575, p.y)
-        let span = 0.127 * ramp(0.575, 0.715, p.y) + 0.020
+        let thigh = ramp(0.889, 0.575 + 0.072 * ramp(0.146, 0.292, q.x), p.y)
+        let span = 0.111 * ramp(0.47, 0.80, p.y) + 0.058
         let front = thigh * ramp(-span, span, p.x)
         return Hold { bone: [B_PELVIS, B_LEG, B_LEG + 2.0], w: [1.0 - thigh, front, thigh - front] }
     }
@@ -626,8 +693,10 @@ pub fn sculpt_rider(lift: bool = false) -> Skin {
     // span of triangles then draws any of the three ways to travel.
     let boot = v3(-0.106, -0.022, -0.174)
     if lift { s.carve_piece(P_BOOT, boot, 24, 40, 40, 0.0092, 1) }
-    s.carve_piece(P_JACKET, v3(-0.620, 0.688, -0.300), 80, 56, 40, 0.0155)
-    s.carve_piece(P_PANTS, v3(-0.403, 0.045, -0.300), 52, 60, 40, 0.0155)
+    s.carve_piece(P_JACKET, v3(-0.648, 0.655, -0.303), 80, 56, 40, 0.0162)
+    // The leg folds are broader than the cuffs. Two centimetres
+    // also matches the first change in detail for other riders.
+    s.carve_piece(P_PANTS, v3(-0.46, 0.028, -0.294), 46, 48, 32, 0.02)
     s.carve_piece(P_HEAD, v3(-0.147, 1.328, -0.166), 32, 44, 36, 0.0095)
     s.carve_piece(P_GLOVE, v3(-0.092, -0.136, -0.063), 24, 40, 20, 0.0080)
     if !lift { s.carve_piece(P_BOOT, boot, 24, 40, 40, 0.0092) }

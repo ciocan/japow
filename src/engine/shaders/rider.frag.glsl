@@ -59,12 +59,13 @@ const vec3 SHOULDER = vec3(0.185, 1.338, 0.0), ELBOW = vec3(0.401, 1.131, 0.015)
 Skin jacket(vec3 p, vec3 m) {
   vec3 q = vec3(abs(p.x), p.yz);
   float out1 = dot(q - SHOULDER, normalize(ELBOW - SHOULDER)), out2 = dot(q - ELBOW, normalize(WRIST - ELBOW));
-  bool sleeve = q.x > 0.225 && p.y > 0.86;
+  bool sleeve = q.x > 0.258 && p.y > 0.865;
   Skin s = Skin(uJacket[0], 0.66, 0.04, 0.40, 0.0, 0.0);
   bool front = p.z > 0.0;
   // Dark shoulders and hood, cut along a shallow V, and dark forearms.
   float yoke = p.y - (1.232 + 0.16 * q.x + (front ? 0.02 : 0.0));
-  float armhole = min(0.222 - q.x, max(0.045 - out1, 0.162 - q.x));
+  float armhole = min(0.255 - q.x, max(0.094 - out1, 0.186 - q.x));
+  float hem = p.y - 0.755 - 0.140 * p.z - 0.083 * q.x;
   float dark = sleeve ? past(out2 - 0.045) : past(min(armhole, yoke));
   s.col = mix(s.col, uJacket[1], dark);
   // Seams: shoulder, sides, armhole, elbow, hem.
@@ -73,7 +74,7 @@ Skin jacket(vec3 p, vec3 m) {
     seam = max(line(out2 - 0.045, 0.0016), line(out2 - 0.205, 0.0016));
     thread = max(stitch(out2 - 0.045, atan(q.z, q.y) * 0.3), stitch(out2 - 0.205, atan(q.z, q.y) * 0.3));
     // A reinforced elbow, then a wrap tab on the outside of the cuff.
-    float pad = past(0.092 - abs(out2 + 0.012)) * past(-m.z - 0.12);
+    float pad = past(0.112 - abs(out2 + 0.009)) * past(-m.z - 0.12);
     s.col *= 1.0 - 0.12 * pad;
     float tab = past(out2 - 0.194) * past(0.226 - out2) * past(abs(m.x) - 0.33);
     s.col = mix(s.col, COAL, max(past(out2 - 0.205) * 0.85, tab));
@@ -88,10 +89,11 @@ Skin jacket(vec3 p, vec3 m) {
       s.height -= 0.0014 * pocket;
     }
   } else {
-    seam = max(max(line(min(yoke, armhole), 0.0018), line(p.y - 0.768, 0.0016)), q.x > 0.12 ? line(p.z + 0.006, 0.0014) * step(p.y, 1.24) : 0.0);
+    seam = max(max(line(min(yoke, armhole), 0.0018), line(hem, 0.0016)), q.x > 0.12 ? line(p.z + 0.006, 0.0014) * step(p.y, 1.24) : 0.0);
     seam = max(seam, line(armhole, 0.0016) * past(p.y - 1.185));
-    thread = max(stitch(min(yoke, armhole), p.x), stitch(p.y - 0.768, p.x));
+    thread = max(stitch(min(yoke, armhole), p.x), stitch(hem, p.x));
     s.col = mix(s.col, CREAM, line(yoke - 0.006, 0.0022) * past(armhole - 0.004));
+    s.col *= 1.0 - 0.12 * past(-hem);
     if (front) {
       // A two-way zip under the edge of a flap, slanted hand pockets and a chest pocket.
       float zip = line(p.x - 0.004, 0.0042);
@@ -118,7 +120,7 @@ Skin jacket(vec3 p, vec3 m) {
       s.height += 0.0004 * word;
     }
     // The lining under the hem and inside the collar.
-    float inside = max(step(m.y, -0.55) * step(p.y, 0.81), step(1.34, p.y) * step(q.x, 0.10) * step(dot(normalize(m.xz + 1e-4), normalize(p.xz + vec2(0.0, 0.004))), -0.2) * step(-0.09, p.z));
+    float inside = max(past(-hem - 0.012), step(1.34, p.y) * step(q.x, 0.10) * step(dot(normalize(m.xz + 1e-4), normalize(p.xz + vec2(0.0, 0.004))), -0.2) * step(-0.09, p.z));
     s.col = mix(s.col, COAL * 0.6, inside);
   }
   s.col = mix(s.col, s.col * 0.55, seam);
@@ -131,26 +133,43 @@ Skin pants(vec3 p, vec3 m) {
   vec3 q = vec3(abs(p.x), p.yz);
   vec3 up = normalize(KNEE - HIP), low = normalize(ANKLE - KNEE);
   float u = dot(q - HIP, up), v = dot(q - KNEE, low);
-  Skin s = Skin(COAL, 0.72, 0.02, 0.55, 0.0, 0.0);
-  float seam = 0.0;
-  // Outer and inner seams, a knee panel, and the pocket with its flap.
-  vec3 out3 = vec3(0.880, 0.385, 0.279), over = vec3(-0.300, 0.0, 0.954);
-  vec3 c = q - (HIP + (KNEE - HIP) * 0.62 + vec3(0.074, 0.010, 0.006));
-  float a = dot(c, up), b = dot(c, over), d = dot(c, out3);
-  if (d > -0.025 && v < 0.02) {
-    vec2 r = abs(vec2(a, b)) - vec2(0.074, 0.058);
-    seam = max(seam, line(max(r.x, r.y), 0.0014) * step(max(r.x, r.y), 0.02));
-    float flap = line(a + 0.038, 0.0022) * step(abs(b), 0.058);
-    s.height += 0.0016 * step(abs(b), 0.058) * (1.0 - smoothstep(-0.040, -0.034, a)) * step(-0.074, a);
-    s.col = mix(s.col, s.col * 0.4, flap);
-    if (p.x > 0.0) s.col = mix(s.col, CREAM * 0.9, mark(vec2((0.022 - b) / 0.044, (0.020 - a) / 0.044), SNOW) * step(-0.012, d));
+  vec3 canvas = vec3(0.054, 0.061, 0.073);
+  Skin s = Skin(canvas, 0.78, 0.026, 0.40, 0.0, 0.0);
+
+  // The cut lines follow the same grain as the pocket in pants_field.
+  vec3 across = vec3(0.904, 0.417, 0.080);
+  float a = u - 0.29, b = dot(q - HIP, cross(up, across)), d = dot(q - HIP, across);
+  float seam = 0.0, thread = 0.0;
+  if (d > 0.089 && abs(a) < 0.118 && abs(b) < 0.11) {
+    float edge = max(abs(a) - 0.090, abs(b) - 0.077);
+    float face = past(-edge);
+    float flap = face * past(-0.038 - a - 0.15 * abs(b));
+    float fold = face * (1.0 - flap) * line(b, 0.009);
+    float lip = line(a + 0.038 + 0.15 * abs(b), 0.0038) * face;
+    seam = max(line(edge, 0.0021), lip);
+    thread = max(stitch(edge, a + b), stitch(a + 0.043 + 0.15 * abs(b), b) * face);
+    s.col *= 1.0 + 0.18 * face - 0.27 * fold + 0.16 * flap - 0.32 * lip;
+    s.height += 0.003 * flap - 0.002 * fold;
+    // A woven badge on one flap and a red bartack at the opening.
+    if (p.x > 0.0) {
+      float badge = past(min(0.028 - abs(b + 0.032), 0.015 - abs(a + 0.066))) * face;
+      s.col = mix(s.col, COAL * 0.28, badge);
+      s.col = mix(s.col, CREAM, mark(vec2((-b - 0.020) / 0.024, (-a - 0.054) / 0.024), SNOW) * badge);
+    }
+    s.col = mix(s.col, RUST, line(a + 0.032, 0.0023) * line(b - 0.065, 0.010));
   }
-  seam = max(seam, line(q.z - 0.004 - 0.157 * clamp(u / 0.419, 0.0, 1.0) * step(v, 0.0) - 0.157 * (1.0 - clamp(v / 0.393, 0.0, 1.0)) * step(0.0, v), 0.0013) * step(0.2, abs(m.x)));
-  seam = max(seam, max(line(u - 0.33, 0.0014) * step(v, 0.0), line(v - 0.12, 0.0014)) * step(0.1, m.z));
-  // Scuffed hems.
-  s.col = mix(s.col, vec3(0.055), past(v - 0.330) * 0.7);
-  seam = max(seam, line(v - 0.330, 0.0014));
-  s.col = mix(s.col, s.col * 0.45, seam);
+
+  float outside = q.z - mix(0.004 + 0.153 * clamp(u / 0.419, 0.0, 1.0), 0.157 - 0.177 * clamp(v / 0.393, 0.0, 1.0), step(0.0, v));
+  float side = line(outside, 0.0016) * step(0.2, abs(m.x)) * past(abs(a) - 0.105);
+  // Scuff panels across the knees and inside the cuffs.
+  float knee = max(0.36 - u, v - 0.135) + 0.20 * abs(q.x - 0.242);
+  float guard = p.y - 0.197 - 0.33 * (q.x - 0.238) + 0.11 * q.z;
+  float hem = p.y - 0.102 - 0.062 * p.z;
+  s.col *= 1.0 - 0.14 * past(-knee) * past(m.z) - 0.30 * past(-guard);
+  s.col = mix(s.col, COAL * 0.68, past(-hem));
+  seam = max(seam, max(side, line(knee, 0.0017) * past(m.z)));
+  seam = max(seam, max(line(guard, 0.0015), line(hem, 0.0018)));
+  s.col *= 1.0 - 0.60 * seam + 0.56 * thread;
   s.height -= seam * 0.0012;
   return s;
 }
@@ -362,8 +381,8 @@ void main() {
   float close = 1.0 - smoothstep(5.0, 11.0, dist);
   if (piece <= 1 && close > 0.0) {
     vec4 c = cloud(vQ * vec3(1.0, 1.6, 1.0), m, 0.95), f = cloud(vQ * vec3(1.0, 1.9, 1.0), m, 2.3);
-    float crease = (c.b - 0.5) * (0.0016 + 0.0030 * vH.z) + (f.b - 0.5) * 0.00055;
-    float bunch = sin((vQ.y * 1.3 + vQ.z * 0.6 + vQ.x * 0.5) * 105.0 + c.r * 7.0) * 0.0016 * vBend;
+    float crease = (c.b - 0.5) * (0.0011 + 0.0021 * vH.z) + (f.b - 0.5) * 0.00044;
+    float bunch = sin((vQ.y * 1.3 + vQ.z * 0.6 + vQ.x * 0.5) * 105.0 + c.r * 7.0) * 0.00115 * vBend;
     n = raise(n, (crease + bunch) * close + s.height);
     s.col *= 0.96 + 0.08 * f.r;
     // A reinforced thread every 5 mm. Fade into the average colour below two pixels.
