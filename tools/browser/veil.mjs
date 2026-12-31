@@ -43,7 +43,8 @@ async (page) => {
       const bare = read(),
         frames = []
       for (const kind of [0, 3, 4, 5])
-        for (const toSide of [false, true]) {
+        for (const name of ['clear', 'free', 'thin']) {
+          const toSide = name !== 'clear'
           const count = 30
           for (let j = 0; j < count; j++) {
             const p = g.puffs,
@@ -54,7 +55,10 @@ async (page) => {
                 body = u[U.shade + 4 + k]
               p[at + k] = eye + (body - eye) * (0.64 + (0.17 * j) / count) + (toSide ? 1.12 : 0) * u[U.basis + k]
             }
-            p.set([0.65, 0.32 + (0.33 * j) / count, (j + 0.5) / count, kind, 1, 1, -1, 0, 0], at + 3)
+            // Even off to one side the last wisps must fade without
+            // staining the track as the light is rounded on every blend.
+            const density = name === 'thin' ? 0.004 : 1
+            p.set([0.65, 0.32 + (0.33 * j) / count, (j + 0.5) / count, kind, density, 1, -1, 0, 0], at + 3)
           }
           g.draws[D.puffs] = count
           const px = read()
@@ -66,18 +70,18 @@ async (page) => {
             if (diff > 12) n++
           }
           frames.push({
-            name: (toSide ? 'free' : 'clear') + '-' + kind,
+            name: name + '-' + kind,
             faint,
             n,
-            toSide,
+            visible: name === 'free',
             png: kind === 3 ? canvas.toDataURL() : null,
           })
         }
       return frames
     })
-    for (const { name, faint, n, toSide, png } of frames) {
+    for (const { name, faint, n, visible, png } of frames) {
       const key = 'veil-' + name + '-' + width + 'x' + height
-      if (toSide ? n < 100 : faint !== 0) problems.push(key + ' changed ' + faint + ' visible ' + n)
+      if (visible ? n < 100 : faint !== 0) problems.push(key + ' changed ' + faint + ' visible ' + n)
       if (png) await writeFile('tools/shots/' + key + '.png', Buffer.from(png.split(',')[1], 'base64'))
       checked.push(key)
     }

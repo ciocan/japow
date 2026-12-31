@@ -21,9 +21,10 @@ void main() {
     float grain = texture(uVapour, g * vec2(0.65, 0.20)).a * 0.68 + texture(uVapour, g * 1.7).a * 0.32;
     if (fan) a *= smoothstep(0.16, 0.56, grain + n * 0.27 - 0.24 * r);
     a *= mix(0.30 + 1.25 * grain, 1.0, fan ? 0.25 * age : 0.55 + 0.45 * age);
-    a *= (1.0 - age * age) * smoothstep(0.0, fan ? 0.048 : 0.19, age) * (fan ? 0.86 : 0.40);
-    // The one filming rides through what hangs in the air, so it thins out before it covers the rider.
     a *= vI.w * smoothstep(1.25, 4.55, dist);
+    // Skip the light and blend for the clear gaps between grains.
+    if (a <= 0.003) discard;
+    a *= smoothstep(0.003, 0.0075, a);
     vec2 l = vec2(dot(sunDir.xyz, camR.xyz), dot(sunDir.xyz, camU.xyz));
     // The part nearest the surface is dense. At the rim more of
     // the light can get through the drifting grains.

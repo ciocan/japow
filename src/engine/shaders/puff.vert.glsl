@@ -60,18 +60,29 @@ void main() {
   if (spark) vI.w = (0.008 + 0.992 * smoothstep(0.30, 0.74, gap)) * sqrt(size / big);
   else if (grain) vI.w *= 0.045 + 0.955 * smoothstep(0.54, 0.92, gap);
   else {
-    // Let the fade reach zero. Repeated blends of almost clear snow
-    // can tint the whole track in a packed colour buffer.
-    vI.w = 1.0 - pastEdge * cover;
+    // Stretching the sheet during one exposure spreads the same
+    // grains over a larger patch. The longest streaks look the thinnest.
+    float age = iHow.x;
+    float strength = (1.0 - pastEdge * cover) * iHow.w;
+    if (fan) strength *= sqrt(size / max(big, 0.001));
+    strength *= (1.0 - age * age) * smoothstep(0.0, fan ? 0.048 : 0.19, age) * (fan ? 0.86 : 0.40);
+    // Limit the distance by both the screen corner and the rim of
+    // the ellipse. Fade out the last fraction of a percent before a
+    // sheet fills the lens. Faint blends can tint a packed buffer.
+    float depth = dot(puff, camF.xyz);
+    float cornerRay = sqrt(1.0 + camR.w * camR.w * (1.0 + camU.w * camU.w));
+    float farthest = min(depth * cornerRay, length(puff) + big);
+    float limit = strength * smoothstep(1.25, 4.55, farthest);
+    vI.w = strength * smoothstep(0.006, 0.014, limit);
+    // Hold the mass in a broad fan as the grains spread apart.
+    // Leave the fine mist and the leading spray loose.
+    if (fan && kind < 3.5) vI.w *= 1.0 + 0.58 * smoothstep(0.25, 0.68, size);
     if (vI.w <= 0.0) {
       gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       return;
     }
   }
-  // Stretching the sheet during one exposure spreads the same
-  // grains over a larger patch. The longest streaks look the thinnest.
-  if (fan) vI.w *= sqrt(size / max(big, 0.001));
-  vI.w *= iHow.w;
+  if (spark || grain) vI.w *= iHow.w;
   if (spark) vI.y = 0.5 + 0.5 * cos(iHow.y*6.283 + iHow.x*(5.3+4.0*iHow.y));
   vec3 at = iAt.xyz + 0.56 * (vP - iAt.xyz);
   vLit = lit(at);
