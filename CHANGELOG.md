@@ -5,6 +5,7 @@
 
 ### Bug fixes
 
+* give every row of the stats an index of its own ([d937e29](https://github.com/ciocan/japow/commit/d937e29e2bb4fafb3aebad1fcff85dfcdd9664d4))
 * limit how much one sender can ask of the server ([1d445e0](https://github.com/ciocan/japow/commit/1d445e084d5ba9b2ae75653c9a6ddd4d7a5ce22c))
 
 ## [0.2.0](https://github.com/ciocan/japow/compare/v0.1.1...v0.2.0) (2026-12-31)
