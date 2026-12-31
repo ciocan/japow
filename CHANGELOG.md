@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/ciocan/japow/compare/v0.2.1...v0.3.0) (2026-12-31)
+
+
+### Features
+
+* keep scripts off the leaderboard with an invisible Turnstile check ([c4da042](https://github.com/ciocan/japow/commit/c4da0428a05202374e3307c41c61fee07fadaec9))
+
 ## [0.2.1](https://github.com/ciocan/japow/compare/v0.2.0...v0.2.1) (2026-12-31)
 
 
