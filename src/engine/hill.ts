@@ -253,6 +253,8 @@ export class Hill {
     use('hillSky')
     gl.bindVertexArray(this.r.bare)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
+    this.r.calls++
+    this.r.tris++
     gl.depthMask(true)
     const u = use('far')
     gl.uniform2f(u.uRange, 20, 60_000)

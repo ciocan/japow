@@ -559,9 +559,12 @@ export class Renderer {
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.frameBuffer)
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, f, 0, FRAME_FLOATS)
     const count = p[PIC.count]
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.instV)
-    gl.bufferData(gl.ARRAY_BUFFER, INST_MAX * INSTANCE_BYTES, gl.DYNAMIC_DRAW)
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, game.inst, 0, count * INST)
+    // A length of zero sends the whole array.
+    if (count) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.instV)
+      gl.bufferData(gl.ARRAY_BUFFER, INST_MAX * INSTANCE_BYTES, gl.DYNAMIC_DRAW)
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, game.inst, 0, count * INST)
+    }
     const puffs = d[D.puffs]
     if (puffs) {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.puffV)
@@ -640,6 +643,8 @@ export class Renderer {
     if (!this.hill) {
       this.use('sky')
       gl.drawArrays(gl.TRIANGLES, 0, 3)
+      this.calls++
+      this.tris++
     }
 
     // Snow in the air.
@@ -650,6 +655,8 @@ export class Renderer {
       this.use('puff')
       gl.bindVertexArray(this.puffVao)
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, puffs)
+      this.calls++
+      this.tris += puffs * 2
     }
     this.crowd?.mist(this.use)
     gl.bindVertexArray(this.bare)
@@ -657,13 +664,16 @@ export class Renderer {
     gl.uniform3fv(u.uCam, p, PIC.cam, 3)
     gl.uniform3fv(u.uRush, p, PIC.rush, 3)
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, p[PIC.flakes])
+    this.calls++
+    this.tris += p[PIC.flakes] * 2
     if (p[PIC.lens]) {
       gl.disable(gl.DEPTH_TEST)
       this.use('lens')
       gl.drawArrays(gl.TRIANGLES, 0, 3)
+      this.calls++
+      this.tris++
     }
     gl.depthMask(true)
-    this.calls += 4
     this.present()
   }
 

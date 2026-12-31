@@ -101,7 +101,10 @@ async function inspect(name, result) {
   if (name === 'work') {
     for (const hill of ['run', 'rusutsu', 'hirafu']) {
       const sets = hill === 'run' ? ['alone'] : ['alone', 'unnamed', 'named']
-      for (const set of sets) assert(result[hill][set].drawCount > 0, 'Missing draws')
+      for (const set of sets) {
+        assert(result[hill][set].drawCount > 0, 'Missing draws')
+        assert(result[hill][set].triangles > 0, 'Missing triangles')
+      }
     }
     return result
   }

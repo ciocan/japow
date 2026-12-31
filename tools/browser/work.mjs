@@ -74,6 +74,9 @@ async (page) => {
         // The two textures updated during a ride are RG and RGBA, both floats.
         const empty = () => ({ buffer: 0, trail: 0, patch: 0 })
         let draws = {}, uploads = empty(), program
+        // Count the triangles submitted, including strips of snow and
+        // full screen triangles. Compare every frame to the renderer.
+        let calls = 0, triangles = 0
         const use = renderer.use
         if (!timed) renderer.use = (name) => {
           program = name
@@ -88,12 +91,22 @@ async (page) => {
           }
         }
         for (const name of ['drawArrays', 'drawArraysInstanced', 'drawElements', 'drawElementsInstanced']) {
-          count(name, () => { draws[program] = (draws[program] ?? 0) + 1 })
+          count(name, (...args) => {
+            draws[program] = (draws[program] ?? 0) + 1
+            calls++
+            const n = name.startsWith('drawArrays') ? args[2] : args[1]
+            const copies = name.endsWith('Instanced') ? args.at(-1) : 1
+            if (args[0] === gl.TRIANGLES) triangles += (n / 3) * copies
+            else if (args[0] === gl.TRIANGLE_STRIP) triangles += Math.max(n - 2, 0) * copies
+            else throw Error('New primitive')
+          })
         }
         count('bufferData', (_, data, usage, start = 0, length = 0) => {
           if (typeof data !== 'number') uploads.buffer += length ? length * data.BYTES_PER_ELEMENT : data.byteLength - start * data.BYTES_PER_ELEMENT
         })
         count('bufferSubData', (_, offset, data, start = 0, length = 0) => {
+          // A count of zero in this WebGL overload uploads the rest of the buffer.
+          if (data === game.inst && !length) throw Error('Empty instance list sent ' + data.byteLength + ' bytes')
           uploads.buffer += (length || data.length - start) * data.BYTES_PER_ELEMENT
         })
         count('texSubImage2D', (_, level, x, y, w, h, format, type) => {
@@ -102,6 +115,10 @@ async (page) => {
         })
         const means = (counts) => Object.fromEntries(Object.entries(counts).map(([k, v]) => [k, v / frames]))
         const meanTotal = (counts) => Object.values(counts).reduce((a, b) => a + b, 0) / frames
+        function validateCounts() {
+          if (renderer.calls !== calls || renderer.tris !== triangles)
+            throw Error(`Renderer reports ${renderer.calls} draws and ${renderer.tris} triangles, WebGL got ${calls} and ${triangles}`)
+        }
         function validate(people) {
           if (gl.getError() !== gl.NO_ERROR || gl.isContextLost() || !renderer.calls) throw new Error('Bad sample')
           if (together && [...together.others.all.values()].filter((r) => r.here).length !== people)
@@ -152,11 +169,14 @@ async (page) => {
           window.jpCalls = {}
           draws = {}
           uploads = empty()
-          let used = 0
+          let used = 0, total = 0
           for (let i = 0; i < frames; i++) {
+            calls = triangles = 0
             tick()
+            total += triangles
+            validateCounts()
             // One instance for buildings, then the turning wheels and the chairs and cabins in this picture.
-            if (hill) used += 1 + hill.scenery.wheelCount + hill.scenery.hanging.reduce((a, b) => a + b, 0)
+            if (hill) used += 1 + hill.scenery.wheelCount + hill.scenery.sheaveCount + hill.scenery.hanging.reduce((a, b) => a + b, 0)
           }
           const counts = window.jpCalls
           window.jpCalls = null
@@ -169,7 +189,7 @@ async (page) => {
           }
           return {
             total: meanTotal(counts), hudReads: reads / frames, lifts, calls: means(counts),
-            drawCount: meanTotal(draws), draws: means(draws), uploadBytes: means(uploads),
+            drawCount: meanTotal(draws), triangles: total / frames, draws: means(draws), uploadBytes: means(uploads),
           }
         }
         if (!hill) {
@@ -177,7 +197,25 @@ async (page) => {
           begin(RIDING, 4242)
         }
         const alone = await sample()
-        if (!together) return { alone }
+        if (!together) {
+          if (!timed) {
+            // An empty clearing can leave the scene without a single prop or shadow.
+            const { D } = window.japow
+            game.draws.fill(0, D.counts, D.puffs)
+            calls = triangles = 0
+            renderer.draw(game, 0)
+            validateCounts()
+            validate(0)
+          }
+          return { alone }
+        }
+
+        if (!timed) {
+          calls = triangles = 0
+          renderer.above(game)
+          validateCounts()
+          validate(0)
+        }
 
         // Put 36 copies of the player's board ahead of them. One pose each, no network or new moves.
         const { pack } = await import('/src/engine/pose.ts')
@@ -208,7 +246,9 @@ async (page) => {
           const picture = (size) => {
             c.limit = size
             drift.set(saved)
+            calls = triangles = 0
             renderer.draw(game, 0)
+            validateCounts()
             const rgba = new Uint8Array(w * h * 4)
             gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, rgba)
             validate(36)

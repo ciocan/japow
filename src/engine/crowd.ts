@@ -166,5 +166,6 @@ export class Crowd {
     gl.bindVertexArray(this.snow.vao)
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n)
     this.r.calls++
+    this.r.tris += n * 2
   }
 }
