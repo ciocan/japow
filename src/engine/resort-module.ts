@@ -30,7 +30,16 @@ interface Exports {
   ) => number
   jp_stretch: (a: number, n: number, cols: number) => void
   jp_expand: (a: number, n: number, cols: number, sky: number, size: number, tight: number) => void
-  jp_forest: (s: number, a: number, n: number, wide: number, trees: number, size: number) => number
+  jp_forest: (
+    s: number,
+    a: number,
+    n: number,
+    wide: number,
+    trees: number,
+    size: number,
+    gates: number,
+    g: number,
+  ) => number
   jp_tile_mesh: (v: number, n: number, ix: number, m: number) => void
   jp_cover: (s: number, ...layers: number[]) => void
   jp_country: (s: number, ...layers: number[]) => void

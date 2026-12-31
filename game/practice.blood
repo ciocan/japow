@@ -72,7 +72,7 @@ priv fn Game.guide(g: Game, r: Rider, spot: Spot, heading: f32, speed: f32) -> f
     let easy = 1.0 - sat(2.7 * abs(g.steer))
     if g.hill() {
         let steep = sat(sqrt(spot.dx * spot.dx + spot.dz * spot.dz) * 9.0 - 0.3)
-        let (home, pull) = g.lift.homing(r.p, way_down(spot.dx,spot.dz),steep)
+        let (home, pull) = g.lift.homing(r, way_down(spot.dx, spot.dz), steep)
         return wrap_angle(home-heading) * 1.1 * pull * easy * speed * (1.0-r.press)
     }
     let home = std.f32.atan(valley_turn(-r.p.z))
@@ -123,7 +123,14 @@ priv fn Game.rolling(mut g: Game, mut r: Rider, patch: Contact, spot: Spot, v: V
         let turn = wrap_angle(aim - r.dir)
         r.dir += if g.hill() && g.lift.off > 0.0 && speed < 1.0 { clamp(turn, -3.0 * dt, 3.0 * dt) } else { turn }
     } else if g.hill() {
-        r.dir += g.steer * 2.2 * dt
+        if g.lift.leaving && abs(g.steer) < 0.01 && !g.braking {
+            // After a stop against a rope, step the board around
+            // towards the exit before the next push.
+            let (aim, _) = g.lift.homing(r, r.dir, 0.0)
+            r.dir += clamp(wrap_angle(aim - r.dir), -1.0, 1.0) * 2.2 * dt
+        } else {
+            r.dir += g.steer * 2.2 * dt
+        }
     }
     // Step on a flat approach to a lift. A stopped board stays stopped
     // under the brake. Count this as work against the snow.

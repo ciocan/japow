@@ -142,11 +142,14 @@ priv fn Game.start_on_hill(mut g: Game) {
     let h = g.ground.hill
     g.ground.hill.ready = 0
     g.r = Rider { p: v3(h.at.x, 0.0, h.at.z), v: V3.default(), up: UP, dir: h.at.y, squat: 0.4, safe: 2.0, pace: CRUISE, ..Rider.default() }
-    g.start = -h.at.z
     g.lift.ride = -1.0
     g.lift.off = 0.0
     g.lift.coasting = false
     g.lift.queue = Queue.default()
+    g.lift.leaving = false
+    g.lift.touches = 0
+    g.start_by_lift()
+    g.start = -g.r.p.z
     g.old = g.r.p
     g.body = Body.fresh(g.r)
     g.cam = Camera { tall: 0.6, ..Camera.default() }

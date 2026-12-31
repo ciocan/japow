@@ -21,7 +21,7 @@ import {
   U,
   UNI,
 } from './layout.gen'
-import type { Resort } from './resort'
+import type { LiftMap, Resort } from './resort'
 
 export * from './layout.gen'
 
@@ -357,7 +357,7 @@ export class Game {
   }
 
   /** Give the module the map of a resort. It stays in its memory until the page closes. */
-  loadHill(r: Resort) {
+  loadHill(r: Resort, describe: (l: LiftMap, index: number, all: LiftMap[]) => number[]) {
     this.layers = [r.heights, r.across, r.groom, r.sun, r.sky].flatMap((layer: Layer) => {
       const at = this.alloc(layer.byteLength)
       new Uint8Array(this.e.memory.buffer, at, layer.byteLength).set(
@@ -365,27 +365,9 @@ export class Game {
       )
       return [at, layer.length]
     })
-    r.lifts.forEach(({ line, gap, gauge, leave, full, creep, every, stay, seat, sheds: [bottom, top], door }, i) => {
-      const enclosed = top.kind !== 'bare' && top.kind !== 'roof'
-      const about = [
-          gap,
-          gauge,
-          leave,
-          full,
-          creep,
-          every,
-          stay,
-          seat,
-          top.x,
-          top.z,
-          top.long,
-          top.wide,
-          door,
-          Number(enclosed),
-          bottom.x,
-          bottom.z,
-          bottom.long,
-        ],
+    r.lifts.forEach((l, i) => {
+      const { line } = l
+      const about = describe(l, i, r.lifts),
         bytes = about.length * 8 + line.byteLength,
         at = this.alloc(bytes),
         path = at + about.length * 8

@@ -6,24 +6,10 @@ import { U, RIDER_BONES, RIDER_FLOATS } from '../../src/engine/module'
 import { CABIN, lineup } from '../../src/engine/resort'
 import { travel } from '../../src/engine/lift'
 import { chairs, mountain, rusutsu } from '../../tests/hill'
+import { skin } from './skin'
 
 const b = new Float32Array(RIDER_BONES * 12)
 const board = 16 * 12
-function skin(v: Float32Array, j: number, row: number) {
-  const x = v[j],
-    y = v[j + 1],
-    z = v[j + 2]
-  const i = 12 * v[j + 10] + row,
-    k = 12 * v[j + 11] + row,
-    l = 12 * v[j + 12] + row
-  const a = v[j + 13],
-    w = v[j + 14]
-  return (
-    a * (x * b[i] + y * b[i + 1] + z * b[i + 2] + b[i + 3]) +
-    w * (x * b[k] + y * b[k + 1] + z * b[k + 2] + b[k + 3]) +
-    (1 - a - w) * (x * b[l] + y * b[l + 1] + z * b[l + 2] + b[l + 3])
-  )
-}
 const mm = (d: number) => Math.round(1000 * d)
 const hills = [rusutsu, await mountain('hirafu')]
 for (const hz of [30, 60, 120]) {
@@ -90,9 +76,9 @@ for (const hz of [30, 60, 120]) {
           thumb = false
         const inside = seated > 0 && !off
         for (const j of used) {
-          const x = skin(v, j, 0),
-            y = skin(v, j, 4),
-            z = skin(v, j, 8)
+          const x = skin(b, v, j, 0),
+            y = skin(b, v, j, 4),
+            z = skin(b, v, j, 8)
           const dx = x + tx,
             dz = z + tz
           const across = dx * c + dz * s,

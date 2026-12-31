@@ -6,6 +6,7 @@ namespace japow
 @derive(Copy, Default)
 @repr(C)
 pub struct Queue {
+    entering: bool        // approaching the wait line from outside the gate
     time: f32             // seconds in the lane, zero away from it
     drive: f32            // distance since the last push, in metres
     speed: f32            // along the loading lane
@@ -43,11 +44,20 @@ pub fn Queue.front(q: Queue) -> f32 { ramp(1.08, 1.42, q.time) * ramp(1.26, 0.92
 pub fn Queue.carry(q: Queue) -> f32 { ramp(1.49, 2.38, q.time) * ramp(0.90, 0.05, q.fit) }
 pub fn Queue.phase(q: Queue) -> f32 { q.drive / STRIDE_M }
 
+// Cross the gate before turning towards the line. In the open
+// the two ropes start behind the wheel and run beside the cable.
+priv fn Cable.corner(l: Cable) -> V3 {
+    let a = 0.5 * abs(l.gauge) + (if l.seat == CABIN { 1.96 } else { 2.4 })
+    let b: f32 = if l.base.entry > 0.0 { l.base.entry } else { 7.35 }
+    l.base.at.madd(l.base.on, b).madd(l.base.across(), sign(l.gauge) * a)
+}
+
 // The board stays still until the hand clears the binding. Turn the
 // front knee towards the line before pushing past the trailing boot.
 pub fn Game.skate(mut g: Game, mut r: Rider, on: V3, target: V3, clock: f32, dt: f32) -> bool {
     let q = g.lift.queue
-    let to = v3(target.x - r.p.x, 0.0, target.z - r.p.z)
+    let mark = if q.entering { g.lift.all[g.lift.at].corner() } else { target }
+    let to = v3(mark.x - r.p.x, 0.0, mark.z - r.p.z)
     let d = to.len()
     let along = if d > 0.001 { to.mul(1.0 / d) } else { on }
     if q.time == 0.0 {
@@ -59,12 +69,15 @@ pub fn Game.skate(mut g: Game, mut r: Rider, on: V3, target: V3, clock: f32, dt:
     // Wait outside the path until there is time to push, glide
     // and turn the head. Some ropes only give six seconds.
     let side = abs(to.dot(v3(-on.z, 0.0, on.x)))
-    let ready = q.time >= UNBUCKLE_S
+    // The free boot can drag to a stop in the queue. Once the
+    // board has left the waiting line, clear the moving chairs.
+    if g.braking && q.entering { q.pushing = false }
+    let ready = q.time >= UNBUCKLE_S && !g.braking
     // The next carrier must be behind the rider when the board
     // crosses its path. A detachable chair creeps more slowly here.
     let gap = (to.dot(on) + 1.02) / g.lift.all[g.lift.at].creep
     let time = max(1.08 + 0.56 * d, gap)
-    if ready && (side < 1.8 || clock >= min(g.lift.all[g.lift.at].every - 0.16, time)) { q.pushing = true }
+    if ready && (q.entering || side < 1.8 || clock >= min(g.lift.all[g.lift.at].every - 0.16, time)) { q.pushing = true }
     let step = q.phase()
     // A firm push through the sole, then a short glide and a gentle
     // drag as the front binding reaches the loading stripe.
@@ -74,6 +87,10 @@ pub fn Game.skate(mut g: Game, mut r: Rider, on: V3, target: V3, clock: f32, dt:
     let speed = min(sqrt(6.0 * d), max(0.0, q.speed + dt * accel))
     let travel = min((speed + q.speed) * 0.5 * dt, d)
     q.speed = speed
+    if !q.pushing && speed < 0.02 {
+        q.drive = 0.0
+        q.foot = r.p
+    }
     if q.pushing {
         if !under_way || q.drive + travel >= STRIDE_M {
             q.foot = r.p
@@ -81,9 +98,22 @@ pub fn Game.skate(mut g: Game, mut r: Rider, on: V3, target: V3, clock: f32, dt:
         }
         q.drive += travel
     }
-    if d < 0.006 { r.p = target } else { r.p = r.p.madd(along, travel) }
+    if d < 0.006 { r.p = mark } else { r.p = r.p.madd(along, travel) }
     r.v = if d < 0.006 { V3.default() } else { along.mul(speed) }
     let to_line = std.f32.atan2(on.x, -on.z)
+    if q.entering {
+        let angle = wrap_angle(std.f32.atan2(along.x, -along.z) - to_line)
+        g.line_up(mut r, q, to_line + angle * ramp(0.0, 1.55, d), dt)
+        if d < 0.03 {
+            q.entering = false
+            q.pushing = false
+            q.speed = 0.0
+            q.drive = 0.0
+            q.foot = r.p
+        }
+        g.lift.queue = q
+        return false
+    }
     let steering = ramp(0.0, 1.3, d) * ramp(0.0, 0.65, q.time)
     let turn = clamp(wrap_angle(std.f32.atan2(along.x, -along.z) - to_line), -0.64, 0.64)
     g.line_up(mut r, q, to_line + turn * steering, dt)
@@ -146,30 +176,38 @@ pub fn Game.walk_in(mut g: Game, mut r: Rider, on: V3, target: V3, clock: f32, d
     let q = g.lift.queue
     let l = g.lift.all[g.lift.at]
     let out = v3(-on.z, 0.0, on.x).mul(sign(l.gauge))
-    let wait = target.madd(on, -AT_DOOR * l.creep).madd(out, AISLE)
+    let wait = if q.entering { l.corner() } else { target.madd(on, -AT_DOOR * l.creep).madd(out, AISLE) }
     let to = v3(wait.x - r.p.x, 0.0, wait.z - r.p.z)
     let d = to.len()
     if q.time == 0.0 {
         q.cabin = true
         q.walk = on
-        q.speed = max(0.0, r.v.dot(on))
+        q.speed = max(0.0, r.v.dot(if q.entering { to.norm() } else { on }))
     }
     q.time += dt
-    if q.stopped > 0.12 && clock <= AT_DOOR && clock > AT_DOOR - 0.10 { q.boarding = true }
+    if !g.braking && q.stopped > 0.12 && clock <= AT_DOOR && clock > AT_DOOR - 0.10 { q.boarding = true }
     let p = r.p
+    // The first step can be shorter than the gap between two map
+    // coordinates. Keep the requested speed through that first push.
+    let pace: f32 = -1.0
     if q.boarding {
         let left = if clock > AT_DOOR { 0.0 } else { clock }
         p = target.madd(on, -left * l.creep).madd(out, AISLE * ramp(0.0, AT_DOOR, left))
-    } else if q.time < 2.40 {
-        let coast = max(0.0, q.speed - 7.0 * dt)
-        p = p.madd(on, coast * dt)
+    } else if q.time < 2.40 || g.braking {
+        pace = max(0.0, q.speed - 7.0 * dt)
+        if d > 0.0001 { p = p.madd(to, min(1.0, pace * dt / d)) }
     } else if d > 0.0001 {
-        let speed = min(min(1.48, q.speed + 3.8 * dt), sqrt(6.0 * d))
-        p = p.madd(to, min(1.0, speed * dt / d))
+        pace = min(min(1.48, q.speed + 3.8 * dt), sqrt(6.0 * d))
+        p = p.madd(to, min(1.0, pace * dt / d))
     }
-    if d < 0.02 && q.time > 2.42 { q.stopped += dt }
+    if d < 0.02 && q.time > 2.42 {
+        if q.entering { q.entering = false } else { q.stopped += dt }
+    }
     q.step(mut r, p, dt)
-    g.line_up(mut r, q, std.f32.atan2(on.x, -on.z), dt)
+    if pace >= 0.0 { q.speed = pace }
+    let aim = std.f32.atan2(on.x, -on.z)
+    let turn = if q.entering { wrap_angle(std.f32.atan2(to.x, -to.z) - aim) * ramp(0.0, 1.30, d) } else { 0.0 }
+    g.line_up(mut r, q, aim + turn, dt)
     g.lift.queue = q
     q.boarding
 }

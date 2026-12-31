@@ -64,6 +64,8 @@ The rules and the reasons for them are in [docs/game-design.md](docs/game-design
 
 The small map in the corner shows where you are, with north up. Tab changes its size and selects the map button. Press Space to keep going from 300 m across to 620 m, to the whole mountain, and then off. Tab again moves on to the next button. The mountain button or O stops the ride and shows the mountain from above, with the names of the pistes. The arrows turn it, + and - zoom, W, A, S and D move across it, and Esc goes back. Enter rides from the ring. To choose a name, press Tab for the first one or Shift+Tab for the last. Up and Down step through them. Home and End take you to the ends. Press Enter to ride, or Tab to reach the other controls.
 
+To take a lift, choose its name on the map or ride slowly towards the green arrows at the base. Follow the blue marks. The rider frees the back boot to push to the chair. For a gondola the rider takes the board off and carries it. Hold the brake to wait in the queue. Let go to move up. Once a chair is on its way, the rider goes ahead to meet it. At the top, clear the ramp before turning back.
+
 Enter skips the rest of a lift ride, M turns the sound on and off, and P pauses and lists the keys.
 
 ### Full screen
@@ -199,10 +201,12 @@ Tests that need long rides use `PRACTICE` mode, where fences do not stop the rid
 - `tests/passengers.test.ts` checks the boots, boards and room on a shared lift. `tests/lift-kit.test.ts` checks which boots and bindings each model draws.
 - `tests/platform.test.ts` measures the step onto and off each lift, the bends at the ends, the clearance of each side and the height of the wheels on every tower. It checks a transfer after the gondola and a ride past the same queue.
 - `tests/queue.test.ts` takes each lift from the snow and from its name on the map. It checks each push, both boots, carrying the board, the speed of each step and the stop to put the board back on.
+- `tests/station.test.ts` checks the queue, the brake, map starts, the return cable and the space around each gate.
+- `bun tools/browser/stations.ts` tries to ride through walls, ropes and staff huts. It checks every vertex near an impact and at the pass readers. It tries both turns on each ramp and waits over a minute with the brake on before leaving.
 - `tests/cabin.test.ts` checks the floor, the gap at the seals, the glass and the faces on each gondola. It also measures how long the doors stay open and which side opens.
 - `bun tools/browser/doors.ts` checks the rider and the board at every step through both doors at 30, 60 and 120 Hz. It checks the grip, both benches and the gap under the tail.
 - `tests/bench.test.ts` follows the rider onto the cushion of each chair or cabin. It checks where the hands, knees and hips come to rest, the length of the legs and the speed of the change.
-- `node tools/browser/smoke.mjs boarding` looks at eighteen points on every lift at five sizes. It repeats fifteen of them with other riders, from the first reach for the safety bar until the view has come all the way round. It takes twenty-one more views from the first reach for a binding to the first turn away. It measures the rider and the helmet with and without the chair, checks the skip button and saves the views.
+- `node tools/browser/smoke.mjs boarding` looks at eighteen points on every lift at five sizes. It repeats fifteen of them with other riders, from the first reach for the safety bar until the view has come all the way round. It takes twenty-one more views from the first reach for a binding to the first turn away. It also checks nine views from outside the gate to the seat. It measures the rider and the helmet with and without the chair, checks the skip button and saves the views.
 - `bun tools/browser/lift-views.ts` follows every lift at five sizes. It checks both tips, the helmet, the height of the camera and how fast the view turns and moves. It rides all the way at 30 Hz and skips at 60 and 120 Hz.
 - `tests/resort.test.ts` checks the map of the real mountain against published figures, then rides it: braking on the steep, skating on the flat, the edge of the map and the lift. It skips itself without the map.
 - `tests/wire.test.ts` reads every example out of `live/PROTOCOL.md`. It fails if the page and the live server no longer speak the same language.

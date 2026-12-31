@@ -178,6 +178,37 @@ priv fn fallen_board(d: [V3; 15], setup: Setup) -> (V3, M3) {
     (feet.madd(m.x, -setup.mid()).madd(m.y, -ANKLE.y).madd(m.z, -ANKLE.z), m)
 }
 
+// Snow yields under the limbs. An arm meeting the wall of a
+// station bends instead. Keep its speed along the wall.
+const PADDING: [f32; 15] = [0.20, 0.20, 0.25, 0.19, 0.19, 0.205, 0.14, 0.14, 0.205, 0.205, 0.16, 0.16, 0.20, 0.20, 0.07]
+
+priv fn Body.meet_fence(mut y: Body, f: Fence, setup: Setup) {
+    for i in 0..POINTS {
+        let depth = PADDING[i] - f.gap(y.doll[i])
+        if depth <= 0.0 { continue }
+        y.doll[i] = y.doll[i].madd(f.normal, depth)
+        let into = min(0.0, y.doll[i].sub(y.was[i]).dot(f.normal))
+        y.was[i] = y.was[i].madd(f.normal, into)
+    }
+    let (o, m) = fallen_board(y.doll, setup)
+    let shift = f.deck(o, m)
+    if shift > 0.0 {
+        for i in ANK_A..POINTS {
+            y.doll[i] = y.doll[i].madd(f.normal, shift)
+            y.was[i] = y.was[i].madd(f.normal, shift)
+        }
+    }
+}
+
+// Blending from a fall or an airborne trick can reach beyond
+// the joint that hit the wall. Keep the final pose clear too.
+pub fn Fence.contact(f: Fence, p: Pose) -> f32 {
+    let point = points_of(p)
+    let need = f.deck(p.o, p.m)
+    for i in 0..TOES { need = max(need, PADDING[i] - f.gap(point[i])) }
+    max(0.0, need)
+}
+
 /// Advance a fall.
 pub fn Game.tumble_on(mut g: Game, dt: f32) {
     let r = g.r
@@ -250,6 +281,9 @@ pub fn Game.tumble_on(mut g: Game, dt: f32) {
             y.was[i] = v3(y.was[i].x + v.x * hold, y.was[i].y + min(v.y, 0.0) * 0.30, y.was[i].z + v.z * hold)
         }
         for c in 0..4u32 { g.rest_corner(mut y, if c < 2 { 0.66 } else { -0.66 }, if c % 2 == 0 { 0.125 } else { -0.125 }) }
+        if g.hill() {
+            for j in 0..g.lift.touches { y.meet_fence(g.lift.sides[j], r.setup) }
+        }
         if g.contact && r.jib > 0 {
             // A corner still on the steel can lift the whole body.
             // Move the previous points too so no speed comes from it.

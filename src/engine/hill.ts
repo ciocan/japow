@@ -1,6 +1,7 @@
 // Draws a real mountain: the country around it, the ground in squares that are finer close to the camera, and the
 // trees beyond the few that the module looks after.
 
+import { lane } from './platform'
 import { town } from './houses'
 import { seats, still, travel } from './lift'
 import { type Game, INST, RIDER_BONES, U } from './module'
@@ -50,7 +51,7 @@ export class Hill {
   private readonly sector: number
   private readonly houses: Part[]
   private readonly buffer: WebGLBuffer
-  private readonly lifts: { seat: number; stands: Part }[]
+  private readonly lifts: { seat: number; stands: Part; entry: Part; exit: Part }[]
   private readonly panes: [Part, number, number][] = []
   private readonly seats: ({ near: Part; far?: Part; panes?: Part } | null)[][]
   private readonly hooks: WebGLBuffer
@@ -136,10 +137,13 @@ export class Hill {
       const n = l.line.length,
         middle = [0, 1, 2].map((a) => (l.line[a] + l.line[n - 3 + a]) / 2),
         far = Math.hypot(l.line[0] - middle[0], l.line[1] - middle[1], l.line[2] - middle[2]) + 40
-      this.scenery.lifts.set([...middle, far], 4 * i)
+      const ends = l.sheds.flatMap((s) => [s.x, s.floor + 1, s.z, Math.hypot(s.wide / 2, s.long / 2) + 17])
+      this.scenery.lifts.set([...middle, far, ...ends], 12 * i)
       return {
         seat: of[i],
-        stands: part(still(l, map.lifts[i + 1])),
+        stands: part(still(l, map.lifts[i + 1], map.lifts)),
+        entry: part(lane(map, l, 0)),
+        exit: part(lane(map, l, 1)),
       }
     })
     this.houses = town(map.houses).map(part)
@@ -307,8 +311,11 @@ export class Hill {
       scene = this.scenery
     scene.buildings(f)
     const draws: [Part, number, number][] = this.houses.map((h) => [h, 0, 1])
-    this.lifts.forEach(({ seat, stands }, i) => {
-      if (!scene.visible[i]) return
+    this.lifts.forEach(({ seat, stands, entry, exit }, i) => {
+      const visible = scene.visible[i]
+      if (!visible) return
+      if (visible & 2 && entry.count) draws.push([entry, 0, 1])
+      if (visible & 4 && exit.count) draws.push([exit, 0, 1])
       if (stands.count) draws.push([stands, 0, 1])
       scene.hang(seat, this.game.chairs(i, f[U.misc + 3], i === lift ? chair : -1), f)
     })

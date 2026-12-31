@@ -8,6 +8,25 @@ priv fn flat() -> Scene {
     }
 }
 
+test "look at the loading lane without drawing the ramp at the far end of the cable" {
+    let s = flat()
+    let m = [0.0f32; 16]
+    m[0] = 1.0
+    m[5] = 1.0
+    m[15] = 1.0
+    let ends = [0.0f64, 0.0f64, 400.0f64, 405.0f64, 0.0f64, 0.0f64, 0.0f64, 20.0f64, 0.0f64, 0.0f64, 800.0f64, 20.0f64]
+    let out = [0u32; 1]
+    view(mut s, m, 0.0, 0.0, 0.0, 0.0, 0.0, 3.0)
+    lifts_in_view(s, 0.0, 0.0, 0.0, ends, mut out)
+    assert out[0] == 3
+    view(mut s, m, 0.0, 0.0, 400.0, 0.0, 0.0, 3.0)
+    lifts_in_view(s, 0.0, 0.0, 400.0, ends, mut out)
+    assert out[0] == 1
+    view(mut s, m, 0.0, 0.0, 800.0, 0.0, 0.0, 3.0)
+    lifts_in_view(s, 0.0, 0.0, 800.0, ends, mut out)
+    assert out[0] == 5
+}
+
 test "trees on the boundary belong to the distant list and the lists keep map order" {
     let s = flat()
     let wood = [Tree { x: 10.0, ..Tree.default() }, Tree { x: 5.0, ..Tree.default() },

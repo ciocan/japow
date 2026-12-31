@@ -4,7 +4,7 @@
 import { gunzipSync } from 'node:zlib'
 import { HANGER } from '../src/engine/layout.gen'
 import { GRAB, type Readout } from '../src/engine/module'
-import { readResort, type Resort } from '../src/engine/resort'
+import { liftData, readResort, type LiftMap, type Resort } from '../src/engine/resort'
 import { loadGame } from './ride'
 
 /** The map of a resort, and a game of its own to ride it in. */
@@ -15,7 +15,7 @@ export async function mountain(name: string, survey?: Resort) {
   const resort =
       survey ?? (made ? readResort(gunzipSync(await file.arrayBuffer()).buffer) : (null as unknown as Resort)),
     ride = await loadGame()
-  if (made) ride.loadHill(resort)
+  if (made) ride.loadHill(resort, liftData)
 
   /** Put the rider somewhere, at rest and facing `dir`, and let them settle on the snow. */
   function put(x: number, z: number, dir: number) {
@@ -59,4 +59,18 @@ export function chairs(game: Mountain['ride'], which: number, clock: number, rid
     const [x, y, z, dir, t, own, angle] = list.subarray(i * HANGER, i * HANGER + HANGER)
     return { x, y, z, dir, t, own: !!own, angle }
   })
+}
+
+/** Across and along a lift from either wheel, in metres. */
+export function liftAxes(l: LiftMap, k: number) {
+  const { line } = l,
+    b = k ? line.length - 3 : 0
+  const angle = Math.atan2(line.at(-3)! - line[0], line[2] - line.at(-1)!) + (k ? Math.PI : 0)
+  const c = Math.cos(angle),
+    s = Math.sin(angle)
+  const local = (x: number, z: number) =>
+    [(x - line[b]) * c + (z - line[b + 2]) * s, (x - line[b]) * s - (z - line[b + 2]) * c] as const
+  const at = (u: number, v: number, add: number) =>
+    [line[b] + s * v + c * u, line[b + 2] - c * v + s * u, angle + add] as const
+  return { at, local }
 }

@@ -117,7 +117,7 @@ export class Scenery {
       return places - n
     })
     this.starts.push(places)
-    const lifts = reserve(Float64Array, map.lifts.length * 4),
+    const lifts = reserve(Float64Array, map.lifts.length * 12),
       visible = reserve(Uint32Array, map.lifts.length),
       people = reserve(Float64Array, NEIGHBOURS * 3),
       riders = reserve(Uint32Array, NEIGHBOURS * 4),

@@ -15,9 +15,9 @@ const LIFTS: u64 = 24
 const ROOM_M: f32 = 4.0             // metres to keep from the walls of a station on the way out of it
 const AWAY_M: f32 = 45.0            // and how far from it the board finds its own way again
 const CATCH_UP: f32 = 0.08          // how much faster or slower the lifts run while their clock is put right
-const SIDE_EXIT: f32 = -1000.0      // no wall to clear ahead
+pub const SIDE_EXIT: f32 = -1000.0      // no wall to clear ahead
 const PAIR: u32 = 1
-const CABIN: u32 = 2
+pub const CABIN: u32 = 2
 pub const SINGLE: u32 = 4
 
 /// One lift, as the map describes it.
@@ -36,6 +36,8 @@ pub struct Cable {
     half: f32           // and half its width
     station: f32        // how far the longer of the stations reaches along the cable
     seat: u32
+    base: Platform
+    summit: Platform
     line: [V3; 512]
 }
 
@@ -50,7 +52,10 @@ pub struct Lift {
     look: f32           // how far the rider has turned to look around
     off: f32            // seconds since the rider got off, 0 when they have not
     coasting: bool      // got off and has yet to steer, brake or jump
+    leaving: bool       // the tail has not cleared the top station
     queue: Queue
+    sides: [Fence; 4]
+    touches: u64
     all: [Cable; 24]
 }
 
@@ -97,7 +102,7 @@ priv fn Cable.drop(l: Cable) -> f32 { if l.seat == CABIN { CABIN_CM / 100.0 } el
 pub fn hill_lift(mut g: Game, which: u32, line: [f32], about: [f64]) {
     let n = min_u64(line.len() / 3, CABLE_N)
     let k = which.to_u64()
-    if k >= LIFTS || n < 20 || about.len() < 17 { return }
+    if k >= LIFTS || n < 20 || about.len() < 35 { return }
     for i in 0..n { g.lift.all[k].line[i] = v3(line[i * 3], line[i * 3 + 1], line[i * 3 + 2]) }
     g.lift.all[k].n = n
     g.lift.all[k].gap = about[0].to_f32()
@@ -119,10 +124,14 @@ pub fn hill_lift(mut g: Game, which: u32, line: [f32], about: [f64]) {
     g.lift.all[k].exit_side = if about[12] != 0.0 { about[12].to_f32() } else { sign(g.lift.all[k].gauge) }
     g.lift.all[k].beyond = if about[12] != 0.0 { SIDE_EXIT } else { beyond.to_f32() }
     g.lift.all[k].half = if about[13] != 0.0 { (about[11]*0.5).to_f32() } else { 4.0 }
+    let on = g.lift.all[k].on()
+    g.lift.all[k].base = platform(g.lift.all[k].line[0], on, about, 17)
+    g.lift.all[k].summit = platform(g.lift.all[k].line[n - 1], on.mul(-1.0), about, 26)
     if k + 1 > g.lift.count { g.lift.count = k + 1 }
     g.lift.ride = -1.0
     g.lift.off = 0.0
     g.lift.coasting = false
+    g.lift.leaving = false
     g.lift.queue = Queue.default()
 }
 
@@ -186,6 +195,7 @@ priv fn Game.waits(g: Game, r: Rider) -> u64 {
         if g.lift.all[k].n == 0 { continue }
         let a = g.lift.all[k].line[0]
         if abs(r.p.x - a.x) > 30.0 || abs(r.p.z - a.z) > 30.0 { continue }
+        if g.lift.all[k].base.enter(r, g.lift.all[k].gauge) { return k }
         let (at_, _) = g.lift.all[k].place(BOARD_M)
         let on = g.lift.all[k].on()
         let off = v3(r.p.x - at_.x, 0.0, r.p.z - at_.z)
@@ -241,7 +251,12 @@ pub fn Lift.lane(l: Lift, p: V3) -> (f32, f32) {
     let side = sign(l.all[l.at].gauge)
     let across = p.sub(at_).dot(v3(-on.z, 0.0, on.x)) * side
     let low: f32 = if l.all[l.at].seat == SINGLE { -0.14 } else if l.queue.cabin { 0.24 } else { -0.38 }
-    let yaw = std.f32.atan2(on.x, -on.z) + side * clamp((across - 1.42) / 3.96, low, 0.38)
+    // Follow the queue through a side door. Turn towards the
+    // cable over the last two metres, before the next push.
+    let rear = clamp((across - 1.42) / 3.96, low, 0.38)
+    let corner: f32 = if l.queue.cabin { 1.96 } else { 2.40 }
+    let turn = if l.queue.entering { ramp(corner, 4.68, across) } else { 0.0 }
+    let yaw = std.f32.atan2(on.x, -on.z) + side * mix(rear, -1.52, turn)
     (ramp(1.65, 0.0, elapsed), yaw)
 }
 
@@ -256,6 +271,7 @@ pub fn Lift.seated(l: Lift) -> f32 {
 /// Run the lifts for one step. Returns whether the rider is on one, and then nothing else moves them.
 pub fn Game.take_lift(mut g: Game, mut r: Rider, dt: f32) -> bool {
     if g.lift.count == 0 { return false }
+    g.lift.touches = 0
     let was = g.lift.clock
     let late = clamp(g.lift.owed, -CATCH_UP * dt, CATCH_UP * dt)
     g.lift.owed -= late
@@ -266,7 +282,9 @@ pub fn Game.take_lift(mut g: Game, mut r: Rider, dt: f32) -> bool {
         if g.lift.off > 0.0 {
             let c = g.lift.all[g.lift.at].line[g.lift.all[g.lift.at].n - 1]
             let away = (r.p.x - c.x) * (r.p.x - c.x) + (r.p.z - c.z) * (r.p.z - c.z)
-            g.lift.off = if away < AWAY_M * AWAY_M && g.lift.off < 60.0 { g.lift.off + dt } else { 0.0 }
+            // Waiting at the top never closes the exit on the rider.
+            let lane = g.lift.leaving || (away < AWAY_M * AWAY_M && g.lift.off < 60.0)
+            g.lift.off = if lane { g.lift.off + dt } else { 0.0 }
         }
         if g.lift.off > 0.0 && g.clear_ramp(mut r, dt) { return true }
         // The way down from a gondola can cross another queue.
@@ -275,12 +293,16 @@ pub fn Game.take_lift(mut g: Game, mut r: Rider, dt: f32) -> bool {
             if g.steer == 0.0 && g.hold == 0.0 && g.jump <= 0.0 { return false }
             g.lift.coasting = false
         }
-        if g.lift.off > 0.0 && g.lift.queue.time > 0.0 { return false }
+        if g.lift.leaving || (g.lift.off > 0.0 && g.lift.queue.time > 0.0) { return false }
         if r.tumble > 0.0 || r.air > 0.0 { return false }
         let k = if g.lift.queue.time > 0.0 { g.lift.at } else { g.waits(r) }
         if k == LIFTS { return false }
         g.lift.at = k
         g.lift.off = 0.0
+        g.lift.leaving = false
+        if g.lift.queue.time == 0.0 {
+            g.lift.queue.entering = g.lift.all[k].base.enter(r, g.lift.all[k].gauge)
+        }
         let (at_, _) = g.lift.all[k].place(BOARD_M)
         let on = g.lift.all[k].on()
         let came = BOARD_M / g.lift.all[k].creep
@@ -342,6 +364,7 @@ pub fn Game.take_lift(mut g: Game, mut r: Rider, dt: f32) -> bool {
         g.lift.ride = -1.0
         g.lift.off = dt
         g.lift.coasting = true
+        g.lift.leaving = true
         g.lift.queue.reach = 0.0
         g.lift.queue.stopped = 1.0
         g.lift.queue.speed = 0.0
@@ -358,8 +381,9 @@ pub fn Game.take_lift(mut g: Game, mut r: Rider, dt: f32) -> bool {
 
 /// Where the board points when nobody steers: down the slope at `down`. After getting off a lift it first goes straight
 /// out of the station, then past the side of it and on to the piste. The way down from there is often back inside.
-pub fn Lift.homing(l: Lift, p: V3, down: f32, steep: f32) -> (f32, f32) {
-    if l.off <= 0.0 || l.count == 0 { return (down, steep) }
+pub fn Lift.homing(l: Lift, r: Rider, down: f32, steep: f32) -> (f32, f32) {
+    if l.off <= 0.0 || l.count == 0 { return l.past_hall(r, down, steep) }
+    let p = r.p
     let on = l.all[l.at].on()
     let way = std.f32.atan2(on.x, -on.z)
     let turn = wrap_angle(l.all[l.at].leave - way)

@@ -1,7 +1,7 @@
 // Lay out the survey once. The browser keeps views of the same layers for WebGL and the ride.
 import { BOARD_M, OFF_M, CHAIR_CM, CABIN_CM, BUCKET, INST, SMALL, QUADS, RINGS, RAYS, SECTORS } from './layout.gen'
 import { Workspace } from './resort-module'
-import { CABIN, type House, type Resort } from './resort'
+import { CABIN, platform, type House, type Resort } from './resort'
 
 type Mountain = Pick<Resort, 'cols' | 'rows' | 'step' | 'x0' | 'z0' | 'light' | 'heights' | 'lean' | 'trees' | 'shade'>
 type MapData = Omit<Resort, 'sun' | 'trees'>
@@ -62,7 +62,7 @@ class Survey {
     const sector = (RAYS / SECTORS + 1) * RINGS * 7 + (RAYS / SECTORS) * (RINGS - 1) * 6
     const room = full
       ? Math.max(
-          'wood' in trees ? Math.max(full.sky.length, trees.count.length + 3 * count) : 0,
+          'wood' in trees ? Math.max(full.sky.length, trees.count.length + 3 * count + 8 + 64 * full.lifts.length) : 0,
           4 * (count + towers.length + houses.length),
           16 * tiles,
           16 * bins + 8 + 4 * count + BATCH * INST * 4,
@@ -99,8 +99,10 @@ class Survey {
       e.jp_stretch(this.across.byteOffset, n, cols)
       // Finish the snow at both ends of every line before asking
       // how high a passing chair has to be. Nearby lifts share snow.
+      const fitted: Resort['lifts'] = []
       for (const shape of [true, false]) {
-        for (const { line, sheds, seat, way, gauge, towers, door } of full.lifts) {
+        for (const lift of full.lifts) {
+          const { line, sheds, seat, way, gauge, towers, door } = lift
           if (shape && way === 'back') continue
           const bytes = Math.ceil(line.byteLength / 8) * 8
           if (bytes + 16 * towers.length > this.room) throw new Error('The map is damaged')
@@ -132,6 +134,7 @@ class Survey {
             posts.length,
           )
           if (shape || !complete) continue
+          fitted.push(lift)
           line.set(rail)
           for (const [k, p] of towers.entries()) {
             p.ground = posts[2 * k]
@@ -149,6 +152,28 @@ class Survey {
       e.jp_expand(this.scratch, full.sky.length, cols, this.sky.byteOffset, n, trees.tight)
       packed.set(trees.count)
       for (let i = 0; i < 3; i++) packed.set(trees.wood[i], trees.count.length + i * count)
+      // Keep the walk up to the reader clear of branches. Give
+      // Blood the centre of each approach and its sideways axis.
+      const offset = this.scratch + Math.ceil((trees.count.length + 3 * count) / 8) * 8
+      const gates = new Float64Array(buffer, offset, 8 * full.lifts.length)
+      let used = 0
+      // Only a line with a working platform has a queue.
+      for (const lift of fitted) {
+        const { line, gauge } = lift,
+          p = platform(lift, 0),
+          side = Math.sign(gauge)
+        const dx = line.at(-3)! - line[0],
+          dz = line.at(-1)! - line[2],
+          d = Math.hypot(dx, dz)
+        const x = dx / d,
+          z = dz / d
+        const gate = (u: number, v: number, a: number, b: number) => {
+          gates.set([line[0] + x * v - z * u, line[2] + z * v + x * u, a, b], used)
+          used += 4
+        }
+        gate((p.reach + 2.25) * side, p.gate || 7.35, x, z)
+        if (!p.gate) gate(p.readers[0], p.rear - 2, -z, x)
+      }
       if (
         !e.jp_forest(
           this.at,
@@ -157,6 +182,8 @@ class Survey {
           trees.wide,
           this.forest.byteOffset,
           this.forest.length,
+          gates.byteOffset,
+          used,
         )
       )
         throw new Error('The map is damaged')

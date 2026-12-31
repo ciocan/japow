@@ -102,12 +102,13 @@ async (page) => {
         }
         window.captureStation = frame
       })
-      for (const trip of ['ride', 'shared', 'queue'])
+      for (const trip of ['ride', 'shared', 'queue', 'entry'])
         for (let id = 0; id < count; id++) {
           const shared = trip === 'shared',
-            queue = trip === 'queue'
+            queue = trip === 'queue',
+            entry = trip === 'entry'
           await page.evaluate(
-            async ({ id, shared, queue }) => {
+            async ({ id, shared, queue, entry }) => {
               const { game: g, renderer: r, step, input, together } = window.japow
               // Hold the common clock at the same origin for both
               // mountains. The lift keeps running between pictures.
@@ -120,7 +121,19 @@ async (page) => {
               const a = Math.atan2(line.at(-3) - line[0], line[2] - line.at(-1))
               const x = line[0] + (Math.cos(a) * gauge) / 2,
                 z = line[2] + (Math.sin(a) * gauge) / 2
-              if (queue) {
+              if (entry) {
+                const { platform } = await import('/src/engine/resort.ts')
+                const p = platform(lift, 0)
+                const side = Math.sign(gauge)
+                const u = p.gate ? side * (p.reach + 2.35) : p.readers[0]
+                const v = p.gate || p.rear - 2.2
+                g.startHill(
+                  line[0] + Math.cos(a) * u + Math.sin(a) * v,
+                  line[2] + Math.sin(a) * u - Math.cos(a) * v,
+                  p.gate ? a - (side * Math.PI) / 2 : a,
+                )
+                g.setLifts(0, true)
+              } else if (queue) {
                 // Pick the exact starting place used by the labels on the map.
                 const { lineup } = await import('/src/engine/resort.ts')
                 const start = lineup(
@@ -163,14 +176,45 @@ async (page) => {
                   }
                 }
                 try {
-                  if (queue) {
+                  if (entry) {
+                    const cabin = lift.seat === 2
+                    const stages = cabin
+                      ? { arrival: 1, boot: 47, lift: 133, reader: 189, step: 238, inside: 263, rope: 320, corner: 430 }
+                      : { arrival: 1, boot: 47, lift: 72, reader: 119, step: 165, inside: 194, rope: 253, corner: 305 }
+                    if (phase === 'aboard') {
+                      while (g.hud.chair < 0 && frame < 60 * 48) ride()
+                      if (g.hud.chair < 0 || g.hud.lift !== id) throw Error('wrong gate ' + id)
+                    } else while (frame < stages[phase] - 1) ride()
+                  } else if (queue) {
                     const cabin = lift.seat === 2
                     const before = cabin
                       ? { reach: 32, open: 49, stride: 77, push: 119, cross: 189, line: 305 }
                       : { reach: 32, open: 49, stride: 87, push: 108, cross: 187, line: 282 }
                     const after = cabin
-                      ? { exit: 2, slide: 16, post: 33, coast: 48, turn: 62, gate: 88, clear: 114, foot: 133, buckle: 224, ready: 340 }
-                      : { exit: 2, slide: 16, post: 33, coast: 48, turn: 62, gate: 88, clear: 114, foot: 129, buckle: 205, ready: 321 }
+                      ? {
+                          exit: 2,
+                          slide: 16,
+                          post: 33,
+                          coast: 48,
+                          turn: 62,
+                          gate: 88,
+                          clear: 114,
+                          foot: 133,
+                          buckle: 224,
+                          ready: 340,
+                        }
+                      : {
+                          exit: 2,
+                          slide: 16,
+                          post: 33,
+                          coast: 48,
+                          turn: 62,
+                          gate: 88,
+                          clear: 114,
+                          foot: 129,
+                          buckle: 205,
+                          ready: 321,
+                        }
                     if (phase in before) {
                       while (frame < before[phase] - 1) ride()
                     } else if (phase === 'look' || phase === 'seat') {
@@ -256,56 +300,66 @@ async (page) => {
                 }
               }
             },
-            { id, shared, queue },
+            { id, shared, queue, entry },
           )
-          const views = queue
-            ? [
-                'reach',
-                'open',
-                'stride',
-                'push',
-                'cross',
-                'line',
-                'look',
-                'seat',
-                'sit',
-                'rise',
-                'stand',
-                'exit',
-                'slide',
-                'post',
-                'coast',
-                'turn',
-                'gate',
-                'clear',
-                'foot',
-                'buckle',
-                'ready',
-              ]
-            : [
-                'board',
-                'sit',
-                'reach',
-                'catch',
-                'early',
-                'mid',
-                'down',
-                'lock',
-                'settle',
-                'walls',
-                'climb',
-                'high',
-                'left',
-                'right',
-                'forward',
-                'top',
-                'off',
-                'away',
-              ]
+          const views = entry
+            ? ['arrival', 'boot', 'lift', 'reader', 'step', 'inside', 'rope', 'corner', 'aboard']
+            : queue
+              ? [
+                  'reach',
+                  'open',
+                  'stride',
+                  'push',
+                  'cross',
+                  'line',
+                  'look',
+                  'seat',
+                  'sit',
+                  'rise',
+                  'stand',
+                  'exit',
+                  'slide',
+                  'post',
+                  'coast',
+                  'turn',
+                  'gate',
+                  'clear',
+                  'foot',
+                  'buckle',
+                  'ready',
+                ]
+              : [
+                  'board',
+                  'sit',
+                  'reach',
+                  'catch',
+                  'early',
+                  'mid',
+                  'down',
+                  'lock',
+                  'settle',
+                  'walls',
+                  'climb',
+                  'high',
+                  'left',
+                  'right',
+                  'forward',
+                  'top',
+                  'off',
+                  'away',
+                ]
           for (const phase of views) {
             if (shared && phase === 'top') break
             const label =
-              'boarding-' + (shared ? 'full-' : queue ? 'queue-' : '') + name + '-' + id + '-' + phase + '-' + dims
+              'boarding-' +
+              (entry ? 'entry-' : shared ? 'full-' : queue ? 'queue-' : '') +
+              name +
+              '-' +
+              id +
+              '-' +
+              phase +
+              '-' +
+              dims
             const { seen, full, button, chair, canSkip } = await page.evaluate(
               (phase) => window.moveChair(phase),
               phase,

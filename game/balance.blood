@@ -145,9 +145,19 @@ priv fn Pose.reach(mut p: Pose, delta: V3) {
     }
 }
 
+priv fn Game.clear_fence(g: Game, mut p: Pose) {
+    if !g.hill() { return }
+    for j in 0..g.lift.touches {
+        let wall = g.lift.sides[j]
+        let depth = wall.contact(p)
+        if depth > 0.0 { p.translate(wall.normal.mul(depth)) }
+    }
+}
+
 pub fn Game.balance_pose(g: Game, mut p: Pose) {
     let r = g.r
     if g.body.limp > 0.0 && r.tumble <= 0.0 {
+        g.clear_fence(mut p)
         // A bump under a fallen rider is not a jump. Let the body
         // finish getting up before reaching for a landing.
         p.translate(UP.mul(g.support_fall(p) * ramp(0.0,0.12,g.body.limp)))
@@ -207,6 +217,7 @@ pub fn Game.balance_pose(g: Game, mut p: Pose) {
         p.translate(shift)
         p.reach(g.dyn.seat.sub(p.hips.sub(r.p)).mul(t))
     }
+    g.clear_fence(mut p)
     if g.body.limp > 0.0 {
         p.translate(UP.mul(g.support_fall(p)))
         if r.jib > 0 { p.translate(r.off_steel(p.o, p.m)) }

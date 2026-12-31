@@ -74,10 +74,26 @@ pub fn visible(s: Scene, x: f64, y: f64, z: f64, radius: f64) -> u32 {
     seen(s, x, y, z, radius)
 }
 
+// The towers and cables use one large bound. Test the queue
+// and the ramp separately. Their posts are only a few cm wide.
 @export("jp_lifts")
 pub fn lifts_in_view(s: Scene, x: f64, y: f64, z: f64, bounds: [f64], mut visible: [u32]) {
-    for i in 0..std.num.min(bounds.len()/4,visible.len()) {
-        let o = i*4
-        visible[i] = seen(s,bounds[o]-x,bounds[o+1]-y,bounds[o+2]-z,bounds[o+3])
+    for i in 0..std.num.min(bounds.len() / 12, visible.len()) {
+        let o = i * 12
+        let bits = seen(s, bounds[o] - x, bounds[o + 1] - y, bounds[o + 2] - z, bounds[o + 3])
+        if bits != 0 {
+            for j in 0..2u64 {
+                let b = o + 4 + j * 4
+                let dx = s.ex - bounds[b]
+                let dy = s.ey - bounds[b + 1]
+                let dz = s.ez - bounds[b + 2]
+                let radius = bounds[b + 3]
+                if dx * dx + dy * dy + dz * dz > (105.0 + radius) * (105.0 + radius) { continue }
+                if seen(s, bounds[b] - x, bounds[b + 1] - y, bounds[b + 2] - z, radius) != 0 {
+                    bits += if j == 0 { 2 } else { 4 }
+                }
+            }
+        }
+        visible[i] = bits
     }
 }
