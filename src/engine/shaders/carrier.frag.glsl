@@ -78,6 +78,70 @@ void main() {
       n=normalize(n+vec3(grain.x,0.0,grain.y)*0.45*near);
     }
     shine = 0.06;
+  } else if (mat >= 19.0 && mat <= 21.0) {
+    // Lime plaster, cast concrete and the brick wings of the tower.
+    float close = 1.0-smoothstep(18.0,60.0,length(ap));
+    vec2 wall = vec2(dot(vQ.xz,n.zx*vec2(-1,1)),vQ.y);
+    vec3 grain = texture(uVapour,wall*vec2(0.94,0.59)).rgb-0.5;
+    vec3 grit = texture(uSnow,wall*1.6).rgb-vec3(0.5,0.5,0.45);
+    float rough = 0.156*grain.r+0.52*grit.b;
+    vec3 side = vec3(-n.z,0,n.x);
+    vec2 slope = grit.rg*0.36;
+    if(mat==19.0) {
+      // Stagger the joints by half a brick on alternate courses.
+      vec2 course = wall/vec2(0.229,0.078);
+      vec2 pixel = max(fwidth(course),vec2(0.001));
+      course.x += 0.5 * mod(floor(course.y),2.0);
+      vec2 face = fract(course)-0.5;
+      vec2 margin = (0.5-abs(face))*vec2(0.229,0.078);
+      vec2 aa = pixel*vec2(0.1145,0.039);
+      vec2 clay = smoothstep(vec2(0.004)-aa,vec2(0.004)+aa,margin);
+      float fade=1.0-smoothstep(0.24,0.85,max(pixel.x,pixel.y));
+      float seed=fract(dot(floor(course),vec2(0.819,0.171)));
+      float fleck=fract((seed+0.4)*seed*13.9)-0.5;
+      vec3 brick = col*(0.945+0.175*fleck+rough);
+      col = mix(col, mix(vec3(0.194,0.158,0.139),brick,clay.x*clay.y), fade);
+      slope += 0.26*sign(face)*(1.0-smoothstep(vec2(0.004),vec2(0.011)+aa,margin))*clay.x*clay.y*fade;
+    } else {
+      float wash = texture(uVapour,wall*vec2(0.43,0.053)).b-0.5;
+      col *= 1.0 + (rough + 0.092*wash) * (mat==21.0?1.0:0.63) * close;
+    }
+    n=normalize(n + (side*slope.x+vec3(0,slope.y,0))*close);
+    shine=0.018;
+  } else if (mat == 22.0) {
+    // Look past the sill at two sliding panes set back from the wall.
+    // The blinds are another hand's breadth behind the glass.
+    vec2 halfSize = vPaint.xy;
+    vec2 pixel = max(fwidth(vQ.xy),vec2(0.001));
+    float aa = max(pixel.x,pixel.y);
+    float close = 1.0-smoothstep(0.07,0.29,aa);
+    vec2 sight = vec2(dot(v,vec3(vN.z,0,-vN.x)),v.y)/max(0.22,facing);
+    vec2 p = vQ.xy-0.085*sight;
+    vec2 space = halfSize-abs(p);
+    float rimEdge = min(space.x,space.y);
+    float bar = min(rimEdge-0.057,abs(p.x)-0.025);
+    float inner = smoothstep(-aa*0.52,aa*0.52,bar);
+    float pane = mix(0.86,inner,close);
+    float overhang = smoothstep(0.0,0.19,rimEdge);
+    float sill = 1.0-smoothstep(0.008,0.028+pixel.y,abs(space.y-0.022));
+    float latch = 1.0-smoothstep(0.001,0.011+pixel.x,abs(p.x-0.013));
+    float line = max(latch,sill*step(p.y,0.0));
+    vec3 metal = vec3(0.065,0.077,0.096)*(0.47+2.67*line+0.49*overhang);
+    vec3 recess = vec3(0.103,0.114,0.128)*mix(0.36,1.66,step(p.y,-halfSize.y));
+    metal = mix(recess,metal,smoothstep(-aa,aa,rimEdge));
+    vec2 room = (p-0.16*sight)/halfSize;
+    float which = vPaint.b;
+    float turn = fract(which*7.31);
+    float cover = turn<0.45 ? abs(room.x+0.36*(turn-0.22))-1.4*which : room.y+2.32*which-1.42;
+    float shade = smoothstep(-0.02-aa,0.02+aa,cover);
+    float folds = 0.86+0.14*cos(46.0*room.x+15.0*which);
+    vec3 drape = mix(vec3(0.113,0.131,0.16),vec3(0.24,0.179,0.099),turn);
+    vec3 dark = vec3(0.012,0.018,0.027);
+    vec3 cloth = mix(dark,drape*folds,shade)*(0.30+0.70*overhang);
+    col = mix(metal,mix(vec3(0.026,0.032,0.045),cloth,close),pane);
+    spec = outside(ray,0.036)*(0.149+0.54*rim)*pane*(1.0-0.43*(1.0-overhang)*close);
+    shine = mix(0.065,0.49,pane);
+    power = 124.0;
   } else if (mat == 25.0 || mat == 28.0) {
     // Cut posts and rails along the grain.
     float across = dot(vQ.xz,n.zx*vec2(-1,1));
@@ -202,7 +266,7 @@ void main() {
       fill *= pastLap(vP,n);
     }
   }
-  if (vOccupied < -0.5 && abs(n.y) < 0.65 && (mat == 0.0 || mat == 25.0 || mat == 28.0 || mat == 31.0 || mat == 33.0)) {
+  if (vOccupied < -0.5 && abs(n.y) < 0.65 && (mat == 0.0 || (mat >= 19.0 && mat <= 21.0) || mat == 25.0 || mat == 28.0 || mat == 31.0 || mat == 33.0)) {
     vec2 foot = atWall(vP);
     float close = smoothstep(0.47, 0.89, foot.x);
     float edge = 1.0 - smoothstep(0.0, 0.24, foot.y);

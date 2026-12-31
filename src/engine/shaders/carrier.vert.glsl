@@ -81,6 +81,11 @@ void main() {
   vN = n;
   vPaint = vec4(aCol.rgb,mat+32.0*pane);
   vQ = aPos;
+  if (mat == 22.0) {
+    // All the faces in a village mesh have four consecutive corners.
+    int i = gl_VertexID & 3;
+    vQ.xy = aCol.xy * vec2(i == 1 || i == 2 ? 1.0 : -1.0, i < 2 ? -1.0 : 1.0);
+  }
   vOccupied = iHow.y;
   vNear = smoothstep(0.0,1.0,iHow.z);
 #ifdef SHADOW_PASS

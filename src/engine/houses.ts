@@ -5,17 +5,16 @@ import { Workspace } from './resort-module'
 import type { House } from './resort'
 import { type Paint, Shape, SNOW, type Triple } from './shape'
 
-const BRICK: Paint = [0.23, 0.13, 0.078, 0],
+const BRICK: Paint = [0.23, 0.13, 0.078, 19],
   SLATE: Paint = [0.03, 0.036, 0.045, 0],
-  CREAM: Paint = [0.56, 0.5, 0.38, 0],
-  PANE: Paint = [0.03, 0.038, 0.048, 5],
-  CONCRETE: Paint = [0.4, 0.4, 0.38, 0],
+  CREAM: Paint = [0.56, 0.5, 0.38, 20],
+  CONCRETE: Paint = [0.4, 0.4, 0.38, 21],
   // Houses in the village differ, and each keeps its own colour.
   LODGES: Paint[] = [
-    [0.12, 0.075, 0.05, 0],
-    [0.3, 0.29, 0.27, 0],
-    [0.46, 0.41, 0.32, 0],
-    [0.1, 0.13, 0.14, 0],
+    [0.12, 0.075, 0.05, 33],
+    [0.3, 0.29, 0.27, 33],
+    [0.46, 0.41, 0.32, 33],
+    [0.1, 0.13, 0.14, 33],
   ]
 
 type Flat = [number, number]
@@ -68,7 +67,10 @@ function walls(m: Shape, ring: Flat[], from: number, to: number, storey: number,
         const s = (i + 0.24) * wide,
           t = (i + 0.76) * wide
         piece(last, s, sill, head, paint)
-        piece(s, t, sill, head, PANE)
+        // All four corners stay together. The window needs its size
+        // and a different blind in each room in place of a colour.
+        const room = 0.454 * i + 0.719 * r + 0.15 * k + 0.123 * a[0]
+        piece(s, t, sill, head, [(t - s) / 2, (head - sill) / 2, room - Math.floor(room), 22])
         last = t
       }
       piece(last, long, sill, head, paint)
@@ -171,7 +173,11 @@ export function town(houses: House[]): Shape[] {
     if (look === 'tower') tower(m, ring, floor, high)
     else if (look === 'hotel') hotel(m, ring, floor, high)
     else {
-      const paint: Paint = wall ? [...wall, 0] : look === 'plain' ? CONCRETE : LODGES[n % LODGES.length]
+      const paint: Paint = wall
+        ? [...wall, look === 'lodge' ? 33 : 20]
+        : look === 'plain'
+          ? CONCRETE
+          : LODGES[n % LODGES.length]
       walls(m, ring, floor + 1.4, floor + 1.4 + high, 3, look === 'plain' ? 5 : 3.4, paint)
       if (ring.length === 4 && look === 'lodge') gable(m, ring, floor + 1.4 + high, paint)
       else lid(m, ring, floor + 1.4 + high, SNOW)
