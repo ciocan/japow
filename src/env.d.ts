@@ -9,10 +9,15 @@ declare module '*.wasm' {
 
 /** What cloudflare.config.ts gives the server. */
 declare module 'cloudflare:workers' {
+  export interface Limit {
+    limit: (of: { key: string }) => Promise<{ success: boolean }>
+  }
   export const env: {
     DB: import('./server/board').Db
     RUNS: import('./server/board').Files & { head: (key: string) => Promise<unknown> }
-    LIMIT: { limit: (of: { key: string }) => Promise<{ success: boolean }> }
+    LIMIT: Limit
+    STATS: import('./server/stats').Points
+    STATS_LIMIT: Limit
     ASSETS: { fetch: (url: string) => Promise<Response> }
   }
   export function waitUntil(work: Promise<unknown>): void

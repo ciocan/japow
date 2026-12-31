@@ -16,8 +16,13 @@ Work through every line that fits what you changed. You are done when each has p
    - If the ride or the points change, ask whether to raise `SEASON` in `src/server/board.ts`, which starts the leaderboard again.
 3. **`live/`.** In that folder: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test`. `bun run verify` runs none of these. If a message changes, `UPDATE=1 cargo test --test examples` and `bun fmt` write the examples again.
 4. **Anything a player sees.** Look at it in a browser, at 390 x 844, at 844 x 390 and on a wide screen. `tools/browser/` has scripts for Playwright, and screenshots go in `tools/shots/`, which git ignores. Tests cannot see a wrong picture.
-5. **A bug.** Write the test that fails first.
-6. **The docs.** Record a choice in `docs/decisions.md`, with who made it: "Radu asked", "Agreed", or "Claude" for what an agent decided alone. Correct README.md and CONTEXT.md where they no longer fit.
+5. **A new mode, resort, page or button.** It has to show up in the stats, or `bun run stats` cannot say whether anybody uses it.
+   - A mode: set `stats` in `RULES` in `src/engine/mode.ts` to `runs` if a fall ends it and to `rides` if only the player does. Only a test build gets `null`. If it does not start, step and end in `game.ts` like the others, call `counter.start`, `frame`, `end` and `quit` where it does.
+   - A resort: it is counted once it is in `PLACES`. A page for reading: call `useVisit` and add its name to `PAGES` in `src/server/stats.ts`. A button: give it an ID and add that to `BUTTONS` in `src/engine/stats.ts`.
+   - Something new to count: add it to `KNOWN` in `src/server/stats.ts`, and ask first if it says more about a player than the About page does. A new number goes at the end of `NUMBERS` and a new word at the end of `blobs`, because the rows that exist keep their columns.
+   - Run `bun test tests/stats.test.ts`, and `tools/browser/stats.mjs` on a build.
+6. **A bug.** Write the test that fails first.
+7. **The docs.** Record a choice in `docs/decisions.md`, with who made it: "Radu asked", "Agreed", or "Claude" for what an agent decided alone. Correct README.md and CONTEXT.md where they no longer fit.
 
 The rides use every core for up to a minute, and on a busy machine for longer. Run them alone, and only one agent at a time. A test that says `timed out` has shown nothing about the ride. Run its file by itself, and if it still runs out of time, report that. Leave the limits and the thresholds in the tests as they are, unless changing them is the task.
 

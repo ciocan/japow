@@ -2,8 +2,10 @@
 
 import { createServerFn } from '@tanstack/react-start'
 import type { Finished, Signed } from '../engine/board'
+import type { Batch } from '../engine/stats'
 import { begin, boards, finish, isDay, name } from './board'
-import { busy, server } from './cloudflare.server'
+import { busy, points, server } from './cloudflare.server'
+import { check, write } from './stats'
 
 const text = (value: unknown, most: number) => {
   if (typeof value !== 'string' || value.length > most) throw new Error('bad request')
@@ -62,3 +64,11 @@ export const nameRun = createServerFn({ method: 'POST' })
 export const readBoards = createServerFn({ method: 'GET' })
   .validator((data: { day: string }) => ({ day: date(field(data, 'day')) }))
   .handler(async ({ data }) => boards(await server(), data.day))
+
+/** Count what happened on a page. */
+export const countEvents = createServerFn({ method: 'POST' })
+  .validator((data: Batch) => check(data))
+  .handler(async ({ data }) => {
+    const to = await points()
+    if (to) write(to, data)
+  })
