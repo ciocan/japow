@@ -3,8 +3,8 @@ layout(location = 1) in vec4 iHow;    // age 0..1, seed, kind, density
 layout(location = 2) in vec3 iPast;   // how it moves past the lens, metres a second
 uniform vec4 uRider;
 uniform vec4 uShade[6];
-uniform sampler2DShadow uShadow;
-uniform sampler2DShadow uBody;
+uniform ShadowMap uShadow;
+uniform ShadowMap uBody;
 uniform vec4 uSelf[3];
 out float vLit;
 
@@ -13,9 +13,9 @@ out float vLit;
 float lit(vec3 p) {
   vec4 point = vec4(p, 1.0);
   vec3 q = (light * point).xyz * 0.5 + 0.5;
-  float s = max(abs(q.x - 0.5), abs(q.y - 0.5)) < 0.49 ? texture(uShadow, q) : 1.0;
+  float s = max(abs(q.x - 0.5), abs(q.y - 0.5)) < 0.49 ? visibility(uShadow, q) : 1.0;
   vec3 b = vec3(dot(uSelf[0], point), dot(uSelf[1], point), dot(uSelf[2], point));
-  if (max(abs(b.x - 0.5), abs(b.y - 0.5)) < 0.49 && b.z <= 1.0) s *= texture(uBody, b);
+  if (max(abs(b.x - 0.5), abs(b.y - 0.5)) < 0.49 && b.z <= 1.0) s *= visibility(uBody, b);
   return s;
 }
 out vec2 vQ; out vec3 vP; out vec2 vUv; flat out vec4 vI;

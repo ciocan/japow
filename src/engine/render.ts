@@ -49,6 +49,7 @@ interface Mesh {
 export class Renderer {
   readonly gl: WebGL2RenderingContext
   readonly film: Exposure
+  private readonly manualDepth: boolean
   readonly p: Record<string, Pass> = {}
   level = 0
   private readonly settings: number
@@ -104,6 +105,7 @@ export class Renderer {
     this.gl = gl
     this.film = new Exposure(gl)
     this.textures(game)
+    this.manualDepth = this.checkShadow()
     this.programs()
     this.terrain()
     this.models(game, lifts)
@@ -123,12 +125,61 @@ export class Renderer {
     ] as const) {
       const s = gl.createShader(type)
       if (!s) throw new Error('The graphics were lost while the page was loading.')
-      gl.shaderSource(s, src)
+      gl.shaderSource(
+        s,
+        this.manualDepth ? src.replace('#version 300 es\n', '#version 300 es\n#define MANUAL_DEPTH\n') : src,
+      )
       gl.compileShader(s)
       gl.attachShader(p, s)
     }
     gl.linkProgram(p)
     return p
+  }
+
+  // A complete depth map can still return black for every comparison.
+  // Read one pixel before loading the scene. The ride has no readback.
+  private checkShadow() {
+    const gl = this.gl,
+      pixel = new Uint8Array(4)
+    const p = this.program(
+      `#version 300 es
+       void main() {
+         vec2 p=vec2(gl_VertexID==1 ? 3.0 : -1.0, gl_VertexID==2 ? 3.0 : -1.0);
+         gl_Position=vec4(p,0.0,1.0);
+       }`,
+      `#version 300 es
+       precision highp float;
+       uniform highp sampler2DShadow depth;
+       out vec4 result;
+       void main() {
+         result=vec4(texture(depth,vec3(0.5,0.5,0.25)),texture(depth,vec3(0.5,0.5,0.75)),1.0,1.0);
+       }`,
+    )
+    if (gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadow)
+      gl.clearDepth(0.5)
+      gl.clear(gl.DEPTH_BUFFER_BIT)
+      gl.clearDepth(1)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      gl.useProgram(p)
+      gl.uniform1i(gl.getUniformLocation(p, 'depth'), 2)
+      gl.viewport(0, 0, 1, 1)
+      gl.drawArrays(gl.TRIANGLES, 0, 3)
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
+      gl.useProgram(null)
+    }
+    for (const s of gl.getAttachedShaders(p) ?? []) gl.deleteShader(s)
+    gl.deleteProgram(p)
+    if (pixel[0] === 255 && !pixel[1] && pixel[2] === 255) return false
+    // Keep the same depth maps. The shader does the four comparisons
+    // before averaging, just as a working linear sampler would.
+    for (const unit of [2, 5]) {
+      gl.activeTexture(gl.TEXTURE0 + unit)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.NONE)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+    }
+    return true
   }
 
   private programs() {

@@ -245,6 +245,7 @@ Tests that need long rides use `PRACTICE` mode, where fences do not stop the rid
 - Run `node tools/browser/smoke.mjs grove trees` to compare each pair of tree meshes at the change of distance. Watch the boughs move aside as a rider cuts between firs in a storm.
 - Run `node tools/browser/smoke.mjs birds` to measure the difference between a bird and the snow behind it from 50 m to 12 m. Inspect the wings through the beat and glide from six other views.
 - Run `node tools/browser/smoke.mjs horizon` to check the gullies and tree line, cloud drift and the handover from the sun to the moon. Keep the chase view next to each fixed camera.
+- Run `node tools/browser/smoke.mjs sun` to break depth comparison the way it failed in simulator Safari. It compares 15 pairs of pictures. Check the sunny snow to the right of the rider and the long shadow to the left. The game tests one pixel on startup. It reads no pixels back during a ride.
 - Run `node tools/browser/smoke.mjs linear` to compare snow drawn in layers with the same light in one layer. Check packed float, half float and the fallback with neither extension.
 - Run `node tools/browser/smoke.mjs shade` for the dark coat against trees and a ride out of shade. A grey card checks that the exposure holds.
 - Run `node tools/browser/smoke.mjs lighting crystals` to check a patch of snow across changes of distance, angle, light and origin. Track each patch back into the last picture in motion, leaving out the rider’s moving shadow.

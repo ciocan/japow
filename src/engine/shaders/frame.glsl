@@ -26,3 +26,23 @@ layout(std140) uniform Frame {
   vec4 groundPlane;     // normal of the same patch, then sun visibility
   vec4 poolLight[2];   // light reaching the rider from lanterns and floodlights
 };
+
+// Compare four depths before interpolating their visibility. Filtering
+// the depths themselves would let light through at the edge of a shadow.
+#ifdef MANUAL_DEPTH
+#define ShadowMap sampler2D
+float visibility(ShadowMap map, vec3 point) {
+  ivec2 size = textureSize(map, 0);
+  vec2 p = point.xy * vec2(size) - 0.5;
+  ivec2 a = ivec2(floor(p)), b = clamp(a + 1, ivec2(0), size - 1);
+  a = clamp(a, ivec2(0), size - 1);
+  vec2 w = fract(p);
+  vec4 d = vec4(texelFetch(map, a, 0).r, texelFetch(map, ivec2(b.x, a.y), 0).r,
+                texelFetch(map, ivec2(a.x, b.y), 0).r, texelFetch(map, b, 0).r);
+  vec4 lit = step(vec4(point.z), d);
+  return mix(mix(lit.x, lit.y, w.x), mix(lit.z, lit.w, w.x), w.y);
+}
+#else
+#define ShadowMap sampler2DShadow
+#define visibility texture
+#endif

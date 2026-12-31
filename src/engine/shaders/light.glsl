@@ -1,6 +1,6 @@
 uniform sampler2D uSnow;
 uniform sampler2D uVapour;
-uniform sampler2DShadow uShadow;
+uniform ShadowMap uShadow;
 uniform vec2 uSize;
 
 vec3 airCol(vec3 d) {
@@ -58,9 +58,9 @@ vec3 develop(vec3 c) {
 // Distance from the middle of the shadow map, 0..1.
 float shadowEdge(vec3 q) { return max(abs(q.x - 0.5), abs(q.y - 0.5)) * 2.0; }
 vec3 toShadow(vec3 p) { return (light * vec4(p, 1.0)).xyz * 0.5 + 0.5; }
-float shadow1(vec3 q) { return texture(uShadow, q); }
+float shadow1(vec3 q) { return visibility(uShadow, q); }
 float shadow4(vec3 q) {
   const float e = 0.85 / 1024.0;
-  return 0.25 * (texture(uShadow, q + vec3(-e, -e * 0.4, 0.0)) + texture(uShadow, q + vec3(e * 0.4, -e, 0.0))
-    + texture(uShadow, q + vec3(e, e * 0.4, 0.0)) + texture(uShadow, q + vec3(-e * 0.4, e, 0.0)));
+  return 0.25 * (visibility(uShadow, q + vec3(-e, -e * 0.4, 0.0)) + visibility(uShadow, q + vec3(e * 0.4, -e, 0.0))
+    + visibility(uShadow, q + vec3(e, e * 0.4, 0.0)) + visibility(uShadow, q + vec3(-e * 0.4, e, 0.0)));
 }
