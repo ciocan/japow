@@ -49,7 +49,8 @@
         }
       }
     }
-    if (stage.endsWith('-chair')) {
+    const seat = stage.endsWith('-chair')
+    if (seat || /^(first|carve)-/.test(stage)) {
       // Safari's toolbars can leave only 280 CSS pixels for the game.
       // Check the rider in the current camera against the actual buttons.
       const { game, U, renderer } = window.japow
@@ -57,28 +58,42 @@
       const view = renderer.gl.canvas.getBoundingClientRect()
       const margin = []
       const skip = box('#skip')
+      const rings = [...document.querySelectorAll('#pads>div>svg')].map((i) => i.getBoundingClientRect())
+      check(rings.length === 2 && rings.every((r) => r.width > 0), 'missing controls')
       const speed = $('#run-speed').parentElement.getBoundingClientRect()
-      for (const [bone, x, y] of [
+      const points = [
         [2, 0, 1.66],
         [0, 0, 0.93],
         [16, 0, 0],
         [17, 0.76, 0],
         [18, -0.76, 0],
-      ]) {
+      ]
+      if (!seat) points.push([1, 0, 1.1], [4, 0.532, 0.974, 0.178], [6, -0.532, 0.974, 0.178])
+      for (const [bone, x, y, z = 0] of points) {
         const p = [0, 4, 8].map((row) => {
           const k = U.rider + 12 * bone + row
-          return u[k] * x + u[k + 1] * y + u[k + 3]
+          return u[k] * x + u[k + 1] * y + u[k + 2] * z + u[k + 3]
         })
         const clip = (j) => p.reduce((sum, v, i) => sum + u[U.view + j + 4 * i] * v, u[U.view + j + 12])
         const depth = clip(3)
         const cx = view.left + (view.width * (1 + clip(0) / depth)) / 2
         const cy = view.top + (view.height * (1 - clip(1) / depth)) / 2
-        check(depth > 0 && cx > 0 && cy > 0 && cx < innerWidth && cy < innerHeight, 'seat outside view')
-        for (const b of [skip, speed]) margin.push(Math.max(b.left - cx, cx - b.right, b.top - cy, cy - b.bottom))
+        check(depth > 0 && cx > 0 && cy > 0 && cx < innerWidth && cy < innerHeight, 'rider outside view')
+        if (seat) {
+          for (const b of [skip, speed]) margin.push(Math.max(b.left - cx, cx - b.right, b.top - cy, cy - b.bottom))
+        } else {
+          for (const b of rings)
+            margin.push(Math.hypot(cx - b.left - b.width / 2, cy - b.top - b.height / 2) - b.width / 2)
+        }
       }
       const clear = Math.min(...margin)
-      await report('seat', stage, clear, skip.height)
-      check(clear > 4 && skip.height >= 44, 'lift controls over rider')
+      if (seat) {
+        await report('seat', stage, clear, skip.height)
+        check(clear > 4 && skip.height >= 44, 'lift controls over rider')
+      } else {
+        await report('rings', stage, clear)
+        check(clear > 4, 'thumb over rider')
+      }
     }
     await report('layout', stage, problems)
   }

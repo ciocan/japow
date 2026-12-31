@@ -271,3 +271,42 @@ export async function shoot(o) {
   }
   return { shot, log, size: [sheet.width, sheet.height], tris: renderer.tris, calls: renderer.calls, D: !!D }
 }
+
+// The difference between two draws with the shadows and snow held still.
+export function riderPixels(g, r) {
+  const { gl, canvas } = r
+  const w = canvas.width,
+    h = canvas.height
+  function pixels() {
+    r.draw(g, 0)
+    const data = new Uint8Array(w * h * 4)
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data)
+    return data
+  }
+
+  r.freshTrail = r.freshEye = true
+  const shown = pixels(),
+    draw = r.drawRider
+  let bare
+  try {
+    r.drawRider = (pass, game) => {
+      if (pass !== 'rider') draw.call(r, pass, game)
+    }
+    bare = pixels()
+  } finally {
+    r.drawRider = draw
+  }
+  r.draw(g, 0)
+  const body = []
+  for (let j = 0; j < shown.length; j += 4) {
+    if (
+      Math.abs(shown[j] - bare[j]) + Math.abs(shown[j + 1] - bare[j + 1]) + Math.abs(shown[j + 2] - bare[j + 2]) <=
+      12
+    )
+      continue
+    const k = j / 4
+    body.push([(((k % w) + 0.5) * innerWidth) / w, ((h - 0.5 - Math.floor(k / w)) * innerHeight) / h])
+  }
+  if (body.length < 100) throw Error('no rider')
+  return body
+}

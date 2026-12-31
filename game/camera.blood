@@ -71,18 +71,26 @@ priv fn Camera.compose(c: Camera, pose: Pose, rail: f32, aspect: f32, deck: M3, 
         top = max(top, y)
         bottom = max(bottom, -y)
     }
-    if hands {
+    let portrait = ramp(1.36, 1.04, aspect)
+    if hands || portrait > 0.0 {
         // The free hand can reach higher than the head in a Japan.
+        let low = bottom
         for hand in pose.wrist {
             let d = hand.sub(c.p)
-            top = max(top, (d.dot(up) + 0.12) / max(d.dot(c.f),0.10))
+            let z = max(d.dot(c.f), 0.10)
+            let y = d.dot(up)
+            if hands { top = max(top, (y + 0.12) / z) }
+            low = max(low, (0.12 - y) / z)
         }
+        bottom = mix(bottom, low, portrait)
     }
     let wide = c.tall * aspect * 0.77
     let x = spill(across - wide) - spill(left - wide)
     // A warning needs about 54 pixels below the tail on a 280 pixel screen.
     let room = max(rail, ramp(2.2, 2.7, aspect))
-    let y = spill(top - c.tall * 0.76) - spill(bottom - c.tall * mix(0.73, 0.616, room))
+    // On a phone the thumbs share the lower part of the picture.
+    let edge = mix(mix(0.73, 0.616, room), 0.35, portrait)
+    let y = spill(top - c.tall * 0.76) - spill(bottom - c.tall * edge)
     c.f.madd(right, x).madd(up, y).norm()
 }
 

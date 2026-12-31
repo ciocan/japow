@@ -36,7 +36,7 @@ export const PadsView = memo(function PadsView() {
       >
         <Pad
           arrows={`${SIDEWAYS}M50 28l10-10 10 10M50 86l10 10 10-10`}
-          className="left-[calc(23%-60px)] short:left-[calc(13%-60px)]"
+          className="left-[calc(23%-60px)] landscape:left-[calc(13%-60px)]"
         >
           <span className="group-data-lab/app:hidden">Steer</span>
           <span className="not-group-data-lab/app:hidden">Lean</span>
@@ -45,7 +45,7 @@ export const PadsView = memo(function PadsView() {
         </Pad>
         <Pad
           arrows={`${SIDEWAYS}M48 30l12-12 12 12M48 90l12 12 12-12`}
-          className="left-[calc(77%-60px)] short:left-[calc(87%-60px)]"
+          className="left-[calc(77%-60px)] landscape:left-[calc(87%-60px)]"
         >
           Tap to jump
           <br />

@@ -56,6 +56,7 @@ else:
         "hirafu-above", "hirafu-ride", "hirafu-queue", "hirafu-load",
         "hirafu-chair", "hirafu-slide", "hirafu-away"
     ], labels
+    assert [e[1] for e in events if e[0] == "rings" and e[2] > 4] == labels[2:10]
     assert [e[1] for e in events if e[0] == "seat" and e[2] > 4 and e[3] >= 44] == [
         "rusutsu-chair", "hirafu-chair"
     ]

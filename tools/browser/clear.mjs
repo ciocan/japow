@@ -76,43 +76,11 @@ async (page) => {
             const { RANKED } = await import('/src/engine/mode.ts')
             const { RunHud } = await import('/src/engine/run-hud.ts')
             const hud = practice ? window.japow.hud : new RunHud(g, document.querySelector('#app'), true)
-            const { gl, canvas } = r
-            const w = canvas.width,
-              h = canvas.height,
-              shots = []
-            function pixels() {
-              r.draw(g, 0)
-              const data = new Uint8Array(w * h * 4)
-              gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data)
-              return data
-            }
+            const { riderPixels } = await import('/tools/browser/studio.js')
+            const { gl } = r
+            const shots = []
             const frame = (label) => {
-              r.freshTrail = r.freshEye = true
-              const shown = pixels(),
-                draw = r.drawRider
-              let bare
-              try {
-                r.drawRider = (pass, game) => {
-                  if (pass !== 'rider') draw.call(r, pass, game)
-                }
-                bare = pixels()
-              } finally {
-                r.drawRider = draw
-              }
-              r.draw(g, 0)
-              const body = []
-              for (let j = 0; j < shown.length; j += 4) {
-                if (
-                  Math.abs(shown[j] - bare[j]) +
-                    Math.abs(shown[j + 1] - bare[j + 1]) +
-                    Math.abs(shown[j + 2] - bare[j + 2]) <=
-                  12
-                )
-                  continue
-                const k = j / 4
-                body.push([(((k % w) + 0.5) * innerWidth) / w, ((h - 0.5 - Math.floor(k / w)) * innerHeight) / h])
-              }
-              if (body.length < 100) throw Error('no rider')
+              const body = riderPixels(g, r)
               const boxes = []
               const add = (id, b) => {
                 const { left, right, top, bottom } = b

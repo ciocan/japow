@@ -400,6 +400,22 @@ label:has(> #opening)::after {
   }
 }
 
+/* Leave a full braking pull below both rings on a short phone. */
+@media (orientation: portrait) and (max-height: 700px) {
+  #skip {
+    bottom: var(--bottom);
+  }
+  #pads > div {
+    bottom: calc(var(--bottom) + 54px);
+  }
+  #pads > div > svg {
+    scale: 0.8;
+  }
+  #pads > div > span {
+    top: 108px;
+  }
+}
+
 /* With its tabs open, Safari can leave just 280 pixels for the game. */
 @media (orientation: landscape) and (max-height: 340px) {
   #first header {
