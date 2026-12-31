@@ -128,11 +128,17 @@ export function platform(l: LiftMap, k: number) {
   // Keep both posts inside the ropes, with room for an upright board.
   const aisle = gauge * 0.5 + side * 1.72
   const readers = gate ? [side * (reach - 0.26), gate, 1.7] : [aisle, rear + 0.28, 1.59]
-  return { rear, front, left, right: half, gate, reach, hut, readers }
+  // The ropes can run well past a wall. Only a solid room or a
+  // staff hut comes between the rider and the camera.
+  let walls = [0, 0, 0, 0, 0]
+  if (room) walls = [0, along, s.wide / 2, s.long / 2, s.floor + s.high]
+  if (staff) walls = [...hut, 1.75, 2.2, s.floor + 3.8]
+  if (s.kind === 'deck') walls = [5.7, 3, 1.26, 1.85, s.floor + 3.2]
+  return { rear, front, left, right: half, gate, reach, hut, readers, walls }
 }
 
 /** The first seventeen numbers describe the line. The two sets
- *  after them are the station limits in game/station.blood. */
+ *  of fourteen after them are the station limits in game/station.blood. */
 export function liftData(l: LiftMap, _: number, all: LiftMap[]) {
   const {
     gap,
@@ -178,7 +184,7 @@ export function liftData(l: LiftMap, _: number, all: LiftMap[]) {
               s = l.sheds[k]
             return b.kind === 'gable' && Math.hypot(s.x - b.x, s.z - b.z) < b.long / 2
           })
-    data.push(p.left, p.right, p.rear, p.front, p.gate, p.reach, ...p.hut, host + 1)
+    data.push(p.left, p.right, p.rear, p.front, p.gate, p.reach, ...p.hut, host + 1, ...p.walls)
   }
   if (l.way !== 'back') {
     if (l.towers.length > MAX_POSTS) throw Error('Too many towers on a lift')

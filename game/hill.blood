@@ -241,8 +241,7 @@ pub fn hill_fill(mut g: Game, heights: [u16], across: [i16], groom: [u8], sun: [
 // ── Houses ───────────────────────────────────────────────────────────────────
 
 const WALLS: u64 = 1200
-const KEEP_M: f32 = 0.5          // metres that a rider's middle keeps from a wall
-const KNOCK: f32 = 5.0           // m/s straight into a wall that knock a rider over
+const ARM_M: f32 = 2.4           // include the reach of a fallen rider
 
 /// One wall of a house: where it begins, the way it runs, its length and the height of its top.
 @derive(Copy, Default)
@@ -278,9 +277,7 @@ pub fn hill_walls(mut g: Game, list: [f64]) {
             let dz = list[next+1].to_f32()-z
             let long = max(sqrt(dx*dx+dz*dz),0.01)
             let k = g.town.n/8
-            // The test extends the segment at both ends as well as across its width.
-            // A clamped tangent has no useful bound for a zero length edge.
-            let pad = if long <= 0.01 { 1.0e20 } else { 2.0*KEEP_M }
+            let pad = ARM_M
             let b = Block { west: min(x,x+dx)-pad, east: max(x,x+dx)+pad, north: min(z,z+dz)-pad, south: max(z,z+dz)+pad }
             if g.town.n%8 == 0 { g.town.blocks[k] = b }
             else {
@@ -311,23 +308,27 @@ pub fn Game.stop_at_walls(mut g: Game, mut r: Rider, dt: f32) {
         let dx = r.p.x - w.x
         let dz = r.p.z - w.z
         let s = dx * w.ux + dz * w.uz
-        if s < -KEEP_M || s > w.long + KEEP_M || r.p.y > w.top { continue }
+        if s < -ARM_M || s > w.long + ARM_M || r.p.y > w.top { continue }
         let off = dz * w.ux - dx * w.uz
-        if abs(off) > KEEP_M { continue }
-        // The side they came from, even when this step took them through.
+        let along = clamp(s, 0.0, w.long)
+        let end = s - along
+        let d2 = off*off + end*end
+        if d2 > ARM_M*ARM_M { continue }
+        // On the face, keep to the side we came from. Past the
+        // corner, slide round the end instead of hitting a wall
+        // that extends into the street.
         let into = r.v.z * w.ux - r.v.x * w.uz
-        let side: f32 = if off - into * dt < 0.0 { -1.0 } else { 1.0 }
-        let back = side * KEEP_M - off
-        r.p.x -= w.uz * back
-        r.p.z += w.ux * back
-        if into * side >= 0.0 { continue }
-        r.v.x += w.uz * into
-        r.v.z -= w.ux * into
-        if abs(into) > KNOCK {
-            g.wipe_out(mut r, 0.5, STRUCK)
-            continue
+        let side = sign(off - into * dt)
+        let normal = v3(-w.uz*side, 0.0, w.ux*side)
+        if end != 0.0 && d2 > 0.000001 {
+            normal = v3(w.ux*end-w.uz*off, 0.0, w.uz*end+w.ux*off).mul(1.0/sqrt(d2))
         }
-        let along: f32 = if sin(r.dir) * w.ux - cos(r.dir) * w.uz < 0.0 { -1.0 } else { 1.0 }
-        r.dir += clamp(wrap_angle(std.f32.atan2(w.ux * along, -w.uz * along) - r.dir), -1.0, 1.0) * min(5.0 * dt, 1.0)
+        let at = v3(w.x + w.ux*along, 0.0, w.z + w.uz*along)
+        let wall = Fence { at, normal }
+        g.barrier(mut r, normal, TIP - wall.gap(r.p), dt)
+        if g.lift.touches < 4 {
+            g.lift.sides[g.lift.touches] = wall
+            g.lift.touches += 1
+        }
     }
 }

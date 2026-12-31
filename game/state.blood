@@ -205,6 +205,9 @@ pub struct Camera {
     orbit: f32
     last: V3        // last eye position before the springs
     speed: V3       // speed of the camera
+    free: V3        // where the spring would put the eye without a wall
+    gaze: V3
+    draw_in: f32    // metres closer to the rider to clear a wall
     ridge: f32      // extra height to see the landing
     entry: V3       // start of the steel ahead
     across: V3      // zero where there is no rail

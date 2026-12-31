@@ -19,16 +19,22 @@ pub struct Platform {
     along: f32
     hall: u64
     radius: f32
+    room: V3       // centre of the solid building, at roof height
+    half: f32
+    length: f32
 }
 
 pub fn platform(at: V3, on: V3, row: [f64], i: u64) -> Platform {
     let rear = row[i + 2].to_f32()
     let front = row[i + 3].to_f32()
+    let room = at.madd(v3(-on.z, 0.0, on.x), row[i + 9].to_f32()).madd(on, row[i + 10].to_f32())
+    room.y = row[i + 13].to_f32()
     Platform {
         at, on, left: row[i].to_f32(), right: row[i + 1].to_f32(), rear, front,
         entry: row[i + 4].to_f32(), reach: row[i + 5].to_f32(),
         hut: row[i + 6].to_f32(), along: row[i + 7].to_f32(),
-        hall: row[i + 8].to_u64(),
+        hall: row[i + 8].to_u64(), room,
+        half: row[i + 11].to_f32(), length: row[i + 12].to_f32(),
         radius: max(abs(rear), abs(front)) + max(11.0, row[i + 5].to_f32()) + 3.0
     }
 }
@@ -40,7 +46,7 @@ priv fn Platform.near(p: Platform, pos: V3) -> bool {
 }
 
 // Leave room for both tips and the rider's hands, even sideways.
-const TIP: f32 = 0.94
+pub const TIP: f32 = 0.94
 
 priv fn Platform.contains(p: Platform, a: f32, b: f32) -> bool {
     a >= p.left - TIP && a <= p.right + TIP && b >= p.rear - TIP && b <= p.front + TIP
@@ -100,6 +106,7 @@ pub fn Game.start_by_lift(mut g: Game) {
         let here = r.p.sub(p.at)
         if p.contains(here.dot(p.across()), here.dot(p.on)) {
             r.p = r.p.madd(p.on, p.rear - 1.5 - here.dot(p.on))
+            g.lift.touches = 0
             g.stop_at_stations(mut r, 0.0)
         }
     }
@@ -108,7 +115,7 @@ pub fn Game.start_by_lift(mut g: Game) {
 
 // Stop the normal motion. A glancing board keeps sliding along
 // the barrier. A hard hit also takes the rider off their feet.
-priv fn Game.barrier(mut g: Game, mut r: Rider, normal: V3, depth: f32, dt: f32) {
+pub fn Game.barrier(mut g: Game, mut r: Rider, normal: V3, depth: f32, dt: f32) {
     if depth <= 0.0 { return }
     r.p = r.p.madd(normal, depth + 0.002)
     let speed = r.v.dot(normal)
@@ -268,7 +275,6 @@ priv fn Game.stop_at_posts(mut g: Game, mut r: Rider, k: u64, dt: f32) {
 }
 
 pub fn Game.stop_at_stations(mut g: Game, mut r: Rider, dt: f32) {
-    g.lift.touches = 0
     if g.lift.leaving {
         if g.lift.off > 0.0 && g.exit_lane(mut r, dt) { return }
         g.lift.leaving = false

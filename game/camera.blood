@@ -160,6 +160,10 @@ priv fn Game.passage(g: Game, eye: V3) -> V3 {
 /// A chase camera on springs: low, close to the snow, looking down the mountain.
 pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
     let c = g.cam
+    if c.draw_in > 0.0 {
+        c.p = c.free
+        c.f = c.gaze
+    }
     let r = g.r
     let speed = sqrt(r.v.x * r.v.x + r.v.z * r.v.z)
     let quick = sat((speed - 7.0) / 17.0)
@@ -192,6 +196,16 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
         lane = if g.lift.off > 0.0 { 0.0 } else { amount }
         yaw += wrap_angle(direction - yaw) * amount
         heading += wrap_angle(direction - heading) * amount
+        // At a slow collision the board can turn a right angle in
+        // one step. Let the spring turn no faster than the lens.
+        if !snap && g.lift.free() {
+            let from = std.f32.atan2(-c.back.x, c.back.z)
+            let turn = wrap_angle(yaw - from)
+            if abs(turn) > 0.32 {
+                yaw = from + sign(turn) * 0.32
+                heading = yaw
+            }
+        }
     }
     let far = (if aspect < 1.0 { 5.1 } else { 4.6 }) + 0.7 * quick + min(r.air, 1.0) * 1.0 + c.orbit * 0.4 - 0.5 * show - (if g.mode == OVER { 0.7 } else { 0.0 })
     let crossing: f32 = 0.0
@@ -333,6 +347,16 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
         let reach = (if g.run() && g.mode == RIDING && r.tumble <= 0.0 { 1.0 } else { 2.15 }) * dt
         let step = c.f.sub(before)
         if step.dot(step) > reach * reach { c.f = before.madd(step.norm(), reach).norm() }
+    }
+    if g.hill() {
+        g.by_walls(mut c, dt, aspect, cut)
+        if c.draw_in > 0.0 {
+            // Looking almost straight down, a further tilt for the
+            // tail can turn the whole frame through half a circle.
+            let offset = c.p.sub(r.p)
+            let weight = ramp(0.0,0.30,c.draw_in) * ramp(0.3,1.85,offset.x*offset.x+offset.z*offset.z)
+            c.f = c.f.mix(c.compose(pose, 0.0, aspect, pose.m, pose.o),weight).norm()
+        }
     }
     c.r = rotate(c.f.cross(UP).norm(), c.f, c.roll)
     c.u = c.r.cross(c.f)
