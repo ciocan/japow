@@ -5,7 +5,6 @@
 
 ### Features
 
-* count how the game is used, with a switch on the About page ([8ff52a2](https://github.com/ciocan/japow/commit/8ff52a2a3fef3142e83bdc6a63d2a487fd7fc140))
 * count how the game is used, with a switch on the About page ([aac6cdd](https://github.com/ciocan/japow/commit/aac6cdd1ace95297e7ba8cccaaeb5a7ff4f50c97))
 
 ## [0.1.1](https://github.com/ciocan/japow/compare/v0.1.0...v0.1.1) (2026-12-30)
