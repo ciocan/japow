@@ -56,6 +56,8 @@ async (page) => {
       if (bad.length) problems.push(stage + ' at ' + width + 'x' + height + ' ' + bad.join(', '))
     }
     const check = async (name) => {
+      // The resort labels appear while the snow is still fading in.
+      await page.waitForFunction(() => getComputedStyle(document.getElementById('white')).opacity === '0')
       await layout(name)
       const bad = await page.evaluate(() => {
         const { renderer: r, game } = window.japow

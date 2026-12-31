@@ -29,12 +29,24 @@ void main() {
   // Past the last tree the forest is a brown haze of twigs over the snow.
   float dist = length(vP - eye.xyz);
   // From above, twigs darken the snow between the nearer trees too. Only that view has a hole turned inside out.
-  float under = hole.x > hole.y ? 0.55 * smoothstep(90.0, 320.0, dist) : 0.0;
-  float wood = clamp((1.0 - cover.b) * 2.1, 0.0, 1.0) * max(smoothstep(uMap.w * 0.78, uMap.w, dist), under);
+  float under = hole.x > hole.y ? smoothstep(90.0, 320.0, dist) : 0.0;
+  float wood = clamp((1.0 - cover.b) * 2.1, 0.0, 1.0) * max(smoothstep(uMap.w * 0.78, uMap.w, dist), 0.55 * under);
   if (wood > 0.0) {
     float grain = texture(uVapour, (vP.xz + org.xz) * 0.021).r;
-    vec3 twigs = vec3(0.17, 0.145, 0.14) * (0.7 + 0.6 * grain) * (sunCol.rgb * 0.42 * cover.g + skyLight(n) * 0.9);
-    col = mix(col, withFog(twigs, vP), wood * 0.80);
+    vec3 twigs = vec3(0.17, 0.145, 0.14) * (0.7 + 0.6 * grain) * (sunCol.rgb * (0.42 - 0.086 * under) * cover.g + skyLight(n) * 0.9);
+    col = mix(col, withFog(twigs, vP), wood * (0.80 + 0.08 * under));
   }
-  o = vec4(finish(col), 1.0);
+  // Match the fine survey to the wider one. Keep the snow solid
+  // on the ride and through the last part of the descent to the piste.
+  float alpha = 1.0;
+  if (hole.x > hole.y) {
+    vec2 inset = min(f, uCount - 1.0 - f) * uMap.z;
+    float height = max(0.0, eye.y - vP.y);
+    // Stop the blend short of the nearest groomed start.
+    float margin = clamp(dist * 0.024, 38.0, 168.0);
+    margin = mix(margin, min(110.0, margin), cover.r);
+    float inside = smoothstep(0.0, margin, min(inset.x, inset.y));
+    alpha = mix(1.0, inside, smoothstep(180.0, 530.0, height));
+  }
+  o = vec4(finish(col) * alpha, alpha);
 }

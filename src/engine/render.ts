@@ -716,10 +716,12 @@ export class Renderer {
     this.crowd?.draw(this.use)
     hill.lift(this.use)
     hill.trees(this.use, level.far * 2, level.detail, true)
-    hill.draw(this.use, level.far * 2)
-    gl.depthMask(false)
+    // The survey fades into the country along its rim. Keep writing
+    // depth until the glass, which is the only transparent lift part.
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+    hill.draw(this.use, level.far * 2)
+    gl.depthMask(false)
     hill.glass(this.use)
     gl.disable(gl.BLEND)
     gl.depthMask(true)

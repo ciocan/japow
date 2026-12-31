@@ -11,26 +11,31 @@ async (page) => {
   const port = globalThis.JAPOW_PORT ?? 4173
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`http://localhost:${port}/?resort`)
-  // It opens on the view from above. Escape drops in at the summit.
+  // It opens on the view from above. Enter drops in at the summit.
   const shows = (screen) =>
     page.waitForFunction((s) => document.querySelector('#app')?.dataset.screen === s, screen, { timeout: 40000 })
   await shows('above')
-  await page.keyboard.press('Escape')
+  await page.keyboard.press('Enter')
   await shows('riding')
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
+    const { platform } = await import('/src/engine/resort.ts')
+    const { GRAB } = await import('/src/engine/module.ts')
     const { game, input } = window.japow
     // Every 45 m down OpenStreetMap's lines for Heavenly View and Heavenly Ridge A, then in to the lift.
     const way = [[-544,205],[-520,245],[-489,281],[-455,311],[-418,339],[-381,366],[-344,395],[-307,422],[-273,451],[-240,483],[-206,515],[-168,542],[-128,565],[-94,596],[-67,633],[-32,663],[2,694],[39,720],[82,736],[125,747],[169,730],[211,712],[248,684],[282,654],[313,622],[344,588],[376,556],[410,524],[449,500],[489,478],[528,454],[561,423],[583,383],[594,338],[606,294],[624,252],[650,214],[683,182],[714,149],[751,121],[788,94],[830,75],[872,58],[915,42],[957,22],[993,-6]]
-    const l = game.map.lifts.find((q) => q.name === 'No.3 Quad').line,
-      n = l.length / 3,
-      w = Math.atan2(l[n * 3 - 3] - l[0], l[2] - l[n * 3 - 1]),
-      at = (s) => [
-        l[0] + Math.sin(w) * s + (Math.cos(w) * game.map.lifts[2].gauge) / 2,
-        l[2] - Math.cos(w) * s + (Math.sin(w) * game.map.lifts[2].gauge) / 2,
+    const chair = game.map.lifts.find((q) => q.name === 'No.3 Quad')
+    const { line: l } = chair,
+      { rear, reach, gate } = platform(chair, 0),
+      w = Math.atan2(l.at(-3) - l[0], l[2] - l.at(-1)),
+      at = (u, v) => [
+        l[0] + Math.sin(w) * v + Math.cos(w) * u,
+        l[2] - Math.cos(w) * v + Math.sin(w) * u,
       ]
-    const lift = at(-8)
-    way.push(at(-26), lift, at(12))
-    const bot = (window.bot = { k: 0, falls: 0, frames: [], last: 0, down: false, fast: 0 })
+    // Go round the back of the hall and turn towards the reader on the right wall.
+    const lift = at(reach, gate)
+    way.push(at(-20, rear - 11), at(reach + 14, rear - 11), at(reach + 14, gate), lift)
+    // The survey starts a little above where the board touches down.
+    const bot = (window.bot = { k: 1, falls: 0, frames: [], last: 0, down: false, fast: 0, gate: null, up: false })
     input.take = () => {
       const h = game.hud,
         now = performance.now()
@@ -39,17 +44,23 @@ async (page) => {
       if (h.tumble > 0 && !bot.down) bot.falls++
       bot.down = h.tumble > 0
       bot.fast = Math.max(bot.fast, h.speed)
-      if (h.chair >= 0) return { steer: 0, hold: 0, flags: 0 }
-      const close = bot.k >= way.length - 3
+      if (h.chair >= 0) bot.up = true
+      if (bot.up || game.onFoot) {
+        if (!bot.up && !bot.gate) bot.gate = { distance: Math.hypot(lift[0] - h.x, lift[1] - h.z), speed: h.speed }
+        return { steer: 0, hold: 0, flags: 0 }
+      }
+      const close = bot.k >= way.length - 4
       while (bot.k < way.length - 1 && Math.hypot(way[bot.k][0] - h.x, way[bot.k][1] - h.z) < (close ? 4 : 16)) bot.k++
       const [x, z] = way[bot.k],
         off = Math.atan2(x - h.x, h.z - z) - h.dir
-      const brake = h.speed > Math.min(15, Math.max(2.6, Math.hypot(lift[0] - h.x, lift[1] - h.z) * 0.2))
+      const angle = Math.atan2(Math.sin(off), Math.cos(off))
+      // Give the edge time to turn before checking speed on the next straight.
+      const brake = Math.abs(angle) < 0.17 && h.speed > Math.min(15, Math.max(2.6, Math.hypot(lift[0] - h.x, lift[1] - h.z) * 0.15))
       return {
-        steer: Math.max(-1, Math.min(1, Math.atan2(Math.sin(off), Math.cos(off)) * 2)),
+        steer: Math.max(-1, Math.min(1, angle * 2)),
         // Slower the closer the lift is.
         hold: brake ? 2 : 0,
-        flags: brake ? 32 : 0,
+        flags: brake ? GRAB : 0,
       }
     }
   })
@@ -59,7 +70,18 @@ async (page) => {
     await shot(name)
   }
   await page.waitForFunction(() => window.japow.game.hud.chair >= 0, null, { timeout: 90000 })
-  out.laps.down = await page.evaluate(() => ({ falls: window.bot.falls, kmh: Math.round(window.bot.fast * 3.6) }))
+  out.laps.down = await page.evaluate(() => {
+    const { game } = window.japow
+    return {
+      falls: window.bot.falls,
+      kmh: Math.round(window.bot.fast * 3.6),
+      gate: window.bot.gate,
+      lift: game.map.lifts[game.hud.lift]?.name,
+    }
+  })
+  const { gate, lift } = out.laps.down
+  if (!gate || gate.distance > 3.5 || gate.speed > 4) out.problems.push('missed the reader on one foot')
+  if (lift !== 'No.3 Quad') out.problems.push('wrong lift ' + lift)
   await page.waitForTimeout(45000)
   await shot('chair')
   await page.click('#skip')
