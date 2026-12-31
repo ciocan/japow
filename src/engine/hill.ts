@@ -91,7 +91,7 @@ export class Hill {
     this.scenery = new Scenery(new WebAssembly.Instance(resortModule), map, capacities)
     const gl = (this.gl = r.gl)
     r.add({
-      carrier: [S.HEAD + carrierVert, S.HEAD + S.LIGHT + carrierFrag],
+      carrier: [S.HEAD + carrierVert, S.HEAD + S.LIGHT + S.BODY_SHADOW + carrierFrag],
       carrierD: [S.HEAD + '#define SHADOW_PASS\n' + carrierVert, S.DEPTH_FS],
       ground: [GROUND_VS, GROUND_FS],
       far: [FAR_VS, FAR_FS],

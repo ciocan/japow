@@ -221,6 +221,7 @@ Tests that need long rides use `PRACTICE` mode, where fences do not stop the rid
 - `node tools/browser/smoke.mjs pylon` checks the wheels, the full view up the line and the foot of the tower at three sizes. It compares two angles of the spokes and counts the triangles saved on distant towers.
 - `tests/station-roof.test.ts` fits both cables under the roof, checks the signs on the gables and looks for the floor under a raised platform.
 - `tests/lift-light.test.ts` checks the reach of each shadow, the fit of each booth and the space between the wheel and its cover.
+- `node tools/browser/smoke.mjs cushions` sits on a chair and in a cabin at both resorts. Measure how much light the passenger keeps off the seat. Repeat with the same seat marked empty.
 - `node tools/browser/smoke.mjs terminal` looks at each end of every cable at three sizes. It compares the shadows on and off and checks that the fine parts go away in the distance.
 - `tests/cabin.test.ts` checks the floor, the gap at the seals, the glass and the faces on each gondola. It also measures how long the doors stay open and which side opens.
 - `bun tools/browser/visors.ts` checks the room over the helmet on every covered chair at 30, 60 and 120 Hz. It follows the visor down and back up.

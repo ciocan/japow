@@ -30,11 +30,7 @@ float underBody(vec3 p, vec3 n) {
   vec2 q = p.xz - uShade[0].xz;
   if (dot(q, q) > 8.0) return 1.0;
   float dark = 0.0;
-  for (int i = 0; i < 6; i++) {
-    vec3 d = uShade[i].xyz - p;
-    float r2 = uShade[i].w * uShade[i].w, l2 = max(dot(d, d), r2);
-    dark += max(dot(n, d), 0.0) * r2 / (l2 * sqrt(l2) + 1e-5);
-  }
+  for (int i = 0; i < 6; i++) dark += blockedSky(p, n, uShade[i]);
   return underDeck(p) * (1.0 - 0.88 * min(dark * 1.3, 1.0));
 }
 

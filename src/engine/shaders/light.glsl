@@ -37,6 +37,13 @@ vec3 fillLight(vec3 n) {
   return mix(groundLight.rgb, dome(n) * groundLight.w, up);
 }
 
+// Fraction of diffuse light a ball blocks above this face.
+float blockedSky(vec3 p, vec3 n, vec4 ball) {
+  vec3 d = ball.xyz - p;
+  float r2 = ball.w * ball.w, l2 = max(dot(d, d), r2);
+  return max(dot(n, d), 0.0) * r2 / (l2 * sqrt(l2) + 1e-5);
+}
+
 uniform float uScale;
 vec3 finish(vec3 c) { return max(c, vec3(0.0)) * uScale; }
 

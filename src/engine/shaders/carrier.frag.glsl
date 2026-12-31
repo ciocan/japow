@@ -18,6 +18,16 @@ vec3 outside(vec3 ray, float rough) {
   vec3 trees = mix(field,dark,smoothstep(-0.3-rough,-0.05+rough,ray.y));
   return mix(trees,airCol(ray),smoothstep(0.01-rough,0.165+rough,ray.y));
 }
+// The hips, thighs and lower back meet the cushion. Take the
+// nearest part of the lap so the same patch of sky counts once.
+float pastLap(vec3 p, vec3 n) {
+  vec3 along = uShade[4].xyz-uShade[0].xyz;
+  float t = clamp(dot(p-uShade[0].xyz,along)/max(0.001,dot(along,along)),0.0,1.0);
+  vec4 lap = mix(uShade[0],uShade[4],t);
+  float near = blockedSky(p,n,lap);
+  float back = blockedSky(p,n,uShade[1]);
+  return (1.0-0.85*near)*(1.0-0.64*back);
+}
 void main() {
   vec3 v = normalize(eye.xyz-vP);
   vec3 n = normalize(vN);
@@ -114,7 +124,7 @@ void main() {
     shine = 0.68;
     power = 72.0;
   } else if (mat == 41.0) {
-    // Foam darkens where the passenger meets the bench.
+    // The crease where the cushion meets the back.
     float fold = 1.0 - smoothstep(0.0,0.10,abs(vQ.z-0.412));
     col *= 1.0 - 0.25*fold;
     shine = 0.055;
@@ -173,6 +183,18 @@ void main() {
   float light = max(0.0,dot(n,sunDir.xyz));
   if(mat==1.0)light=clamp((dot(n,sunDir.xyz)+0.32)/1.32,0.0,1.0);
   vec3 fill = fillLight(n);
+  if (vOccupied > 0.5 && (mat == 41.0 || mat == 55.0 || mat == 54.0 || mat == 47.0)) {
+    if (s > 0.0) s = min(s, pastBody(vP+n*0.008,0.008));
+    if (mat == 54.0) {
+      // The rubber floor sees the two boots separately.
+      fill *= 1.0-0.84*min(1.0,blockedSky(vP,n,uShade[2])+blockedSky(vP,n,uShade[3]));
+    } else if (mat == 47.0) {
+      // The glove reaching down to pull the bar.
+      fill *= 1.0-0.76*blockedSky(vP,n,uShade[5]);
+    } else {
+      fill *= pastLap(vP,n);
+    }
+  }
   vec3 h = normalize(v+sunDir.xyz);
   float glint = pow(max(0.0,dot(n,h)),power);
   vec3 c = col * (fill + sunCol.rgb * light*s) + spec;
