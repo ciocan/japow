@@ -65,4 +65,4 @@ export interface Batch {
   device: Device
   events: Event[]
 }
-export const MOST = 50 // events in a batch
+export const MOST = 20 // events in a batch

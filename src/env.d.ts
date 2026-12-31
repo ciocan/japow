@@ -18,6 +18,7 @@ declare module 'cloudflare:workers' {
     LIMIT: Limit
     STATS: import('./server/stats').Points
     STATS_LIMIT: Limit
+    START_LIMIT: Limit
     ASSETS: { fetch: (url: string) => Promise<Response> }
   }
   export function waitUntil(work: Promise<unknown>): void

@@ -14,7 +14,7 @@ if (process.env.WORKERS_CI && !process.env.D1_DATABASE_ID) throw new Error('Set 
 export default defineConfig({
   worker: {
     name: 'japow',
-    entrypoint: '@tanstack/react-start/server-entry',
+    entrypoint: './src/server/entry.ts',
     compatibilityDate: '2026-12-25',
     domains: ['japow.run'],
     workersDev: false,
@@ -25,7 +25,9 @@ export default defineConfig({
       LIMIT: bindings.rateLimit({ namespace: '7170', simple: { limit: 60, period: 60 } }),
       // What happens on the pages, for three months. A player who sends too much is only left out of it.
       STATS: bindings.analyticsEngineDataset({ name: 'japow' }),
-      STATS_LIMIT: bindings.rateLimit({ namespace: '7171', simple: { limit: 60, period: 60 } }),
+      STATS_LIMIT: bindings.rateLimit({ namespace: '7171', simple: { limit: 20, period: 60 } }),
+      // Starting runs and reading the lists. A flood of those must not stop anybody from finishing a run.
+      START_LIMIT: bindings.rateLimit({ namespace: '7172', simple: { limit: 60, period: 60 } }),
       ASSETS: bindings.assets(),
     },
     // Riding a long run again takes a few seconds.

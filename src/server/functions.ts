@@ -4,7 +4,7 @@ import { createServerFn } from '@tanstack/react-start'
 import type { Finished, Signed } from '../engine/board'
 import type { Batch } from '../engine/stats'
 import { begin, boards, finish, isDay, name } from './board'
-import { busy, points, server } from './cloudflare.server'
+import { busy, hasty, points, server } from './cloudflare.server'
 import { check, write } from './stats'
 
 const text = (value: unknown, most: number) => {
@@ -17,13 +17,15 @@ const date = (value: unknown) => {
   return value
 }
 
-/** Start a run on the ticket the page has, if any. Returns it stamped, the ticket for the next run, and the lists. */
+/** Start a run on the ticket the page has, if any. Returns it stamped, the ticket for the next run, and the lists. Or
+ *  null for a player who starts too many. */
 export const beginRun = createServerFn({ method: 'POST' })
   .validator((data: { ticket: string | null; day: string }) => ({
     ticket: field(data, 'ticket') === null ? null : text(field(data, 'ticket'), 200),
     day: date(field(data, 'day')),
   }))
   .handler(async ({ data }) => {
+    if (await hasty()) return null
     const s = await server(),
       [tickets, lists] = await Promise.all([begin(s, data.ticket), boards(s, data.day)])
     return { ...tickets, boards: lists }
@@ -63,7 +65,7 @@ export const nameRun = createServerFn({ method: 'POST' })
 
 export const readBoards = createServerFn({ method: 'GET' })
   .validator((data: { day: string }) => ({ day: date(field(data, 'day')) }))
-  .handler(async ({ data }) => boards(await server(), data.day))
+  .handler(async ({ data }) => ((await hasty()) ? null : boards(await server(), data.day)))
 
 /** Count what happened on a page. */
 export const countEvents = createServerFn({ method: 'POST' })

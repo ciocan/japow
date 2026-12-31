@@ -22,6 +22,8 @@ function makeId() {
 }
 
 const here = () => recognise(navigator.userAgent, navigator.maxTouchPoints)
+/** Places in a batch that presses leave free, for the start and the end of a ride, its frame rate and any trouble. */
+const SPARE = 6
 const tidy = (n: number) => Math.round(n * 100) / 100
 
 /** The page may be closing, and a normal request would be dropped with it. */
@@ -160,7 +162,8 @@ export class Counter {
   }
 
   press(id: string) {
-    if ((BUTTONS as readonly string[]).includes(id)) this.count({ event: 'press', what: id })
+    if (!(BUTTONS as readonly string[]).includes(id) || this.queue.length >= MOST - SPARE) return
+    this.count({ event: 'press', what: id })
   }
 
   trouble(what: Trouble) {
