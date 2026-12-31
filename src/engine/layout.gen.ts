@@ -106,6 +106,7 @@ export const U = {
   hud: 520,
   events: 560,
   shade: 608,
+  plates: 632,
   rider: 640,
 } as const
 

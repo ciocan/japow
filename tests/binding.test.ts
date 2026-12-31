@@ -1,9 +1,20 @@
 // The deck has camber at rest and bends under a press. Measure the actual
 // triangles by cross section against the bottom of each binding in both poses.
 import { expect, test } from 'bun:test'
-import { FORWARD_STANCE, RIGHT_FOOT, SET_BACK, RIDER_FLOATS, RUN, TRAINING } from '../src/engine/module'
+import {
+  FORWARD_STANCE,
+  RIGHT_FOOT,
+  SET_BACK,
+  POWDER_NOSE,
+  TAPERED_TAIL,
+  PRACTICE,
+  U,
+  RIDER_FLOATS,
+  RUN,
+  TRAINING,
+} from '../src/engine/module'
 import { simplify } from '../src/engine/simple'
-import { loadGame } from './ride'
+import { loadGame, start } from './ride'
 
 const game = await loadGame()
 const skin = game.body(0)
@@ -99,5 +110,39 @@ test('the sidewall reaches both edges on every model', () => {
     expect(Math.abs(original - area) / original).toBeLessThanOrEqual((2 * size) / 1.11)
     expect(ends).toBe(4)
     expect(detached).toBe(0)
+  }
+})
+
+// Each pad has the same outline in its own frame, even when it turns,
+// shifts back or the board is painted the other way round.
+test('the shade on the top sheet follows both footbeds', () => {
+  for (const board of [0, SET_BACK, SET_BACK + POWDER_NOSE + TAPERED_TAIL]) {
+    for (const stance of setups) {
+      const flags = RUN + TRAINING + PRACTICE + board + stance
+      const front = flags & RIGHT_FOOT ? -1 : 1
+      const v = stock.slice(),
+        kit = game.fit(stock, flags)
+      v.set(kit, v.length - kit.length)
+      start(game, 4242, flags)
+      game.frame(1 / 60, 0, 0, 0, 1, 330, 1)
+      let error = 0
+      const seen = new Set<number>()
+      for (const i of boot) {
+        const side = Math.sign(stock[i]),
+          yaw = side * 0.26
+        const x = stock[i] - side * 0.26,
+          z = stock[i + 2]
+        const across = x * Math.cos(yaw) - z * Math.sin(yaw)
+        const along = z * Math.cos(yaw) + x * Math.sin(yaw) + 0.002
+        const at = U.plates + (side === front ? 0 : 4)
+        const [cx, cz, a, b] = game.uni.subarray(at, at + 4)
+        const dx = v[i] - front * cx,
+          dz = v[i + 2] - front * cz
+        error = Math.max(error, Math.abs(a * dx + b * dz - across), Math.abs(a * dz - b * dx - along))
+        seen.add(side)
+      }
+      expect(seen.size).toBe(2)
+      expect(error).toBeLessThan(0.00001)
+    }
   }
 })

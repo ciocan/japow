@@ -454,6 +454,7 @@ export class Renderer {
     gl.useProgram(p)
     if (u.uSize) gl.uniform2f(u.uSize, this.canvas.width, this.canvas.height)
     if (u.uRider) gl.uniform4fv(u.uRider, this.game.picture, PIC.rider, 4)
+    if (u.uPlates) gl.uniform4fv(u.uPlates, this.game.uni, U.plates, 8)
     if (u.uShade) gl.uniform4fv(u.uShade, this.game.uni, U.shade, 24)
     if (u.uFar) gl.uniform1f(u.uFar, this.far)
     if (u.uSelf) gl.uniform4fv(u.uSelf, this.game.picture, PIC.self, 12)

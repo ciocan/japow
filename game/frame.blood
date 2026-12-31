@@ -31,6 +31,7 @@ const U_STRIPS: u64 = 448
 const U_HUD: u64 = 520
 const U_EVENTS: u64 = 560
 const U_SHADE: u64 = 608
+const U_PLATES: u64 = 632
 const U_RIDER: u64 = 640
 
 // Offsets into the draw list.
@@ -526,6 +527,7 @@ priv fn Game.show(
     g.pose_rider(pose, mut uni, U_RIDER, org)
     r.imprint(mut uni, g.lift.count>0 && g.lift.ride>=0.0, g.cut.weight)
     pose.shade(mut uni, U_SHADE, org)
+    r.setup.plates(mut uni)
     let fox = g.fox.left > 0.0 && g.fox.lead < 29.9
     uni[U_LAMP+8] = 0.0
     if fox {
@@ -610,6 +612,22 @@ priv fn Game.show(
     uni[h + 38] = g.ground.height(g.seed, r.p.x, r.p.z)
     uni[h + 39] = g.chair()
     for i in 0..EVENTS * 4 { uni[U_EVENTS + i] = g.events[i] }
+}
+
+// Centre and axis of each baseplate in the coordinates of the top
+// sheet. The paint turns with the board when the other foot leads.
+priv fn Setup.plates(s: Setup, mut f: [f32]) {
+    let front = s.front()
+    for i in 0..2u64 {
+        let o = U_PLATES + i * 4
+        let side = if i == 0 { front } else { -front }
+        let foot = twist(STILL, s.angle(side))
+        // In the boot mesh the plate sits 2 mm behind the origin.
+        f[o] = front * (s.mid() + STANCE * side - 0.002 * foot.z.x)
+        f[o+1] = -front * 0.002 * foot.z.z
+        f[o+2] = foot.x.x
+        f[o+3] = foot.x.z
+    }
 }
 
 // The springs push below the unmarked surface. Give the fine snow

@@ -1,6 +1,7 @@
 in vec3 vP; in vec3 vN; in vec3 vQ; in vec3 vM; in vec4 vH; in float vBend;
 out vec4 o;
 uniform vec4 uRider;
+uniform vec4 uPlates[2];
 uniform sampler2D uMarks;   // lettering and badges, white on black
 #ifdef OTHER
 in vec3 vJacket[2];
@@ -407,8 +408,19 @@ void main() {
   float open = vH.y;
   // The bindings cut off some of the sky reflected in the top sheet.
   if (piece == 5 && vH.w > 0.5 && vH.w < 1.5) {
-    float gap = abs(abs(vQ.x) - 0.26);
-    open *= mix(0.54, 1.0, smoothstep(0.054, 0.255, gap));
+    vec4 pad = vQ.x > 0.0 ? uPlates[0] : uPlates[1];
+    vec2 d = vQ.xz - pad.xy;
+    float across = dot(d, pad.zw);
+    float along = abs(dot(d, vec2(-pad.w, pad.z)));
+    // The rounded corners and the flat end of the plate in rider.blood.
+    float flank = length(vec2(across, max(along - 0.088, 0.0))) - 0.062;
+    float edge = max(flank, along - 0.122);
+    // Rubber leaves a narrow line. The boot blocks a wider patch of sky.
+    float plate = 1.0 - smoothstep(-0.002, 0.024, edge);
+    float boot = 1.0 - smoothstep(-0.015, 0.148, edge);
+    open = 1.0 - 0.50 * plate - 0.38 * boot;
+  } else if (piece == 4 || piece == 7) {
+    open *= mix(0.32, 1.0, smoothstep(0.004, 0.045, vQ.y));
   }
   vec3 sun = sunCol.rgb;
   float nl = dot(n, sunDir.xyz);
