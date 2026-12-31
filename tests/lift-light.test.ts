@@ -43,6 +43,27 @@ function unmarked(l: LiftMap): LiftMap {
   }
 }
 
+// Every edge of the snow, including the lip over the gable, must
+// meet another triangle in the snow or the timber under it.
+function checkCap(v: Float32Array, ix: Uint16Array) {
+  const edges = new Map<string, number>(),
+    cap = new Set<string>()
+  const point = (i: number) => v.subarray(10 * i, 10 * i + 3).join(',')
+  for (let n = 0; n < ix.length; n += 3) {
+    const p = [point(ix[n]), point(ix[n + 1]), point(ix[n + 2])]
+    if (new Set(p).size < 3) continue
+    for (let j = 0; j < 3; j++) {
+      const a = p[j],
+        b = p[(j + 1) % 3]
+      const edge = a < b ? a + '/' + b : b + '/' + a
+      edges.set(edge, 1 + (edges.get(edge) ?? 0))
+      if (v[ix[n] * 10 + 9] === 1) cap.add(edge)
+    }
+  }
+  expect(cap.size).toBeGreaterThan(0)
+  expect(Array.from(cap).filter((e) => edges.get(e) !== 2).length).toBe(0)
+}
+
 const bench = new Workspace()
 for (const { resort, made } of [rusutsu, await mountain('hirafu')]) {
   if (!made) continue
@@ -87,7 +108,8 @@ for (const { resort, made } of [rusutsu, await mountain('hirafu')]) {
         const m = new Shape()
         booth(m, l, k, false)
         booth(m, l, k, true)
-        const { v } = m.build(bench)
+        const { v, ix } = m.build(bench)
+        checkCap(v, ix)
         let peak = -Infinity,
           windows = 0,
           lights = 0,

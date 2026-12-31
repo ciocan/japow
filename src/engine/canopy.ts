@@ -209,48 +209,38 @@ export function booth(m: Shape, l: LiftMap, k: number, close: boolean) {
         box(dir * 1.584, 1.42, end * 2.081, 0.109, 1.164, 0.109, post)
       }
       const top = (t: number, y: number, z: number) => pos(t * dir * 2.052, eave + rise * (1 - t) + y, z)
-      const row = (t: number, y: number, h: number) => [top(t, y, h), top(t, y, -h)]
-      m.loft([row(0, -0.076, 2.524), row(1, -0.076, 2.524), row(1, 0.052, 2.524), row(0, 0.052, 2.524)], beam)
-      // Let the winter cap round off at the lip. The gable at the
-      // ridge stays full even when the wind scours the outer edge.
-      const band = (k: number, h: number, half: number) => [
-        top(k, h - 0.04, half),
-        top(k, h, 0.68),
-        top(k, h + 0.021, -0.59),
-        top(k, h - 0.023, -half),
+      // Share the edge of the snow with the fascia. The cuts at the
+      // ends of the roof follow the whole turn of the lip.
+      const band = (t: number, y: number, h = 2.524, drift = 0) => [
+        top(t, y - 0.04 * drift, h),
+        top(t, y, 0.68),
+        top(t, y + 0.021 * drift, -0.59),
+        top(t, y - 0.023 * drift, -h),
       ]
-      m.loft(
-        [
-          band(1, 0.027, 2.51),
-          band(1.055, 0.128, 2.58),
-          band(1.022, 0.244, 2.6),
-          band(0.92, 0.378, 2.52),
-          band(0, 0.47, 2.43),
-        ],
-        SNOW,
-      )
-      for (const end of [-1, 1]) {
-        const lip = pos(dir * 2.052, eave - 0.066, end * 2.522)
-        m.face(
-          [pos(0, eave + rise - 0.067, end * 2.522), lip, top(1, 0.2, end * 2.558), top(0, 0.41, end * 2.429)],
-          beam,
-        )
-        m.face(
-          [
-            top(0, 0.06, end * 2.536),
-            top(1.044, 0.088, end * 2.585),
-            top(0.92, 0.34, end * 2.518),
-            top(0, 0.455, end * 2.428),
-          ],
-          SNOW,
-        )
+      const ridge = band(0, -0.076),
+        edge = band(1, -0.076),
+        lip = band(1, 0.052)
+      m.loft([ridge, edge, lip], beam)
+      const cap = [
+        lip,
+        band(1.055, 0.128, 2.58, 1),
+        band(1.022, 0.244, 2.6, 1),
+        band(0.92, 0.378, 2.52, 1),
+        band(0, 0.47, 2.43, 1),
+      ]
+      m.loft(cap, SNOW)
+      for (const i of [0, 3]) {
+        const seat = top(0, 0.052, i === 0 ? 2.524 : -2.524)
+        m.face([ridge[i], edge[i], lip[i], seat], beam)
+        m.face([lip[i], cap[1][i], cap[2][i], cap[3][i]], SNOW)
+        m.face([seat, lip[i], cap[3][i], cap[4][i]], SNOW)
       }
     }
     return
   }
   for (const side of [-1, 1]) {
     for (const y of [0.945, 2.201]) {
-      box(side * 1.653, y, 0, 0.063, 0.05, 2.19, sash)
+      box(side * 1.653, y, 0, 0.051, 0.05, 2.006, sash)
       box(0, y, side * 2.133, 1.59, 0.05, 0.051, sash)
     }
     // Sliding window latches and a narrow corner blind.
