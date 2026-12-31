@@ -126,6 +126,8 @@ function shed(
   const upright = (a: number, y: number, b: number, x: number, h: number, z: number, p: Paint) =>
     m.box(at(a, y, b), v(x, right), up(h), v(z, on), p)
   const opening = (side: number, b: number) => (b < 0 ? Math.max(GATE, rear[Number(side > 0)]) : GATE)
+  // The snow at the downhill corner of King No.3 Six is 5.87 m below the floor.
+  const bottom = -6.5
   const head = Math.min(3.6, eave - 0.4)
   const upper = !steep && s.high > 11
   const dark = s.skin === 'black'
@@ -177,11 +179,11 @@ function shed(
       const a = Math.max(from, end + centre - half),
         b = Math.min(l, end + centre + half)
       if (b <= a) continue
-      wall(from, a, -2)
+      wall(from, a, bottom)
       wall(a, b, head)
       from = b
     }
-    wall(from, l, -2)
+    wall(from, l, bottom)
     if (!close) {
       // A folded eave with a soft hanging lip. A steep roof sheds
       // most of its snow, leaving a strip along the ridge.
@@ -218,7 +220,10 @@ function shed(
         const b = a * l
         // Close off the triangle over the cable with sheets of steel.
         const span = opening(side, b)
-        m.face([at(side * span, -2, b), at(side * w, -2, b), at(side * w, eave, b), at(side * span, eave, b)], clad)
+        m.face(
+          [at(side * span, bottom, b), at(side * w, bottom, b), at(side * w, eave, b), at(side * span, eave, b)],
+          clad,
+        )
         m.face([at(0, DOOR, b), at(side * span, DOOR, b), at(side * span, rise(span), b), at(0, high, b)], clad)
         const joint = at(side * w, eave, b)
         m.face([at(side * span, eave, b), joint, joint, at(side * span, rise(span), b)], clad)
