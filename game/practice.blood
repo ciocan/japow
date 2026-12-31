@@ -121,7 +121,7 @@ priv fn Game.rolling(mut g: Game, mut r: Rider, patch: Contact, spot: Spot, v: V
         // The fall line can be across the exit. At walking speed
         // the board turns towards the track a step at a time.
         let turn = wrap_angle(aim - r.dir)
-        r.dir += if g.hill() && g.lift.off > 0.0 && speed < 1.0 { clamp(turn, -3.0 * dt, 3.0 * dt) } else { turn }
+        r.dir += if g.hill() && g.lift.off > 0.0 && (g.lift.leaving || speed < 1.0) { clamp(turn, -3.0 * dt, 3.0 * dt) } else { turn }
     } else if g.hill() {
         if g.lift.leaving && abs(g.steer) < 0.01 && !g.braking {
             // After a stop against a rope, step the board around

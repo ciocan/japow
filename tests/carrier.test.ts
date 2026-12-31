@@ -179,8 +179,8 @@ if (rusutsu.made)
         )
       )
         continue
-      // The automatic exit crosses this rail 2.6 m before the wheel.
-      const zed = Array.from(tri, (k) => (v[10 * k] - x) * s - (v[10 * k + 2] - z) * c + 2.6)
+      // The automatic exit crosses this rail 2.6 m past the end of the survey.
+      const zed = Array.from(tri, (k) => (v[10 * k] - x) * s - (v[10 * k + 2] - z) * c - 2.6)
       if (Math.max(...zed) < 0) before = Math.min(before, -Math.max(...zed))
       else after = Math.min(after, Math.min(...zed))
     }

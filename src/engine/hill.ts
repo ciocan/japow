@@ -1,6 +1,7 @@
 // Draws a real mountain: the country around it, the ground in squares that are finer close to the camera, and the
 // trees beyond the few that the module looks after.
 
+import { bullwheel, wheels } from './wheel'
 import { lane } from './platform'
 import { town } from './houses'
 import { seats, still, travel } from './lift'
@@ -53,6 +54,7 @@ export class Hill {
   private readonly buffer: WebGLBuffer
   private readonly lifts: { seat: number; stands: Part; entry: Part; exit: Part }[]
   private readonly panes: [Part, number, number][] = []
+  private readonly rotor: Part
   private readonly seats: { near: Part; far: Part; panes?: Part }[]
   private readonly hooks: WebGLBuffer
   private readonly corner: [number, number]
@@ -64,7 +66,7 @@ export class Hill {
   ) {
     this.gear = travel(r.body)
     const { kinds, of } = seats(map.lifts)
-    // At the start of a beat every lift has the most chairs it can have.
+    // The full circuit has a fixed number of carriers.
     const capacities = kinds.map(() => 0)
     of.forEach((seat, i) => {
       const n = game.chairs(i, 0, -1).length / HANGER
@@ -122,6 +124,7 @@ export class Hill {
       }
       return { vao, count: ix.length }
     }
+    this.rotor = part(bullwheel())
     this.seats = kinds.map((model) => ({
       near: part(model.near),
       far: part(model.far),
@@ -132,6 +135,7 @@ export class Hill {
         middle = [0, 1, 2].map((a) => (l.line[a] + l.line[n - 3 + a]) / 2),
         far = Math.hypot(l.line[0] - middle[0], l.line[1] - middle[1], l.line[2] - middle[2]) + 40
       const ends = l.sheds.flatMap((s) => [s.x, s.floor + 1, s.z, Math.hypot(s.wide / 2, s.long / 2) + 17])
+      this.scenery.hubs.set(wheels(l), i * 8)
       this.scenery.lifts.set([...middle, far, ...ends], 12 * i)
       return {
         seat: of[i],
@@ -316,7 +320,8 @@ export class Hill {
     // Close and distant models share one upload. Both ranges
     // are in ascending order, so we can close each gap in place.
     this.panes.length = 0
-    let used = 1
+    if (scene.wheelCount) draws.push([this.rotor, 1, scene.wheelCount])
+    let used = 1 + scene.wheelCount
     this.seats.forEach((shape, i) => {
       const n = scene.hanging[2 * i],
         far = scene.hanging[2 * i + 1]

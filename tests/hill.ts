@@ -61,7 +61,7 @@ export function chairs(game: Mountain['ride'], which: number, clock: number, rid
   })
 }
 
-/** Across and along a lift from either wheel, in metres. */
+/** Across and along a lift from either end of the survey, in metres. */
 export function liftAxes(l: LiftMap, k: number) {
   const { line } = l,
     b = k ? line.length - 3 : 0

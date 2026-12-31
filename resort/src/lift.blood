@@ -136,3 +136,39 @@ pub fn bench_width(seat: u32) -> f64 {
     if seat == 0 { 1.12 } else if seat == 1 { 0.83 } else if seat == 3 { 1.68 }
     else if seat == 4 { 0.3 } else { 0.0 }
 }
+
+// The same instance list carries one rotating wheel per end.
+// A two-way cable has two names on the map, but only two wheels.
+@export("jp_wheels")
+pub fn wheels(s: Scene, clock: f64, hubs: [f64], visible: [u32], mut out: [f32]) -> u32 {
+    let used: u64 = 0
+    for i in 0..std.num.min(visible.len(), hubs.len() / 8) {
+        let o = i * 8
+        let r = hubs[o]
+        if r == 0.0 || visible[i] < 2 { continue }
+        for k in 0..2u64 {
+            let bit: u32 = if k == 0 { 2 } else { 4 }
+            if (visible[i] & bit) == 0 || used + 8 > out.len() { continue }
+            let at = o + 2 + k * 3
+            out[used] = (hubs[at] - s.ox).to_f32()
+            out[used + 1] = (hubs[at + 1] - s.oy).to_f32()
+            out[used + 2] = (hubs[at + 2] - s.oz).to_f32()
+            out[used + 3] = r.to_f32()
+            out[used + 4] = (hubs[o + 1] * clock).to_f32()
+            for j in 5..8u64 { out[used + j] = 0.0 }
+            used += 8
+        }
+    }
+    (used / 8).to_u32()
+}
+
+test "spin the wheels on the lift clock and leave out the hidden end" {
+    let scene = Scene { x0: 0.0, z0: 0.0, width: 0.0, depth: 0.0, planes: [Plane.default(); 4],
+        ox: 256.0, oy: 0.0, oz: 64.0, ex: 261.0, ey: 2.2, ez: 0.0, planted: false, x: 0.0, z: 0.0 }
+    let out = [0.0f32; 24]
+    let hubs = [2.4f64, -1.5, 270.0, 3.8, 77.0, 258.0, 4.2, 68.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    assert wheels(scene, 5.0, hubs, [5u32, 7], mut out) == 1
+    assert out[0] == 2.0 && out[2] == 4.0 && out[4] == -7.5
+    assert wheels(scene, 6.0, hubs, [7u32, 7], mut out) == 2
+    assert out[0] == 14.0 && out[3] == 2.4 && out[12] == -9.0
+}

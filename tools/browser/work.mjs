@@ -155,8 +155,8 @@ async (page) => {
           let used = 0
           for (let i = 0; i < frames; i++) {
             tick()
-            // One instance for buildings, then each chair or cabin in this picture.
-            if (hill) used += 1 + hill.scenery.hanging.reduce((a, b) => a + b, 0)
+            // One instance for buildings, then the turning wheels and the chairs and cabins in this picture.
+            if (hill) used += 1 + hill.scenery.wheelCount + hill.scenery.hanging.reduce((a, b) => a + b, 0)
           }
           const counts = window.jpCalls
           window.jpCalls = null

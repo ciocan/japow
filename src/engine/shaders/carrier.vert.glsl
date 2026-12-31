@@ -60,7 +60,8 @@ void main() {
     vec2 toward = eye.xz-iAt.xz;
     vSide = dot(yaw*side,toward)*inversesqrt(max(dot(side,side)*dot(toward,toward),0.0001));
   }
-  p.xz = yaw * p.xz;
+  // The drive wheel uses the measured radius. Every chair has scale one.
+  p.xz = yaw * (p.xz*iAt.w);
   n.xz = yaw * n.xz;
   vP = iAt.xyz + p;
   vN = n;

@@ -190,6 +190,7 @@ async (page) => {
                     const before = cabin
                       ? { reach: 32, open: 49, stride: 77, push: 119, cross: 189, line: 305 }
                       : { reach: 32, open: 49, stride: 87, push: 108, cross: 187, line: 282 }
+                    // Keep the original ramp samples. Follow both boots until the board moves again.
                     const after = cabin
                       ? {
                           exit: 2,
@@ -199,9 +200,13 @@ async (page) => {
                           turn: 62,
                           gate: 88,
                           clear: 114,
-                          foot: 133,
-                          buckle: 224,
-                          ready: 340,
+                          ramp: 133,
+                          out: 224,
+                          approach: 340,
+                          past: 439,
+                          stop: 518,
+                          fastening: 579,
+                          ride: 680,
                         }
                       : {
                           exit: 2,
@@ -211,9 +216,13 @@ async (page) => {
                           turn: 62,
                           gate: 88,
                           clear: 114,
-                          foot: 129,
-                          buckle: 205,
-                          ready: 321,
+                          ramp: 129,
+                          out: 205,
+                          approach: 321,
+                          past: 335,
+                          stop: 372,
+                          fastening: 400,
+                          ride: 455,
                         }
                     if (phase in before) {
                       while (frame < before[phase] - 1) ride()
@@ -324,9 +333,13 @@ async (page) => {
                   'turn',
                   'gate',
                   'clear',
-                  'foot',
-                  'buckle',
-                  'ready',
+                  'ramp',
+                  'out',
+                  'approach',
+                  'past',
+                  'stop',
+                  'fastening',
+                  'ride',
                 ]
               : [
                   'board',

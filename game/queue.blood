@@ -44,11 +44,18 @@ pub fn Queue.front(q: Queue) -> f32 { ramp(1.08, 1.42, q.time) * ramp(1.26, 0.92
 pub fn Queue.carry(q: Queue) -> f32 { ramp(1.49, 2.38, q.time) * ramp(0.90, 0.05, q.fit) }
 pub fn Queue.phase(q: Queue) -> f32 { q.drive / STRIDE_M }
 
+pub fn Cable.aisle(l: Cable) -> f32 {
+    (if l.seat == CABIN { WALK_CM } else { SKATE_CM }) / 100.0
+}
+
 // Cross the gate before turning towards the line. In the open
 // the two ropes start behind the wheel and run beside the cable.
-priv fn Cable.corner(l: Cable) -> V3 {
-    let a = 0.5 * abs(l.gauge) + (if l.seat == CABIN { 1.96 } else { 2.4 })
-    let b: f32 = if l.base.entry > 0.0 { l.base.entry } else { 7.35 }
+priv fn Cable.corner(l: Cable, pos: V3) -> V3 {
+    let a = 0.5 * abs(l.gauge) + l.aisle()
+    // Aim outside the turning chairs, even from the inner reader.
+    // Once round the bend look two metres down the aisle.
+    let at = pos.sub(l.base.at).dot(l.base.on)
+    let b = if l.base.entry > 0.0 { l.base.entry } else { clamp(at + 1.94, 1.35, 7.35) }
     l.base.at.madd(l.base.on, b).madd(l.base.across(), sign(l.gauge) * a)
 }
 
@@ -56,7 +63,7 @@ priv fn Cable.corner(l: Cable) -> V3 {
 // front knee towards the line before pushing past the trailing boot.
 pub fn Game.skate(mut g: Game, mut r: Rider, on: V3, target: V3, clock: f32, dt: f32) -> bool {
     let q = g.lift.queue
-    let mark = if q.entering { g.lift.all[g.lift.at].corner() } else { target }
+    let mark = if q.entering { g.lift.all[g.lift.at].corner(r.p) } else { target }
     let to = v3(mark.x - r.p.x, 0.0, mark.z - r.p.z)
     let d = to.len()
     let along = if d > 0.001 { to.mul(1.0 / d) } else { on }
@@ -176,7 +183,7 @@ pub fn Game.walk_in(mut g: Game, mut r: Rider, on: V3, target: V3, clock: f32, d
     let q = g.lift.queue
     let l = g.lift.all[g.lift.at]
     let out = v3(-on.z, 0.0, on.x).mul(sign(l.gauge))
-    let wait = if q.entering { l.corner() } else { target.madd(on, -AT_DOOR * l.creep).madd(out, AISLE) }
+    let wait = if q.entering { l.corner(r.p) } else { target.madd(on, -AT_DOOR * l.creep).madd(out, AISLE) }
     let to = v3(wait.x - r.p.x, 0.0, wait.z - r.p.z)
     let d = to.len()
     if q.time == 0.0 {
@@ -218,23 +225,28 @@ priv fn Game.walk_out(mut g: Game, mut r: Rider, dt: f32) {
     let q = g.lift.queue
     let l = g.lift.all[g.lift.at]
     let on = l.on()
-    let out = v3(-on.z, 0.0, on.x).mul(l.exit_side)
+    let out = v3(-on.z, 0.0, on.x).mul(sign(l.gauge))
     let (at_, _) = l.place(l.long() - OFF_M)
     let t = g.lift.off
-    // With a door towards the middle of the hall leave room
-    // between the board and the supports for the wheel.
-    let width: f32 = if l.exit_side * l.gauge < 0.0 { 1.71 } else { 2.06 }
-    let across = width * ramp(0.0, AT_DOOR, t)
-    let p = at_.madd(on, l.creep * min(2.0, t)).madd(out, across)
+    // Walk outside the turning cabins. Cross the hall only after
+    // the wheel is behind us. Put the board down beyond its reach.
+    let across = 2.06 * ramp(0.0, AT_DOOR, t) + 0.19 * ramp(1.47, 2.12, t)
+    // Come back to the marked exit only after passing the
+    // last window. A side door leaves a wider path.
+    if l.beyond != SIDE_EXIT && l.summit.hall == 0 {
+        across -= (abs(l.gauge) * 0.5 + 2.25 - 4.12) * ramp(6.02, 8.51, t)
+    }
+    let distance = l.creep * min(2.0, t) + 7.55 * ramp(1.63, 8.52, t)
+    let p = at_.madd(on, distance).madd(out, across)
     q.step(mut r, p, dt)
-    if t >= 2.38 { q.fit += dt }
+    if t >= 8.72 { q.fit += dt }
     g.line_up(mut r, q, std.f32.atan2(on.x, -on.z), dt)
     g.lift.queue = if q.fit < 2.42 { q } else { Queue.default() }
 }
 
 // The chair pushes the flat board off the stripe. The loose boot
 // stays just ahead of its binding until the rider clears the ramp.
-// Keep steering. Drag the boot to a stop before fastening the strap.
+// Ride straight past the wheel, then drag the loose boot to stop.
 pub fn Game.clear_ramp(mut g: Game, mut r: Rider, dt: f32) -> bool {
     let q = g.lift.queue
     if q.time == 0.0 { return false }
@@ -248,10 +260,12 @@ pub fn Game.clear_ramp(mut g: Game, mut r: Rider, dt: f32) -> bool {
     }
     // A one-footed rider cannot load a press or pop off the ramp.
     g.cancel_pop(mut r)
-    if !g.braking { g.hold = 0.0 }
+    g.braking = false
+    g.hold = 0.0
+    g.steer = 0.0
     let speed = sqrt(r.v.x * r.v.x + r.v.z * r.v.z)
     q.clear += speed * dt
-    if q.clear >= 6.5 || q.fit > 0.0 || g.lift.off > 5.0 {
+    if q.clear >= 7.78 || q.fit > 0.0 || g.lift.off > 5.0 {
         if q.fit == 0.0 && speed > 0.18 {
             r.v = r.v.mul(max(0.0, 1.0 - 5.2 * dt / speed))
         } else {

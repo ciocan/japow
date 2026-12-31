@@ -95,7 +95,7 @@ export interface Name {
   from: Start // the top of the piste, or the place to wait for the lift
 }
 
-/** Plan of one end in metres. Look down the cable from the wheel.
+/** Plan of one end in metres. Look down the line from the surveyed end.
  *  Across is positive on the right, along is positive towards the line.
  *  The painted lane, the hut and the ride all take their edges from here. */
 export function platform(l: LiftMap, k: number) {

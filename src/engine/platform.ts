@@ -1,5 +1,7 @@
 // The last few metres on foot. Only the near end needs its ropes,
 // the pass readers and the marks pressed into the snow.
+import { conveyor } from './wheel'
+import { SKATE_CM, WALK_CM } from './layout.gen'
 import { CABIN, heightAt, platform, type LiftMap, type Resort } from './resort'
 import { Shape, type Paint, type Triple, up, v } from './shape'
 
@@ -18,6 +20,7 @@ type Point = [number, number]
 export function lane(map: Resort, l: LiftMap, k: number) {
   const m = new Shape(),
     p = platform(l, k)
+  conveyor(m, l, k)
   const { line, gauge } = l,
     top = k === 1,
     s = l.sheds[k]
@@ -168,7 +171,7 @@ export function lane(map: Resort, l: LiftMap, k: number) {
     }
     return m
   }
-  const x = mid + side * (cabin ? 1.96 : 2.4)
+  const x = mid + (side * (cabin ? WALK_CM : SKATE_CM)) / 100
   const edge = p.reach * side
   const [aisle, row, spacing] = p.readers
   if (p.gate) {
@@ -193,7 +196,8 @@ export function lane(map: Resort, l: LiftMap, k: number) {
   } else {
     // Leave the outer rope open for a transfer from another lift.
     for (const a of [-1, 1]) gate(aisle + spacing * a, row, 0, 1, true)
-    for (const b of [p.rear - 2.1, p.rear + 1.24, 2.52]) mark(aisle, b, 0, 1, 0.97, blue)
+    for (const b of [p.rear - 2.1, p.rear + 1.24]) mark(aisle, b, 0, 1, 0.97, blue)
+    mark(x, 2.52, 0, 1, 0.97, blue)
     rope([edge, p.rear + 0.36], [edge, 5.48], blue)
     rope([edge, 9.24], [edge, p.front], red)
     mark(edge + side * 1.25, 7.35, -side, 0, 0.97, blue)

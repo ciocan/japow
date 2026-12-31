@@ -65,7 +65,7 @@ for (const hz of [30, 60, 120]) {
         if (!a) continue
         if (h.chair >= 0 && a.angle === 0) shut++
         if (seated > 3 * hz && !off && (a.angle === 0 || seated < 9 * hz)) continue
-        const out = (seated > hz * 9 ? l.door : 0) || Math.sign(gauge)
+        const out = Math.sign(gauge)
         b.set(g.uni.subarray(U.rider, U.rider + b.length))
         if (g.onBench(b) !== 2) continue
         const tx = g.uni[U.org] - a.x,

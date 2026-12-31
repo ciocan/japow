@@ -57,6 +57,7 @@ interface Exports {
   ) => void
   jp_near: (scene: number, x: number, z: number, ...buffers: number[]) => number
   jp_trees: (scene: number, reach: number, detail: number, all: number, ...buffers: number[]) => number
+  jp_wheels: (scene: number, clock: number, ...buffers: number[]) => number
   jp_hooks: (scene: number, ...buffers: number[]) => void
   jp_tiles: (scene: number, bounds: number, n: number, tiles: number, room: number) => number
 }
@@ -86,6 +87,8 @@ export class Scenery {
   readonly people: Float64Array
   readonly riders: Uint32Array
   readonly starts: number[]
+  wheelCount = 0
+  readonly hubs: Float64Array
   readonly lifts: Float64Array
   readonly visible: Uint32Array
 
@@ -111,13 +114,14 @@ export class Scenery {
       return () => new Type(e.memory.buffer, offset, length)
     }
     this.scene = room(e.jp_scene_size())
-    let places = 1 // all the buildings share the first instance
+    let places = 1 + map.lifts.length * 2 // static scenery, then the wheels
     this.starts = capacities.map((n) => {
       places += n
       return places - n
     })
     this.starts.push(places)
-    const lifts = reserve(Float64Array, map.lifts.length * 12),
+    const hubs = reserve(Float64Array, map.lifts.length * 8),
+      lifts = reserve(Float64Array, map.lifts.length * 12),
       visible = reserve(Uint32Array, map.lifts.length),
       people = reserve(Float64Array, NEIGHBOURS * 3),
       riders = reserve(Uint32Array, NEIGHBOURS * 4),
@@ -135,6 +139,7 @@ export class Scenery {
       list = reserve(Float32Array, TREES * INST),
       spans = reserve(Uint32Array, 1 + 2 * SECTORS),
       tiles = reserve(Float32Array, TILES * 3)
+    this.hubs = hubs()
     this.lifts = lifts()
     this.visible = visible()
     this.people = people()
@@ -221,6 +226,16 @@ export class Scenery {
       this.lifts.length,
       this.visible.byteOffset,
       this.visible.length,
+    )
+    this.wheelCount = this.e.jp_wheels(
+      this.scene,
+      f[U.misc + 3],
+      this.hubs.byteOffset,
+      this.hubs.length,
+      this.visible.byteOffset,
+      this.visible.length,
+      this.hooks.byteOffset + INST * 4,
+      this.visible.length * 2 * INST,
     )
     this.hanging.fill(0)
     for (let i = 0; i < 3; i++) this.hooks[i] = -f[U.org + i]

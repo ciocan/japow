@@ -1,8 +1,8 @@
 namespace japow
 
-// From the wheel look along the line. The same measurements in
+// Look along the line from one end of the survey. The values in
 // liftData place the walls, fence, staff hut and passenger gate.
-// Entry is the distance from the wheel to a side gate. Zero marks
+// Entry is the distance to a side gate. Zero marks
 // an open queue that starts behind the wheel instead.
 @derive(Copy, Default)
 @repr(C)
@@ -48,7 +48,7 @@ priv fn Platform.contains(p: Platform, a: f32, b: f32) -> bool {
 
 // An incoming board must point into the lane at walking speed.
 // At a shared station only the opening on this cable's side works.
-pub fn Platform.enter(p: Platform, r: Rider, gauge: f32) -> bool {
+pub fn Platform.enter(p: Platform, r: Rider, gauge: f32, steer: f32, start: bool) -> bool {
     let offset = r.p.sub(p.at)
     let side = sign(gauge)
     let a = offset.dot(p.across()) * side
@@ -58,7 +58,13 @@ pub fn Platform.enter(p: Platform, r: Rider, gauge: f32) -> bool {
         return abs(b - p.entry) < 1.04 && a >= p.reach - 0.1 && a < p.reach + 3.0 && facing.dot(p.across()) * side < -0.54
     }
     // An open lane also receives transfers through its outer rope.
-    if abs(b - 7.35) < 1.15 && a >= p.reach && a <= p.reach + 2.45 && facing.dot(p.across()) * side < -0.29 { return true }
+    if abs(b - 7.35) < 1.15 && a >= p.reach && a <= p.reach + 2.45 {
+        let angle = facing.dot(p.across()) * side
+        if angle < -0.29 && (start || r.v.dot(p.across()) * side < -0.52) { return true }
+        // Gliding along a rope straightens the board. A rider
+        // steering through the gap still means to take the lift.
+        if angle < 0.08 && a < p.reach + TIP + 0.18 && facing.dot(p.on) * side * steer < -0.48 { return true }
+    }
     abs(a - abs(gauge) * 0.5 - 1.72) < 1.05 && b > p.rear - 3.0 && b <= p.rear && facing.dot(p.on) > 0.54
 }
 
@@ -68,7 +74,7 @@ pub fn Game.start_by_lift(mut g: Game) {
     for k in 0..g.lift.count {
         let p = g.lift.all[k].base
         if !p.near(g.r.p) { continue }
-        if p.enter(g.r, g.lift.all[k].gauge) { return }
+        if p.enter(g.r, g.lift.all[k].gauge, 0.0, true) { return }
         let offset = g.r.p.sub(p.at)
         let a = offset.dot(p.across())
         let b = offset.dot(p.on)
@@ -191,8 +197,14 @@ priv fn Game.exit_lane(mut g: Game, mut r: Rider, dt: f32) -> bool {
     let turn = g.lift.all[k].beyond == SIDE_EXIT
     let cross = g.lift.all[k].exit_side * side < 0.0
     // Keep the board clear of the return line and the feet of
-    // the drive. A cabin with an inner door has a narrower aisle.
-    let low: f32 = if cross && g.lift.all[k].seat == CABIN { 0.83 } else { 1.66 }
+    // the drive.
+    let low: f32 = 1.66
+    // Once the rider has cleared the wheel, keep the moving
+    // chairs behind them, even if they turn round on the ramp.
+    if g.lift.off > 1.8 {
+        let before = g.old.sub(p.at).dot(p.on)
+        g.barrier(mut r, p.on.mul(-1.0), b - max(-2.48, before), dt)
+    }
     // On a crossover the board goes behind the wheel before
     // changing sides. Catch the first of those two rails it meets.
     if turn && cross {

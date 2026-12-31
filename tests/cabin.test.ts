@@ -110,7 +110,7 @@ for (const { made, ride: g, resort } of [rusutsu, await mountain('hirafu')]) {
             if (Math.sign(a.angle) !== Math.sign(gauge)) throw Error('wrong side at the queue')
             if (full) enter++
           } else if (to < 14) {
-            if (Math.sign(a.angle) !== (l.door || Math.sign(gauge))) throw Error('wrong side at the exit')
+            if (Math.sign(a.angle) !== Math.sign(gauge)) throw Error('wrong side at the exit')
             if (full) exit++
           } else throw Error('open door between stations')
           if (!full) sliding++

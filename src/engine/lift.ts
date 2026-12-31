@@ -2,6 +2,7 @@
 // The shapes and colours come from photos and videos of each lift, see
 // docs/resorts/rusutsu.md.
 
+import { cables, drive } from './wheel'
 import { cabin } from './cabin'
 import { chair } from './carrier'
 import { Workspace } from './resort-module'
@@ -15,14 +16,6 @@ const POSTS: Record<Look['post'], Paint> = {
     green: [0.016, 0.045, 0.036, 0],
     grey: [0.13, 0.145, 0.16, 0],
     red: [0.42, 0.06, 0.02, 0],
-  },
-  GEARS: Record<Look['gear'], Paint> = {
-    blue: [0.15, 0.27, 0.37, 0],
-    yellow: [0.46, 0.36, 0.07, 0],
-    brown: [0.05, 0.036, 0.032, 0],
-    grey: [0.2, 0.22, 0.24, 0],
-    red: [0.42, 0.06, 0.02, 0],
-    black: [0.025, 0.026, 0.03, 0],
   },
   SKINS: Record<NonNullable<Shed['skin']>, Paint> = {
     blue: [0.05, 0.16, 0.36, 5],
@@ -54,14 +47,7 @@ function standing(map: LiftMap, reverse?: LiftMap, others: LiftMap[] = []) {
   const flat = Math.hypot(line[n * 3 - 3] - line[0], line[n * 3 - 1] - line[2]),
     on = [(line[n * 3 - 3] - line[0]) / flat, (line[n * 3 - 1] - line[2]) / flat],
     right = [-on[1], on[0]]
-  for (const side of [-1, 1]) {
-    const cable: Triple[] = Array.from({ length: n }, (_, i) => [
-      line[i * 3] + right[0] * side * gauge * 0.5,
-      line[i * 3 + 1],
-      line[i * 3 + 2] + right[1] * side * gauge * 0.5,
-    ])
-    m.bar(cable, 0.035, DARK, 4)
-  }
+  cables(m, map)
   for (const t of towers) {
     const high = t.top - t.ground + 2
     // One square post that narrows on its way up, and stands two metres deep in the snow.
@@ -99,7 +85,7 @@ function standing(map: LiftMap, reverse?: LiftMap, others: LiftMap[] = []) {
       m.bar([over(side * beam * 0.5, 0), over(side * 0.06, 1.95)], 0.055, STEEL, 4)
     }
   }
-  const draws = { hall: shed, gable: shed, pod, dome: round, stilts: box, roof: cover, bare: gears, deck, none: gears }
+  const draws = { hall: shed, gable: shed, pod, dome: round, stilts: box, roof: cover, bare: null, deck, none: null }
   for (const [k, s] of map.sheds.entries()) {
     // Every station faces its lift.
     const face = k ? on.map((a) => -a) : on
@@ -131,37 +117,12 @@ function standing(map: LiftMap, reverse?: LiftMap, others: LiftMap[] = []) {
           entries.push([-1, -14.96, 2.8], [-1, 4.3, 2.78])
       }
     }
-    draws[s.kind](m, s, face, across, look, gauge, end, gate, cable, entries)
+    drive(m, map, k)
+    draws[s.kind]?.(m, s, face, across, look, gauge, end, gate, cable, entries)
     const [a, b] = platform(map, k).hut
     if (a) hut(m, s, face, across, a, end + b)
   }
   return m
-}
-
-/** The big wheel at the `end` of the cable, the rails that carry the chairs past it, and the legs under them. */
-function gears(
-  m: Shape,
-  { x, z, floor, long }: Shed,
-  on: number[],
-  right: number[],
-  look: Look,
-  gauge: number,
-  end: number,
-) {
-  const paint = GEARS[look.gear],
-    at = (a: number, y: number, b: number): Triple => [
-      x + right[0] * a + on[0] * b,
-      floor + y,
-      z + right[1] * a + on[1] * b,
-    ]
-  const y = 4.75,
-    reach = Math.max(Math.min(long / 2 - end - 1, 16), 7) // metres of rail
-  m.hoop(at(0, 0, end), gauge / 2 + 0.3, floor + y, gauge / 2 - 0.1, floor + y, paint)
-  m.hoop(at(0, 0, end), gauge / 2 + 0.3, floor + y - 0.3, gauge / 2 + 0.3, floor + y, paint)
-  m.box(at(0, y + 0.3, end + reach / 2), v(0.3, right), up(0.3), v(reach / 2, on), paint)
-  for (const side of [-1, 1])
-    m.box(at((side * gauge) / 2, y, end + reach / 2), v(0.14, right), up(0.16), v(reach / 2, on), paint)
-  for (const b of [end + 1.5, end + reach * 0.85]) m.box(at(0, 2.2, b), v(0.45, right), up(2.4), v(0.35, on), paint)
 }
 
 /** A long hall of grey sheets around the end of the lift, open at both ends. The gondola's has a steep pointed front with a
@@ -171,8 +132,8 @@ function shed(
   s: Shed,
   on: number[],
   right: number[],
-  look: Look,
-  gauge: number,
+  _look: Look,
+  _gauge: number,
   end: number,
   door: number,
   cable: number,
@@ -276,11 +237,10 @@ function shed(
       m.box(at(side * w, eave - 1.7, 0), v(0.06, right), up(1.1), v(l - 1, on), GLASS)
       m.box(at(0, eave - 1.7, side * l), v(w - 1, right), up(1.1), v(0.06, on), GLASS)
     }
-  gears(m, s, on, right, look, gauge, end)
 }
 
 /** Machinery under a long cover on two legs, with a band of dark glass along it and a hut beside it. */
-function pod(m: Shape, s: Shed, on: number[], right: number[], look: Look, gauge: number, end: number) {
+function pod(m: Shape, s: Shed, on: number[], right: number[], _look: Look, gauge: number, end: number) {
   const at = (a: number, y: number, b: number): Triple => [
       s.x + right[0] * a + on[0] * b,
       s.floor + y,
@@ -288,7 +248,7 @@ function pod(m: Shape, s: Shed, on: number[], right: number[], look: Look, gauge
     ],
     skin = s.skin ? SKINS[s.skin] : CLAD,
     w = gauge / 2 + 1.3,
-    from = end - gauge / 2 - 0.9, // it covers the wheel behind the end of the cable
+    from = end - gauge / 2 - 0.9, // overhang above the last turn
     to = s.long / 2,
     mid = (from + to) / 2,
     half = (to - from) / 2
@@ -296,9 +256,6 @@ function pod(m: Shape, s: Shed, on: number[], right: number[], look: Look, gauge
   m.box(at(0, 5.05, mid), v(w, right), up(0.33), v(half, on), GLASS)
   m.box(at(0, 5.95, mid), v(w + 0.06, right), up(0.6), v(half + 0.06, on), skin, 0.86)
   m.box(at(0, 6.68, mid), v(w * 0.84, right), up(0.14), v(half * 0.86, on), SNOW, 0.9)
-  for (const b of [end + 1, to - 2.4]) m.box(at(0, 1.3, b), v(0.42, right), up(3.4), v(0.55, on), GEARS[look.gear])
-  for (const side of [-1, 1])
-    m.box(at((side * gauge) / 2, 4.4, mid), v(0.13, right), up(0.12), v(half - 0.4, on), GEARS[look.gear])
   if (s.sign)
     m.words(
       s.sign,
@@ -311,32 +268,40 @@ function pod(m: Shape, s: Shed, on: number[], right: number[], look: Look, gauge
 }
 
 /** Machinery on a platform of steel that stands out over the slope, with a red-brown hut on it. */
-function deck(m: Shape, s: Shed, on: number[], right: number[], look: Look, gauge: number, end: number, door: number) {
-  gears(m, s, on, right, look, gauge, end)
+function deck(
+  m: Shape,
+  s: Shed,
+  on: number[],
+  right: number[],
+  _look: Look,
+  _gauge: number,
+  end: number,
+  door: number,
+) {
   const at = (a: number, y: number, b: number): Triple => [
     s.x + right[0] * a + on[0] * b,
     s.floor + y,
     s.z + right[1] * a + on[1] * b,
   ]
-  m.box(at(1, -0.22, end + 5), v(6.4, right), up(0.16), v(8, on), DARK)
+  m.box(at(1, -0.22, end + 3.5), v(6.4, right), up(0.16), v(9.5, on), DARK)
   for (const a of [-5, 1, 7])
-    for (const b of [end - 2, end + 5, end + 12]) m.box(at(a, -4, b), v(0.16, right), up(3.7), v(0.16, on), DARK)
+    for (const b of [end - 5, end + 4, end + 12]) m.box(at(a, -4, b), v(0.16, right), up(3.7), v(0.16, on), DARK)
   for (const a of [-5.3, 7.3]) {
     // Leave 2.2 metres either side of the line off the ramp.
     const spans =
       Math.sign(a) === door
         ? [
-            [-2.8, 0.4],
-            [4.8, 12.8],
+            [-5.8, -4.8],
+            [-0.4, 12.8],
           ]
-        : [[-2.8, 12.8]]
+        : [[-5.8, 12.8]]
     for (const [from, to] of spans) {
       const bays = Math.ceil((to - from) / 2.65)
       m.bar([at(a, 1, end + from), at(a, 1, end + to)], 0.04, STEEL, 6)
       for (let j = 0; j <= bays; j++) {
         const b = end + from + ((to - from) * j) / bays
         m.bar([at(a, 0, b), at(a, 1, b)], 0.04, STEEL, 6)
-        if ((j === 0 && from > 0) || (j === bays && to < 1)) m.bar([at(a, 0.05, b), at(a, 0.96, b)], 0.087, YELLOW, 8)
+        if ((j === 0 && from > -1) || (j === bays && to < -1)) m.bar([at(a, 0.05, b), at(a, 0.96, b)], 0.087, YELLOW, 8)
       }
     }
   }
@@ -401,14 +366,14 @@ function round(
   m.box(at(0, 5.35, mid), v(3.9, right), up(0.75), v(half, on), BROWN)
   m.box(at(0, 6.7, mid), v(3.5, right), up(0.62), v(half, on), GLASS, 0.82)
   m.box(at(0, 7.4, mid), v(2.9, right), up(0.12), v(half, on), SNOW)
-  for (const b of [back, back + 9, back + 14]) m.box(at(0, 1.3, b), v(0.72, right), up(3.3), v(0.6, on), BROWN)
+
   if (sign)
     for (const side of [-1, 1])
       m.words(sign, at(side * 3.95, 5.35, mid), [on[0] * side, 0, on[1] * side], [0, 1, 0], 0.55, WHITE)
 }
 
 /** A plain grey box on short legs with a doorway for each side of the cable, framed in blue. */
-function box(m: Shape, s: Shed, on: number[], right: number[], look: Look, gauge: number, end: number) {
+function box(m: Shape, s: Shed, on: number[], right: number[], _look: Look, gauge: number) {
   const { x, z, floor, wide, long, high } = s,
     w = wide / 2,
     l = long / 2,
@@ -443,22 +408,13 @@ function box(m: Shape, s: Shed, on: number[], right: number[], look: Look, gauge
   }
   for (let a = -w + 0.6; a <= w; a += 2.9)
     for (const b of [-l + 0.5, 0, l - 0.5]) m.box(at(a, -1.3, b), v(0.16, right), up(1), v(0.16, on), DARK)
-  gears(m, s, on, right, look, gauge, end)
 }
 
 /** A station in the open: a low dark roof over the wheels, on four posts. */
 function cover(m: Shape, { x, z, floor, long }: Shed, on: number[], right: number[]) {
   const l = long / 2,
     W = 3.6
-  for (const a of [-1, 1])
-    for (const b of [-1, 1])
-      m.box(
-        [x + right[0] * a * 1.1 + on[0] * b * l * 0.6, floor + 1.6, z + right[1] * a * 1.1 + on[1] * b * l * 0.6],
-        v(0.16, right),
-        up(3.6),
-        v(0.16, on),
-        STEEL,
-      )
+  m.box([x + on[0] * 2.8, floor + 1.6, z + on[1] * 2.8], v(0.28, right), up(3.6), v(0.34, on), STEEL)
   m.box([x, floor + 5.4, z], v(W, right), up(0.34), v(l, on), DARK, 0.9)
   m.box([x, floor + 5.95, z], v(W * 0.86, right), up(0.22), v(l * 0.95, on), SNOW, 0.85)
 }

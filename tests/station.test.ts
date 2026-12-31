@@ -28,6 +28,29 @@ for (const { resort, made, ride: g } of [rusutsu, hirafu]) {
       expect(g.hud.lift).toBe(id)
       expect(g.hud.chair).toBeGreaterThanOrEqual(0)
     })
+    if (!platform(l, 0).gate) {
+      test('choose whether to turn into the side opening at ' + l.name, () => {
+        const { at } = liftAxes(l, 0)
+        const side = Math.sign(l.gauge)
+        // The rope has straightened the board. An inward turn at the
+        // gap still lets us join this queue from another lift.
+        for (const way of [0, 1, -1]) {
+          g.startHill(...at(side * (platform(l, 0).reach + 0.96), 7.35, 0))
+          g.setLifts(0, true)
+          for (let i = 0; i < (way < 0 ? 40 : 1.6) * 30 && (!i || g.hud.chair < 0); i++) {
+            g.fillHill()
+            g.frame(1 / 30, i < 2 ? way * side * 0.75 : 0, 0, 0, 1.2, 300, 1)
+          }
+          if (way < 0) {
+            expect(g.hud.lift).toBe(id)
+            expect(g.hud.chair).toBeGreaterThanOrEqual(0)
+          } else {
+            expect(g.onFoot).toBe(false)
+            expect(g.hud.chair).toBe(-1)
+          }
+        }
+      })
+    }
     for (const [k, hall] of l.sheds.entries()) {
       const { at, local } = liftAxes(l, k)
       const [, mid] = local(hall.x, hall.z)
