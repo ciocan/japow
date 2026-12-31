@@ -52,7 +52,8 @@ export function standing({ today, ever }: Place) {
 /** What the server says about a finished run. */
 export type Finished =
   | { place: Place; why?: undefined }
-  /** `old`: ridden on a version the server no longer has. `bad`: the run did not check out. `busy`: too many at once. */
-  | { place?: undefined; why: 'old' | 'bad' | 'busy' }
+  /** `old`: ridden on a version the server no longer has. `bad`: the run did not check out. `busy`: too many at once.
+   *  `pass`: Turnstile did not take the browser for a real one, or that was too long ago. */
+  | { place?: undefined; why: 'old' | 'bad' | 'busy' | 'pass' }
 
 export type Signed = { ok: true } | { ok: false; why: 'name' | 'late' | 'bad' | 'busy' }

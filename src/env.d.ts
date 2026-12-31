@@ -19,6 +19,7 @@ declare module 'cloudflare:workers' {
     STATS: import('./server/stats').Points
     STATS_LIMIT: Limit
     START_LIMIT: Limit
+    TURNSTILE_SECRET?: string // not on your own machine
     ASSETS: { fetch: (url: string) => Promise<Response> }
   }
   export function waitUntil(work: Promise<unknown>): void

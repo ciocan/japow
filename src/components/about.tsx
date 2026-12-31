@@ -180,7 +180,9 @@ export function About() {
             each day. <b className="font-black">All-time</b> ranks every run on any mountain. Make either one and you
             can leave a nickname. Each score shows whether it was ridden on mobile or desktop.
           </p>
-          <p>Without a connection the game still plays, but the run is not ranked.</p>
+          <p>
+            Without a connection, or with Cloudflare Turnstile blocked, the game still plays but the run is not ranked.
+          </p>
         </Part>
 
         <Part id="kept" title="What is kept">
@@ -194,6 +196,13 @@ export function About() {
             and saves none of it. It keeps no IP addresses.
           </p>
           <p>Your own best scores and your nickname stay in your browser.</p>
+          <p>
+            Cloudflare Turnstile checks in the background that your browser is a real one and not a script. Its{' '}
+            <Away to="https://www.cloudflare.com/turnstile-privacy-policy/" className={LINK}>
+              privacy addendum
+            </Away>{' '}
+            says what Cloudflare looks at for that. We only learn whether the check was passed.
+          </p>
           <p>
             The game also counts pages opened, runs started and ended, buttons pressed, how smoothly it runs and what
             goes wrong. With the last two it keeps your browser, its version and the kind of device, such as an iPhone.

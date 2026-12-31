@@ -40,6 +40,10 @@ _Avoid_: Analytics, tracking, telemetry
 One load of the page, until it is closed or loaded again. It can have many runs.
 _Avoid_: Session
 
+**Pass**:
+What the server gives a browser that Cloudflare Turnstile took for a real one. A run is only ranked with one. A ticket is something else: it names the mountain of one run.
+_Avoid_: Token, captcha, session
+
 **Great gate**:
 The large torii 1,200 m down the course, where the mountain reaches its hardest. Reaching it is the goal of a run, not the end of one.
 _Avoid_: Finish line, final gate

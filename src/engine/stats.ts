@@ -63,6 +63,7 @@ export interface Event {
 export interface Batch {
   id: string
   device: Device
+  pass: string | null // from src/engine/pass.ts
   events: Event[]
 }
 export const MOST = 20 // events in a batch

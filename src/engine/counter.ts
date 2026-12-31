@@ -3,6 +3,7 @@
 
 import { countEvents } from '../server/functions'
 import { recognise } from './browser'
+import { pass, type Pass } from './pass'
 import { BUTTONS, MOST, type Batch, type Event, type Trouble } from './stats'
 
 const KEY = 'japow-stats',
@@ -42,8 +43,12 @@ export class Counter {
   private ends = 0
   private ride: { ms: number; frames: number; level: number } | null = null
   private listening = false
+  private waiting = false // for the pass
 
-  constructor(private readonly now: () => number = Date.now) {}
+  constructor(
+    private readonly now: () => number = Date.now,
+    private readonly mine: Pick<Pass, 'settled' | 'now' | 'get'> = pass,
+  ) {}
 
   private read(): Kept {
     try {
@@ -92,12 +97,26 @@ export class Counter {
     if (this.where && this.queue.length < MOST && this.who()) this.queue.push({ ...event, where: this.where })
   }
 
-  private flush() {
+  /** Send what there is. The first events wait until it is known if this page gets a pass, unless it is going away. */
+  private flush(away = false) {
     const events = this.queue
     if (!events.length) return
+    if (!away && !this.mine.settled) {
+      void this.wait()
+      return
+    }
     this.queue = []
-    const id = this.who()
-    if (id) void send({ id, device: matchMedia('(pointer: coarse)').matches ? 'mobile' : 'desktop', events })
+    const id = this.who(),
+      device = matchMedia('(pointer: coarse)').matches ? 'mobile' : 'desktop'
+    if (id) void send({ id, device, pass: this.mine.now, events })
+  }
+
+  private async wait() {
+    if (this.waiting) return
+    this.waiting = true
+    await this.mine.get()
+    this.waiting = false
+    if (!this.ride) this.flush() // a ride takes them along when it is over
   }
 
   /** Another page is on the screen. `where` is empty for one that is not counted. */
@@ -172,11 +191,11 @@ export class Counter {
     this.flush()
   }
 
-  /** The page goes away, so whatever there is has to go now. */
-  leave() {
+  /** The player goes to another page. If it is not one of ours, whatever there is has to go now. */
+  leave(away = false) {
     this.open(0)
     this.stop({ event: 'quit', what: '' })
-    this.flush()
+    this.flush(away)
   }
 
   private listen() {
@@ -185,8 +204,8 @@ export class Counter {
     // On the way down, because some buttons are gone from the page once they have done their work.
     window.addEventListener('click', (e) => this.press((e.target as Element).closest('button, a')?.id ?? ''), true)
     // A phone may never bring the page back, and does not say so.
-    document.addEventListener('visibilitychange', () => document.hidden && this.flush())
-    window.addEventListener('pagehide', () => this.leave())
+    document.addEventListener('visibilitychange', () => document.hidden && this.flush(true))
+    window.addEventListener('pagehide', () => this.leave(true))
   }
 }
 

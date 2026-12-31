@@ -16,6 +16,7 @@ import { Online } from './online'
 import type { Overview } from './overview'
 import type { Start } from './resort'
 import { Pads } from './pads'
+import { pass } from './pass'
 import { Recorder } from './recording'
 import { dailySeed, readRecords, settle, today, writeRecords, type Ending, type Records } from './records'
 import type { Note } from './live'
@@ -79,6 +80,7 @@ const REFUSED = {
   old: 'Japow has a new version. Reload to get on the board',
   bad: 'This run could not be checked for the board',
   busy: 'Too many runs at once for the board',
+  pass: 'Your browser could not be checked for the board',
 }
 
 /** Lowers detail when frames run long, and leaves it alone when lowering it does not help. */
@@ -183,7 +185,11 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     actions = game.e.jp_actions(SCREEN[next], Number(!!hill))
     host.onScreen(next)
     if (next === 'riding') counter.start(hill ? '' : day ? 'daily' : 'new')
-    else counter.ready()
+    else {
+      counter.ready()
+      // By the end of the run it has to be there. The check takes a moment, and this is where the phone has one.
+      if (online) void pass.get()
+    }
   }
 
   /** Start a fresh mountain. */

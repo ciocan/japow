@@ -49,9 +49,16 @@ function most(rows: Row[], key: (r: Row) => string) {
   return [...found].map(([name, here]) => ({ name, here, n: add(here, (r) => r.n) })).sort((a, b) => b.n - a.n)
 }
 
-export function report(days: number, rows: Row[], seen: Seen[], slow: Slow[]) {
-  const title = `The last ${days} days on japow.run`
-  if (!rows.length) return `${title}\n\nNothing was counted.`
+/** `strangers` is how many events came without a pass. */
+export function report(days: number, rows: Row[], seen: Seen[], slow: Slow[], strangers = 0) {
+  const title = `The last ${days} days on japow.run`,
+    left = strangers
+      ? [
+          cells('Events left out', [strangers]),
+          '  They came without a pass, from scripts or from pages closed too soon.',
+        ]
+      : []
+  if (!rows.length) return [title, '', 'Nothing was counted.', ...left].join('\n')
   const of = (event: string) => rows.filter((r) => r.event === event),
     count = (some: Row[]) => add(some, (r) => r.n),
     starts = of('start'),
@@ -108,6 +115,7 @@ export function report(days: number, rows: Row[], seen: Seen[], slow: Slow[]) {
     lines.push('', `  ${heading}`, ...found.map(({ name, n }) => cells(name, [n])))
     if (!found.length) lines.push('  none')
   }
+  if (left.length) lines.push('', ...left)
   return lines.join('\n')
 }
 
@@ -135,10 +143,11 @@ if (import.meta.main) {
   const days = Number(Bun.argv[2] ?? 7)
   if (!Number.isInteger(days) || days < 1 || days > 90) throw new Error('give a number of days from 1 to 90')
   // The rows of the first hour have no player in blob8. They were thinned out, so they say nothing.
-  const since = `timestamp > NOW() - INTERVAL '${days}' DAY AND blob8 != ''`,
+  const all = `timestamp > NOW() - INTERVAL '${days}' DAY AND blob8 != ''`,
+    since = `${all} AND blob9 != 'no'`, // it is empty in rows from before there were passes
     n = 'SUM(_sample_interval) AS n',
     on = 'blob4 AS device, blob5 AS browser, blob6 AS version, blob7 AS machine'
-  const [rows, seen, slow] = await Promise.all([
+  const [rows, seen, slow, strangers] = await Promise.all([
     ask(
       `SELECT blob1 AS event, blob2 AS place, blob3 AS what, ${on}, double2 AS nth, ${n},
          SUM(_sample_interval * double1) AS secs, SUM(_sample_interval * double1 * double5) AS frames,
@@ -152,6 +161,7 @@ if (import.meta.main) {
       `SELECT ${on}, ${n} FROM japow WHERE ${since} AND blob1 = 'frames' AND double5 < ${SLOW}
        GROUP BY device, browser, version, machine`,
     ),
+    ask(`SELECT ${n} FROM japow WHERE ${all} AND blob9 = 'no'`),
   ])
   console.log(
     report(
@@ -169,6 +179,7 @@ if (import.meta.main) {
       ),
       seen.map((r) => ({ what: String(r.what), players: Number(r.players) })),
       slow.map(ran),
+      Number(strangers[0]?.n ?? 0),
     ),
   )
 }
