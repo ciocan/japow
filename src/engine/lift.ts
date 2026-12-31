@@ -6,7 +6,7 @@ import { cables, drive } from './wheel'
 import { cabin } from './cabin'
 import { chair } from './carrier'
 import { Workspace } from './resort-module'
-import { RIDER_FLOATS } from './layout.gen'
+import { RIDER_FLOATS, SKATE_CM } from './layout.gen'
 import { CABIN, platform, type LiftMap, type Look, type Shed } from './resort'
 import { type Paint, Shape, SNOW, type Triple, up, v } from './shape'
 
@@ -133,7 +133,7 @@ function shed(
   on: number[],
   right: number[],
   _look: Look,
-  _gauge: number,
+  gauge: number,
   end: number,
   door: number,
   cable: number,
@@ -141,7 +141,9 @@ function shed(
 ) {
   const { x, z, floor, wide, long, kind, sign } = s,
     steep = kind === 'gable',
-    GATE = 5.2, // metres from the middle to the side of the opening
+    // The opening carries both queues as well as both cables.
+    // Leave another metre for a board or a hand reaching for a boot.
+    GATE = gauge / 2 + SKATE_CM / 100 + 1,
     DOOR = Math.max(5.4, cable + 0.56), // and up to its top
     high = Math.max(s.high, DOOR + 1.46),
     clad = s.skin ? SKINS[s.skin] : CLAD

@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { still } from '../src/engine/lift'
-import { rusutsu } from './hill'
+import { WALK_CM } from '../src/engine/layout.gen'
+import { liftAxes, rusutsu } from './hill'
 import { Shape } from '../src/engine/shape'
 import { chair } from '../src/engine/carrier'
 import { CABIN, PAIR, QUAD, SINGLE, SIX } from '../src/engine/resort'
@@ -273,3 +274,23 @@ for (const [kind, cover] of [
     }
   })
 }
+if (rusutsu.made)
+  test('the end wall of Gondola 1 clears the full width of the queue', () => {
+    const lifts = rusutsu.resort.lifts
+    const id = lifts.findIndex((l) => l.way === 'both' && l.seat === CABIN)
+    const l = lifts[id],
+      s = l.sheds[0]
+    const { v, ix } = still(l, lifts[id + 1], lifts).build(work)
+    const { local } = liftAxes(l, 0)
+    const [, centre] = local(s.x, s.z)
+    const u = l.gauge / 2 + (Math.sign(l.gauge) * WALK_CM) / 100
+    let gap = Infinity
+    for (let i = 0; i < ix.length; i += 3) {
+      const ids = ix.subarray(i, i + 3)
+      if (!ids.every((j) => Math.abs(local(v[10 * j], v[10 * j + 2])[1] - centre - s.long / 2) < 0.01)) continue
+      if (!ids.some((j) => v[10 * j + 1] < s.floor + 1.9)) continue
+      for (const j of ids) gap = Math.min(gap, Math.abs(local(v[10 * j], v[10 * j + 2])[0] - u))
+    }
+    expect(Number.isFinite(gap)).toBe(true)
+    expect(gap).toBeGreaterThan(0.94)
+  })

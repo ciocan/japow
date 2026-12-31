@@ -1,13 +1,46 @@
 // Try to ride through the station without joining its queue.
 import { expect, test } from 'bun:test'
 import { JUMP, GRAB } from '../src/engine/module'
-import { CABIN, platform } from '../src/engine/resort'
+import { SKATE_CM, WALK_CM } from '../src/engine/layout.gen'
+import { CABIN, lineup, platform } from '../src/engine/resort'
 import { liftAxes, mountain, rusutsu } from './hill'
 
 const hirafu = await mountain('hirafu')
 for (const { resort, made, ride: g } of [rusutsu, hirafu]) {
   if (!made) continue
   for (const [id, l] of resort.lifts.entries()) {
+    test('a map start can wait beside the moving seats on ' + l.name, () => {
+      const { at, local } = liftAxes(l, 0)
+      const place = lineup(
+        resort,
+        resort.names.find((p) => p.lift && p.text === l.name)!,
+      )
+      const lane = (l.seat === CABIN ? WALK_CM : SKATE_CM) / 100
+      const side = Math.sign(l.gauge)
+      const check = (x: number, z: number) => {
+        const [u, v] = local(x, z)
+        expect(Math.abs((u - l.gauge / 2) * side - lane)).toBeLessThan(0.01)
+        expect(Math.abs(v - 7.35)).toBeLessThan(0.01)
+      }
+      check(place.x, place.z)
+      for (const [offset, along, angle] of [
+        [0, -2, 0],
+        [0, 6, 0],
+        [0, 12, 0],
+        [-0.8, 8, 0.9],
+        [2.64, 10, -0.9],
+      ]) {
+        g.startHill(...at(l.gauge / 2 + offset * side, along, angle))
+        g.setLifts(0, true)
+        for (let i = 0; i < 60; i++) {
+          g.fillHill()
+          g.frame(1 / 30, 0, 2, GRAB, 1, 300, 1)
+        }
+        check(g.hud.u, -g.hud.world)
+        expect(g.hud.chair).toBe(-1)
+        expect(g.hud.speed).toBeLessThan(0.01)
+      }
+    })
     test('enter the marked lane from outside ' + l.name, () => {
       const { at } = liftAxes(l, 0)
       const s = l.sheds[0],

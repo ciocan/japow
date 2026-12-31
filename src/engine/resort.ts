@@ -1,6 +1,7 @@
 // The map of a real resort: the shape of the ground, the trees, the lifts and the country around. `tools/resort/bake.ts`
 // writes it from survey data, and the page, the tests and the module read it. x is metres east, z is metres south.
 
+import { SKATE_CM, WALK_CM } from './layout.gen'
 import { assemble } from './survey'
 export { heightAt, pressedAt, indoors, landing, pointAt, shadows } from './survey'
 
@@ -187,7 +188,7 @@ export function lineup(map: Resort, place: Name): Start {
   const lift = map.lifts.find((l) => l.name === place.text)
   if (!lift) return from
   const { x, z, dir } = from,
-    out = (lift.seat === CABIN ? 1.96 : Math.min(2.4, 5.32 - Math.abs(lift.gauge) / 2)) * Math.sign(lift.gauge)
+    out = ((lift.seat === CABIN ? WALK_CM : SKATE_CM) * Math.sign(lift.gauge)) / 100
   return {
     x: x - 4.65 * Math.sin(dir) + out * Math.cos(dir),
     z: z + 4.65 * Math.cos(dir) + out * Math.sin(dir),

@@ -82,10 +82,12 @@ pub fn Game.start_by_lift(mut g: Game) {
         let outer = (a - gauge * 0.5) * sign(gauge)
         let heading = v3(sin(g.r.dir), 0.0, -cos(g.r.dir))
         if b < p.rear || b > 12.55 || outer < -0.82 || outer > 2.65 || heading.dot(p.on) < 0.54 { continue }
-        if b < 4.5 {
-            let from = p.at.madd(p.on, 7.35).madd(p.across(), gauge * 0.5 + 2.12 * sign(gauge))
-            g.r.p = v3(from.x, 0.0, from.z)
-        }
+        // A map start can wait for any number of chairs. Face
+        // down the aisle so neither tip sticks out into the rope.
+        let lane = gauge * 0.5 + g.lift.all[k].aisle() * sign(gauge)
+        let from = p.at.madd(p.on, 7.35).madd(p.across(), lane)
+        g.r.p = v3(from.x, 0.0, from.z)
+        g.r.dir = std.f32.atan2(p.on.x, -p.on.z)
         return
     }
     let r = g.r
