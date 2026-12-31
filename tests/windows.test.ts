@@ -39,6 +39,50 @@ for (const { resort, made } of places) {
   })
 }
 
+// The sun sees the same surface area and the same corners. The
+// window frames and the panes need no triangles of their own.
+for (const { resort, made } of places) {
+  if (!made) continue
+  test('one solid wall for each shadow at ' + resort.lifts[0].name, () => {
+    function measure(shadow: boolean) {
+      let triangles = 0
+      const sizes = []
+      for (const m of town(resort.houses, shadow)) {
+        const { v, ix, parts } = m.build(work, m.cuts, 0)
+        if (!parts) throw Error('Missing house')
+        triangles += ix.length / 3
+        for (let at = 0; at < parts.length; at += 7) {
+          const [x, y, z, r, , first, n] = parts.subarray(at, at + 7)
+          let area = 0
+          for (let j = first; j < first + n; j += 3) {
+            const a = ix[j] * 10,
+              b = ix[j + 1] * 10,
+              c = ix[j + 2] * 10
+            const u = v[b] - v[a],
+              w = v[b + 1] - v[a + 1],
+              p = v[b + 2] - v[a + 2]
+            const h = v[c] - v[a],
+              t = v[c + 1] - v[a + 1],
+              s = v[c + 2] - v[a + 2]
+            area += Math.hypot(w * s - p * t, p * h - u * s, u * t - w * h) / 2
+          }
+          sizes.push({ bounds: [x, y, z, r], area })
+        }
+      }
+      return { sizes, triangles }
+    }
+    const whole = measure(false),
+      plain = measure(true)
+    expect(plain.triangles).toBeLessThan(whole.triangles / 5)
+    expect(plain.sizes).toHaveLength(resort.houses.length)
+    for (const [i, p] of plain.sizes.entries()) {
+      const q = whole.sizes[i]
+      expect(p.bounds).toEqual(q.bounds)
+      expect(Math.abs(p.area - q.area) / q.area).toBeLessThan(0.0001)
+    }
+  })
+}
+
 // Compare the boxes Blood measured with every corner of every wall,
 // including the first and last house in each batch of vertices.
 for (const { resort, made } of places) {

@@ -94,8 +94,10 @@ export class Scenery {
   readonly heads: Float64Array
   sheaveCount = 0
   wheelCount = 0
+  private readonly liftCount: number
   casterCount = 0
-  firstHouse = 0
+  private readonly facades: Float64Array
+  private facadeCount = 0
   streetCount = 0
   readonly street: Uint32Array
   readonly casters: Float64Array
@@ -126,6 +128,7 @@ export class Scenery {
       return () => new Type(e.memory.buffer, offset, length)
     }
     this.scene = room(e.jp_scene_size())
+    this.liftCount = map.lifts.length
     const towers = map.lifts.reduce((n, l) => n + (l.way === 'back' ? 0 : l.towers.length), 0)
     // Static scenery, drive wheels, tower wheels, then the seats.
     let places = 1 + map.lifts.length * 2 + 2 * SHEAVES * towers
@@ -136,6 +139,7 @@ export class Scenery {
     this.starts.push(places)
     const parts = map.lifts.reduce((n, l) => n + l.towers.length + 2, map.houses.length)
     const casters = reserve(Float64Array, parts * 7),
+      facades = reserve(Float64Array, map.houses.length * 7),
       street = reserve(Uint32Array, map.houses.length * 3),
       shadows = reserve(Uint32Array, parts * 3),
       nearTowers = reserve(Uint32Array, towers + 1),
@@ -160,6 +164,7 @@ export class Scenery {
       spans = reserve(Uint32Array, 1 + 2 * SECTORS),
       tiles = reserve(Float32Array, TILES * 3)
     this.casters = casters()
+    this.facades = facades()
     this.street = street()
     this.shadows = shadows()
     this.nearTowers = nearTowers()
@@ -247,15 +252,20 @@ export class Scenery {
       this.scene,
       this.view.byteOffset,
       16,
-      this.casters.byteOffset + 56 * this.firstHouse,
-      (this.casterCount - this.firstHouse) * 7,
+      this.facades.byteOffset,
+      this.facadeCount * 7,
       this.street.byteOffset,
       this.street.length,
     )
   }
 
   /** A sphere and a range of indices for each station, tower and house. */
-  addParts(parts: Float64Array) {
+  addParts(parts: Float64Array, street = false) {
+    if (street) {
+      this.facades.set(parts, this.facadeCount * 7)
+      this.facadeCount += parts.length / 7
+      return
+    }
     this.casters.set(parts, this.casterCount * 7)
     this.casterCount += parts.length / 7
   }
@@ -269,6 +279,7 @@ export class Scenery {
       16,
       this.casters.byteOffset,
       this.casterCount * 7,
+      this.liftCount,
       this.shadows.byteOffset,
       this.shadows.length,
     )

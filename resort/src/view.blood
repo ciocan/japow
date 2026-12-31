@@ -65,11 +65,28 @@ pub fn view(mut s: Scene, m: [f32], ox: f64, oy: f64, oz: f64, ex: f64, ey: f64,
     }
 }
 
+// A street can share a draw across a short gap. Always stop at
+// the end of a buffer. Stations on a lift must be neighbours.
+priv fn append_range(mut draws: [u32], n: u64, model: u32, first: u32, count: u32, gap: u32) -> u64 {
+    if n > 0 && draws[n-3] == model {
+        let end = draws[n-2]+draws[n-1]
+        if first >= end && first-end <= gap {
+            draws[n-1] = first+count-draws[n-2]
+            return n
+        }
+    }
+    if n+3 > draws.len() { return n }
+    draws[n] = model
+    draws[n+1] = first
+    draws[n+2] = count
+    n+3
+}
+
 // The sun can see a roof just behind the rider. Test the six
 // planes of the light's box independently of the camera. Each
-// row is a sphere followed by a lift, first index and count.
+// row is a sphere followed by a model, first index and count.
 @export("jp_cast")
-pub fn cast(s: Scene, m: [f32], parts: [f64], mut draws: [u32]) -> u32 {
+pub fn cast(s: Scene, m: [f32], parts: [f64], lifts: u32, mut draws: [u32]) -> u32 {
     if m.len() < 16 { return 0 }
     let scale = [0.0f64; 3]
     for i in 0..3u64 {
@@ -95,15 +112,9 @@ pub fn cast(s: Scene, m: [f32], parts: [f64], mut draws: [u32]) -> u32 {
         let line = parts[j+4].to_u32()
         let first = parts[j+5].to_u32()
         let count = parts[j+6].to_u32()
-        if n > 0 && draws[n-3] == line && draws[n-2] + draws[n-1] == first {
-            draws[n-1] += count
-        } else {
-            if n+3 > draws.len() { break }
-            draws[n] = line
-            draws[n+1] = first
-            draws[n+2] = count
-            n += 3
-        }
+        // The small walls used for shadows can span 512 triangles.
+        let gap: u32 = if line < lifts { 0 } else { 1536 }
+        n = append_range(mut draws,n,line,first,count,gap)
     }
     (n/3).to_u32()
 }
@@ -169,15 +180,7 @@ pub fn street(s: Scene, m: [f32], parts: [f64], mut draws: [u32]) -> u32 {
         let count = parts[j+6].to_u32()
         // Up to four thousand extra triangles can be cheaper than
         // another call on a street with many small houses.
-        if n>0 && draws[n-3] == model && draws[n-2]+draws[n-1]+12000 >= first {
-            draws[n-1] = first+count-draws[n-2]
-        } else {
-            if n+3 > draws.len() { break }
-            draws[n] = model
-            draws[n+1] = first
-            draws[n+2] = count
-            n += 3
-        }
+        n = append_range(mut draws,n,model,first,count,12000)
     }
     (n/3).to_u32()
 }

@@ -164,12 +164,18 @@ test.skipIf(!rusutsu.made)('only streets inside the frame reach the camera', () 
   const u = new Float32Array(128)
   u.set([420, 610, 530], U.org)
   for (const j of [0, 5, 10, 15]) u[U.view + j] = 1
-  scene.addParts(
-    new Float64Array([
-      420, 610, 535, 1, 1, 0, 9, 420, 610, 532, 1, 1, 9, 12, 420, 610, 530, 1, 1, 21, 24, 420, 610, 511, 2, 1, 45,
-      18000, 422, 610, 530, 1, 1, 18045, 6,
-    ]),
-  )
+  const parts = new Float64Array([
+    420, 610, 535, 1, 1, 0, 9, 420, 610, 532, 1, 1, 9, 12, 420, 610, 530, 1, 1, 21, 24, 420, 610, 511, 2, 1, 45, 18000,
+    422, 610, 530, 1, 1, 18045, 6,
+  ])
+  scene.addParts(parts, true)
+  // The sun sees the same houses with one face for each side.
+  for (let i = 0; i < 5; i++) {
+    parts[7 * i + 4] = 11
+    parts[7 * i + 5] = i * 6
+    parts[7 * i + 6] = 6
+  }
+  scene.addParts(parts)
   scene.look(u)
   scene.buildings(u)
   expect(scene.streetCount).toBe(2)
@@ -180,7 +186,7 @@ test.skipIf(!rusutsu.made)('only streets inside the frame reach the camera', () 
   u[U.light + 10] = 0.1
   const n = scene.cast(u)
   expect(n).toBe(1)
-  expect([...scene.shadows.subarray(0, 3)]).toEqual([1, 0, 45])
+  expect([...scene.shadows.subarray(0, 3)]).toEqual([11, 0, 18])
   u[U.org + 2] = 546
   scene.look(u)
   scene.buildings(u)

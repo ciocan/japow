@@ -65,6 +65,7 @@ export class Hill {
   private readonly peak: { vao: WebGLVertexArrayObject; count: number; x: number; z: number } | null
   private readonly sector: number
   private readonly houses: Part[]
+  private readonly shells: Part[]
   private readonly buffer: WebGLBuffer
   private readonly lifts: { seat: number; stands: Part; entry: Part; exit: Part }[]
   private readonly opaque: Part[] = []
@@ -134,10 +135,15 @@ export class Hill {
     gl.bindVertexArray(null)
     this.buffer = gl.createBuffer()
     this.hooks = gl.createBuffer()
-    const part = (shape: Shape, id = 0, cuts?: number[], towers?: number[]) => {
+    const part = (
+      shape: Shape,
+      id = 0,
+      cuts?: number[],
+      { towers, street }: { towers?: number[]; street?: boolean } = {},
+    ) => {
       for (const p of shape.walls) this.walls.push(p)
       const { v, ix, parts } = shape.build(workshop, cuts, id)
-      if (parts) this.scenery.addParts(parts)
+      if (parts) this.scenery.addParts(parts, street)
       const vao = this.object(v, ix, [
         [0, 3, 10, 0],
         [1, 3, 10, 3],
@@ -182,7 +188,7 @@ export class Hill {
       this.scenery.lifts.set([...middle, far, ...ends], 12 * i)
       const fine = { mesh: new Shape(), cuts: [] as number[] }
       const stands = part(still(l, map.lifts[i + 1], map.lifts, cuts, heads, fine), i, cuts)
-      if (fine.cuts.length) part(fine.mesh, i, undefined, fine.cuts)
+      if (fine.cuts.length) part(fine.mesh, i, undefined, { towers: fine.cuts })
       return {
         seat: of[i],
         stands,
@@ -190,8 +196,8 @@ export class Hill {
         exit: part(lane(map, l, 1)),
       }
     })
-    this.scenery.firstHouse = this.scenery.casterCount
-    this.houses = town(map.houses).map((shape, i) => part(shape, this.lifts.length + i, shape.cuts))
+    this.shells = town(map.houses, true).map((shape, i) => part(shape, this.lifts.length + i, shape.cuts))
+    this.houses = town(map.houses).map((shape, i) => part(shape, i, shape.cuts, { street: true }))
     gl.bindVertexArray(null)
   }
 
@@ -445,7 +451,7 @@ export class Hill {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.hooks)
     for (let i = 0; i < n * 3; i += 3) {
       const index = scene.shadows[i]
-      const part = index < this.lifts.length ? this.lifts[index].stands : this.houses[index - this.lifts.length]
+      const part = index < this.lifts.length ? this.lifts[index].stands : this.shells[index - this.lifts.length]
       this.group(part, scene.shadows[i + 1], scene.shadows[i + 2])
     }
     for (const part of this.moving) this.group(part)
@@ -456,8 +462,7 @@ export class Hill {
     use('carrier')
     gl.bindBuffer(gl.ARRAY_BUFFER, this.hooks)
     const { street, streetCount } = this.scenery
-    for (let i = 0; i < streetCount * 3; i += 3)
-      this.group(this.houses[street[i] - this.lifts.length], street[i + 1], street[i + 2])
+    for (let i = 0; i < streetCount * 3; i += 3) this.group(this.houses[street[i]], street[i + 1], street[i + 2])
     for (const part of this.opaque) this.group(part)
     for (const part of this.moving) this.group(part)
   }

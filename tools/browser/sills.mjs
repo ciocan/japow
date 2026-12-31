@@ -92,7 +92,7 @@ async (page) => {
           rows = []
         // Draw the whole village once. Every visible house must have
         // made the shorter list, even when the eye is against a wall.
-        const { houses, scenery } = r.hill
+        const { houses, shells, scenery } = r.hill
         const short = r.tris
         const view = scenery.look,
           cast = scenery.cast,
@@ -103,7 +103,7 @@ async (page) => {
           scenery.look = function (f) {
             view.call(this, f)
             this.streetCount = houses.length
-            houses.forEach((h, i) => this.street.set([r.hill.lifts.length + i, 0, h.count], i * 3))
+            houses.forEach((h, i) => this.street.set([i, 0, h.count], i * 3))
           }
           // Check the view from the sun too. Keep all lift parts.
           scenery.cast = function (f) {
@@ -111,8 +111,8 @@ async (page) => {
             let i = 0
             while (i < n && this.shadows[i * 3] < first) i++
             sent = i < n
-            houses.forEach((h, j) => this.shadows.set([first + j, 0, h.count], (i + j) * 3))
-            return i + houses.length
+            shells.forEach((h, j) => this.shadows.set([first + j, 0, h.count], (i + j) * 3))
+            return i + shells.length
           }
           full = read()
         } finally {
