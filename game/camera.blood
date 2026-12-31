@@ -196,9 +196,10 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
         lane = if g.lift.off > 0.0 { 0.0 } else { amount }
         yaw += wrap_angle(direction - yaw) * amount
         heading += wrap_angle(direction - heading) * amount
-        // At a slow collision the board can turn a right angle in
-        // one step. Let the spring turn no faster than the lens.
-        if !snap && g.lift.free() {
+        // A slow collision can turn the board a right angle in
+        // one step. The queue can take it round even further.
+        // Let the spring turn no faster than the lens.
+        if !snap && g.lift.ride < 0.0 && !g.lift.leaving {
             let from = std.f32.atan2(-c.back.x, c.back.z)
             let turn = wrap_angle(yaw - from)
             if abs(turn) > 0.32 {
@@ -318,6 +319,11 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
     p.y = max(p.y, g.ground.height(g.seed, p.x, p.z) + 0.75)
     c.p = p
     let base = if aspect < 1.0 { 0.655 } else { mix(0.54, 0.47, sat((aspect - 1.3) / 0.9)) }
+    // In a fall the helmet can be a whole body length from the
+    // board. Open the lens gently where a wall stops it backing up.
+    if g.hill() && c.draw_in > 0.0 {
+        base += 0.16 * ramp(0.66,0.44,aspect) * ramp(0.0,1.75,c.draw_in) * g.body.limp
+    }
     c.tall += (base * (1.0 + 0.20 * quick) - c.tall) * glide(snap, dt, 3.0)
     let tip = sin(t * 1.7) * 0.007 + sin(t * 3.1 + 2.0) * 0.005
     c.roll += ((clamp(r.lean * 0.13, -0.132, 0.132) + tip) * (1.0 - c.orbit) - c.roll) * glide(snap, dt, 4.5)
