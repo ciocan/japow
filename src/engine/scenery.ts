@@ -57,6 +57,7 @@ interface Exports {
   ) => void
   jp_near: (scene: number, x: number, z: number, ...buffers: number[]) => number
   jp_trees: (scene: number, reach: number, detail: number, all: number, ...buffers: number[]) => number
+  jp_cast: (scene: number, ...buffers: number[]) => number
   jp_wheels: (scene: number, clock: number, ...buffers: number[]) => number
   jp_hooks: (scene: number, ...buffers: number[]) => void
   jp_tiles: (scene: number, bounds: number, n: number, tiles: number, room: number) => number
@@ -88,6 +89,9 @@ export class Scenery {
   readonly riders: Uint32Array
   readonly starts: number[]
   wheelCount = 0
+  casterCount = 0
+  readonly casters: Float64Array
+  readonly shadows: Uint32Array
   readonly hubs: Float64Array
   readonly lifts: Float64Array
   readonly visible: Uint32Array
@@ -120,7 +124,10 @@ export class Scenery {
       return places - n
     })
     this.starts.push(places)
-    const hubs = reserve(Float64Array, map.lifts.length * 8),
+    const parts = map.lifts.reduce((n, l) => n + l.towers.length + 2, 0)
+    const casters = reserve(Float64Array, parts * 7),
+      shadows = reserve(Uint32Array, parts * 3),
+      hubs = reserve(Float64Array, map.lifts.length * 8),
       lifts = reserve(Float64Array, map.lifts.length * 12),
       visible = reserve(Uint32Array, map.lifts.length),
       people = reserve(Float64Array, NEIGHBOURS * 3),
@@ -139,6 +146,8 @@ export class Scenery {
       list = reserve(Float32Array, TREES * INST),
       spans = reserve(Uint32Array, 1 + 2 * SECTORS),
       tiles = reserve(Float32Array, TILES * 3)
+    this.casters = casters()
+    this.shadows = shadows()
     this.hubs = hubs()
     this.lifts = lifts()
     this.visible = visible()
@@ -148,6 +157,9 @@ export class Scenery {
     this.hooks = hooks()
     this.hooks.fill(0)
     this.hooks[3] = 1
+    // Fixed structures have no passengers. The first instance
+    // lets the camera see past a tower when looking up the line.
+    this.hooks[5] = -1
     this.hanging = hanging()
     this.view = view()
     this.bounds = bounds()
@@ -213,6 +225,60 @@ export class Scenery {
       f[U.eye],
       f[U.eye + 1],
       f[U.eye + 2],
+    )
+  }
+
+  /** Each cut marks the first vertex of one tower or station.
+   * Share the index buffer with the colour pass. */
+  addLift(id: number, v: Float32Array, ix: Uint16Array, cuts: number[]) {
+    let next = 0
+    for (const [j, start] of cuts.entries()) {
+      const end = cuts[j + 1] ?? v.length / 10
+      while (next < ix.length && ix[next] < start) next++
+      const first = next
+      while (next < ix.length && ix[next] < end) next++
+      if (first === next) continue
+      let minX = Infinity,
+        minY = Infinity,
+        minZ = Infinity,
+        maxX = -Infinity,
+        maxY = -Infinity,
+        maxZ = -Infinity
+      for (let p = start * 10; p < end * 10; p += 10) {
+        minX = Math.min(minX, v[p])
+        maxX = Math.max(maxX, v[p])
+        minY = Math.min(minY, v[p + 1])
+        maxY = Math.max(maxY, v[p + 1])
+        minZ = Math.min(minZ, v[p + 2])
+        maxZ = Math.max(maxZ, v[p + 2])
+      }
+      this.casters.set(
+        [
+          (minX + maxX) / 2,
+          (minY + maxY) / 2,
+          (minZ + maxZ) / 2,
+          Math.hypot(maxX - minX, maxY - minY, maxZ - minZ) / 2,
+          id,
+          first,
+          next - first,
+        ],
+        this.casterCount * 7,
+      )
+      this.casterCount++
+    }
+  }
+
+  /** Which sections of the same steel and roofs to draw for the sun. */
+  cast(f: Float32Array) {
+    for (let i = 0; i < 16; i++) this.view[i] = f[U.light + i]
+    return this.e.jp_cast(
+      this.scene,
+      this.view.byteOffset,
+      16,
+      this.casters.byteOffset,
+      this.casterCount * 7,
+      this.shadows.byteOffset,
+      this.shadows.length,
     )
   }
 

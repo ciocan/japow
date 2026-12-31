@@ -1,0 +1,138 @@
+// The shadow camera has its own bounds. Check both ends of a
+// lift and an intermediate tower, including behind the eye.
+import { expect, test } from 'bun:test'
+import { U } from '../src/engine/layout.gen'
+import { Scenery } from '../src/engine/scenery'
+import { Workspace, resortModule } from '../src/engine/resort-module'
+import { canopy, booth } from '../src/engine/canopy'
+import { still } from '../src/engine/lift'
+import { ends } from '../src/engine/wheel'
+import { Shape } from '../src/engine/shape'
+import { platform, type LiftMap } from '../src/engine/resort'
+import { mountain, liftAxes, rusutsu } from './hill'
+
+test.skipIf(!rusutsu.made)('keep buildings between the sun and the rider, including behind the lens', () => {
+  const scene = new Scenery(new WebAssembly.Instance(resortModule), rusutsu.resort)
+  const u = new Float32Array(128)
+  u.set([400, 650, 515], U.org)
+  u[U.view] = 1
+  u[U.view + 5] = 1
+  u[U.view + 15] = 1
+  for (const j of [0, 5, 10, 15]) u[U.light + j] = 1
+  scene.look(u)
+  scene.casters.set([
+    401, 650, 515, 1, 1, 30, 18, 402, 650, 515, 2, 1, 48, 30, 406, 650, 515, 3, 1, 78, 24, 401, 650, 515, 2, 2, 12, 30,
+  ])
+  scene.casterCount = 4
+  const n = scene.cast(u)
+  expect(n).toBe(2)
+  expect([...scene.shadows.subarray(0, n * 3)]).toEqual([1, 30, 48, 2, 12, 30])
+  u[U.light + 14] = 10
+  expect(scene.cast(u)).toBe(0)
+})
+// The canvas lettering is added in the browser. Here we want to
+// measure the glass and return wheel without any letters in the way.
+function unmarked(l: LiftMap): LiftMap {
+  const [base, top] = l.sheds
+  return {
+    ...l,
+    sheds: [
+      { ...base, sign: '' },
+      { ...top, sign: '' },
+    ],
+  }
+}
+
+const bench = new Workspace()
+for (const { resort, made } of [rusutsu, await mountain('hirafu')]) {
+  if (!made) continue
+  test('one shadow bound round each station and tower on ' + resort.lifts[0].name, () => {
+    const scene = new Scenery(new WebAssembly.Instance(resortModule), resort)
+    let count = 0
+    for (const [id, l] of resort.lifts.entries()) {
+      const cuts: number[] = []
+      const lift = unmarked(l)
+      const mesh = still(lift, resort.lifts[id + 1], resort.lifts, cuts)
+      const { v, ix } = mesh.build(bench)
+      const start = scene.casterCount
+      scene.addLift(id, v, ix, cuts)
+      if (l.way !== 'back') count += l.towers.length + 2
+      expect(scene.casterCount).toBe(count)
+      let index = 0
+      for (let step = start; step < count; step++) {
+        const j = 7 * step
+        const [x, y, z, r, group, first, n] = scene.casters.subarray(j, j + 7)
+        expect(group).toBe(id)
+        expect(n % 3).toBe(0)
+        expect(n).toBeGreaterThan(0)
+        expect(r).toBeLessThan(41)
+        if (index) expect(first).toBe(index)
+        index = first + n
+        let far = 0
+        for (let at = first; at < index; at++) {
+          const p = ix[at] * 10
+          far = Math.max(far, Math.hypot(x - v[p], y - v[p + 1], z - v[p + 2]))
+        }
+        expect(far).toBeLessThanOrEqual(r + 0.0001)
+      }
+      expect(index).toBe(ix.length)
+    }
+  })
+  for (const l of resort.lifts) {
+    for (const [k, s] of l.sheds.entries()) {
+      const { hut } = platform(l, k)
+      if (!hut[0] || l.way === 'back') continue
+      test(l.name + ' has no low timber beyond the hut wall at ' + k, () => {
+        const { local } = liftAxes(l, k)
+        const m = new Shape()
+        booth(m, l, k, false)
+        booth(m, l, k, true)
+        const { v } = m.build(bench)
+        let peak = -Infinity,
+          windows = 0,
+          lights = 0,
+          depth = -Infinity
+        for (let i = 0; i < v.length; i += 10) {
+          const [a, b] = local(v[i], v[i + 2])
+          const y = v[i + 1] - s.floor
+          peak = Math.max(peak, y)
+          if (v[i + 9] === 30) windows++
+          if (v[i + 9] === 32) lights++
+          if (y < 2.31) depth = Math.max(depth, Math.abs(a - hut[0]) - 1.75, Math.abs(b - hut[1]) - 2.2)
+        }
+        expect(depth).toBeLessThan(0.001)
+        expect(peak).toBeGreaterThan(3.12)
+        expect(windows).toBeGreaterThan(36)
+        expect(lights).toBeGreaterThan(40)
+        expect(m.vertices).toBeLessThan(1900)
+      })
+      if (s.kind !== 'pod') continue
+      test(l.name + ' cover clears the turning drive at ' + k, () => {
+        const { centre, r, high } = ends(l, k)
+        const lift = unmarked(l)
+        const m = new Shape()
+        canopy(m, lift, k, false)
+        canopy(m, lift, k, true)
+        const { v } = m.build(bench)
+        let head = Infinity,
+          panes = 0,
+          lights = 0,
+          snow = 0
+        for (let i = 0; i < v.length; i += 10) {
+          const mat = v[i + 9]
+          if (mat === 30) panes++
+          if (mat === 32) lights++
+          if (mat === 1) snow++
+          if (Math.hypot(v[i] - centre[0], v[i + 2] - centre[2]) < r + 0.26)
+            head = Math.min(head, v[i + 1] - centre[1] - high)
+        }
+        expect(Number.isFinite(head)).toBe(true)
+        expect(head).toBeGreaterThan(0.15)
+        expect(lights).toBeGreaterThan(300)
+        expect(panes).toBeGreaterThan(36)
+        expect(snow).toBeGreaterThan(90)
+        expect(m.vertices).toBeLessThan(5400)
+      })
+    }
+  }
+}

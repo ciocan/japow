@@ -2,6 +2,7 @@
 // The shapes and colours come from photos and videos of each lift, see
 // docs/resorts/rusutsu.md.
 
+import { booth, canopy } from './canopy'
 import { cables, drive } from './wheel'
 import { cabin } from './cabin'
 import { chair } from './carrier'
@@ -37,7 +38,7 @@ const POSTS: Record<Look['post'], Paint> = {
   WHITE: Paint = [0.86, 0.87, 0.88, 0]
 
 /** Everything that stands still, in metres on the map. */
-function standing(map: LiftMap, reverse?: LiftMap, others: LiftMap[] = []) {
+function standing(map: LiftMap, reverse?: LiftMap, others: LiftMap[] = [], cuts?: number[]) {
   const m = new Shape()
   // The way back hangs on a cable that is drawn already.
   if (map.way === 'back') return m
@@ -49,6 +50,7 @@ function standing(map: LiftMap, reverse?: LiftMap, others: LiftMap[] = []) {
     right = [-on[1], on[0]]
   cables(m, map)
   for (const t of towers) {
+    cuts?.push(m.vertices)
     const high = t.top - t.ground + 2
     // One square post that narrows on its way up, and stands two metres deep in the snow.
     if (look.round)
@@ -85,7 +87,17 @@ function standing(map: LiftMap, reverse?: LiftMap, others: LiftMap[] = []) {
       m.bar([over(side * beam * 0.5, 0), over(side * 0.06, 1.95)], 0.055, STEEL, 4)
     }
   }
-  const draws = { hall: shed, gable: shed, pod, dome: round, stilts: box, roof: cover, bare: null, deck, none: null }
+  const draws = {
+    hall: shed,
+    gable: shed,
+    pod: null,
+    dome: round,
+    stilts: box,
+    roof: cover,
+    bare: null,
+    deck,
+    none: null,
+  }
   for (const [k, s] of map.sheds.entries()) {
     // Every station faces its lift.
     const face = k ? on.map((a) => -a) : on
@@ -104,6 +116,7 @@ function standing(map: LiftMap, reverse?: LiftMap, others: LiftMap[] = []) {
     const across = [-face[1], face[0]]
     const load = k ? (map.way === 'both' && reverse?.way === 'back' ? reverse : null) : map
     const entries: [number, number, number][] = []
+    let rear = [0, 0]
     if (load) {
       const p = platform(load, 0)
       if (p.gate) entries.push([Math.sign(load.gauge), p.gate, 2.38])
@@ -113,16 +126,35 @@ function standing(map: LiftMap, reverse?: LiftMap, others: LiftMap[] = []) {
     if (!k && s.kind === 'gable') {
       for (const other of others) {
         const house = other.sheds[0]
-        if (house.kind === 'none' && Math.hypot(s.x - house.x, s.z - house.z) < s.long / 2)
+        if (house.kind === 'none' && Math.hypot(s.x - house.x, s.z - house.z) < s.long / 2) {
           entries.push([-1, -14.96, 2.8], [-1, 4.3, 2.78])
+          rear = backDoor(s, face, across, other)
+        }
       }
     }
+    cuts?.push(m.vertices)
     drive(m, map, k)
-    draws[s.kind]?.(m, s, face, across, look, gauge, end, gate, cable, entries)
-    const [a, b] = platform(map, k).hut
-    if (a) hut(m, s, face, across, a, end + b)
+    draws[s.kind]?.(m, s, face, across, look, gauge, end, gate, cable, entries, rear)
+    canopy(m, map, k, false)
+    booth(m, map, k, false)
   }
   return m
+}
+
+// The crossing cable is oblique to the rear wall. Project its
+// centre and both sides of the cars onto that wall. Allow 1.65 m
+// either side of a rope for the cabin, ski basket and clearance.
+function backDoor(s: Shed, on: number[], right: number[], { line, gauge }: LiftMap) {
+  const u = line[0] - s.x,
+    v = line[2] - s.z
+  const dx = line.at(-3)! - line[0],
+    dz = line.at(-1)! - line[2]
+  const along = dx * on[0] + dz * on[1],
+    across = dx * right[0] + dz * right[1]
+  const t = (-s.long / 2 - u * on[0] - v * on[1]) / along
+  const mid = u * right[0] + v * right[1] + t * across
+  const half = ((Math.abs(gauge) / 2 + 1.65) * Math.hypot(dx, dz)) / Math.abs(along)
+  return [half - mid, half + mid]
 }
 
 /** A long hall of grey sheets around the end of the lift, open at both ends. The gondola's has a steep pointed front with a
@@ -138,6 +170,7 @@ function shed(
   door: number,
   cable: number,
   entries: [number, number, number][],
+  rear: number[],
 ) {
   const { x, z, floor, wide, long, kind, sign } = s,
     steep = kind === 'gable',
@@ -194,10 +227,11 @@ function shed(
         SNOW,
       )
     for (const b of [-l, l]) {
-      m.face([at(side * GATE, -2, b), at(side * w, -2, b), at(side * w, eave, b), at(side * GATE, eave, b)], clad)
-      m.face([at(0, DOOR, b), at(side * GATE, DOOR, b), at(side * GATE, rise(GATE), b), at(0, high, b)], clad)
+      const span = b < 0 ? Math.max(GATE, rear[Number(side > 0)]) : GATE
+      m.face([at(side * span, -2, b), at(side * w, -2, b), at(side * w, eave, b), at(side * span, eave, b)], clad)
+      m.face([at(0, DOOR, b), at(side * span, DOOR, b), at(side * span, rise(span), b), at(0, high, b)], clad)
       m.face(
-        [at(side * GATE, eave, b), at(side * w, eave, b), at(side * w, eave, b), at(side * GATE, rise(GATE), b)],
+        [at(side * span, eave, b), at(side * w, eave, b), at(side * w, eave, b), at(side * span, rise(span), b)],
         clad,
       )
     }
@@ -241,34 +275,6 @@ function shed(
     }
 }
 
-/** Machinery under a long cover on two legs, with a band of dark glass along it and a hut beside it. */
-function pod(m: Shape, s: Shed, on: number[], right: number[], _look: Look, gauge: number, end: number) {
-  const at = (a: number, y: number, b: number): Triple => [
-      s.x + right[0] * a + on[0] * b,
-      s.floor + y,
-      s.z + right[1] * a + on[1] * b,
-    ],
-    skin = s.skin ? SKINS[s.skin] : CLAD,
-    w = gauge / 2 + 1.3,
-    from = end - gauge / 2 - 0.9, // overhang above the last turn
-    to = s.long / 2,
-    mid = (from + to) / 2,
-    half = (to - from) / 2
-  m.box(at(0, 4.62, mid), v(w - 0.15, right), up(0.12), v(half - 0.2, on), WHITE)
-  m.box(at(0, 5.05, mid), v(w, right), up(0.33), v(half, on), GLASS)
-  m.box(at(0, 5.95, mid), v(w + 0.06, right), up(0.6), v(half + 0.06, on), skin, 0.86)
-  m.box(at(0, 6.68, mid), v(w * 0.84, right), up(0.14), v(half * 0.86, on), SNOW, 0.9)
-  if (s.sign)
-    m.words(
-      s.sign,
-      at(0, 5.85, to + 0.14),
-      [-right[0], 0, -right[1]],
-      [0, 1, 0],
-      Math.min(0.62, (w * 2.6) / s.sign.length),
-      WHITE,
-    )
-}
-
 /** Machinery on a platform of steel that stands out over the slope, with a red-brown hut on it. */
 function deck(
   m: Shape,
@@ -309,33 +315,6 @@ function deck(
   }
   m.box(at(5.7, 1.35, end + 3), v(1.3, right), up(1.35), v(1.9, on), RUST)
   m.box(at(5.7, 2.8, end + 3), v(1.6, right), up(0.14), v(2.2, on), SNOW)
-}
-
-/** A hut of logs beside the place where people wait. */
-function hut(m: Shape, { x, z, floor }: Shed, on: number[], right: number[], centre: number, b: number) {
-  const at = (a: number, y: number, c: number): Triple => [
-    x + right[0] * a + on[0] * c,
-    floor + y,
-    z + right[1] * a + on[1] * c,
-  ]
-  m.box(at(centre, 1.3, b), v(1.7, right), up(1.4), v(2.2, on), BROWN)
-  m.box(at(centre, 1.75, b), v(1.74, right), up(0.45), v(1.3, on), GLASS)
-  // A steep roof with snow on both sides.
-  for (const side of [-1, 1])
-    m.face(
-      [
-        at(centre + side * 2.3, 2.5, b - 2.7),
-        at(centre + side * 2.3, 2.5, b + 2.7),
-        at(centre, 4.1, b + 2.7),
-        at(centre, 4.1, b - 2.7),
-      ],
-      SNOW,
-    )
-  for (const c of [-2.2, 2.2])
-    m.face(
-      [at(centre - 1.7, 2.6, b + c), at(centre + 1.7, 2.6, b + c), at(centre, 4, b + c), at(centre, 4, b + c)],
-      BROWN,
-    )
 }
 
 /** The round station of the No.4 Quad: a brown ring on square legs with a dome of dark glass, and an arm along the lift. */

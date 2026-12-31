@@ -36,6 +36,16 @@ const SKY_FS = S.skyFs(true)
 interface Part {
   vao: WebGLVertexArrayObject
   count: number
+  first: number
+  copies: number
+}
+
+// Each batch has its own part. Both passes can read its position
+// in the instance buffer without making a new list of tuples.
+function copies(part: Part, first: number, n: number) {
+  part.first = first
+  part.copies = n
+  return part
 }
 
 export class Hill {
@@ -53,7 +63,9 @@ export class Hill {
   private readonly houses: Part[]
   private readonly buffer: WebGLBuffer
   private readonly lifts: { seat: number; stands: Part; entry: Part; exit: Part }[]
-  private readonly panes: [Part, number, number][] = []
+  private readonly opaque: Part[] = []
+  private readonly moving: Part[] = []
+  private readonly panes: Part[] = []
   private readonly rotor: Part
   private readonly seats: { near: Part; far: Part; panes?: Part }[]
   private readonly hooks: WebGLBuffer
@@ -76,6 +88,7 @@ export class Hill {
     const gl = (this.gl = r.gl)
     r.add({
       carrier: [S.HEAD + carrierVert, S.HEAD + S.LIGHT + carrierFrag],
+      carrierD: [S.HEAD + '#define SHADOW_PASS\n' + carrierVert, S.DEPTH_FS],
       ground: [GROUND_VS, GROUND_FS],
       far: [FAR_VS, FAR_FS],
       hillPatch: [PATCH_VS, PATCH_FS],
@@ -111,8 +124,9 @@ export class Hill {
     gl.bindVertexArray(null)
     this.buffer = gl.createBuffer()
     this.hooks = gl.createBuffer()
-    const part = (shape: Shape) => {
+    const part = (shape: Shape, id = 0, cuts?: number[]) => {
       const { v, ix } = shape.build(workshop)
+      if (cuts) this.scenery.addLift(id, v, ix, cuts)
       const vao = this.object(v, ix, [
         [0, 3, 10, 0],
         [1, 3, 10, 3],
@@ -122,7 +136,7 @@ export class Hill {
         gl.enableVertexAttribArray(at)
         gl.vertexAttribDivisor(at, 1)
       }
-      return { vao, count: ix.length }
+      return { vao, count: ix.length, first: 0, copies: 1 }
     }
     this.rotor = part(bullwheel())
     this.seats = kinds.map((model) => ({
@@ -131,6 +145,7 @@ export class Hill {
       panes: model.panes && part(model.panes),
     }))
     this.lifts = map.lifts.map((l, i) => {
+      const cuts: number[] = []
       const n = l.line.length,
         middle = [0, 1, 2].map((a) => (l.line[a] + l.line[n - 3 + a]) / 2),
         far = Math.hypot(l.line[0] - middle[0], l.line[1] - middle[1], l.line[2] - middle[2]) + 40
@@ -139,12 +154,12 @@ export class Hill {
       this.scenery.lifts.set([...middle, far, ...ends], 12 * i)
       return {
         seat: of[i],
-        stands: part(still(l, map.lifts[i + 1], map.lifts)),
+        stands: part(still(l, map.lifts[i + 1], map.lifts, cuts), i, cuts),
         entry: part(lane(map, l, 0)),
         exit: part(lane(map, l, 1)),
       }
     })
-    this.houses = town(map.houses).map(part)
+    this.houses = town(map.houses).map((shape) => part(shape))
     gl.bindVertexArray(null)
   }
 
@@ -286,21 +301,22 @@ export class Hill {
     const gl = this.gl
     use('carrier')
     gl.bindBuffer(gl.ARRAY_BUFFER, this.hooks)
-    for (const [part, first, n] of this.panes) this.group(part, first, n)
+    for (const part of this.panes) this.group(part)
   }
 
-  private group({ vao, count }: Part, first: number, n: number) {
-    const gl = this.gl
-    gl.bindVertexArray(vao)
+  private group(part: Part, offset = 0, count = part.count) {
+    const gl = this.gl,
+      { first, copies: n } = part
+    gl.bindVertexArray(part.vao)
     gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 32, first * 32)
     gl.vertexAttribPointer(4, 4, gl.FLOAT, false, 32, first * 32 + 16)
-    gl.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0, n)
+    gl.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, offset * 2, n)
     this.r.calls++
     this.r.tris += (count / 3) * n
   }
 
-  /** The lifts, and their chairs where the module has them. */
-  lift(use: Renderer['use']) {
+  /** One list and one upload for both the sun and the camera. */
+  gather() {
     const gl = this.gl,
       f = this.game.uni,
       position = this.game.liftPosition,
@@ -308,50 +324,63 @@ export class Hill {
       chair = position < 0 ? -1 : position % 1,
       scene = this.scenery
     scene.buildings(f)
-    const draws: [Part, number, number][] = this.houses.map((h) => [h, 0, 1])
+    const draws = this.opaque
+    draws.length = 0
+    this.moving.length = 0
+    for (const h of this.houses) draws.push(h)
     this.lifts.forEach(({ seat, stands, entry, exit }, i) => {
       const visible = scene.visible[i]
       if (!visible) return
-      if (visible & 2 && entry.count) draws.push([entry, 0, 1])
-      if (visible & 4 && exit.count) draws.push([exit, 0, 1])
-      if (stands.count) draws.push([stands, 0, 1])
+      if (visible & 2 && entry.count) draws.push(entry)
+      if (visible & 4 && exit.count) draws.push(exit)
+      if (stands.count) draws.push(stands)
       scene.hang(seat, this.game.chairs(i, f[U.misc + 3], i === lift ? chair : -1))
     })
     // Close and distant models share one upload. Both ranges
     // are in ascending order, so we can close each gap in place.
     this.panes.length = 0
-    if (scene.wheelCount) draws.push([this.rotor, 1, scene.wheelCount])
+    if (scene.wheelCount) this.moving.push(copies(this.rotor, 1, scene.wheelCount))
     let used = 1 + scene.wheelCount
     this.seats.forEach((shape, i) => {
       const n = scene.hanging[2 * i],
         far = scene.hanging[2 * i + 1]
       if (n) {
         scene.hooks.copyWithin(used * INST, scene.starts[i] * INST, (scene.starts[i] + n) * INST)
-        if (shape.panes) this.panes.push([shape.panes, used, n])
-        draws.push([shape.near, used, n])
+        if (shape.panes) this.panes.push(copies(shape.panes, used, n))
+        this.moving.push(copies(shape.near, used, n))
         used += n
       }
       if (far) {
         const end = scene.starts[i + 1]
         scene.hooks.copyWithin(used * INST, (end - far) * INST, end * INST)
-        draws.push([shape.far, used, far])
+        draws.push(copies(shape.far, used, far))
         used += far
       }
     })
     gl.bindBuffer(gl.ARRAY_BUFFER, this.hooks)
     gl.bufferData(gl.ARRAY_BUFFER, scene.hooks, gl.DYNAMIC_DRAW, 0, used * INST)
-    const u = use(this.kit === 2 ? 'close' : 'prop')
-    gl.uniform1f(u.uFar, 1e6)
-    gl.uniform1f(u.uFlap, 0)
-    gl.uniform1f(u.uTilt, 1)
-    let hanging = false
-    for (const [part, first, n] of draws) {
-      // The first instance is for the valley, towers and stations.
-      if (first && !hanging) {
-        use('carrier')
-        hanging = true
-      }
-      this.group(part, first, n)
+  }
+
+  /** The roofs and towers in the light's box can be behind us. */
+  shadow(use: Renderer['use']) {
+    const scene = this.scenery
+    const n = scene.cast(this.game.uni)
+    if (!n && !this.moving.length) return
+    const gl = this.gl
+    use('carrierD')
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.hooks)
+    for (let i = 0; i < n * 3; i += 3) {
+      const index = scene.shadows[i]
+      this.group(this.lifts[index].stands, scene.shadows[i + 1], scene.shadows[i + 2])
     }
+    for (const part of this.moving) this.group(part)
+  }
+
+  lift(use: Renderer['use']) {
+    const gl = this.gl
+    use('carrier')
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.hooks)
+    for (const part of this.opaque) this.group(part)
+    for (const part of this.moving) this.group(part)
   }
 }

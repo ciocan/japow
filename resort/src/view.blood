@@ -61,6 +61,49 @@ pub fn view(mut s: Scene, m: [f32], ox: f64, oy: f64, oz: f64, ex: f64, ey: f64,
     }
 }
 
+// The sun can see a roof just behind the rider. Test the six
+// planes of the light's box independently of the camera. Each
+// row is a sphere followed by a lift, first index and count.
+@export("jp_cast")
+pub fn cast(s: Scene, m: [f32], parts: [f64], mut draws: [u32]) -> u32 {
+    if m.len() < 16 { return 0 }
+    let scale = [0.0f64; 3]
+    for i in 0..3u64 {
+        let v = m[i] * m[i] + m[i+4] * m[i+4] + m[i+8] * m[i+8]
+        scale[i] = std.f64.sqrt(v.to_f64())
+    }
+    let n: u64 = 0
+    for b in 0..parts.len() / 7 {
+        let j = b * 7
+        let x = parts[j] - s.ox
+        let y = parts[j+1] - s.oy
+        let z = parts[j+2] - s.oz
+        let r = parts[j+3]
+        let hidden = false
+        for i in 0..3u64 {
+            let at = x*m[i].to_f64() + y*m[i+4].to_f64() + z*m[i+8].to_f64() + m[i+12].to_f64()
+            if std.f64.abs(at) > 1.0 + r*scale[i] {
+                hidden = true
+                break
+            }
+        }
+        if hidden { continue }
+        let line = parts[j+4].to_u32()
+        let first = parts[j+5].to_u32()
+        let count = parts[j+6].to_u32()
+        if n > 0 && draws[n-3] == line && draws[n-2] + draws[n-1] == first {
+            draws[n-1] += count
+        } else {
+            if n+3 > draws.len() { break }
+            draws[n] = line
+            draws[n+1] = first
+            draws[n+2] = count
+            n += 3
+        }
+    }
+    (n/3).to_u32()
+}
+
 /// A ball in the same coordinates as the matrix.
 pub fn seen(s: Scene, x: f64, y: f64, z: f64, radius: f64) -> u32 {
     for p in s.planes {

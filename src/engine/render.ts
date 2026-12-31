@@ -502,6 +502,7 @@ export class Renderer {
     this.freshEye = false
     this.hill?.seat()
     this.hill?.scenery.look(f)
+    this.hill?.gather()
     this.crowd?.gather(game)
 
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.frameBuffer)
@@ -538,6 +539,7 @@ export class Renderer {
     this.batches('propD', PIC.batches, p[PIC.shadow])
     this.drawFox('skinD', game)
     this.crowd?.shadow(this.use)
+    this.hill?.shadow(this.use)
     gl.activeTexture(gl.TEXTURE5)
     gl.bindTexture(gl.TEXTURE_2D, null)
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.bodyShadow)
@@ -646,6 +648,7 @@ export class Renderer {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     hill.seat()
     hill.scenery.look(game.uni)
+    hill.gather()
     hill.behind(this.use)
     this.drawRider('rider', game)
     this.crowd?.gather(game)

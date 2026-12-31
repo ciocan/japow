@@ -41,7 +41,10 @@ void main() {
     }
     float cover = vOccupied > 0.5 ? (1.0-smoothstep(0.17,0.42,d)) * (1.0-smoothstep(0.91,0.99,t))
                                  : (1.0-smoothstep(0.46,0.67,d)) * (1.0-smoothstep(0.85,0.98,t));
-    if (max(vNear,0.86*cover) > fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(0.06711056,0.00583715))))) discard;
+    // A passing chair should leave a trace. A stationary post
+    // must clear the view all the way to the helmet.
+    if (vOccupied >= 0.0) cover *= 0.86;
+    if (max(vNear,cover) > fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(0.06711056,0.00583715))))) discard;
   }
   // Keep the frame of the car against the snow and see through
   // just the wall facing us while inside or about to board.
@@ -56,7 +59,44 @@ void main() {
   float shine = mat == 5.0 ? 0.45 : 0.035;
   float power = 35.0;
   vec3 spec = vec3(0.0);
-  if (mat == 40.0 || mat == 46.0 || mat == 51.0) {
+  if (mat == 1.0) {
+    // A soft broken lip on the windward edge of the roof.
+    if (dot(ap,ap)<1764.0) {
+      vec2 grain = texture(uSnow, vQ.xz*0.91).rg-0.5;
+      float near=1.0-smoothstep(18.0,42.0,length(ap));
+      n=normalize(n+vec3(grain.x,0.0,grain.y)*0.45*near);
+    }
+    shine = 0.06;
+  } else if (mat == 29.0 || mat == 34.0) {
+    bool steel = mat == 29.0;
+    spec=outside(ray,steel?0.21:0.14)*(steel?0.076:0.031)*(1.0+1.94*rim);
+    shine=steel?0.23:0.27;
+    power=steel?44.0:82.0;
+  } else if (mat == 30.0) {
+    // Dark glass. A cold reflection of the opposite ridge with
+    // a line of trees. Fine streaks show where the snow melted.
+    vec3 env=outside(ray,0.049);
+    float drip=texture(uVapour,vec2(dot(vQ.xz,n.zx*vec2(-1,1))*1.6,vQ.y*0.45)).b;
+    spec=env*(0.133+0.52*rim)*(0.94+0.14*drip);
+    shine=0.52;
+    power=156.0;
+  } else if (mat == 31.0 || mat == 33.0) {
+    // The seams follow a sheet of folded steel or a board on the hut.
+    bool wood=mat==33.0;
+    float along=dot(vQ.xz,n.zx*vec2(-1,1));
+    float t=wood?vQ.y*5.2:along*3.86;
+    float w=max(0.001,fwidth(t));
+    float ridge=1.0-smoothstep(0.006,0.079+w,abs(fract(t)-0.5));
+    float face=1.0-smoothstep(0.64,0.94,abs(n.y));
+    float fade=face*(1.0-smoothstep(0.14,0.78,w));
+    float grit=texture(uVapour,vec2(along,vQ.y)*(wood?vec2(0.24,2.1):vec2(0.66,0.16))).b;
+    col *= (1.0-0.46*fade*ridge)*(0.91+0.18*grit);
+    if(!wood)n=normalize(n+vec3(-n.z,0,n.x)*(0.106*sin(6.283185*t))*fade);
+    shine=wood?0.034:0.138;
+  } else if (mat == 32.0) {
+    spec=col*0.80;
+    shine=0.03;
+  } else if (mat == 40.0 || mat == 46.0 || mat == 51.0) {
     vec3 sky = outside(ray,0.135);
     spec = sky * (0.33 + 0.43 * rim) * col;
     col *= 0.53;
@@ -113,8 +153,14 @@ void main() {
     power = 81.0;
   }
   vec3 q = toShadow(vP + n*0.058);
-  float s = shadowEdge(q) < 0.98 ? shadow1(q) : 1.0;
+  float bound = shadowEdge(q);
+  float s = 1.0;
+  if(bound<0.98) {
+    float shade = dot(ap,ap)<1024.0 ? shadow4(q) : shadow1(q);
+    s = mix(shade,1.0,smoothstep(0.76,0.98,bound));
+  }
   float light = max(0.0,dot(n,sunDir.xyz));
+  if(mat==1.0)light=clamp((dot(n,sunDir.xyz)+0.32)/1.32,0.0,1.0);
   vec3 fill = fillLight(n);
   vec3 h = normalize(v+sunDir.xyz);
   float glint = pow(max(0.0,dot(n,h)),power);

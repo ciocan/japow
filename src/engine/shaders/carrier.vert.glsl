@@ -69,5 +69,9 @@ void main() {
   vQ = aPos;
   vOccupied = iHow.y;
   vNear = smoothstep(0.0,1.0,iHow.z);
+#ifdef SHADOW_PASS
+  gl_Position = light * vec4(vP, 1.0);
+#else
   gl_Position = view * vec4(vP, 1.0);
+#endif
 }
