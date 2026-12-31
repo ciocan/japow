@@ -6,6 +6,34 @@ uniform vec4 uRider;     // xyz, height above the snow
 
 uniform vec4 uShade[6];  // balls standing in for the rider: xyz, radius
 
+// The same trail crosses the edge of the fine mesh in front of the
+// rider. Sample the slope on both sides of one point all the way out.
+vec3 cutNormal(vec3 n, vec2 uv, float height, float weight) {
+  // Most of the snow has never seen an edge. On clean snow
+  // keep the normal of the terrain without four more reads.
+  if (height == 0.0) return n;
+  // A powder bank spans several texels. Keep the thin cut of a steel edge.
+  float bank = smoothstep(0.018, 0.064, height);
+  float e = mix(0.03125, 0.075, bank);
+  vec2 stepX = vec2(e/32.0, 0.0), stepZ = stepX.yx;
+  float x = textureLod(uTrail, uv-stepX, 0.0).r - textureLod(uTrail, uv+stepX, 0.0).r;
+  float z = textureLod(uTrail, uv-stepZ, 0.0).r - textureLod(uTrail, uv+stepZ, 0.0).r;
+  return normalize(n + vec3(x, 0.0, z) * (weight * mix(0.85, n.y, bank) / (2.0 * e)));
+}
+
+#ifdef NEAR
+float outerTrack(vec3 p, inout vec3 n, inout float ao) {
+  vec2 off = abs(p.xz - uRider.xz);
+  float near = 1.0 - smoothstep(13.0, 15.5, max(off.x, off.y));
+  if (near <= 0.0) return 0.0;
+  vec2 uv = p.xz / 32.0;
+  vec2 t = textureLod(uTrail, uv, 0.0).rg;
+  n = cutNormal(n, uv, t.r, near);
+  ao *= 1.0 - clamp(-t.r * 1.5, 0.0, 0.55) * near;
+  return t.g * near;
+}
+#endif
+
 // The steel edge sits against the snow and the tips curve up.
 // Use the same three planes as the imprint. Leave a thin penumbra
 // outside the steel and let the sky back in under the tips.

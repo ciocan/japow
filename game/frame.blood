@@ -542,7 +542,9 @@ priv fn Game.show(
     // Strips of mountain in front of the camera.
     let here = floor(s / STRIP_M).to_i32()
     let strips: u64 = 0
-    let first = max(floor((s - 8.0) * 10.0) * 0.1, 1.0)     // where the fine patch begins
+    // The trail fades outside the fine mesh. Keep its shader on
+    // both sides of a join until the last mark is gone in snow.glsl.
+    let trail = 15.5f32
     for k in max_i32(here - 1, 0)..here + AHEAD + 1 {
         if g.hill() || g.ground.next <= (k + 1) * CELLS { continue }
         let zs = k.to_f32() * STRIP_M
@@ -557,7 +559,7 @@ priv fn Game.show(
         let o = D_STRIPS + strips * 4
         draws[o] = ring(k).to_i32()
         draws[o + 1] = if abs(away) < 2.5 { 0 } else if away < 7.0 { 1 } else { 2 }
-        draws[o + 2] = if zs < first + PATCH_S && zs + STRIP_M > first { 1 } else { 0 }
+        draws[o + 2] = if zs < s + trail && zs + STRIP_M > s - trail { 1 } else { 0 }
         draws[o + 3] = k
         uni[U_STRIPS + strips * 2] = ys - org.y
         uni[U_STRIPS + strips * 2 + 1] = -zs - org.z

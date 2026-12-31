@@ -13,18 +13,8 @@ void main() {
   float u = mix(mix(a, right, t.x), mix(below, last, t.x), t.y);
   // Where two pistes meet they count from different sides. The machines leave plain pressed snow there.
   if (max(max(a, right), max(below, last)) - min(min(a, right), min(below, last)) > 6.0) u = 0.0;
-  float ao = cover.b * besideWall(vP), churn = 0.0;
-  vec2 off = abs(vP.xz - uRider.xz);
-  float near = 1.0 - smoothstep(13.0, 15.5, max(off.x, off.y));
-  if (near > 0.0) {
-    const float e = 0.125;
-    vec2 k = texture(uTrail, vP.xz / 32.0).rg;
-    float tx = texture(uTrail, (vP.xz + vec2(e, 0.0)) / 32.0).r;
-    float tz = texture(uTrail, (vP.xz + vec2(0.0, e)) / 32.0).r;
-    n = normalize(n + vec3(k.r - tx, 0.0, k.r - tz) / e * near);
-    ao *= 1.0 - clamp(-k.r * 1.3, 0.0, 0.5) * near;
-    churn = k.g * near;
-  }
+  float ao = cover.b * besideWall(vP);
+  float churn = outerTrack(vP,n,ao);
   vec3 col = paved(shadeSnow(vP, n, cover.g, ao, 0.0, churn, cover.r, u), vP, n, cover.g, cover.a);
   // Past the last tree the forest is a brown haze of twigs over the snow.
   float dist = length(vP - eye.xyz);

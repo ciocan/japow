@@ -116,3 +116,35 @@ test('falling snow holds still on pause and follows elapsed time across displays
   expect(c.slice(3)).toEqual([0, 0, 0])
   expect(pictureAt(0, 500)).toEqual(c)
 })
+
+// The fine mesh ends 8 m behind the board. The trail is still
+// visible at 13 m and fades out by 15.5 m, even across a join.
+test('the last part of the track crosses between strips of mountain', async () => {
+  const g = await loadGame()
+  start(g, 4242, PRACTICE + RUN)
+  let short = 0,
+    far = 0,
+    checked = 0
+  const joins = new Set<number>()
+  for (let i = 0; i < 720; i++) {
+    g.prepare()
+    g.frame(1 / 60, Math.min(0.6, Math.max(-0.6, g.aim(g.hud.speed * 0.75, false) * 2.6)), 0, 0, 0.46, 300, 1)
+    const { draws, uni } = g
+    const z = g.boardZ
+    for (let j = 0; j < draws[0]; j++) {
+      const high = uni[U.org + 2] + uni[U.strips + j * 2 + 1]
+      const gap = Math.max(z - high, high - 16 - z, 0)
+      const near = draws[D.strips + j * 4 + 2] === 1
+      if (gap > 8 && gap < 15.4) {
+        joins.add(high)
+        checked++
+        if (!near) short++
+      }
+      if (gap > 15.6 && near) far++
+    }
+  }
+  expect(joins.size).toBeGreaterThan(6)
+  expect(checked).toBeGreaterThan(300)
+  expect(short).toBe(0)
+  expect(far).toBe(0)
+})
