@@ -3,7 +3,7 @@ import { shortcut } from '../engine/menu'
 import { SMALL } from './small-button'
 
 interface Props {
-  id: 'board' | 'from-icon'
+  id: 'board' | 'from-icon' | 'dev'
   title: string
   onClose: () => void
   children: ReactNode
@@ -30,7 +30,7 @@ export function Modal({ id, title, onClose, children }: Props) {
         if (document.activeElement === document.body && id === 'board') document.getElementById('top')?.focus()
         onClose()
       }}
-      className={`panel pointer-events-auto! size-full max-h-none max-w-none animate-rise justify-center bg-ai-deep/95 text-white not-open:hidden ${id === 'board' ? 'gap-3 short:gap-2' : 'gap-5 short:gap-3'}`}
+      className={`panel pointer-events-auto! size-full max-h-none max-w-none animate-rise justify-center bg-ai-deep/95 text-white not-open:hidden ${id !== 'from-icon' ? 'gap-3 short:gap-2' : 'gap-5 short:gap-3'}`}
     >
       {children}
       <button

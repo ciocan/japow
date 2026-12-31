@@ -12,6 +12,9 @@ _Avoid_: Game, round, level
 An unranked run on the same mountain each time. Real falls end the run. The score stays on the screen and leaves no record.
 _Avoid_: Tutorial, sandbox
 
+**Dev mode**:
+A counter for Practice. FPS is how often the browser calls the game to draw a frame. The report measures one attempt. Only the player can copy it.
+
 **Board setup**:
 The board, lead foot and stance for practice. A twin rides either end first. A powder board has a wide nose and the bindings further back. A duck stance points both feet out. A forward stance points both toward the nose.
 

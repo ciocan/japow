@@ -5,6 +5,7 @@ import { Sound } from './audio'
 import { Vibration } from './vibration'
 import { NOWHERE, placed, type Boards, type Place } from './board'
 import { EdgeLog, type Fall } from './edge'
+import { FrameMeter, type FrameReport } from './frame-meter'
 import { find, Hud, type Result } from './hud'
 import { Input } from './input'
 import wasmUrl from './japow.wasm?url'
@@ -60,6 +61,7 @@ export interface Host {
   onBoards: (boards: Boards) => void
   onSound: (on: boolean) => void
   onVibration: (on: boolean | null) => void
+  onFps: (on: boolean) => void
   onMinimap: (size: Size) => void
   /** How much of a real mountain has arrived, from 0 to 1. */
   onPart: (share: number) => void
@@ -80,6 +82,8 @@ export interface Controls {
   /** Leave the run and go back to the title. */
   home: () => void
   pause: (on: boolean) => void
+  toggleFps: () => void
+  report: () => FrameReport | null
   toggleSound: () => void
   toggleVibration: () => void
   /** Leave out the rest of a ride on a chairlift. */
@@ -205,6 +209,15 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   host.onRecords(records)
   host.onMinimap(minimap?.size ?? null)
 
+  let meter: FrameMeter | undefined
+
+  function toggleFps() {
+    if (!practice) return
+    meter = meter ? undefined : new FrameMeter()
+    host.onFps(!!meter)
+  }
+  if (practice && new URLSearchParams(location.search).has('dev')) toggleFps()
+
   const onChair = () => !!hill && game.canSkip()
 
   function show(next: Screen) {
@@ -220,6 +233,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
 
   /** Start a fresh mountain. */
   function begin(how: number, seed = Math.floor(Math.random() * 1e9)) {
+    if (meter) meter = new FrameMeter()
     recorder.reset()
     // A retry can leave the old airborne picture on screen for a frame.
     input.air = false
@@ -383,6 +397,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     show(on ? 'paused' : 'riding')
     together?.rest(on)
     if (on) {
+      meter?.pause()
       motor.stop()
       sound.pause()
     } else {
@@ -526,8 +541,18 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     last = now
     if (ms <= 0) return
     const dt = game.e.jp_elapsed(timing, ms)
+    const counter = screen === 'riding' && !wiping ? meter : undefined
+    const start = counter ? performance.now() : 0
     step(dt, game.e.jp_real_time(timing))
+    const drawn = counter ? performance.now() : 0
     renderer.draw(game, dt)
+    if (counter) {
+      const reading = counter.frame(now, drawn - start, performance.now() - drawn, renderer)
+      if (reading) {
+        const label = document.getElementById('fps')
+        if (label && label.textContent !== reading) label.textContent = reading
+      }
+    }
     governor.frame(ms)
   }
 
@@ -577,6 +602,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
       if (control && (e.key === ' ' || e.key === 'Enter')) return
       const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
       if (key === 'm') toggleSound()
+      else if (practice && key === 'g' && !e.shiftKey && screen !== 'title') toggleFps()
       // The way out is a button in the game, and a link on a real mountain.
       else if (key === 'h' && (screen === 'paused' || screen === 'over'))
         document.querySelector<HTMLElement>('#leave')?.click()
@@ -684,6 +710,8 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     home,
     pause,
     toggleSound,
+    toggleFps,
+    report: () => meter?.report() ?? null,
     toggleVibration: () => motor.toggle(),
     skipLift,
     above,

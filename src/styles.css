@@ -506,3 +506,41 @@ label:has(> #opening)::after {
     display: none;
   }
 }
+
+/* The readout stays in the space under the left thumb. */
+#fps {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 8px;
+  color: var(--color-yuzu);
+  background: rgb(15 34 80 / 90%);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+  text-shadow: none;
+  -webkit-text-stroke: 0;
+}
+#dev-open::after {
+  top: 2px;
+  right: -9px;
+}
+#dev {
+  padding-bottom: var(--bottom);
+  overflow: auto;
+  touch-action: pan-y;
+  justify-content: safe center;
+}
+#dev > button {
+  min-height: 44px;
+}
+@media (max-width: 370px) {
+  #fps {
+    font-size: 11px;
+  }
+}
+@media (max-height: 340px) and (orientation: landscape) {
+  #dev {
+    padding-block: 8px;
+  }
+}

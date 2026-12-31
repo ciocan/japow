@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { NOWHERE, placed, type Boards } from '../engine/board'
 import { play, type Controls, type Outcome, type Rank, type Screen } from '../engine/game'
+import type { FrameReport } from '../engine/frame-meter'
+import { DevMode, DevButton } from './dev-mode'
 import type { Note } from '../engine/live'
 import type { Size } from '../engine/minimap'
 import { readMode, RULES, type Mode } from '../engine/mode'
@@ -64,6 +66,8 @@ export function Japow({ real }: { real?: Place }) {
   const place = real ?? RUSUTSU // ?resort has no page of its own
   const [mode, setMode] = useState<Mode>(real ? 'resort' : 'play')
   const [sound, setSound] = useState(true)
+  const [fps, setFps] = useState(false)
+  const [report, setReport] = useState<FrameReport | null | undefined>(undefined)
   const [vibration, setVibration] = useState<boolean | null>(null)
   const [minimap, setMinimap] = useState<Size>(null)
   const [note, setNote] = useState<Note>(null) // about the others on a real mountain
@@ -96,6 +100,7 @@ export function Japow({ real }: { real?: Place }) {
         onBoards: setBoards,
         onSound: setSound,
         onVibration: setVibration,
+        onFps: setFps,
         onMinimap: setMinimap,
         onPart: setShare,
         onNote: setNote,
@@ -146,7 +151,7 @@ export function Japow({ real }: { real?: Place }) {
       ref={app}
       id="app"
       data-screen={screen}
-      data-held={asking || reading || telling ? '' : undefined}
+      data-held={asking || reading || telling || report !== undefined ? '' : undefined}
       data-fills={fills ? '' : undefined}
       data-lab={mode === 'old' ? undefined : ''}
       data-bare={rules.score ? undefined : ''}
@@ -170,7 +175,13 @@ export function Japow({ real }: { real?: Place }) {
           id="practice"
           className="pointer-events-none absolute bottom-(--bottom) left-(--side) text-[16px] font-black text-white ink-[4px]"
         >
-          Practice
+          {fps ? (
+            <span id="fps" className="font-mono">
+              FPS
+            </span>
+          ) : (
+            'Practice'
+          )}
         </span>
       )}
       <PadsView />
@@ -236,6 +247,17 @@ export function Japow({ real }: { real?: Place }) {
           onRetry={mode === 'practice' ? ride : undefined}
           onResume={() => controls.current?.pause(false)}
           onHome={home}
+        />
+      )}
+      {mode === 'practice' && (screen === 'paused' || screen === 'over') && (
+        <DevButton enabled={fps} onOpen={() => setReport(controls.current?.report() ?? null)} />
+      )}
+      {report !== undefined && (
+        <DevMode
+          enabled={fps}
+          report={report}
+          onToggle={() => controls.current?.toggleFps()}
+          onClose={() => setReport(undefined)}
         />
       )}
       {mode === 'resort' && trouble && <Leave />}

@@ -10,6 +10,16 @@ The page sends the same keys and gestures on every mountain. The left thumb stee
 
 The fourth byte of a recording still has two bits for the hold and six for the buttons. Hold 2 alone is a tail press. With the grab bit it is a brake. Grabs always use hold 1. B has its own bit while the key is held. Only the combined brake goes into the recording. The same bytes must give the same board load and the same result in the judge.
 
+## Dev mode
+
+Pause Practice, open Dev mode, turn on Show FPS and go back. Or open `/?practice&dev` to start with it on. Press G to switch it on or off while riding. T opens the report on pause or after a fall. C copies it. The game sends nothing from this counter. The report starts over with the next attempt or when you turn the counter back on.
+
+The corner shows the last second, four times a second. FPS is the number of animation intervals divided by their total duration in seconds. Use the actual clock between browser callbacks. A pause and a return from another app start a fresh interval. A slow draw during the run counts in full, even if Blood shortened the step for the ride.
+
+The report averages the whole attempt. For a target of 60 frames a second a frame takes 16.67 ms. Count intervals longer than 25 ms separately. That catches a jump to 33 ms and leaves room for small variations in the clock. It does not tell how often the screen presented a picture.
+
+Draws, triangles, resolution and detail describe the last picture. The copy groups frame rates by detail setting, starting with 0 for the most detail. It includes average CPU times for the update and for sending the drawing commands. Neither measures how long the GPU took. Run `bun test tests/frame-meter.test.ts` for known clocks and `node tools/browser/smoke.mjs frames` to exercise the counter, keys, touch and copying.
+
 ## Read the trace
 
 Run `bun tools/browser/lines.ts /tmp/original.wasm` with the original build, then `bun tools/browser/forces.ts`. Each CSV in `tools/shots/lines/standard/` has a companion under `practice/` with the same controls. `forces.json` identifies both builds and the frames to inspect. Use the same input time for a replay and the same feature and entry speed to compare a changed line. After the paths diverge, a frame number alone does not match the terrain.
