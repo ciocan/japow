@@ -81,22 +81,35 @@ function known(sent: unknown): Event[] {
 
 /** What a page sent. An event that this version does not know is left out, since a page can be older than the server. */
 export function check(sent: unknown): Batch {
-  const { id, device, events } = (sent ?? {}) as Record<string, unknown>
+  const { id, device, pass, events } = (sent ?? {}) as Record<string, unknown>
   if (typeof id !== 'string' || !/^[0-9a-f]{32}$/.test(id)) throw new Error('bad request')
   if (device !== 'mobile' && device !== 'desktop') throw new Error('bad request')
+  if (pass != null && (typeof pass !== 'string' || pass.length > 200)) throw new Error('bad request')
   if (!Array.isArray(events) || !events.length || events.length > MOST) throw new Error('bad request')
-  return { id, device, events: events.flatMap(known) }
+  return { id, device, pass: pass ?? null, events: events.flatMap(known) }
 }
 
 /** tools/stats.ts reads these columns by number.
  *
  *  Cloudflare thins out the rows of an index that fills quickly, and a page sends the whole of a run at once. With the
- *  player's ID as the index, 7 events came out as 4 rows. So every row has an index of its own. */
-export function write(points: Points, { id, device, events }: Batch) {
+ *  player's ID as the index, 7 events came out as 4 rows. So every row has an index of its own.
+ *
+ *  `checked` is whether the page had a pass. A page that was closed too soon has none, and neither has a script. */
+export function write(points: Points, { id, device, events }: Batch, checked: boolean) {
   for (const e of events)
     points.writeDataPoint({
       indexes: [`${id}:${crypto.randomUUID()}`],
-      blobs: [e.event, e.where, e.what, device, e.browser ?? '', e.version ?? '', e.machine ?? '', id],
+      blobs: [
+        e.event,
+        e.where,
+        e.what,
+        device,
+        e.browser ?? '',
+        e.version ?? '',
+        e.machine ?? '',
+        id,
+        checked ? 'yes' : 'no',
+      ],
       doubles: NUMBERS.map((name) => e[name] ?? 0),
     })
 }

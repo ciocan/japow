@@ -49,7 +49,8 @@ The rides use every core for up to a minute, and on a busy machine for longer. R
   - the rules for names, in `src/engine/nickname.ts` and `live/src/nickname.rs`
 - **Phones come first.** The game has to hold 60 frames a second on one. Numbers that change in every frame go straight to the page from `src/engine/`, and React only draws screens. What only a resort needs is loaded there, with `import()`, so that the main game does not download it.
 - **A frame time from a machine without a graphics card means nothing.** Say so instead of reporting it.
-- **Other websites are kept out by a default.** TanStack Start checks where a request comes from only while there is no `src/start.ts`. If you add one, put `createCsrfMiddleware` in it. A new server function needs a limit from `src/server/cloudflare.server.ts`.
+- **Other websites are kept out by a default.** TanStack Start checks where a request comes from only while there is no `src/start.ts`. If you add one, put `createCsrfMiddleware` in it. A new server function needs a limit from `src/server/cloudflare.server.ts`, and one that keeps anything also needs a pass, which `holder` reads.
+- **Turnstile takes Playwright for a script, which it is.** On your own machine the page uses Turnstile's key for tests and gets a pass. On japow.run an automated browser may get none, and its runs are then not ranked.
 - **Players are promised that no IP address is kept.** Names, addresses and places on the mountain stay out of logs, analytics and error messages. The About page says what is kept, so it changes when that does.
 - **Generated files** are `src/routeTree.gen.ts`, `src/server/judge.wasm`, `src/engine/japow.wasm`, `public/resorts/*.bin`, `CHANGELOG.md` and `.release-please-manifest.json`. Change what makes them. release-please writes the last two, and the version in `package.json`. The maps come from `tools/resort/bake.ts`, and `docs/resorts/` says what we may do with each source.
 

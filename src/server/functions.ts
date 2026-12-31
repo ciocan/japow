@@ -4,7 +4,7 @@ import { createServerFn } from '@tanstack/react-start'
 import type { Finished, Signed } from '../engine/board'
 import type { Batch } from '../engine/stats'
 import { begin, boards, finish, isDay, name } from './board'
-import { busy, hasty, points, server } from './cloudflare.server'
+import { admit, busy, hasty, holder, points, server } from './cloudflare.server'
 import { check, write } from './stats'
 
 const text = (value: unknown, most: number) => {
@@ -31,11 +31,17 @@ export const beginRun = createServerFn({ method: 'POST' })
     return { ...tickets, boards: lists }
   })
 
+/** Swap Turnstile's answer for a pass. Null for a browser that does not get one. */
+export const checkIn = createServerFn({ method: 'POST' })
+  .validator((data: { answer: string }) => ({ answer: text(field(data, 'answer'), 2048) }))
+  .handler(async ({ data }) => ((await hasty()) ? null : admit(data.answer)))
+
 export const finishRun = createServerFn({ method: 'POST' })
   .validator((data: FormData) => {
     const packed = data.get('packed'),
       day = text(data.get('day'), 10),
-      device = data.get('device')
+      device = data.get('device'),
+      pass = data.get('pass')
     if (!(packed instanceof Blob) || (device !== 'mobile' && device !== 'desktop')) throw new Error('bad request')
     const build = text(data.get('build'), 12)
     if (!/^[0-9a-f]{12}$/.test(build)) throw new Error('bad request')
@@ -46,11 +52,15 @@ export const finishRun = createServerFn({ method: 'POST' })
       build,
       shown: Number(data.get('shown')),
       packed,
+      pass: pass === null ? null : text(pass, 200),
     } as const
   })
-  .handler(async ({ data }): Promise<Finished> => {
-    if (await busy()) return { why: 'busy' }
-    return finish(await server(), { ...data, packed: new Uint8Array(await data.packed.arrayBuffer()) })
+  .handler(async ({ data: { pass, ...run } }): Promise<Finished> => {
+    const who = await holder(pass)
+    // Pages from before there were passes send none at all, and need the new version.
+    if (!who) return { why: pass === null ? 'old' : 'pass' }
+    if (await busy(who)) return { why: 'busy' }
+    return finish(await server(), { ...run, packed: new Uint8Array(await run.packed.arrayBuffer()) })
   })
 
 export const nameRun = createServerFn({ method: 'POST' })
@@ -71,6 +81,7 @@ export const readBoards = createServerFn({ method: 'GET' })
 export const countEvents = createServerFn({ method: 'POST' })
   .validator((data: Batch) => check(data))
   .handler(async ({ data }) => {
-    const to = await points()
-    if (to) write(to, data)
+    const who = await holder(data.pass),
+      to = await points(who)
+    if (to) write(to, data, who !== null)
   })

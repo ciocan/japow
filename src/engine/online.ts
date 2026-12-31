@@ -3,7 +3,9 @@
 
 import { beginRun, finishRun, nameRun, readBoards } from '../server/functions'
 import { NOWHERE, placeIn, type Boards, type Device, type Finished } from './board'
+import { inTime } from './in-time'
 import type { Game } from './module'
+import { pass } from './pass'
 import { pack } from './recording'
 import { today } from './records'
 
@@ -13,10 +15,6 @@ interface Current {
   form?: Promise<FormData | null>
   answer?: Promise<Finished | null>
 }
-
-/** Give up on a server that does not answer. */
-const inTime = <T>(work: Promise<T>, ms: number) =>
-  Promise.race([work, new Promise<never>((_, no) => setTimeout(() => no(new Error('no answer')), ms))])
 
 export class Online {
   private boards: Boards | null = null
@@ -76,10 +74,16 @@ export class Online {
     return { place: placeIn(this.boards, shown, run.day), answer: run.answer }
   }
 
-  private async send(run: Current) {
+  private async send(run: Current): Promise<Finished | null> {
     try {
       const form = await run.form
-      return form ? await inTime(finishRun({ data: form }), 40_000) : null
+      if (!form) return null
+      const shown = await pass.get()
+      if (shown === null) return { why: 'pass' }
+      form.set('pass', shown)
+      const said = await inTime(finishRun({ data: form }), 40_000)
+      if (said.why === 'pass') pass.drop()
+      return said
     } catch {
       return null
     }
@@ -91,7 +95,8 @@ export class Online {
       lost = { wrong: 'No connection. Try again' }
     if (!run) return lost
     // The run may not have got through the first time.
-    if ((await run.answer) === null) await (run.answer = this.send(run))
+    const said = await run.answer
+    if (!said || said.why === 'pass') await (run.answer = this.send(run))
     const ticket = await run.ticket
     if (ticket === null) return lost
     try {

@@ -265,3 +265,15 @@ Radu asked whether anyone can spam the server, and agreed to these.
 - **Count an IPv6 home network as one player.** Agreed. Its computers can pick a new address for every request.
 - **Refuse a request over 410 KB before reading it.** Agreed. The longest recording is 400 KB. Claude counts the bytes when a request does not say its length, because refusing those could lose a run from an unusual browser.
 - **Wrap TanStack's handler and keep its own check of where a request comes from.** Claude. A `src/start.ts` would switch that check off without an error, so a test looks for the file.
+
+### Turnstile, 31 December 2026
+
+Radu asked for an invisible check for scripts now, before anybody needs it.
+
+- **Ask for a pass where something is kept, and nowhere else.** Claude. That is a finished run and the stats. Tickets and lists stay free, because a player can press Go before the check is through, and would then ride a run that cannot be ranked.
+- **Swap Turnstile's answer for a pass that lasts a day.** Claude. An answer works once and for five minutes, so every run would need a check of its own. The limits count by pass too, so that one pass is no use to many addresses.
+- **Do not rank a run without a pass.** Claude, since Radu wanted as much protection as we can have. It also shuts out a player who blocks Turnstile, and the end screen says so. Turnstile's own page in the Cloudflare dashboard shows how many browsers fail.
+- **Mark stats without a pass and leave them out of the report.** Claude. Throwing them away would lose the pages that close within a second or two and the browsers that have trouble, and those are what the stats are for.
+- **Start the check on the title and take it off the page afterwards.** Claude. It must not cost frames during a ride. A player who presses Go at once still has it running in the first seconds.
+- **Do not send the player's address to Turnstile from the server.** Claude. The check works without it.
+- **Block floods in Cloudflare's firewall before the Worker runs.** Agreed. 30 calls in 10 seconds from one address, then nothing for 10 seconds. A page makes 3 when it opens, 3 for each run and 2 for a name.

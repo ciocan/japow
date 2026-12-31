@@ -17,6 +17,10 @@ await mock.module('../src/server/functions', () => ({
     return Promise.resolve()
   },
 }))
+// This page has its pass from the start. The tests about waiting for one bring their own.
+await mock.module('../src/engine/pass', () => ({
+  pass: { settled: true, now: 'a pass', get: () => Promise.resolve('a pass') },
+}))
 const { Counter } = await import('../src/engine/counter')
 
 /** A browser's storage, or one that refuses. */
@@ -205,6 +209,60 @@ test('the same browser keeps its ID for a year and then gets another', () => {
   expect(later.what).toBe('new')
 })
 
+/** A pass that comes when the test says so, or does not. */
+function slowPass() {
+  const { promise, resolve } = Promise.withResolvers<string | null>()
+  const mine = { settled: false, now: null as string | null, get: () => promise }
+  const settled = (got: string | null) => {
+    Object.assign(mine, { settled: true, now: got })
+    resolve(got)
+    return settle()
+  }
+  return { mine, settled }
+}
+
+test('the first events wait for the pass, but not on a page that goes away', async () => {
+  const { mine, settled } = slowPass(),
+    counter = new Counter(Date.now, mine)
+  counter.visit('play')
+  counter.ready()
+  await settle()
+  expect(sent).toEqual([])
+  await settled('mine')
+  expect(sent.map((b) => [b.pass, b.events.length])).toEqual([['mine', 1]])
+
+  sent.length = 0
+  const closed = new Counter(Date.now, slowPass().mine)
+  closed.visit('play')
+  closed.leave(true)
+  expect(sent.map((b) => [b.pass, b.events.length])).toEqual([[null, 1]])
+})
+
+test('a pass that comes during a ride sends nothing until the ride is over', async () => {
+  const { mine, settled } = slowPass(),
+    counter = new Counter(Date.now, mine)
+  counter.visit('play')
+  counter.ready()
+  counter.start('new')
+  ride(counter, 1)
+  await settled('mine')
+  expect(sent).toEqual([])
+  counter.end(fell)
+  await settle()
+  expect(sent).toHaveLength(1)
+  expect(names()).toEqual(['open', 'start', 'end', 'frames'])
+})
+
+test('a browser that gets no pass is still counted, and says so', async () => {
+  const { mine, settled } = slowPass(),
+    counter = new Counter(Date.now, mine)
+  counter.visit('play')
+  counter.trouble('webgl')
+  await settled(null)
+  expect(sent.map((b) => b.pass)).toEqual([null])
+  expect(names()).toEqual(['open', 'trouble'])
+})
+
 test('a button pressed before the page is ready does not make a new player look like an old one', () => {
   const counter = new Counter()
   counter.visit('play')
@@ -343,6 +401,8 @@ test('the server refuses what no page sends', () => {
     { ...batch(open), id: `${ID}0` },
     { ...batch(open), device: 'fridge' },
     { ...batch(open), events: 'open' },
+    { ...batch(open), pass: 7 },
+    { ...batch(open), pass: 'p'.repeat(201) },
     batch(),
     batch(...Array.from({ length: MOST + 1 }, () => open)),
   ])
@@ -395,21 +455,30 @@ test('each number has a column of its own', () => {
         },
       ),
     ),
+    true,
   )
   expect(points.map(({ blobs, doubles }) => ({ blobs, doubles }))).toEqual([
-    { blobs: ['end', 'play', 'edge', 'mobile', '', '', '', ID], doubles: [31.5, 2, 640, 2100, 0, 0] },
+    { blobs: ['end', 'play', 'edge', 'mobile', '', '', '', ID, 'yes'], doubles: [31.5, 2, 640, 2100, 0, 0] },
     {
-      blobs: ['frames', 'hirafu', '', 'mobile', 'Safari', '26.1', 'iPhone', ID],
+      blobs: ['frames', 'hirafu', '', 'mobile', 'Safari', '26.1', 'iPhone', ID, 'yes'],
       doubles: [90, 0, 0, 0, 57.5, 2],
     },
   ])
+})
+
+test('a row says whether the page had a pass, and never which one', () => {
+  const points: Point[] = [],
+    sent = { ...batch({ event: 'open', where: 'play', what: 'new' }), pass: 'pass.secret' }
+  for (const checked of [true, false]) write({ writeDataPoint: (p) => void points.push(p) }, check(sent), checked)
+  expect(points.map((p) => p.blobs[8])).toEqual(['yes', 'no'])
+  expect(JSON.stringify(points)).not.toContain('secret')
 })
 
 test('no two rows share an index, because Cloudflare drops rows of an index that fills quickly', () => {
   const points: Point[] = [],
     press = { event: 'press', where: 'play', what: 'sound' },
     full = check(batch(...Array.from({ length: MOST }, () => press)))
-  for (let i = 0; i < 2; i++) write({ writeDataPoint: (p) => void points.push(p) }, full)
+  for (let i = 0; i < 2; i++) write({ writeDataPoint: (p) => void points.push(p) }, full, true)
   const indexes = points.map((p) => p.indexes[0])
   expect(new Set(indexes).size).toBe(MOST * 2)
   for (const index of indexes) {
@@ -510,5 +579,10 @@ test('the report adds up', () => {
 test('the report of an empty week does not divide by nothing', () => {
   const text = report(7, [], [], [])
   expect(text).toContain('Nothing was counted')
-  expect(text).not.toMatch(/NaN|Infinity/)
+  expect(text).not.toMatch(/NaN|Infinity|left out/)
+})
+
+test('the report says how much came without a pass', () => {
+  for (const rows of [[], [row('open', 'play', 'new', 1, 80, { secs: 160 })]])
+    expect(report(7, rows, [], [], 1234)).toMatch(/Events left out +1234\n/)
 })

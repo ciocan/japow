@@ -28,6 +28,8 @@ export default defineConfig({
       STATS_LIMIT: bindings.rateLimit({ namespace: '7171', simple: { limit: 20, period: 60 } }),
       // Starting runs and reading the lists. A flood of those must not stop anybody from finishing a run.
       START_LIMIT: bindings.rateLimit({ namespace: '7172', simple: { limit: 60, period: 60 } }),
+      // For asking Turnstile whether a browser is real. It is set on the Worker, and a deploy without it fails.
+      TURNSTILE_SECRET: bindings.secret(),
       ASSETS: bindings.assets(),
     },
     // Riding a long run again takes a few seconds.

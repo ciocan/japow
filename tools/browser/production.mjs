@@ -6,7 +6,7 @@ async (page) => {
   let resort = false
   await page.routeWebSocket(/.*/, (socket) => socket.close())
   await page.route('**/*', (route) =>
-    new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
+    [origin, 'https://challenges.cloudflare.com'].includes(new URL(route.request().url()).origin) ? route.continue() : route.abort())
   page.on('pageerror', (error) => problems.push(error.name))
   page.on('response', (res) => {
     const path = new URL(res.url()).pathname

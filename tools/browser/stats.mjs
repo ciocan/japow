@@ -1,6 +1,6 @@
 // Playwright snippet: checks what the pages send for the stats, on a build served on port 4173 or JAPOW_PORT. It rides
-// and falls, quits, rides on a resort, and turns the stats off and on again on the About page. Nothing leaves this
-// machine. It cannot see what a page sends while it closes, because Playwright lets go of the page first. Put a proxy
+// and falls, quits, rides on a resort, and turns the stats off and on again on the About page. Only Turnstile's key
+// for tests leaves this machine. It cannot see what a page sends while it closes, because Playwright lets go of the page first. Put a proxy
 // that logs in front of the server for that.
 async (page) => {
   const origin = 'http://127.0.0.1:' + Number(globalThis.JAPOW_PORT ?? 4173)
@@ -9,7 +9,7 @@ async (page) => {
   const context = await page.context().browser().newContext({ viewport: { width: 390, height: 844 } })
   await context.routeWebSocket(/.*/, (socket) => socket.close())
   await context.route('**/*', (route) =>
-    new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
+    [origin, 'https://challenges.cloudflare.com'].includes(new URL(route.request().url()).origin) ? route.continue() : route.abort())
 
   // The page and the server speak TanStack's own JSON, so look for our words in it.
   const sent = []
@@ -19,7 +19,7 @@ async (page) => {
     // The frame rate comes with the browser, and nothing else here does.
     if (body.includes('"frames"') !== /"Chrome"/.test(body)) out.problems.push('the browser is in the wrong event')
     const found = [...body.matchAll(/"(open|start|end|quit|press|frames|trouble)"/g)].map((m) => m[1])
-    sent.push({ names: found, id: body.match(/"([0-9a-f]{32})"/)?.[1], request: r })
+    sent.push({ names: found, id: body.match(/"([0-9a-f]{32})"/)?.[1], pass: body.includes('"pass.'), request: r })
   })
   const statuses = []
   context.on('response', (r) => sent.some((s) => s.request === r.request()) && statuses.push(r.status()))
@@ -28,12 +28,16 @@ async (page) => {
   const p = await context.newPage()
   p.on('pageerror', (e) => out.problems.push('pageerror ' + e.message))
   const title = () => p.waitForSelector('[data-screen=title]')
+  /** The first events of a page wait for its pass. */
+  const first = async (n = 1) => {
+    for (let i = 0; i < 100 && names().length < n; i++) await p.waitForTimeout(100)
+  }
   /** Hold a full lean, which ends any run within seconds. */
   const fall = () => p.evaluate(() => (window.japow.input.take = () => ({ steer: 1, hold: 0, flags: 0 })))
 
   await p.goto(origin + '/')
   await title()
-  await p.waitForTimeout(500)
+  await first()
   expect(names().join() === 'open', `the title sent ${names()}`)
 
   await p.locator('#go').click()
@@ -64,6 +68,7 @@ async (page) => {
   sent.length = 0
   await p.goto(origin + '/rusutsu')
   await p.waitForSelector('[data-screen=above]', { timeout: 60000 })
+  await first()
   await p.locator('#drop').click()
   await p.waitForSelector('[data-screen=riding]', { timeout: 30000 })
   await p.waitForTimeout(1500)
@@ -74,6 +79,7 @@ async (page) => {
   // The ride and the next page go out at the same moment, in either order.
   out.seen.resort = names().sort().join()
   expect(out.seen.resort === 'frames,open,open,press,press,quit,start', `a resort sent ${out.seen.resort}`)
+  expect(sent.every((s) => s.pass), 'a page with a pass did not send it')
   const ids = new Set(sent.map((s) => s.id))
   expect(ids.size === 1, `one browser had ${ids.size} IDs`)
 
@@ -114,7 +120,7 @@ async (page) => {
   expect(await box.isChecked(), 'the keyboard cannot turn it on')
   await p.locator('#play').click()
   await title()
-  await p.waitForTimeout(500)
+  await first()
   expect(sent.length > 0 && !ids.has(sent.at(-1).id), 'the old ID came back')
 
   out.seen.statuses = [...new Set(statuses)]
