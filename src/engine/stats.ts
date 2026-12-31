@@ -1,0 +1,68 @@
+// The stats as the page and the server both see them: what is counted about how the game is used. One Event is one
+// thing that happened on one page. Names, addresses and places on a mountain never go in here.
+
+import type { Device } from './board'
+
+/** Every button that is counted, by its ID on the page. tests/stats.test.ts finds the ones that are missing. */
+export const BUTTONS = [
+  'about-link',
+  'above',
+  'again',
+  'back',
+  'close',
+  'daily',
+  'drop',
+  'full',
+  'go',
+  'leave',
+  'map',
+  'other',
+  'pause',
+  'play',
+  'real',
+  'repo',
+  'resume',
+  'save',
+  'share',
+  'skip',
+  'sound',
+  'top',
+] as const
+export type Button = (typeof BUTTONS)[number]
+
+/** Why the game could not go on: no WebGL2, no map of the resort, anything else, or the graphics were taken away. */
+export const TROUBLES = ['webgl', 'map', 'start', 'graphics'] as const
+export type Trouble = (typeof TROUBLES)[number]
+
+/** What a page can be shown in. src/engine/browser.ts tells them apart. */
+export const BROWSERS = ['Chrome', 'Safari', 'Firefox', 'Edge', 'Samsung', 'Opera', 'other'] as const
+export type Browser = (typeof BROWSERS)[number]
+export const MACHINES = ['iPhone', 'iPad', 'Android', 'Windows', 'Mac', 'ChromeOS', 'Linux', 'other'] as const
+export type Machine = (typeof MACHINES)[number]
+
+/** What happened. A ride on a resort has no end, so there it is only ever a quit. */
+export type What = 'open' | 'start' | 'end' | 'quit' | 'press' | 'frames' | 'trouble'
+
+export interface Event {
+  event: What
+  where: string // the mode, the resort or the page
+  what: string // the kind of start, fall, button or trouble
+  secs?: number // how long the page took to load, or how long the ride was
+  nth?: number // which page, run or finished run of the visit it is
+  metres?: number
+  score?: number
+  fps?: number
+  level?: number // the step in QUALITY in game/timing.blood that it ended on. 0 is full detail
+  // Only with the frame rate and with trouble, where they say what to repair.
+  browser?: Browser
+  version?: string
+  machine?: Machine
+}
+
+/** What one page sends at once. */
+export interface Batch {
+  id: string
+  device: Device
+  events: Event[]
+}
+export const MOST = 50 // events in a batch

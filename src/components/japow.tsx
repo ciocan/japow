@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { NOWHERE, placed, type Boards } from '../engine/board'
+import { counter } from '../engine/counter'
 import { play, type Controls, type Rank, type Screen } from '../engine/game'
 import type { Fall } from '../engine/edge'
 import type { Result } from '../engine/hud'
@@ -7,6 +8,7 @@ import type { Note } from '../engine/live'
 import type { Size } from '../engine/minimap'
 import { readMode, RULES, type Mode } from '../engine/mode'
 import { NOTHING, today, type Ending, type Records } from '../engine/records'
+import type { Trouble } from '../engine/stats'
 import { RUSUTSU, type Place } from '../resorts'
 import { BoardButton, BoardView } from './board'
 import { EndingView } from './ending'
@@ -21,11 +23,13 @@ import { SMALL } from './small-button'
 import { Title } from './title'
 import { Tools } from './tools'
 
-function explain(e: unknown) {
+/** Why the game could not start, for the stats and for the player. */
+function explain(e: unknown): [Trouble, string] {
   const text = e instanceof Error ? e.message : ''
-  if (text.startsWith('This browser')) return `${text} Try an up-to-date Safari or Chrome.`
-  if (text.startsWith('The map') || text.startsWith('There is no map')) return `${text}. The mountain cannot be drawn.`
-  return 'Japow could not start. Reload the page to try again.'
+  if (text.startsWith('This browser')) return ['webgl', `${text} Try an up-to-date Safari or Chrome.`]
+  if (text.startsWith('The map') || text.startsWith('There is no map'))
+    return ['map', `${text}. The mountain cannot be drawn.`]
+  return ['start', 'Japow could not start. Reload the page to try again.']
 }
 
 const UNRANKED: Rank = { place: NOWHERE, note: '' }
@@ -98,22 +102,30 @@ export function Japow({ real }: { real?: Place }) {
         onMinimap: setMinimap,
         onPart: setShare,
         onNote: setNote,
-        onTrouble: setTrouble,
+        // The only trouble after the start is that the browser took the graphics away.
+        onTrouble: (text: string) => {
+          setTrouble(text)
+          counter.trouble('graphics')
+        },
       }
       // The page is built once for everybody, so the address is only known here.
       const asked = real ? 'resort' : readMode(location.search)
       setMode(asked)
+      counter.visit(RULES[asked].stats ? (asked === 'resort' ? place.map : asked) : '')
       try {
         controls.current = await play(host, asked, place.map, stop.signal)
       } catch (e) {
         if (stop.signal.aborted) return
         console.error(e)
-        setTrouble(explain(e))
+        const [kind, text] = explain(e)
+        setTrouble(text)
+        counter.trouble(kind)
       }
     }
     void run()
     return () => {
       stop.abort()
+      counter.leave()
       controls.current = null
     }
   }, [real, place])

@@ -23,6 +23,9 @@ export default defineConfig({
       DB: bindings.d1({ name: 'japow', id: database }),
       RUNS: bindings.r2({ name: 'japow-runs' }),
       LIMIT: bindings.rateLimit({ namespace: '7170', simple: { limit: 60, period: 60 } }),
+      // What happens on the pages, for three months. A player who sends too much is only left out of it.
+      STATS: bindings.analyticsEngineDataset({ name: 'japow' }),
+      STATS_LIMIT: bindings.rateLimit({ namespace: '7171', simple: { limit: 60, period: 60 } }),
       ASSETS: bindings.assets(),
     },
     // Riding a long run again takes a few seconds.

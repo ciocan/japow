@@ -1,7 +1,7 @@
-// The leaderboard on Cloudflare: its database, its bucket and its copy of the game.
+// The leaderboard on Cloudflare: its database, its bucket and its copy of the game. And the stats, which need less.
 
 import { getRequestHeader } from '@tanstack/react-start/server'
-import { env, waitUntil } from 'cloudflare:workers'
+import { env, waitUntil, type Limit } from 'cloudflare:workers'
 import wasmUrl from '../engine/japow.wasm?url'
 import { open, RIDING, RUN, type Game } from '../engine/module'
 import type { Server } from './board'
@@ -43,8 +43,13 @@ export async function server(): Promise<Server> {
   }
 }
 
-/** Whether this player is asking for more than anyone playing could. */
-export async function busy() {
-  const { success } = await env.LIMIT.limit({ key: getRequestHeader('cf-connecting-ip') ?? 'local' })
+/** Whether this player is asking for more than anyone playing could. The address is only a key in the limiter. */
+async function over(limit: Limit) {
+  const { success } = await limit.limit({ key: getRequestHeader('cf-connecting-ip') ?? 'local' })
   return !success
 }
+export const busy = () => over(env.LIMIT)
+
+/** Where the stats go, or null for a player who sends too many. They have a limit of their own, so that counting can
+ *  never keep a run off the leaderboard. */
+export const points = async () => ((await over(env.STATS_LIMIT)) ? null : env.STATS)

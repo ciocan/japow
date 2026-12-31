@@ -32,6 +32,14 @@ _Avoid_: Marker, pin, blip
 The program in `live/` that passes on where the others are. Without it a resort is ridden alone.
 _Avoid_: Backend, game server, multiplayer server
 
+**Stats**:
+What the pages count about how the game is used. The About page says what is in them, and has the switch that turns them off.
+_Avoid_: Analytics, tracking, telemetry
+
+**Visit**:
+One load of the page, until it is closed or loaded again. It can have many runs.
+_Avoid_: Session
+
 **Great gate**:
 The large torii 1,200 m down the course, where the mountain reaches its hardest. Reaching it is the goal of a run, not the end of one.
 _Avoid_: Finish line, final gate

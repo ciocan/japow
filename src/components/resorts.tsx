@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { PLACES, type Place } from '../resorts'
 import { BIG } from './big-button'
 import { Away, Back, LINK, PAGE } from './links'
+import { useVisit } from './use-visit'
 
 function Card({ place: { name, where, about, facts, picture, shows, to } }: { place: Place }) {
   const id = name.toLowerCase().replaceAll(' ', '-'),
@@ -55,6 +56,7 @@ function Card({ place: { name, where, about, facts, picture, shows, to } }: { pl
 
 /** The real mountains there are to ride, and the ones on their way. */
 export function Resorts() {
+  useVisit('resorts')
   return (
     <main id="resorts" className={PAGE}>
       <div className="mx-auto max-w-[1020px]">

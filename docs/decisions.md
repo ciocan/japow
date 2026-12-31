@@ -237,3 +237,20 @@ The messages are in [the protocol](../live/PROTOCOL.md).
 - **Reuse snow already on the graphics card.** Claude. Keep both layers of the patch together. A renderer only reuses it when every sample the shader could read still matches. Leave room for a streak of spray to reach the edge of the picture, even when its centre is out of sight.
 - **Keep the recording format and the sound of the valley.** Claude. Blood transforms the four bytes of each move in both directions. The browser and the server still compress and expand the data, with the same length limit. The echo uses the original wind sample. Its gain starts from the exact curve every 256 samples to limit rounding.
 - **Check the draw as well as the list of trees.** Claude. The WebGPU experiment gives every tree a pixel so the check can see a missing or duplicated tree. The count and list go straight to the draw. WebGL2 remains the renderer until a full scene shows a gain on a phone.
+
+## The stats, 31 December 2026
+
+Radu asked to record how the game is used with Cloudflare's Analytics Engine.
+
+- **Count how far a visit gets, what is used and how well it runs.** Agreed. Where and why people fall comes from the recordings, which already have every finished run. D1 stays the record of those.
+- **Keep the ID in the browser's storage for a year.** Radu. It shows who comes back, which an ID in memory cannot. It is never written next to a nickname or a run's ID. Someone with both databases could still match a run by its time, so the About page does not call the stats anonymous.
+- **Count from the first visit, with a switch on the About page.** Radu, over asking each player first. Claude had pointed out that EU law generally wants consent for an ID that the game does not need.
+- **Global Privacy Control does not turn the stats off.** Radu. They also show where the game runs slowly.
+- **Keep the browser, its version and the kind of device with the frame rate.** Radu asked for them, to find where the game runs slowly. Claude put them with the failures too, since "no WebGL2" says little without the browser. The kind of device is iPhone or Android and not the model. The page works the words out, and the server takes only the ones it knows.
+- **Leave out the country and any place on a mountain.** Agreed. A resort sends its name. The address is only a key in the rate limiter, as it is for the leaderboard.
+- **Let the rows go after three months.** Agreed. An export to ClickHouse can come once the events have settled, and has three months to catch up.
+- **Every mode has to say what it counts.** Radu asked for a rule for new modes. `RULES` has no default, so the types fail without an answer. The old game and the test builds answer with nothing.
+- **Send between runs.** Claude. A batch waits for the end of the run or for the page to be hidden or closed. If it cannot be sent, it is lost, because sending it again could count it twice.
+- **Leave out an event the server does not know, and keep the rest of the batch.** Claude. A page can stay open while a new version goes online.
+- **Give the stats a rate limit of their own.** Claude. Counting must not keep a run off the leaderboard.
+- **Do not count keys.** Claude. One listener counts the clicks on every button. On a computer the presses are therefore too low.

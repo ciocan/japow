@@ -3,6 +3,7 @@
 
 import { Sound } from './audio'
 import { NOWHERE, placed, type Boards, type Place } from './board'
+import { counter } from './counter'
 import { EdgeLog, type Fall } from './edge'
 import { find, Hud, type Result } from './hud'
 import { Input, typing } from './input'
@@ -10,7 +11,7 @@ import wasmUrl from './japow.wasm?url'
 import { drawLogo } from './logo'
 import type { Minimap, Size } from './minimap'
 import { RULES, type Mode } from './mode'
-import { CAN, SCREEN, D, type Game, load, RIDING, TITLE, U, type Readout } from './module'
+import { CAN, SCREEN, D, FALL, type Game, load, RIDING, TITLE, U, type Readout } from './module'
 import { Online } from './online'
 import type { Overview } from './overview'
 import type { Start } from './resort'
@@ -181,6 +182,8 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     screen = next
     actions = game.e.jp_actions(SCREEN[next], Number(!!hill))
     host.onScreen(next)
+    if (next === 'riding') counter.start(hill ? '' : day ? 'daily' : 'new')
+    else counter.ready()
   }
 
   /** Start a fresh mountain. */
@@ -266,6 +269,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   /** Leave a run that is paused or over, and show the title with a new mountain behind it. */
   function home() {
     if (!(actions & CAN.home)) return
+    counter.quit()
     sound.start()
     whiteout(() => {
       day = null
@@ -446,6 +450,8 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     sound.frame()
     const outcome = game.outcome(session, performance.now())
     if (outcome === 1) {
+      const what = Object.entries(FALL).find(([, how]) => how === h.how)?.[0] ?? ''
+      counter.end({ what, metres: h.metres, score: h.score })
       host.onResult(finish(h))
       show('over')
     }
@@ -462,6 +468,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     step(dt, game.e.jp_real_time(timing))
     renderer.draw(game, dt)
     governor.frame(ms)
+    if (screen === 'riding') counter.frame(ms, renderer.level)
   }
 
   // One touch anywhere and you are riding again. The short wait saves you from a thumb that was still jumping.

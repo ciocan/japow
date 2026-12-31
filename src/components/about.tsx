@@ -1,8 +1,10 @@
 import { Link } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
+import { useReducer, useSyncExternalStore, type ReactNode } from 'react'
 import { TOP } from '../engine/board'
+import { counter } from '../engine/counter'
 import { BIG } from './big-button'
 import { Away, Back, Game, LINK, PAGE } from './links'
+import { useVisit } from './use-visit'
 
 const REPO = 'https://github.com/ciocan/japow'
 function Part({ id, title, children }: { id: string; title: string; children: ReactNode }) {
@@ -53,8 +55,43 @@ function Pairs({ of, side }: { of: string[][]; side: string }) {
   )
 }
 
+/** Another tab may turn the stats on or off. */
+function watch(change: () => void) {
+  window.addEventListener('storage', change)
+  return () => window.removeEventListener('storage', change)
+}
+const counted = () => counter.on
+
+/** The player's own switch for the stats. */
+function CountMe() {
+  // The page is built once for everybody, so only the browser knows what this player has chosen.
+  const on = useSyncExternalStore(watch, counted, () => true),
+    [, again] = useReducer((times: number) => times + 1, 0)
+  return (
+    <label
+      htmlFor="count-me"
+      className="flex min-h-12 w-fit cursor-pointer touch-manipulation items-center gap-3.5 font-black"
+    >
+      <input
+        id="count-me"
+        type="checkbox"
+        role="switch"
+        checked={on}
+        aria-checked={on}
+        onChange={(e) => {
+          counter.turn(e.target.checked)
+          again()
+        }}
+        className="focus-ring relative h-8 w-14 shrink-0 cursor-pointer appearance-none rounded-full bg-ai/60 transition-colors duration-150 before:absolute before:top-1 before:left-1 before:size-6 before:rounded-full before:bg-white before:transition-transform before:duration-150 checked:bg-shu-deep checked:before:translate-x-6"
+      />
+      Count my visits
+    </label>
+  )
+}
+
 /** What the game is, how it works and how it is made. */
 export function About() {
+  useVisit('about')
   return (
     <main id="about" className={PAGE}>
       <div className="mx-auto max-w-[620px]">
@@ -157,6 +194,13 @@ export function About() {
             and saves none of it. It keeps no IP addresses.
           </p>
           <p>Your own best scores and your nickname stay in your browser.</p>
+          <p>
+            The game also counts pages opened, runs started and ended, buttons pressed, how smoothly it runs and what
+            goes wrong. With the last two it keeps your browser, its version and the kind of device, such as an iPhone.
+            A random ID in your browser links your visits for up to 12 months. We do not store it with your nickname or
+            your recordings. The counts are deleted after three months. You can turn this off here.
+          </p>
+          <CountMe />
         </Part>
 
         <section
