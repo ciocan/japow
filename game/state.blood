@@ -294,7 +294,7 @@ pub struct Game {
     fell: f32           // how fast the rider was going, m/s
     skids: u32
     saves: u32
-    chunk: i32          // the chunk the rider is in
+    chunk: i32          // the furthest chunk the rider has reached
     crossed: i32        // the last one whose fence they crossed
     caught: u32         // birds gathered in this chunk
     score: f32

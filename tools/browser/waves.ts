@@ -173,6 +173,8 @@ function ride(seed: number, style: Style, mode: number) {
     last.air = Math.max(last.air, h.air)
     for (const [event, a, b] of g.events) {
       if (event === E.line && !lap) {
+        // A tight turn can take the board back uphill across a boundary.
+        assert.equal(Math.floor(h.metres / 60), checks.length, label + ' repeated or missed a line')
         assert.equal(last.chunk, a, label)
         last.risky = b
       }

@@ -351,7 +351,8 @@ pub fn Game.cross(mut g: Game, mut r: Rider, p: Prop) {
 pub fn Game.follow_course(mut g: Game) {
     if !g.course() || !g.live() { return }
     let k = floor(-g.r.p.z / CHUNK_M).to_i32()
-    if k == g.chunk { return }
+    // Count each line once, even if a turn comes back up over the same lip.
+    if k <= g.chunk { return }
     if g.chunk >= 1 && k == g.chunk + 1 {
         let c = chunk_in(g.seed, g.chunk)
         let birds: u32 = 0
