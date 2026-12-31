@@ -415,10 +415,9 @@ label:has(> #opening)::after {
   #first div:has(> #drop) {
     gap: 6px;
   }
-  /* Leave the bottom corners to the two lines under each thumb. */
+  /* Leave the corners for the thumbs and the centre for the raised glove. */
   #practice {
-    inset: calc(var(--top) + 6px) auto auto 50%;
-    translate: -50% 0;
+    inset: calc(var(--top) + 8px) calc(var(--side) + 108px) auto auto;
   }
   #pads > div > svg {
     scale: 0.8;

@@ -35,6 +35,23 @@ export function aim(game, U, eye, to, tall, aspect) {
   u.set(f, U.basis + 8)
 }
 
+// A second view for recorded jumps. Track the point under the hips
+// along the original heading. Turning with the deck would hide the spin.
+// From behind, each step around the rider is 22.5 degrees.
+export function grabView(g, U, M, aspect, kind, right, heading) {
+  // Indy, Mute, Stalefish, melon and Japan, in grip order.
+  const turn = right ? [0, -1.5, -1.5, 1.5, -6.5, 0.15] : [0, 1.5, -5, 7, 6.5, -0.15]
+  const angle = (turn[kind] * Math.PI) / 8 - heading
+  const u = g.uni,
+    m = g.motion()
+  const x = m[M.x] - u[U.org],
+    y = m[M.y] - u[U.org + 1],
+    z = m[M.z] - u[U.org + 2]
+  const near = 4.2
+  const eye = [x + near * Math.sin(angle), y + 0.24, z + near * Math.cos(angle)]
+  aim(g, U, eye, [x, y + 0.84, z], Math.max(0.254, (kind === 5 ? 0.324 : 0.278) / aspect), aspect)
+}
+
 // Draw IDs through the same depth samples as the game. Keep them out
 // of the exposure curve. A normal draw discards depth after the resolve.
 export function masks(r) {

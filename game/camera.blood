@@ -52,7 +52,7 @@ priv fn Camera.follow(mut c: Camera, want: V3, speed: V3, dt: f32, snap: bool) -
 
 // The places that must stay in the picture in a tuck, a flip or a fall.
 // Leave a little more room where the goggles and the ends of the deck sit.
-priv fn Camera.compose(c: Camera, pose: Pose, rail: f32, aspect: f32, deck: M3, board: V3) -> V3 {
+priv fn Camera.compose(c: Camera, pose: Pose, rail: f32, aspect: f32, deck: M3, board: V3, hands: bool = false) -> V3 {
     let right = rotate(c.f.cross(UP).norm(), c.f, c.roll)
     let up = right.cross(c.f)
     let left: f32 = 0.0
@@ -70,6 +70,13 @@ priv fn Camera.compose(c: Camera, pose: Pose, rail: f32, aspect: f32, deck: M3, 
         across = max(across, x)
         top = max(top, y)
         bottom = max(bottom, -y)
+    }
+    if hands {
+        // The free hand can reach higher than the head in a Japan.
+        for hand in pose.wrist {
+            let d = hand.sub(c.p)
+            top = max(top, (d.dot(up) + 0.12) / max(d.dot(c.f),0.10))
+        }
     }
     let wide = c.tall * aspect * 0.77
     let x = spill(across - wide) - spill(left - wide)
@@ -186,9 +193,15 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
     }
     far -= 0.65 * lane + 1.62 * crossing
     let want = v3(-sin(yaw) * far, 0.0, cos(yaw) * far)
-    // Move over one shoulder as the board rises through the landing line.
-    if g.run() && g.mode == RIDING && r.air > 0.0 {
-        want = want.madd(v3(cos(yaw), 0.0, sin(yaw)), 0.85 * ramp(0.0, 0.33, r.air))
+    // Move over the shoulder that leaves the grabbing hand in view.
+    if r.air > 0.0 && ((g.run() && g.mode == RIDING) || (g.contact && g.live())) {
+        // Keep to the same side through a spin. On a melon the
+        // hand goes behind the boot, farther out of sight.
+        let shift = if g.contact {
+            let extra: f32 = if r.grab_kind == 4 { 1.41 } else { 0.35 }
+            r.setup.front() * (0.85 + extra * r.grab)
+        } else { 0.85 }
+        want = want.madd(v3(cos(yaw), 0.0, sin(yaw)), shift * ramp(0.0, 0.33, r.air))
     }
     let (angle, rail, rise) = g.rail_view(mut c, want, far)
     // Keep the vertical spring independent of side to side movement.
@@ -205,6 +218,11 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
     let heavy = 0.20 * sat(abs(r.lean) - 0.4) * (if r.air > 0.0 { 0.0 } else { 1.0 })
     let lift = mix(2.15 - 0.45 * show - heavy, 1.15, c.orbit) + 0.45 * rail + 1.32 * rise
     let high = max(mix(ground + lift, c.y + lift + 2.1 * (1.0 - c.orbit) + 0.3, 0.45), ground + 0.95)
+    // The knees hide a far grip from above. Follow the
+    // board down a little, then recover the view into the landing.
+    if g.contact && r.air > 0.0 && (r.grab_kind == 2 || r.grab_kind == 3 || r.grab_kind == 5) {
+        high = max(ground + 0.95, high - 1.06*ramp(0.0,0.65,r.grab)*ramp(0.22,0.73,r.eta))
+    }
     high -= 0.92 * lane
     let ridge = if g.run() && g.live() { g.sight(v3(p.x, high, p.z)) } else { 0.0 }
     c.ridge += (ridge - c.ridge) * glide(snap, dt, if ridge > c.ridge { 8.0 } else { 3.2 })
@@ -289,7 +307,18 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
             let bench = frame_z(v3(sin(r.dir), 0.0, -cos(r.dir)), UP)
             let (deck, board) = g.lift_board(pose.m, pose.o, pose.hips, bench, cabin, 0.0, ramp(0.0, 0.40, chair), true)
             c.f = c.compose(pose, 1.0, aspect, deck, board)
-        } else { c.f = c.compose(pose, rail, aspect, pose.m, pose.o) }
+        } else { c.f = c.compose(pose, rail, aspect, pose.m, pose.o, g.contact && r.grab > 0.0 && r.air > 0.0) }
+        // A wide arc towards the hand can put the landing outside a
+        // narrow frame. Reuse the flight time to keep the snow in sight.
+        if g.contact && r.air > 0.0 && r.grab > 0.0 && aspect < 1.2 {
+            let time = r.eta
+            let drop = r.p.madd(r.v,time).madd(UP,-0.5*G*time*time).sub(p)
+            let side = c.f.cross(UP).norm()
+            let angle = drop.dot(side) / max(drop.dot(c.f),0.50)
+            let wide = c.tall * aspect * 0.73
+            let off = spill(angle - wide) - spill(-angle - wide)
+            c.f = c.f.madd(side,off * ramp(0.0,0.28,r.grab)).norm()
+        }
     }
     if !cut {
         // One radian a second through a landing. Let the lens follow a faster fall.
