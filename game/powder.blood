@@ -342,6 +342,34 @@ priv fn drift_one(mut p: Puff, dt: f32, breeze: V3, slow: f32, light: f32, heavy
     p.size = max(p.size + p.grow * dt * (1.0 - 0.6 * p.age / p.life), 0.004)
 }
 
+test "skip snow inside the clear part of the lens and keep light at the rim" {
+    let c = Camera { r: v3(1.0,0.0,0.0), u: UP, f: v3(0.0,0.0,1.0), aspect: 0.75, tall: 0.6, ..Camera.default() }
+    // A ray to the corner travels 1.25 times as far as a ray through the centre.
+    let a = Active { words: [0u64;18] }
+    let p = [Puff.default(); 8]
+    let kinds = [0.0f32, 3.0, 1.0, 2.0]
+    let depths = [1.0f32, 1.0, 0.56, 0.728]
+    for k in 0..4u64 {
+        for j in 0..2u64 {
+            let i = k*2+j
+            a.mark(i)
+            p[i].kind = kinds[k]
+            p[i].life = 1.0
+            p[i].size = 1.0
+            p[i].p = v3(0.0,0.0,depths[k]+0.03*(2.0*j.to_f32()-1.0))
+        }
+    }
+    let out = [0.0f32;96]
+    assert c.place(p,a,mut out,V3.default()) == 4
+    for i in 0..4u64 {
+        assert out[i*12+6] == kinds[i]
+        assert out[i*12+2] > depths[i]
+    }
+    // In landscape the same flake can still reach a distant corner.
+    c.aspect = 2.0
+    assert c.place(p,a,mut out,V3.default()) == 8
+}
+
 test "snow outside the picture stays in the draw if its blur can reach the edge" {
     let c = Camera { r: v3(1.0,0.0,0.0), u: v3(0.0,1.0,0.0), f: v3(0.0,0.0,1.0), aspect: 0.5, tall: 1.0, ..Camera.default() }
     let a = Active { words: [0u64;18] }

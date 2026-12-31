@@ -49,7 +49,8 @@ void main() {
   // The thin sheet still leaving the edge belongs in front of a
   // boot. Only the older plume can fill the space up to the lens.
   float pastEdge = fan && kind < 3.5 ? mix(0.92, 1.0, smoothstep(0.06, 0.21, iHow.x)) : 1.0;
-  float cover = 1.0 - smoothstep(0.65, 1.24 + size * 0.86, gap);
+  // Keep the fan visible beside the jacket as it separates.
+  float cover = 1.0 - smoothstep(0.60, 1.14 + size * 0.77, gap);
   if (kind > 4.5) {
     // The leading spray skims across the tops of the boots.
     float fresh = 1.0 - smoothstep(0.06, 0.27, iHow.x);
@@ -58,7 +59,15 @@ void main() {
   // The points cue should be clearest as the grains leave the coat.
   if (spark) vI.w = (0.008 + 0.992 * smoothstep(0.30, 0.74, gap)) * sqrt(size / big);
   else if (grain) vI.w *= 0.045 + 0.955 * smoothstep(0.54, 0.92, gap);
-  else vI.w = 1.0 - pastEdge * cover * 0.995;
+  else {
+    // Let the fade reach zero. Repeated blends of almost clear snow
+    // can tint the whole track in a packed colour buffer.
+    vI.w = 1.0 - pastEdge * cover;
+    if (vI.w <= 0.0) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
+  }
   // Stretching the sheet during one exposure spreads the same
   // grains over a larger patch. The longest streaks look the thinnest.
   if (fan) vI.w *= sqrt(size / max(big, 0.001));

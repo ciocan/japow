@@ -807,6 +807,9 @@ priv fn Game.place_puffs(mut g: Game, mut puffs: [f32], mut draws: [i32], org: V
 pub fn Camera.place(c: Camera, from: [Puff], active: Active, mut puffs: [f32], org: V3) -> u64 {
     let n: u64 = 0
     let wide = c.tall * c.aspect
+    // Each sheet faces the lens. No point on screen can be farther
+    // along that sheet than the ray through the corner.
+    let corner_ray = sqrt(1.0 + c.tall*c.tall + wide*wide)
     for i in 0..active.words.len() {
         let bits = active.words[i]
         while bits != 0 {
@@ -814,7 +817,10 @@ pub fn Camera.place(c: Camera, from: [Puff], active: Active, mut puffs: [f32], o
             bits = std.u64.clear_lowest(bits)
             let d = p.p.sub(c.p)
             let depth = d.dot(c.f)
-            if depth < 0.15 { continue }
+            // The distance fades in puff.frag.glsl start at 0.7, 0.91
+            // and 1.25 m. Leave a centimetre for rounding at the border.
+            let near: f32 = if p.kind == 1.0 { 0.69 } else if p.kind == 2.0 { 0.90 } else { 1.24 }
+            if depth < 0.15 || depth*corner_ray < near { continue }
             let past = p.v.sub(c.speed)
             // puff.vert.glsl can turn a square of radius 1.35 times the size and stretch
             // it by up to 1.6 times the travel in 11 ms. Leave another centimetre for rounding.
