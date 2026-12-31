@@ -189,7 +189,13 @@ export function booth(m: Shape, l: LiftMap, k: number, close: boolean) {
   if (!close) {
     // Steps in the walls expose the outer corners of the timbers.
     box(0, -0.46, 0, 1.638, 1.36, 2.071, beam)
-    box(0, 0.39, 0, 1.687, 0.551, 2.137, board)
+    const x = 1.687,
+      z = 2.137
+    box(0, 0.39, 0, x, 0.551, z, board)
+    for (const side of [-1, 1]) {
+      m.foot(pos(side * x, 0, -z), pos(side * x, 0, z))
+      m.foot(pos(-x, 0, side * z), pos(x, 0, side * z))
+    }
     box(0, 0.2, 0, 1.698, 0.091, 2.144, beam)
     box(0, 1.592, 0, 1.633, 0.661, 2.132, glass)
     box(0, 2.41, 0, 1.677, 0.17, 2.172, board)

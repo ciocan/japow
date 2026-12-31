@@ -144,7 +144,10 @@ function shed(
       const panel = (low: number, high: number, paint: Paint) =>
         m.face([at(side * w, low, p), at(side * w, low, q), at(side * w, high, q), at(side * w, high, p)], paint)
       if (!close) {
-        if (y < 0) panel(y, 0.59, base)
+        if (y < 0) {
+          m.foot(at(side * w, y, p), at(side * w, y, q))
+          panel(y, 0.59, base)
+        }
         panel(Math.max(y, 0.59), eave, clad)
         return
       }
@@ -220,6 +223,7 @@ function shed(
         const b = a * l
         // Close off the triangle over the cable with sheets of steel.
         const span = opening(side, b)
+        m.foot(at(side * span, bottom, b), at(side * w, bottom, b))
         m.face(
           [at(side * span, bottom, b), at(side * w, bottom, b), at(side * w, eave, b), at(side * span, eave, b)],
           clad,

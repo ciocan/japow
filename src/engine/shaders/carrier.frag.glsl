@@ -195,6 +195,13 @@ void main() {
       fill *= pastLap(vP,n);
     }
   }
+  if (vOccupied < -0.5 && abs(n.y) < 0.65 && (mat == 0.0 || mat == 31.0 || mat == 33.0)) {
+    vec2 foot = atWall(vP);
+    float close = smoothstep(0.47, 0.89, foot.x);
+    float edge = 1.0 - smoothstep(0.0, 0.24, foot.y);
+    float slope = 1.0 - smoothstep(0.0, 1.03, foot.y);
+    fill *= 1.0 - close*(0.46*edge + 0.27*slope);
+  }
   vec3 h = normalize(v+sunDir.xyz);
   float glint = pow(max(0.0,dot(n,h)),power);
   vec3 c = col * (fill + sunCol.rgb * light*s) + spec;

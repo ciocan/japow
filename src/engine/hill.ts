@@ -9,6 +9,7 @@ import { seats, still, travel } from './lift'
 import { type Game, INST, RIDER_BONES, U } from './module'
 import { HANGER } from './layout.gen'
 import { Scenery } from './scenery'
+import { footings, WALL_SIZE, WALL_SPAN } from './survey'
 import { resortModule, Workspace } from './resort-module'
 import { Shape } from './shape'
 import { country, square, summit, textures } from './land'
@@ -18,6 +19,7 @@ import * as S from './shaders'
 
 import carrierVert from './shaders/carrier.vert.glsl?raw'
 import carrierFrag from './shaders/carrier.frag.glsl?raw'
+import sills from './shaders/sills.glsl?raw'
 import mapSource from './shaders/map.glsl?raw'
 import road from './shaders/road.glsl?raw'
 import groundVert from './shaders/ground.vert.glsl?raw'
@@ -25,7 +27,7 @@ import groundFrag from './shaders/ground.frag.glsl?raw'
 import farVert from './shaders/far.vert.glsl?raw'
 import farFrag from './shaders/far.frag.glsl?raw'
 
-const terrain = mapSource + road
+const terrain = mapSource + road + sills
 const GROUND_VS = S.HEAD + mapSource + groundVert
 const GROUND_FS = S.groundFs(terrain + groundFrag)
 const FAR_VS = S.HEAD + farVert
@@ -74,6 +76,10 @@ export class Hill {
   private readonly seats: { near: Part; far: Part; panes?: Part }[]
   private readonly hooks: WebGLBuffer
   private readonly corner: [number, number]
+  private readonly walls: number[] = []
+  private wallX = Infinity
+  private wallZ = Infinity
+  private shaded = false
 
   constructor(
     private readonly r: Renderer,
@@ -91,7 +97,7 @@ export class Hill {
     this.scenery = new Scenery(new WebAssembly.Instance(resortModule), map, capacities)
     const gl = (this.gl = r.gl)
     r.add({
-      carrier: [S.HEAD + carrierVert, S.HEAD + S.LIGHT + S.BODY_SHADOW + carrierFrag],
+      carrier: [S.HEAD + carrierVert, S.HEAD + S.LIGHT + S.BODY_SHADOW + sills + carrierFrag],
       carrierD: [S.HEAD + '#define SHADOW_PASS\n' + carrierVert, S.DEPTH_FS],
       ground: [GROUND_VS, GROUND_FS],
       far: [FAR_VS, FAR_FS],
@@ -129,6 +135,7 @@ export class Hill {
     this.buffer = gl.createBuffer()
     this.hooks = gl.createBuffer()
     const part = (shape: Shape, id = 0, cuts?: number[], towers?: number[]) => {
+      for (const p of shape.walls) this.walls.push(p)
       const { v, ix } = shape.build(workshop)
       if (cuts) this.scenery.addLift(id, v, ix, cuts)
       const vao = this.object(v, ix, [
@@ -243,6 +250,32 @@ export class Hill {
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, top, cols, n, gl.RGBA, gl.UNSIGNED_BYTE, cover)
     })
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+    make(14, gl.RG16F, true, WALL_SIZE, WALL_SIZE)
+    for (const name of ['ground', 'hillPatch', 'carrier']) gl.uniform1i(this.r.use(name).uSill, 14)
+  }
+
+  /** Keep the square on the same grid as it moves. Refresh only
+   * after the camera has travelled at least six metres. */
+  private foot(f: Float32Array) {
+    const x = f[U.org] + f[U.eye],
+      z = f[U.org + 2] + f[U.eye + 2]
+    if (Math.max(Math.abs(x - this.wallX), Math.abs(z - this.wallZ)) < WALL_SPAN / 6) return
+    const unit = WALL_SPAN / 12
+    this.wallX = Math.round(x / unit) * unit
+    this.wallZ = Math.round(z / unit) * unit
+    const y = Math.round(f[U.org + 1] + f[U.eye + 1])
+    const patch = footings(this.map, this.walls, this.wallX, y, this.wallZ)
+    if (!patch && !this.shaded) return
+    const gl = this.gl
+    this.shaded = !!patch
+    if (patch) {
+      gl.activeTexture(gl.TEXTURE14)
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WALL_SIZE, WALL_SIZE, gl.RG, gl.FLOAT, patch)
+    }
+    for (const name of ['ground', 'hillPatch', 'carrier']) {
+      const u = this.r.use(name)
+      gl.uniform4f(u.uFoot, this.wallX, y, this.wallZ, patch ? 1 / WALL_SPAN : 0)
+    }
   }
 
   private set(u: Record<string, WebGLUniformLocation | null>, reach: number) {
@@ -357,6 +390,7 @@ export class Hill {
       lift = Math.floor(position),
       chair = position < 0 ? -1 : position % 1,
       scene = this.scenery
+    this.foot(f)
     scene.buildings(f)
     const draws = this.opaque
     draws.length = 0

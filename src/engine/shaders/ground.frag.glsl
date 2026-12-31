@@ -13,7 +13,7 @@ void main() {
   float u = mix(mix(a, right, t.x), mix(below, last, t.x), t.y);
   // Where two pistes meet they count from different sides. The machines leave plain pressed snow there.
   if (max(max(a, right), max(below, last)) - min(min(a, right), min(below, last)) > 6.0) u = 0.0;
-  float ao = cover.b, churn = 0.0;
+  float ao = cover.b * besideWall(vP), churn = 0.0;
   vec2 off = abs(vP.xz - uRider.xz);
   float near = 1.0 - smoothstep(13.0, 15.5, max(off.x, off.y));
   if (near > 0.0) {

@@ -71,8 +71,8 @@ async (page) => {
         }
 
         // Count the data supplied by the page. A size alone reserves space and sends no data.
-        // The two textures updated during a ride are RG and RGBA, both floats.
-        const empty = () => ({ buffer: 0, trail: 0, patch: 0 })
+        // The marks in the snow and the shade near a wall both use two floats.
+        const empty = () => ({ buffer: 0, trail: 0, patch: 0, walls: 0 })
         let draws = {}, uploads = empty(), program
         // Count the triangles submitted, including strips of snow and
         // full screen triangles. Compare every frame to the renderer.
@@ -109,9 +109,9 @@ async (page) => {
           if (data === game.inst && !length) throw Error('Empty instance list sent ' + data.byteLength + ' bytes')
           uploads.buffer += (length || data.length - start) * data.BYTES_PER_ELEMENT
         })
-        count('texSubImage2D', (_, level, x, y, w, h, format, type) => {
+        count('texSubImage2D', (_, level, x, y, w, h, format, type, data) => {
           if (type !== gl.FLOAT || (format !== gl.RG && format !== gl.RGBA)) throw new Error('Unexpected texture')
-          uploads[format === gl.RG ? 'trail' : 'patch'] += w * h * (format === gl.RG ? 8 : 16)
+          uploads[format === gl.RGBA ? 'patch' : data === game.trail ? 'trail' : 'walls'] += w * h * (format === gl.RG ? 8 : 16)
         })
         const means = (counts) => Object.fromEntries(Object.entries(counts).map(([k, v]) => [k, v / frames]))
         const meanTotal = (counts) => Object.values(counts).reduce((a, b) => a + b, 0) / frames

@@ -12,7 +12,13 @@ export const SNOW: Paint = [0.9, 0.92, 0.95, 1]
 /** A model being put together, in the layout that the game's own models have. */
 export class Shape {
   private readonly plan: number[] = []
+  readonly walls: number[] = []
   vertices = 0
+
+  /** Only the stretches that meet the snow. Leave openings clear. */
+  foot(a: Triple, b: Triple) {
+    this.walls.push(a[0], a[2], b[0], b[2])
+  }
 
   /** Give Blood the model in one go. WebGL copies both arrays before another model reuses them. */
   build(work: Workspace) {

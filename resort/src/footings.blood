@@ -1,0 +1,87 @@
+namespace resort
+
+// A small square follows the eye. Each wall writes its influence
+// on the snow and the height where the snow meets the wall.
+@export("jp_footings")
+pub fn footings(s: Survey, h: [u16], edges: [f64], x: f64, y: f64, z: f64, step: f64, size: u32, mut out: [f32]) -> u32 {
+    let n = size.to_u64()
+    if n==0 || step<=0.0 || out.len()/n<2*n { return 0 }
+    let reach = 1.3
+    let west = x - (n.to_f64()-1.0)*step*0.5
+    let north = z - (n.to_f64()-1.0)*step*0.5
+    let used = false
+    for i in 0..edges.len()/4 {
+        let o = i*4
+        let a = edges[o]
+        let b = edges[o+1]
+        let c = edges[o+2]
+        let d = edges[o+3]
+        let lo = std.num.min(a,c)-reach
+        let hi = std.num.max(a,c)+reach
+        let top = std.num.min(b,d)-reach
+        let bottom = std.num.max(b,d)+reach
+        if hi<west || bottom<north || lo>2.0*x-west || top>2.0*z-north { continue }
+        let dx = c-a
+        let dz = d-b
+        let square = dx*dx+dz*dz
+        if square<0.000001 { continue }
+        if !used {
+            // Nothing is uploaded or cleared on the open piste.
+            for j in 0..2*n*n { out[j] = 0.0 }
+            used = true
+        }
+        let i0 = std.num.clamp((lo-west)/step,0.0,n.to_f64()).to_u64()
+        let i1 = std.num.clamp((hi-west)/step+1.0,0.0,n.to_f64()).to_u64()
+        let j0 = std.num.clamp((top-north)/step,0.0,n.to_f64()).to_u64()
+        let j1 = std.num.clamp((bottom-north)/step+1.0,0.0,n.to_f64()).to_u64()
+        for row in j0..j1 {
+            let v = north+row.to_f64()*step
+            for col in i0..i1 {
+                let u = west+col.to_f64()*step
+                let t = std.num.clamp(((u-a)*dx+(v-b)*dz)/square,0.0,1.0)
+                let rx = u-a-t*dx
+                let rz = v-b-t*dz
+                let r2 = rx*rx+rz*rz
+                if r2>=reach*reach { continue }
+                let index = 2*(row*n+col)
+                // Measure from the closest face. Do not double the shade at a joint.
+                let shade = (1.0-std.f64.sqrt(r2)/reach).to_f32()
+                if shade<=out[index] { continue }
+                out[index] = shade
+                out[index+1] = (height(s,h,u,v)-y).to_f32()
+            }
+        }
+    }
+    if used { 1 } else { 0 }
+}
+
+test "the foot of a wall follows the snow on a tilted survey" {
+    let s = Survey { cols: 16.0, rows: 16.0, step: 1.0, x: -8.0, z: -8.0, up: 20.0, east: 0.125, south: -0.25, light: [0.0;3] }
+    let h = [100u16;256]
+    // Two walls with a four metre opening at the centre.
+    let pair = [-4.0f64,0.0,-2.0,0.0,2.0,0.0,4.0,0.0]
+    let out = [3.0f32;162]
+    assert footings(s,h,pair,0.0,20.0,0.0,1.0,9,mut out)==1
+    let row: u64 = 4*9*2
+    assert out[row+2]==1.0 && out[row+14]==1.0
+    assert out[row+3] == -0.375 && out[row+15]==0.375
+    assert out[row+6]>0.0 && out[row+6]<0.3
+    assert out[row+8]==0.0
+    assert out[row+2+18]>0.0 && out[row+2+36]==0.0
+    assert footings(s,h,pair,14.0,20.0,0.0,1.0,9,mut out)==0
+    assert footings(s,h,pair,0.0,20.0,0.0,1.0,10,mut out)==0
+}
+
+test "overlapping walls leave the same light when the square moves" {
+    let s = Survey { cols: 16.0, rows: 16.0, step: 1.0, x: -8.0, z: -8.0, up: 60.0, east: 0.125, south: 0.0, light: [0.0;3] }
+    let h = [0u16;256]
+    let a = [-1.0f64,-1.0,1.0,1.0]
+    let b = [-1.0f64,-1.0,1.0,1.0,1.0,1.0,-1.0,-1.0,0.0,0.0,0.0,0.0]
+    let first = [0.0f32;128]
+    let next = [0.0f32;128]
+    assert footings(s,h,a,0.0,62.0,0.0,0.25,8,mut first)==1
+    assert footings(s,h,b,0.5,62.0,0.0,0.25,8,mut next)==1
+    for j in 0..8u64 {
+        for i in 0..12u64 { assert first[16*j+i+4]==next[16*j+i] }
+    }
+}

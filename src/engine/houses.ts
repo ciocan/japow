@@ -50,6 +50,7 @@ function walls(m: Shape, ring: Flat[], from: number, to: number, storey: number,
     const piece = (s: number, t: number, y0: number, y1: number, how: Paint) =>
       m.face([at(s, y0), at(t, y0), at(t, y1), at(s, y1)], how)
     // Keep the bottom buried where the far wall stands on a bank.
+    m.foot(at(0, from), at(long, from))
     piece(0, long, from - 3.5, from, paint)
     if (!n) {
       piece(0, long, from, to, paint)

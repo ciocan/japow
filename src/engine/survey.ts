@@ -353,6 +353,35 @@ export function heightAt(map: Resort, x: number, z: number) {
   return s.work.e.jp_height(s.at, s.heights.byteOffset, s.heights.length, x, z)
 }
 
+// A 36 m square, with six metres to spare for camera travel on
+// each side of the visible twelve. Reuse the survey's staging area.
+export const WALL_SIZE = 192,
+  WALL_SPAN = 36
+
+export function footings(map: Resort, walls: number[], x: number, y: number, z: number) {
+  const { work, at, heights, scratch, room } = survey(map)
+  const length = WALL_SIZE * WALL_SIZE * 2
+  const offset = walls.length * 8
+  if (offset + length * 4 > room) throw Error('Too many walls')
+  new Float64Array(work.buffer, scratch, walls.length).set(walls)
+  const pixels = new Float32Array(work.buffer, scratch + offset, length)
+  const used = work.e.jp_footings(
+    at,
+    heights.byteOffset,
+    heights.length,
+    scratch,
+    walls.length,
+    x,
+    y,
+    z,
+    WALL_SPAN / WALL_SIZE,
+    WALL_SIZE,
+    pixels.byteOffset,
+    length,
+  )
+  return used ? pixels : null
+}
+
 export function pressedAt(map: Resort, x: number, z: number) {
   const s = survey(map)
   return s.work.e.jp_pressed(s.at, s.groom.byteOffset, s.groom.length, x, z)

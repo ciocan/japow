@@ -45,6 +45,20 @@ interface Exports {
   jp_relief: (s: number, grid: number, data: number, n: number, side: number, out: number, bytes: number) => void
   jp_country: (s: number, ...layers: number[]) => void
   jp_summit: (c: number, grid: number, n: number, base: number, v: number, m: number, ix: number, k: number) => void
+  jp_footings: (
+    s: number,
+    grid: number,
+    n: number,
+    edges: number,
+    count: number,
+    x: number,
+    y: number,
+    z: number,
+    step: number,
+    size: number,
+    pixels: number,
+    room: number,
+  ) => number
   jp_height: (s: number, h: number, n: number, x: number, z: number) => number
   jp_pressed: (s: number, g: number, n: number, x: number, z: number) => number
   jp_point: (h: number, o: number, cols: number, step: number, up: number, east: number, south: number) => number
