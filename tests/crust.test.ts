@@ -40,3 +40,24 @@ test('the wind stretches the ripples in the direction the snow blows', () => {
     }
   expect(Math.sqrt(across / along)).toBeGreaterThan(1.2)
 })
+
+// Each slope belongs at the crest or hollow that casts the highlight.
+// Reading back 8-bit heights adds at most one step to the difference.
+for (const [dx, dz] of [
+  [1, 0],
+  [0, 1],
+])
+  test('the slope on ' + (dx ? 'x' : 'z') + ' is centred on the height it lights', () => {
+    let high = 0,
+      total = 0
+    for (let z = 0; z < n; z++)
+      for (let x = 0; x < n; x++) {
+        const expected = 127.5 + 1.7 * (height(x - dx, z - dz) - height(x + dx, z + dz))
+        const here = tile[4 * (z * n + x) + dz]
+        const gap = Math.abs(here - Math.min(255, Math.max(0, expected)))
+        high = Math.max(high, gap)
+        total += gap
+      }
+    expect(total / (n * n)).toBeLessThan(1)
+    expect(high).toBeLessThanOrEqual(2.21)
+  })

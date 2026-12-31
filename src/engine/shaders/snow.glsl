@@ -53,13 +53,21 @@ vec3 shadeSnow(vec3 p, vec3 n, float baked, float ao, float glow, float churn, f
   vec4 bank = texture(uSnow, w / 16.0);
   vec4 ripple = texture(uSnow, w / 4.0 + 0.37);
   vec4 flake = texture(uSnow, w);
-  vec2 d = (bank.xy - 0.5) * 0.70 + (ripple.xy - 0.5) * (0.72 * close);
-  d += (flake.xy - 0.5) * (0.42 + churn * 1.1) * exp(-dist * 0.12);
+  // A pixel on a bank can cover many grains, even close to the eye.
+  // Fold each scale into the next before it can flash in a turn.
+  vec2 footX = dFdx(w), footZ = dFdy(w);
+  float area = max(dot(footX,footX),dot(footZ,footZ));
+  float coarse = 1.0-smoothstep(0.0010,0.022,area);
+  float fine = 1.0-smoothstep(0.00005,0.00052,area);
+  vec2 d = (bank.xy-0.5) * (0.72 + 0.39*coarse*close) + (ripple.xy-0.5) * (1.30*close*coarse);
+  d += (flake.xy-0.5) * (0.86+churn*0.93)*exp(-dist*0.12)*fine;
   float whole = groom * (1.0 - smoothstep(0.10, 0.45, churn));
   vec2 crust = d;
-  d *= 1.0 - 0.80 * groom * (1.0 - 0.6 * smoothstep(0.1, 0.6, churn));
-  n = normalize(n + vec3(d.x, 0.0, d.y));
-  float grain = (ripple.b - 0.45) * 0.26 + (flake.b - 0.45) * 0.17 + (ripple.a - 0.50) * 0.048;
+  d *= 1.0 - 0.81 * groom * (1.0 - 0.6 * smoothstep(0.1, 0.6, churn));
+  // Keep the shadow on the bank while light catches its small ridges.
+  vec3 bankNormal = n;
+  n = normalize(n + vec3(d.x, 0.0, d.y)*n.y);
+  float grain = (ripple.b-0.45)*0.26*coarse + (flake.b-0.45)*0.17*fine + (ripple.a-0.50)*0.048*coarse;
   float tint = 1.0 + grain * (0.55 + 0.45 * close);
   if (whole > 0.01) {
     // The height follows a sine. The normal points against its derivative.
@@ -76,17 +84,17 @@ vec3 shadeSnow(vec3 p, vec3 n, float baked, float ao, float glow, float churn, f
   }
 
   float nl = dot(n, sunDir.xyz);
-  vec3 q = toShadow(p + n * 0.05);
+  vec3 q = toShadow(p + bankNormal * 0.05);
   float edge = shadowEdge(q);
   float s = baked;
 #ifdef PATCH
   if (edge < 0.98) s = mix(shadow4(q), baked, smoothstep(0.72, 0.98, edge));
-  if (s > 0.0) s = min(s, pastBody(p + n * 0.01, uBlur));
+  if (s > 0.0) s = min(s, pastBody(p + bankNormal * 0.01, uBlur));
 #else
   vec3 dx = dFdx(q), dy = dFdy(q);
   if (edge < 0.98) s = mix(footprint(q, dx, dy), baked, smoothstep(0.72, 0.98, edge));
 #ifdef NEAR
-  if (s > 0.0 && dot(p.xz - uRider.xz, p.xz - uRider.xz) < 900.0) s = min(s, pastBody(p + n * 0.01, uBlur));
+  if (s > 0.0 && dot(p.xz - uRider.xz, p.xz - uRider.xz) < 900.0) s = min(s, pastBody(p + bankNormal * 0.01, uBlur));
 #endif
 #endif
   // Light enters snow and comes out nearby, so its terminator is soft and its shade is blue.
@@ -120,7 +128,7 @@ vec3 shadeSnow(vec3 p, vec3 n, float baked, float ao, float glow, float churn, f
 
   // A crystal stays in the crust. How brightly it reflects the sun
   // depends on the angle. The mip chain averages grains smaller than a pixel.
-  vec2 uvIce = w * 0.5, dxIce = dFdx(uvIce), dyIce = dFdy(uvIce);
+  vec2 uvIce = w * 0.5, dxIce = 0.5*footX, dyIce = 0.5*footZ;
   if (dist < 34.0) {
     vec4 ice = textureGrad(uSnow, uvIce, dxIce, dyIce);
     float facets = smoothstep(0.71, 0.965, ice.a) * smoothstep(0.37, 0.74, ripple.a);

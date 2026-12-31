@@ -161,7 +161,7 @@ Tests that need long rides use `PRACTICE` mode, where fences do not stop the rid
 
 - `blood test` covers the terrain, course, tracks, models and sounds. Run it in `resort/` for the trees, ground and camera of a real mountain. `bun run wasm` runs both and gives the native terrain test 16 MiB of stack where the default is smaller.
 - `tests/timber.test.ts` follows the grain along and across a board. It checks the slope on both sides of each join.
-- `tests/crust.test.ts` measures the step in height at each join in the snow. It compares the ripples along the wind and across it.
+- `tests/crust.test.ts` measures the step in height at each join in the snow. It compares the ripples along the wind and across it. The slope used for light at each point must agree with the heights on both sides, even across a join.
 - `tests/textures.test.ts` rebuilds both snow textures from the uploads during a ride, including turns, jumps and new starts.
 - `tests/mesh.test.ts` checks the three densities of the strips and the edges of the patch under the board.
 - `tests/layout.test.ts` checks that the page has the current buffer sizes and offsets. `tests/resort.test.ts` also checks the lists that pass between Blood and WebGL.
