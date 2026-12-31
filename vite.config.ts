@@ -24,7 +24,10 @@ export default defineConfig({
     tailwindcss(),
     // The pages are the same for everyone, so they are built once and served as files. With about/index.html in place
     // of about.html, Cloudflare would send /about on to /about/.
-    tanstackStart({ prerender: { enabled: true, crawlLinks: false, autoSubfolderIndex: false } }),
+    tanstackStart({
+      server: { entry: 'server/entry.ts' },
+      prerender: { enabled: true, crawlLinks: false, autoSubfolderIndex: false },
+    }),
     react(),
   ],
 })

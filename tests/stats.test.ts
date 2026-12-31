@@ -181,6 +181,18 @@ function visit(at: number) {
   return { id: sent[0].id, what: events()[0].what }
 }
 
+test('many presses in a long ride do not push out its end', () => {
+  const counter = new Counter()
+  counter.visit('rusutsu')
+  counter.start('')
+  ride(counter, 1)
+  for (let i = 0; i < MOST * 3; i++) counter.press('map')
+  counter.leave()
+  expect(names().filter((n) => n !== 'press')).toEqual(['start', 'open', 'quit', 'frames'])
+  expect(events().length).toBeLessThanOrEqual(MOST)
+  expect(check(sent[0]).events).toHaveLength(events().length)
+})
+
 test('the same browser keeps its ID for a year and then gets another', () => {
   const start = Date.UTC(2026, 11, 31),
     day = 86_400_000,

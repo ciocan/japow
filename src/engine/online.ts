@@ -39,6 +39,7 @@ export class Online {
   private async ask(ticket: string | null) {
     try {
       const got = await inTime(beginRun({ data: { ticket, day: today() } }), 15_000)
+      if (!got) return ticket
       this.spare = got.next
       this.keep(got.boards)
       return got.stamped
@@ -115,8 +116,9 @@ export class Online {
   /** Read the lists again. Returns false if they could not be reached. */
   async refresh() {
     try {
-      this.keep(await inTime(readBoards({ data: { day: today() } }), 15_000))
-      return true
+      const boards = await inTime(readBoards({ data: { day: today() } }), 15_000)
+      if (boards) this.keep(boards)
+      return boards !== null
     } catch {
       return false
     }

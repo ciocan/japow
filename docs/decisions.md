@@ -255,3 +255,13 @@ Radu asked to record how the game is used with Cloudflare's Analytics Engine.
 - **Give every row an index of its own.** Claude. The player's ID was the index at first. Cloudflare thins out an index that fills quickly, and a page sends a whole run at once, so the first real visit lost its start and its quit. The docs advise against this for large datasets, where it makes queries slow. The ID is now a column.
 - **Give the stats a rate limit of their own.** Claude. Counting must not keep a run off the leaderboard.
 - **Do not count keys.** Claude. One listener counts the clicks on every button. On a computer the presses are therefore too low.
+
+### What strangers can send, 31 December 2026
+
+Radu asked whether anyone can spam the server, and agreed to these.
+
+- **20 batches of 20 events a minute.** Agreed. It was 60 of 50, and a real visit sent 5 at most. Presses leave room for the end of the ride, which a long ride on a resort could push out before.
+- **Limit starting runs and reading the lists too.** Agreed. They had no limit. They count apart from finishing a run, so a flood of starts cannot lose anybody's score.
+- **Count an IPv6 home network as one player.** Agreed. Its computers can pick a new address for every request.
+- **Refuse a request over 410 KB before reading it.** Agreed. The longest recording is 400 KB. Claude counts the bytes when a request does not say its length, because refusing those could lose a run from an unusual browser.
+- **Wrap TanStack's handler and keep its own check of where a request comes from.** Claude. A `src/start.ts` would switch that check off without an error, so a test looks for the file.

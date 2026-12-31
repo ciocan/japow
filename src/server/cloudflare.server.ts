@@ -5,6 +5,7 @@ import { env, waitUntil, type Limit } from 'cloudflare:workers'
 import wasmUrl from '../engine/japow.wasm?url'
 import { open, RIDING, RUN, type Game } from '../engine/module'
 import type { Server } from './board'
+import { network } from './guard'
 import compiled from './judge.wasm'
 import { makeKey } from './tickets'
 
@@ -43,12 +44,15 @@ export async function server(): Promise<Server> {
   }
 }
 
-/** Whether this player is asking for more than anyone playing could. The address is only a key in the limiter. */
+/** Whether this player is asking for more than anyone playing could. Cloudflare counts in each of its places apart, and
+ *  only roughly, so this slows a flood down and does not stop one. */
 async function over(limit: Limit) {
-  const { success } = await limit.limit({ key: getRequestHeader('cf-connecting-ip') ?? 'local' })
+  const { success } = await limit.limit({ key: network(getRequestHeader('cf-connecting-ip')) })
   return !success
 }
 export const busy = () => over(env.LIMIT)
+/** The same for starting runs and reading the lists. */
+export const hasty = () => over(env.START_LIMIT)
 
 /** Where the stats go, or null for a player who sends too many. They have a limit of their own, so that counting can
  *  never keep a run off the leaderboard. */
