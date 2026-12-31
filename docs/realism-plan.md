@@ -141,6 +141,25 @@ Use an identical recording and camera for visual comparisons. For changed dynami
 - Put repeated simulation and geometry work in Blood. Keep event delivery, WebGL2 submission and browser interfaces in the page. Keep React off the frame path. Follow the [Blood package review](blood-packages.md). Compare a WebGPU proposal only on an identified bottleneck. Require correct visibility, blending, depth, indirect counts, device-loss recovery and a full-scene gain on the same phone, without a blocking readback. Keep the WebGL2 path working.
 - If hardware is unavailable, complete the simulator and desktop checks. Label physical cadence, thermals, touch latency and haptics **blocked** until measured. Do not treat skipped tests as evidence.
 
+#### Compare the light one change at a time
+
+Radu asked for a page with a before and after for each of the twelve effects. Match the camera, light, pose and moment. Keep the numbers from the list. Let a thumb or the keyboard move between the two pictures and inspect the same detail. Keep the pictures and clips out of the game's download. Mark the two shots made for film.
+
+1. Break up flat snow and timber with grain and wind marks at more than one scale.
+2. Light the small ridges across the snow. Let the detail fade with distance before it flickers.
+3. Give packed snow, ice, steel and cloth different highlights. Read the surface in shade too.
+4. Darken the places hidden from the sky under bindings, around the seat and at the base of walls.
+5. Light two layers of cloud. Carry the time of day through to the surfaces below.
+6. Keep the shadow tight at a point of contact. Soften it as the gap grows.
+7. For film, reflect the hills in the lake from a second camera. Break the reflection with ripples.
+8. Let sunlight through thin snow and the tips of the branches.
+9. Carry the fine spray in the wind. Keep the heavy chips close to the track.
+10. Look for shafts of low sun where the trees break up the mist. Test their cost on the phone view.
+11. For film, take several samples through a moving shot. Keep the rider legible. Leave the landing sharp in play.
+12. Hold detail in bright snow and in the cool side of a turn as the light warms.
+
+Time each change against its parent on the same scenes. Check the effect in motion. Keep the cost of the two film shots off the riding path. Recheck the full ride with the changes together.
+
 ## How to verify each build
 
 Run `python3 tools/browser/rehearse.py` from a checkout with dependencies installed. Set `JAPOW_BASE` to the original Git revision before the first change. It defaults to `HEAD` for the first run. Install Playwright where Node can resolve it, or set `NODE_PATH` to an external `node_modules` folder. Use a current Chrome, Rust 1.95 or newer, and Xcode with an iPhone 14 simulator runtime for Safari. The runner takes a private snapshot, skips ignored files, keeps results outside the checkout and never publishes. Run only on a trusted checkout. Its report covers local tests only. Use the following sequence for targeted checks or when working directly in the repository. The agent must also build the new physics fixtures, synchronized clips, comparison metrics and device traces above.

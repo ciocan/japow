@@ -42,6 +42,7 @@ interface Exports {
   ) => number
   jp_tile_mesh: (v: number, n: number, ix: number, m: number) => void
   jp_cover: (s: number, ...layers: number[]) => void
+  jp_relief: (s: number, grid: number, data: number, n: number, side: number, out: number, bytes: number) => void
   jp_country: (s: number, ...layers: number[]) => void
   jp_summit: (c: number, grid: number, n: number, base: number, v: number, m: number, ix: number, k: number) => void
   jp_height: (s: number, h: number, n: number, x: number, z: number) => number

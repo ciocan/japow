@@ -453,6 +453,10 @@ export class Overview {
     this.aspect = aspect
     f.set(a.view, U.view)
     f.set(a.eye, U.eye)
+    // Keep the haze down in the valley. Start with the same air each
+    // time so a longer look cannot make the sky clearer.
+    const climb = Math.max(0, eye[1] - kept[U.eye + 1])
+    f[U.sky + 15] = kept[U.sky + 15] / (1 + climb / 8300)
     f.set([...a.right, a.tan, ...a.up, aspect, ...a.ahead], U.basis)
     // The ground is whole here. While riding, the fine snow around the rider takes the place of some of it.
     f.set([1, 0, 1, 0], U.hole)

@@ -100,7 +100,8 @@ export class Hill {
     })
     this.corner = [map.x0, map.z0]
     this.set(r.use('hillPatch'), 0)
-    this.textures()
+    const horizon = country(map)
+    this.textures(horizon)
     // One square of ground, with a skirt around it.
     const { v, ix } = square(map)
     this.count = ix.length
@@ -113,7 +114,6 @@ export class Hill {
     gl.vertexAttribDivisor(1, 1)
     gl.bindVertexArray(null)
     const workshop = new Workspace(),
-      horizon = country(map),
       landscape = (v: Float32Array<ArrayBuffer>, ix: Uint32Array<ArrayBuffer>) =>
         this.object(v, ix, [
           [0, 3, 7, 0],
@@ -206,10 +206,10 @@ export class Hill {
     return vao
   }
 
-  private textures() {
+  private textures({ side, relief }: ReturnType<typeof country>) {
     const gl = this.gl,
       { cols, rows, heights, across } = this.map
-    const make = (unit: number, inside: number, soft: boolean) => {
+    const make = (unit: number, inside: number, soft: boolean, w = cols, h = rows) => {
       gl.activeTexture(gl.TEXTURE0 + unit)
       gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
       const filter = soft ? gl.LINEAR : gl.NEAREST
@@ -217,8 +217,16 @@ export class Hill {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
-      gl.texStorage2D(gl.TEXTURE_2D, 1, inside, cols, rows)
+      gl.texStorage2D(gl.TEXTURE_2D, 1, inside, w, h)
     }
+    // The survey will reuse these bytes for the strips below.
+    make(13, gl.RGBA8, true, side, side)
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, side, side, gl.RGBA, gl.UNSIGNED_BYTE, relief)
+    const { far } = this.map,
+      skip = Math.floor((far.cols - side) / 2) * far.step,
+      u = this.r.use('far')
+    gl.uniform1i(u.uCountry, 13)
+    gl.uniform4f(u.uLand, far.x0 + skip, far.z0 + skip, 1 / (side * far.step), 0.5 / side)
     // Rows of two-byte numbers do not all end on four bytes.
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
     make(7, gl.R16UI, false)

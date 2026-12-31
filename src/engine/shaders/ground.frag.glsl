@@ -42,10 +42,12 @@ void main() {
   if (hole.x > hole.y) {
     vec2 inset = min(f, uCount - 1.0 - f) * uMap.z;
     float height = max(0.0, eye.y - vP.y);
+    // Let the treeline cross the edge at different distances.
+    float rim = texture(uVapour, (vP.xz + org.xz) * 0.00029).g;
+    float margin = clamp(dist * 0.15, 55.0, 640.0) * (1.0 - 0.39 * rim);
     // Stop the blend short of the nearest groomed start.
-    float margin = clamp(dist * 0.024, 38.0, 168.0);
     margin = mix(margin, min(110.0, margin), cover.r);
-    float inside = smoothstep(0.0, margin, min(inset.x, inset.y));
+    float inside = smoothstep(0.0, margin, inset.x) * smoothstep(0.0, margin, inset.y);
     alpha = mix(1.0, inside, smoothstep(180.0, 530.0, height));
   }
   o = vec4(finish(col) * alpha, alpha);
