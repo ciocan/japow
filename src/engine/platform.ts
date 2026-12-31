@@ -1,5 +1,6 @@
 // The last few metres on foot. Only the near end needs its ropes,
 // the pass readers and the marks pressed into the snow.
+import { station } from './station'
 import { booth, canopy } from './canopy'
 import { conveyor } from './wheel'
 import { SKATE_CM, WALK_CM } from './layout.gen'
@@ -23,6 +24,7 @@ export function lane(map: Resort, l: LiftMap, k: number) {
     p = platform(l, k)
   conveyor(m, l, k)
   if (l.way !== 'back') {
+    station(m, l, k, true, map.lifts[map.lifts.indexOf(l) + 1], map.lifts)
     canopy(m, l, k, true)
     booth(m, l, k, true)
   }
