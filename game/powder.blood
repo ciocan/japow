@@ -229,6 +229,9 @@ pub fn Game.throw_snow(mut g: Game, dt: f32) {
     }
 
     // The fan. Most of it comes off behind the front foot, where the board is deepest.
+    // The buried edge adds up to 10 cm to the fresh sheet's radius.
+    // As it starts thicker it needs less room to spread.
+    let sheet = 0.5 * min(r.sink,0.20) * soft * sat(load * shear)
     g.fan += dt * flow * (bite * mix(70.0, 88.0, soft) + 7.0 * soft) * burst
     while g.fan > 1.0 {
         g.fan -= 1.0
@@ -240,7 +243,8 @@ pub fn Game.throw_snow(mut g: Game, dt: f32) {
         let throw = force * mix(0.137, 0.30, soft)
         let v = f.mul(run * (0.50 + 0.32 * g.rand())).madd(out, throw * (0.61 + 0.74 * g.rand()) + 0.4)
             .madd(up, throw * rise * mix(0.73, 1.35, soft) + 0.35)
-        g.puff(p, v, 0.26 + 0.24 * g.rand() + 0.22 * soft, 0.043 + 0.046 * shear, 0.43 + (0.57 + 0.58 * soft) * shear, 3.0, drive)
+        g.puff(p, v, 0.26 + 0.24 * g.rand() + 0.22 * soft, 0.043 + 0.046 * shear + sheet,
+            0.43 + (0.57 + 0.58 * soft) * shear - 2.0 * sheet, 3.0, drive)
         // Chips break free at the lip of a moving sheet. Use this
         // clump's draws again so the next run of trees stays the same.
         if g.others.busy == 0 && drive > 0.35 {
@@ -255,7 +259,9 @@ pub fn Game.throw_snow(mut g: Game, dt: f32) {
             }
         }
     }
-    // Smoke.
+    // A cut in packed snow sheds chips. Fewer loose grains hang in
+    // the air behind them, so the mist spreads over less ground.
+    let spread = mix(0.58,1.0,soft)
     g.spray += dt * flow * (5.0 + (34.0 + 26.0 * soft) * bite + 9.0 * soft) * burst
     while g.spray > 1.0 {
         g.spray -= 1.0
@@ -267,7 +273,8 @@ pub fn Game.throw_snow(mut g: Game, dt: f32) {
             .madd(out, 0.4 + force * (0.07 + 0.16 * g.rand()))
             .madd(up, 0.5 + force * mix(0.05 + 0.08 * g.rand(), 0.10 + 0.22 * g.rand(), soft))
         let life = 0.8 + 0.7 * g.rand() + 0.5 * shear
-        g.puff(p, v, life, 0.086 + 0.10 * shear, 0.5 + (0.68 + 0.6 * soft) * shear * (0.4 + g.rand()), 0.0, drive)
+        g.puff(p, v, life, spread * (0.086 + 0.10 * shear),
+            spread * (0.5 + (0.68 + 0.6 * soft) * shear * (0.4 + g.rand())), 0.0, drive)
     }
     // Grains, and crumbs of packed snow among them.
     g.crumbs += dt * flow * (10.0 + 170.0 * bite) * burst

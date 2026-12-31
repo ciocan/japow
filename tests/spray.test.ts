@@ -156,3 +156,35 @@ for (const hz of [30, 60, 120])
     expect(sheets).toBeGreaterThan(220)
     expect(sheets).toBeLessThan(360)
   })
+
+function sheetRadius(seed: number, sign: number, powder: boolean) {
+  change(g, seed, powder ? 262 : 30)
+  let sum = 0,
+    count = 0
+  for (let i = -6; i <= 34; i++) {
+    step(g, i < 0 ? 0 : sign * 0.85)
+    const m = g.motion(),
+      head = g.hud,
+      p = g.puffs
+    if (i < 14 || Math.abs(m[M.roll]) < 0.8 || m[M.normal] < 5 || head.tumble || head.air) continue
+    if (powder ? head.sink < 0.14 || m[M.firm] > 0.1 : m[M.firm] < 0.9) continue
+    // Catch the sheet as it leaves the edge, before the cloud spreads.
+    for (let j = 0; j < g.draws[D.puffs] * 12; j += 12) {
+      if (p[j + 6] !== 3 || p[j + 4] > 0.046 || p[j + 7] < 0.7) continue
+      sum += p[j + 3]
+      count++
+    }
+  }
+  expect(count).toBeGreaterThan(0)
+  return sum / count
+}
+
+test('a loaded board lifts a thicker sheet as it sinks into loose snow', () => {
+  for (const seed of [4242, 125, 1337, 987, 256])
+    for (const sign of [-1, 1]) {
+      const firm = sheetRadius(seed, sign, false),
+        loose = sheetRadius(seed, sign, true)
+      expect(loose).toBeGreaterThan(firm * 1.4)
+      expect(loose).toBeLessThan(0.25)
+    }
+})

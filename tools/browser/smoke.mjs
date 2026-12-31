@@ -112,7 +112,7 @@ async function inspect(name, result) {
     return result
   }
   assert.deepEqual(result.problems, [], name + ' reported a problem')
-  const count = { feel: 32, thumbs: 187, sun: 30, audio: 19, grasp: 2276, stops: 360, moves: 48, shortcuts: 36, keys: 43, pylon: 324, terminal: 486, boarding: 9715, carving: 192,  sparks: 189, groomer: 60, scatter: 33, beams: 30, masts: 30, park: 48, farm: 42, pools: 48, lantern: 36, fence: 102, torii: 21, crest: 309, pillows: 84, grove: 108, trees: 180, birds: 117, horizon: 18, linear: 18, shade: 75, lighting: 20, crystals: 15, study: 5, powder: 420, wake: 38, approach: 380, welcome: 448, clear: 230, sight: 440, steel: 36, setup: 16, contact: 27, deck: 12, bindings: 173, rails: 18, hands: 33, banks: 30, practice: 31, brake: 20, stance: 261, crowd: 54, outfit: 50, gear: 11, look: 18, engine: 45, together: 4, production: 9 }[name]
+  const count = { feel: 32, thumbs: 187, sun: 30, audio: 19, grasp: 2276, stops: 360, moves: 48, shortcuts: 36, keys: 43, pylon: 324, terminal: 486, boarding: 9715, carving: 192,  sparks: 189, groomer: 60, scatter: 33, beams: 30, masts: 30, park: 48, farm: 42, pools: 48, lantern: 36, fence: 102, torii: 21, crest: 309, pillows: 84, grove: 108, trees: 180, birds: 117, horizon: 18, linear: 18, shade: 75, lighting: 20, crystals: 15, study: 5, powder: 420, wake: 308, approach: 380, welcome: 448, clear: 230, sight: 440, steel: 36, setup: 16, contact: 27, deck: 12, bindings: 173, rails: 18, hands: 33, banks: 30, practice: 31, brake: 20, stance: 261, crowd: 54, outfit: 50, gear: 11, look: 18, engine: 45, together: 4, production: 9 }[name]
   if (count) {
     assert.equal(result.checked.length, count)
     assert.equal(new Set(result.checked).size, count)
