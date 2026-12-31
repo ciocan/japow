@@ -2,6 +2,7 @@
 // which screen to show.
 
 import { Sound } from './audio'
+import { Vibration } from './vibration'
 import { NOWHERE, placed, type Boards, type Place } from './board'
 import { EdgeLog, type Fall } from './edge'
 import { find, Hud, type Result } from './hud'
@@ -58,6 +59,7 @@ export interface Host {
   onRank: (rank: Rank) => void
   onBoards: (boards: Boards) => void
   onSound: (on: boolean) => void
+  onVibration: (on: boolean | null) => void
   onMinimap: (size: Size) => void
   /** How much of a real mountain has arrived, from 0 to 1. */
   onPart: (share: number) => void
@@ -79,6 +81,7 @@ export interface Controls {
   home: () => void
   pause: (on: boolean) => void
   toggleSound: () => void
+  toggleVibration: () => void
   /** Leave out the rest of a ride on a chairlift. */
   skipLift: () => void
   /** See a real mountain from above, or fly back to the ride. */
@@ -174,6 +177,10 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     hud = (old ?? now)!,
     pads = new Pads(),
     sound = new Sound(game),
+    motor = new Vibration(
+      typeof navigator.vibrate === 'function' ? (p) => navigator.vibrate(p) : undefined,
+      host.onVibration,
+    ),
     governor = new Governor(renderer, game),
     timing = governor.timing,
     online = mode === 'play' ? new Online(game, host.onBoards) : null,
@@ -237,6 +244,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
 
   /** Clear the readout for a new run. */
   function fresh() {
+    motor.stop()
     runs = game.e.jp_fresh(session)
     if (!practice) records = readRecords(records)
     old?.reset()
@@ -374,8 +382,10 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     paused = on
     show(on ? 'paused' : 'riding')
     together?.rest(on)
-    if (on) sound.pause()
-    else {
+    if (on) {
+      motor.stop()
+      sound.pause()
+    } else {
       sound.start()
       last = 0
       requestAnimationFrame(frame)
@@ -390,6 +400,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
       return
     }
     paused = true
+    motor.stop()
     sound.pause()
     show('above')
     together?.rest(true)
@@ -491,12 +502,9 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
       hud.event(e)
       test?.event(e)
       sound.event(code, a, b)
-      const pulse = game.e.jp_feedback(timing, code, a, Number(!!old))
-      if (pulse && 'vibrate' in navigator)
-        navigator.vibrate(pulse === -1 ? [40, 30, 70] : pulse === -2 ? [20, 60, 20, 60, 60] : pulse)
     }
-    const buzz = game.e.jp_buzz(timing, dt, h.wear, h.mode)
-    if (buzz && 'vibrate' in navigator) navigator.vibrate(buzz)
+    const pulse = game.e.jp_feedback(timing, game.uni.byteOffset, game.uni.length, real, Number(!!old))
+    if (pulse && screen === 'riding' && !document.hidden) motor.play(pulse)
     if (hill) host.app.toggleAttribute('data-chair', onChair())
     together?.after(real * 1000, screen === 'riding', h)
     if (together) minimap?.frame(h.x, h.z, h.dir, together.others.all)
@@ -624,6 +632,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     () => {
       if (document.hidden) {
         pause(true)
+        motor.stop()
         sound.pause()
       } else {
         last = 0
@@ -638,6 +647,8 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     (e) => {
       e.preventDefault()
       paused = true
+      motor.stop()
+      sound.pause()
       host.onTrouble('The graphics were reset. Reload the page to keep riding.')
     },
     { signal },
@@ -647,6 +658,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     () => {
       overview?.dispose()
       if (window.japow?.game === game) delete window.japow
+      motor.stop()
       sound.close()
       together?.stop()
       // Give the graphics back at once when the page has gone. A hot reload keeps the canvas, and needs them still.
@@ -672,6 +684,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     home,
     pause,
     toggleSound,
+    toggleVibration: () => motor.toggle(),
     skipLift,
     above,
     rename: () => together?.rename(),

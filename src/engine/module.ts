@@ -105,8 +105,7 @@ interface Exports {
   jp_timing_size: () => number
   jp_elapsed: (t: number, ms: number) => number
   jp_real_time: (t: number) => number
-  jp_feedback: (t: number, code: number, a: number, old: number) => number
-  jp_buzz: (t: number, dt: number, wear: number, mode: number) => number
+  jp_feedback: (t: number, buffer: number, n: number, real: number, old: number) => number
   jp_settle: (t: number) => void
   jp_spell: (at: number, n: number, lean: number, flock: number, dt: number) => void
   jp_actions: (screen: number, resort: number) => number

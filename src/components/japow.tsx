@@ -64,6 +64,7 @@ export function Japow({ real }: { real?: Place }) {
   const place = real ?? RUSUTSU // ?resort has no page of its own
   const [mode, setMode] = useState<Mode>(real ? 'resort' : 'play')
   const [sound, setSound] = useState(true)
+  const [vibration, setVibration] = useState<boolean | null>(null)
   const [minimap, setMinimap] = useState<Size>(null)
   const [note, setNote] = useState<Note>(null) // about the others on a real mountain
   const [trouble, setTrouble] = useState('')
@@ -94,6 +95,7 @@ export function Japow({ real }: { real?: Place }) {
         onRank: setRank,
         onBoards: setBoards,
         onSound: setSound,
+        onVibration: setVibration,
         onMinimap: setMinimap,
         onPart: setShare,
         onNote: setNote,
@@ -228,6 +230,8 @@ export function Japow({ real }: { real?: Place }) {
       {mode === 'resort' && screen === 'loading' && !trouble && <Arriving place={place} share={share} />}
       {screen === 'paused' && (
         <Paused
+          vibration={vibration}
+          onVibration={() => controls.current?.toggleVibration()}
           real={mode === 'resort'}
           onRetry={mode === 'practice' ? ride : undefined}
           onResume={() => controls.current?.pause(false)}

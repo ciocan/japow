@@ -92,11 +92,13 @@ export function PracticeEnd({ attempt: a, onAgain }: { attempt: Attempt; onAgain
   )
 }
 
+const CHOICE = `${SMALL} inline-flex min-h-11 items-center justify-center`
+
 const KEYS = [
-  ['Left, right', 'Look around on the lift'],
+  ['Left, right', 'Look from the lift'],
   ['Enter', 'Skip to the top'],
-  ['Tab', 'Change the small map'],
-  ['O', 'See the mountain from above'],
+  ['Tab', 'Resize the small map'],
+  ['O', 'View from above'],
 ]
 
 const MOVES = [
@@ -136,11 +138,15 @@ function Guide() {
 /** A real mountain also has a list of its keys, which phones leave out, and a way back to the other resorts. */
 export function Paused({
   real,
+  vibration,
+  onVibration,
   onResume,
   onHome,
   onRetry,
 }: {
   real: boolean
+  vibration: boolean | null
+  onVibration: () => void
   onResume: () => void
   onHome: () => void
   onRetry?: () => void
@@ -156,7 +162,7 @@ export function Paused({
         {real && (
           <dl
             id="keys"
-            className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1 text-[16px] text-white ink-[4.5px] group-data-touched/app:hidden pointer-coarse:hidden group-data-keys/app:grid! short:hidden!"
+            className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1 text-[16px] text-white ink-[4.5px] group-data-touched/app:hidden pointer-coarse:hidden group-data-keys/app:grid!"
           >
             {KEYS.map(([key, does]) => (
               <Fragment key={key}>
@@ -171,18 +177,34 @@ export function Paused({
         <BigButton id="resume" onClick={onResume}>
           Keep riding
         </BigButton>
+        {vibration !== null && (
+          <button
+            id="vibration"
+            type="button"
+            {...shortcut('V')}
+            className={`${CHOICE} gap-3 py-2!`}
+            onClick={onVibration}
+            aria-label="Vibration"
+            aria-pressed={vibration}
+          >
+            Vibration
+            <span className={`w-12 rounded-lg py-1 text-[15px] ${vibration ? 'bg-yuzu' : 'bg-shade'}`}>
+              {vibration ? 'On' : 'Off'}
+            </span>
+          </button>
+        )}
         {real ? (
-          <Link id="leave" to="/resorts" {...shortcut('H')} className={SMALL}>
+          <Link id="leave" to="/resorts" {...shortcut('H')} className={CHOICE}>
             All resorts
           </Link>
         ) : (
           <div className="flex gap-3">
             {onRetry && (
-              <button id="retry" {...shortcut('R')} type="button" onClick={onRetry} className={SMALL}>
+              <button id="retry" {...shortcut('R')} type="button" onClick={onRetry} className={CHOICE}>
                 Start over
               </button>
             )}
-            <button id="leave" type="button" {...shortcut('H')} onClick={onHome} className={SMALL}>
+            <button id="leave" type="button" {...shortcut('H')} onClick={onHome} className={CHOICE}>
               Home
             </button>
           </div>

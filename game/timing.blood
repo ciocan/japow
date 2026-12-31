@@ -7,6 +7,7 @@ pub struct Timing {
     slow: f64
     real: f64
     buzz: f64
+    motor: f64
     sum: f64
     before: f64
     skip: u32
@@ -21,33 +22,61 @@ pub fn elapsed(mut t: Timing, ms: f64) -> f64 {
     t.real = std.num.min(ms, 50.0)/1000.0
     let dt = t.real * (1.0 - 0.7 * std.num.min(t.slow/0.25, 1.0))
     t.slow = std.num.max(t.slow-t.real, 0.0)
+    t.motor = std.num.max(t.motor-t.real, 0.0)
     dt
 }
 
 @export("jp_real_time")
 pub fn real_time(t: Timing) -> f64 { t.real }
 
-@export("jp_feedback")
 pub fn feedback(mut t: Timing, code: f32, a: f64, old: u32) -> i32 {
     if code == CRASH {
         if old == 0 { t.slow = 0.42 }
+        t.motor = 0.14
         return -1
     }
-    if code == LAND && a > 0.3 { return 18 }
+    if code == LAND && a > 0.3 { return 9 + (18.0*std.num.min(a,1.0)).to_i32() }
+    if code == POP { return 7 }
+    if code == SAVE { return 13 }
     if code == GATE { return 8 }
     if code == SKID { return 30 }
     if code == GREAT { return -2 }
     0
 }
 
-@export("jp_buzz")
 pub fn edge_buzz(mut t: Timing, dt: f64, wear: f64, mode: u32) -> u32 {
     t.buzz -= dt
-    if wear > 0.55 && t.buzz <= 0.0 && mode == RIDING {
+    if t.motor <= 0.0 && wear > 0.55 && t.buzz <= 0.0 && mode == RIDING {
         t.buzz = 0.26-0.18*wear
         return 9
     }
     0
+}
+
+// A new vibration cancels one already in progress. Give a crash first
+// claim, then the great gate, then the strongest hit. Use real time so
+// slow motion does not stretch a pattern or delay the next warning.
+@export("jp_feedback")
+pub fn pulses(mut t: Timing, f: [f32], dt: f64, old: u32) -> i32 {
+    // Warn while the edge holds. Once it lets go, the skid has its own pulse.
+    let down = f[U_HUD+4] >= 0.5 && f[U_HUD+7] <= 0.0 && f[U_HUD+9] <= 0.0
+    let edge = down && f[U_HUD+21] <= 0.0 && f[U_HUD+36] <= 0.0 && f[U_HUD+39] < 0.0
+    let wear = if edge { f[U_HUD+30].to_f64() } else { 0.0 }
+    let warning = edge_buzz(mut t,dt,wear,f[U_HUD].to_u32())
+    let n = f[U_HUD+11].to_u64()
+    let best: i32 = 0
+    for k in 0..n {
+        let i = U_EVENTS + 4*k
+        let hit = feedback(mut t,f[i],f[i+1].to_f64(),old)
+        if hit == -1 { return hit }
+        if hit == -2 || (best >= 0 && hit > best) { best = hit }
+    }
+    if t.motor > 0.0 { return 0 }
+    if best != 0 {
+        t.motor = if best == -2 { 0.22 } else { best.to_f64()/1000.0 }
+        return best
+    }
+    warning.to_i32()
 }
 
 priv fn wait_for_frames(mut t: Timing) {

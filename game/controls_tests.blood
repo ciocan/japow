@@ -91,3 +91,62 @@ test "steering and pressing do not start a trick in practice" {
     key(mut c,FRONT|JUMP,1,0,1)
     assert take(mut c,0.016,0,0.0,0,1) == 0
 }
+
+test "an edge warning cannot replace a crash" {
+    let t = Timing.default()
+    assert feedback(mut t, CRASH, 0.0, 0) == -1
+    assert edge_buzz(mut t, 0.01, 0.98, RIDING) == 0
+}
+
+// More than one event can reach the same picture. A new pattern stops
+// the old one immediately on a phone, including any pauses in between.
+test "the strongest pulse finishes before the warning starts again" {
+    let f = Vec.filled(UNI,0.0f32)
+    let t = Timing.default()
+    f[U_HUD] = RIDING.to_f32()
+    f[U_HUD+4] = 17.0
+    f[U_HUD+30] = 0.96
+    f[U_HUD+39] = -1.0
+    f[U_HUD+11] = 3.0
+    f[U_EVENTS] = GATE
+    f[U_EVENTS+4] = CRASH
+    f[U_EVENTS+8] = LAND
+    f[U_EVENTS+9] = 1.0
+    assert pulses(mut t,f,0.01,0) == -1
+    assert elapsed(mut t, 20.0) < 0.01
+    f[U_HUD+11] = 1.0
+    for _ in 0..6u32 {
+        assert pulses(mut t,f,0.02,0) == 0
+        elapsed(mut t,20.0)
+    }
+    f[U_HUD+11] = 0.0
+    elapsed(mut t,30.0)
+    assert pulses(mut t,f,0.03,0) == 9
+    f[U_HUD+11] = 1.0
+    f[U_EVENTS] = GREAT
+    assert pulses(mut t,f,0.01,0) == -2
+    f[U_HUD+11] = 0.0
+    for _ in 0..10u32 {
+        elapsed(mut t,20.0)
+        assert pulses(mut t,f,0.02,0) == 0
+    }
+    elapsed(mut t,30.0)
+    assert pulses(mut t,f,0.03,0) == 9
+}
+
+test "the edge cannot buzz on steel, in the air, in a skid or over a lift" {
+    let f = Vec.filled(UNI,0.0f32)
+    let t = Timing.default()
+    f[U_HUD] = RIDING.to_f32()
+    f[U_HUD+30] = 0.95
+    f[U_HUD+39] = -1.0
+    assert pulses(mut t,f,0.02,0) == 0
+    f[U_HUD+4] = 18.0
+    for k in [7u64,9,21,36,39] {
+        let v = f[U_HUD+k]
+        f[U_HUD+k] = 0.4
+        assert pulses(mut t,f,0.02,0) == 0
+        f[U_HUD+k] = v
+    }
+    assert pulses(mut t,f,0.02,0) == 9
+}

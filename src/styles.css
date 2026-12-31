@@ -400,6 +400,60 @@ label:has(> #opening)::after {
   }
 }
 
+/* The resort has four more keys. Make room for a phone with a keyboard. */
+@media (max-height: 780px) {
+  #paused {
+    gap: 20px;
+  }
+  #paused > div {
+    gap: 16px;
+  }
+}
+@media (orientation: portrait) and (max-height: 780px) {
+  #paused {
+    padding-block: calc(var(--top) + 52px) var(--bottom);
+  }
+}
+@media (max-height: 700px) {
+  #paused > div:first-child {
+    gap: 10px;
+  }
+  #paused dl {
+    font-size: 15px;
+    line-height: 1.18;
+    row-gap: 1px;
+  }
+  #paused h2 {
+    font-size: 32px;
+  }
+}
+@media (orientation: landscape) and (max-height: 360px) {
+  #paused {
+    padding-block: var(--top) var(--bottom);
+    gap: 8px;
+  }
+  #paused > div:last-child {
+    padding-top: 60px;
+  }
+}
+@media (max-height: 580px) {
+  #resume {
+    padding: 18px 34px 14px;
+    font-size: 23px;
+  }
+}
+@media (orientation: landscape) and (max-height: 360px) and (min-width: 710px) {
+  #app[data-keys] #paused:has(#keys) > div:first-child {
+    display: grid;
+    grid-template-columns: auto auto;
+    column-gap: 20px;
+  }
+  #paused h2 {
+    grid-column: 1 / -1;
+    text-align: center;
+  }
+}
+
 /* Leave a full braking pull below both rings on a short phone. */
 @media (orientation: portrait) and (max-height: 700px) {
   #skip {
