@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { describeFrames, type FrameReport } from '../engine/frame-meter'
+import { describeFrames, slowestFrames, type FrameReport } from '../engine/frame-meter'
 import { shortcut } from '../engine/menu'
 import { Modal } from './modal'
 import { SMALL } from './small-button'
@@ -93,6 +93,7 @@ export function DevMode({ enabled, report: r, onToggle, onClose }: Props) {
                   <p>
                     {r.slow} of {r.frames} over 25 ms · {r.longest} ms peak
                   </p>
+                  {r.slowest && <p>{slowestFrames(r)}</p>}
                   <p className="mt-2 border-t border-white/20 pt-2 text-shade short:mt-1 short:pt-1">
                     Last frame · {r.width} × {r.height} · Detail {r.detail}%
                   </p>

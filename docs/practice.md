@@ -18,6 +18,8 @@ The corner shows the last second, four times a second. FPS is the number of anim
 
 The report averages the whole attempt. For a target of 60 frames a second a frame takes 16.67 ms. Count intervals longer than 25 ms separately. That catches a jump to 33 ms and leaves room for small variations in the clock. It does not tell how often the screen presented a picture.
 
+The slowest 30 frames are the lowest frame rate over 30 intervals in a row. A pause breaks the sequence. The copy also gives the longest stretch over 25 ms and a separate rate in deep snow. Count deep snow when the board is on the snow and sinks more than 18 cm. This includes the moment between turns when the rider comes up through the spray. Count the interval against the picture that started it.
+
 Draws, triangles, resolution and detail describe the last picture. The copy groups frame rates by detail setting, starting with 0 for the most detail. It includes average CPU times for the update and for sending the drawing commands. Neither measures how long the GPU took. Run `bun test tests/frame-meter.test.ts` for known clocks and `node tools/browser/smoke.mjs frames` to exercise the counter, keys, touch and copying.
 
 ## Read the trace

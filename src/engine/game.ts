@@ -531,6 +531,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
       show('over')
     }
     if (outcome === 2 && screen === 'title' && !wiping) whiteout(() => begin(TITLE))
+    return h
   }
 
   function frame(now: number) {
@@ -544,11 +545,11 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     // A resize clears the canvas. Draw the new size before returning to the browser.
     governor.frame(ms)
     const dt = game.e.jp_elapsed(timing, ms)
-    step(dt, game.e.jp_real_time(timing))
+    const h = step(dt, game.e.jp_real_time(timing))
     const drawn = counter ? performance.now() : 0
     renderer.draw(game, dt)
     if (counter) {
-      const reading = counter.frame(now, drawn - start, performance.now() - drawn, renderer)
+      const reading = counter.frame(now, drawn - start, performance.now() - drawn, renderer, h)
       if (reading) {
         const label = document.getElementById('fps')
         if (label && label.textContent !== reading) label.textContent = reading

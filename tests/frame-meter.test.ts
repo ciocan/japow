@@ -69,3 +69,53 @@ test('a change of detail counts the elapsed time against the old picture', () =>
   expect(report.switches).toBe(1)
   expect(report.rates).toEqual(['0 · 1 frame at 25.0 FPS', '2 · 2 frames at 50.0 FPS'])
 })
+
+test('a short drop in powder stays in the report after a minute of easy frames', () => {
+  const meter = new FrameMeter()
+  const deep = { sink: 0.21, air: 0, tumble: 0, grind: 0 }
+  let now = 0
+  for (let i = 0; i < 100; i++) step(meter, (now += 16))
+  for (let i = 0; i < 30; i++) meter.frame((now += i ? 40 : 16), 1, 1, view, deep)
+  expect(meter.report()?.slowest).toBe('25.5')
+  step(meter, (now += 40))
+  for (let i = 0; i < 3800; i++) step(meter, (now += 16))
+  const report = meter.report()!
+  expect(report).toMatchObject({ slowest: '25.0', streak: 30, slow: 30 })
+  expect(describeFrames(report)).toContain('Slowest 30 frames · 25.0 FPS')
+  expect(describeFrames(report)).toContain('Deep snow · 30 frames at 25.0 FPS · 30 over 25 ms')
+})
+
+test('the interval belongs to the board that was in the snow', () => {
+  const meter = new FrameMeter()
+  const deep = { sink: 0.19, air: 0, tumble: 0, grind: 0 }
+  meter.frame(0, 7, 3, view, deep)
+  meter.frame(50, 1, 1, view, { ...deep, air: 0.2 })
+  meter.frame(60, 1, 1, view, { ...deep, tumble: 0.5 })
+  meter.frame(70, 1, 1, view, { ...deep, grind: 1 })
+  meter.frame(80, 1, 1, view, { ...deep, sink: Math.fround(0.18) })
+  meter.frame(90, 1, 1, view, deep)
+  const report = meter.report()!
+  expect(describeFrames(report)).toContain('Deep snow · 1 frame at 20.0 FPS · 1 over 25 ms')
+  expect(report).toMatchObject({ step: '2.20', draw: '1.40' })
+  expect(describeFrames(report)).not.toContain('Slowest 30')
+})
+
+test('a pause breaks a slow stretch even when no healthy frame came between', () => {
+  const meter = new FrameMeter()
+  for (let i = 0; i < 3; i++) {
+    for (let j = 0; j <= 15; j++) step(meter, i * 3000 + j * 60)
+    meter.pause()
+  }
+  const short = meter.report()!
+  expect(short).toMatchObject({ slow: 45, streak: 15, slowest: null })
+  expect(describeFrames(short)).not.toContain('Deep snow')
+  for (let i = 0; i <= 30; i++) step(meter, 9000 + i * 16)
+  expect(meter.report()).toMatchObject({ slowest: '62.5', streak: 15 })
+})
+
+test('a slow stretch can take more than the second kept for the counter', () => {
+  const meter = new FrameMeter()
+  for (let i = 0; i <= 30; i++) step(meter, i * 50)
+  step(meter, 1600)
+  expect(meter.report()).toMatchObject({ slowest: '19.4', streak: 31 })
+})

@@ -66,6 +66,12 @@ async (page) => {
   expect(!await page.locator('#fps').count(),'browser shortcut')
   await press('g')
   await read()
+  // Collect a complete window after switching the counter back on.
+  await page.evaluate(() => new Promise(resolve => {
+    let n=0
+    const next=()=>++n===33 ? resolve() : requestAnimationFrame(next)
+    requestAnimationFrame(next)
+  }))
   await press('p')
   await screen('paused')
   await press('t')
@@ -73,6 +79,8 @@ async (page) => {
   await press('c')
   await page.waitForFunction(()=>window.copied?.includes('triangles'))
   const summary=await page.evaluate(()=>window.copied)
+  const slowest=summary.match(/Slowest 30 frames · [\d.]+ FPS/)?.[0]
+  expect(slowest&&(await page.textContent('#frame-report')).includes(slowest),'missing slow stretch')
   expect(summary.startsWith('Japow · Practice')&&/\d+\.\d FPS/.test(summary)&&summary.includes('CPU averages')&&!summary.includes('http'),'wrong report')
   await press('Escape')
   await gone('dev')
