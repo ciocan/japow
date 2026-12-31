@@ -41,6 +41,16 @@ pub fn start(mut s: Scene, x0: f64, z0: f64, width: f64, depth: f64) {
     s.planted = false
 }
 
+priv fn clip_plane(m: [f32], i: u64) -> Plane {
+    let row = i / 2
+    let sign: f64 = if i % 2 == 0 { 1.0 } else { -1.0 }
+    let a = m[3].to_f64() + sign * m[row].to_f64()
+    let b = m[7].to_f64() + sign * m[row + 4].to_f64()
+    let c = m[11].to_f64() + sign * m[row + 8].to_f64()
+    let d = m[15].to_f64() + sign * m[row + 12].to_f64()
+    Plane { a, b, c, d, length: std.f64.sqrt(a * a + b * b + c * c) }
+}
+
 /// The origin moves with the rider. The eye and the sides of the picture are relative to it.
 @export("jp_view")
 pub fn view(mut s: Scene, m: [f32], ox: f64, oy: f64, oz: f64, ex: f64, ey: f64, ez: f64) {
@@ -51,13 +61,7 @@ pub fn view(mut s: Scene, m: [f32], ox: f64, oy: f64, oz: f64, ex: f64, ey: f64,
     s.ey = ey + oy
     s.ez = ez + oz
     for i in 0..4u64 {
-        let row = i / 2
-        let sign: f64 = if i % 2 == 0 { 1.0 } else { -1.0 }
-        let a = m[3].to_f64() + sign * m[row].to_f64()
-        let b = m[7].to_f64() + sign * m[row + 4].to_f64()
-        let c = m[11].to_f64() + sign * m[row + 8].to_f64()
-        let d = m[15].to_f64() + sign * m[row + 12].to_f64()
-        s.planes[i] = Plane { a, b, c, d, length: std.f64.sqrt(a * a + b * b + c * c) }
+        s.planes[i] = clip_plane(m, i)
     }
 }
 
@@ -139,4 +143,41 @@ pub fn lifts_in_view(s: Scene, x: f64, y: f64, z: f64, bounds: [f64], mut visibl
         }
         visible[i] = bits
     }
+}
+
+// The camera can also look down over the whole resort. Use its
+// two depth planes to tell a nearby lane from a distant village.
+@export("jp_street")
+pub fn street(s: Scene, m: [f32], parts: [f64], mut draws: [u32]) -> u32 {
+    if m.len() < 16 { return 0 }
+    let depth = [clip_plane(m,4),clip_plane(m,5)]
+    let n: u64 = 0
+    for b in 0..parts.len()/7 {
+        let j = b*7
+        let x = parts[j] - s.ox
+        let y = parts[j+1] - s.oy
+        let z = parts[j+2] - s.oz
+        let r = parts[j+3] + 0.02
+        if seen(s,x,y,z,r) == 0 { continue }
+        let hidden = false
+        for p in depth {
+            if p.a*x+p.b*y+p.c*z+p.d < -r*p.length { hidden = true }
+        }
+        if hidden { continue }
+        let model = parts[j+4].to_u32()
+        let first = parts[j+5].to_u32()
+        let count = parts[j+6].to_u32()
+        // Up to four thousand extra triangles can be cheaper than
+        // another call on a street with many small houses.
+        if n>0 && draws[n-3] == model && draws[n-2]+draws[n-1]+12000 >= first {
+            draws[n-1] = first+count-draws[n-2]
+        } else {
+            if n+3 > draws.len() { break }
+            draws[n] = model
+            draws[n+1] = first
+            draws[n+2] = count
+            n += 3
+        }
+    }
+    (n/3).to_u32()
 }

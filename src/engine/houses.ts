@@ -163,13 +163,23 @@ function hotel(m: Shape, ring: Flat[], floor: number, high: number) {
 
 const MOST = 60_000 // corners that one model can have
 
+class Street extends Shape {
+  readonly cuts: number[] = []
+}
+
 /** Every house, in as few models as they fit in. */
-export function town(houses: House[]): Shape[] {
-  const out = [new Shape()]
-  houses.forEach(({ look, floor, high, wall, p }, n) => {
-    if (out[out.length - 1].vertices > MOST - 16_000) out.push(new Shape())
+export function town(houses: House[]): Street[] {
+  const out = [new Street()]
+  // Neighbours disappear together as the camera turns. Keep their
+  // triangles together and the colour tied to the original outline.
+  const row = houses.map(({ p }, id) => ({ id, block: Math.floor(p[0] / 100), z: p[1] }))
+  row.sort((a, b) => a.block - b.block || a.z - b.z)
+  for (const { id: n } of row) {
+    const { look, floor, high, wall, p } = houses[n]
+    if (out[out.length - 1].vertices > MOST - 16_000) out.push(new Street())
     const m = out[out.length - 1],
       ring = Array.from({ length: p.length / 2 }, (_, i): Flat => [p[i * 2], p[i * 2 + 1]])
+    m.cuts.push(m.vertices)
     if (look === 'tower') tower(m, ring, floor, high)
     else if (look === 'hotel') hotel(m, ring, floor, high)
     else {
@@ -182,6 +192,6 @@ export function town(houses: House[]): Shape[] {
       if (ring.length === 4 && look === 'lodge') gable(m, ring, floor + 1.4 + high, paint)
       else lid(m, ring, floor + 1.4 + high, SNOW)
     }
-  })
+  }
   return out
 }

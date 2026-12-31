@@ -21,18 +21,32 @@ export class Shape {
   }
 
   /** Give Blood the model in one go. WebGL copies both arrays before another model reuses them. */
-  build(work: Workspace) {
+  build(work: Workspace, cuts?: number[], model = 0) {
     const n = this.vertices
-    if (!n) return { v: new Float32Array(), ix: new Uint16Array() }
+    if (!n) return { v: new Float32Array(), ix: new Uint16Array(), parts: undefined }
     if (n > 65535) throw new Error('Too many vertices in a resort model')
     const room = n * 6,
-      start = work.reserve(this.plan.length * 8 + n * 40 + room * 2),
-      vertices = start + this.plan.length * 8,
+      bytes = Math.max(this.plan.length * 8, (cuts?.length ?? 0) * 64),
+      start = work.reserve(bytes + n * 40 + room * 2),
+      vertices = start + bytes,
       indices = vertices + n * 40
     new Float64Array(work.buffer, start, this.plan.length).set(this.plan)
     const count = work.e.jp_mesh(start, this.plan.length, vertices, n, indices, room)
     if (!count) throw new Error('Incomplete resort model')
-    return { v: new Float32Array(work.buffer, vertices, n * 10), ix: new Uint16Array(work.buffer, indices, count) }
+    // The plan is free now. Use its space for seven numbers per piece
+    // and a list of the first vertex of each house, tower or station.
+    let parts
+    if (cuts?.length) {
+      const offset = start + cuts.length * 56
+      new Uint32Array(work.buffer, offset, cuts.length).set(cuts)
+      const size = work.e.jp_pieces(vertices, n, indices, count, offset, cuts.length, model, start, cuts.length * 7)
+      parts = new Float64Array(work.buffer, start, size)
+    }
+    return {
+      parts,
+      v: new Float32Array(work.buffer, vertices, n * 10),
+      ix: new Uint16Array(work.buffer, indices, count),
+    }
   }
 
   face(corners: Triple[], paint: Paint) {

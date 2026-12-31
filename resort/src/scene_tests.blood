@@ -8,6 +8,24 @@ priv fn flat() -> Scene {
     }
 }
 
+test "a street can cross the lens, stop behind it or lie beyond the long view" {
+    let s = flat()
+    let m = [0.0f32; 16]
+    for i in [0u64,5,10,15] { m[i] = 1.0 }
+    view(mut s, m, 30.0,10.0,0.0,0.0,0.0,0.0)
+    let pieces = [32.0f64,10.0,0.0,1.0,1.0,0.0,12.0, 30.0,10.0,0.0,1.0,1.0,12.0,15.0,
+        30.0,10.0,-6.0,2.0,1.0,27.0,18000.0, 30.0,10.0,-2.0,1.0,1.0,18027.0,33.0,
+        30.0,10.0,12.0,1.0,2.0,0.0,12.0, 30.0,1.0,0.0,1.0,2.0,12.0,15.0,
+        30.0,10.0,2.0,1.0,2.0,27.0,15.0]
+    let out = [0u32;9]
+    assert street(s, m, pieces, mut out) == 3
+    assert out[0] == 1 && out[1] == 0 && out[2] == 27
+    assert out[3] == 1 && out[4] == 18027 && out[5] == 33
+    assert out[6] == 2 && out[7] == 27 && out[8] == 15
+    view(mut s, m, 40.0,10.0,0.0,0.0,0.0,0.0)
+    assert street(s, m, pieces, mut out) == 0
+}
+
 test "the sun sees past the camera and joins neighbouring towers on one lift" {
     let s = flat()
     s.ox = 40.0

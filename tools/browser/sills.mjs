@@ -90,6 +90,25 @@ async (page) => {
         const normal = read(),
           png = canvas.toDataURL(),
           rows = []
+        // Draw the whole village once. Every visible house must have
+        // made the shorter list, even when the eye is against a wall.
+        const { houses, scenery } = r.hill
+        const short = r.tris
+        const view = scenery.look
+        let full
+        try {
+          scenery.look = function (f) {
+            view.call(this, f)
+            this.streetCount = houses.length
+            houses.forEach((h, i) => this.street.set([i, 0, h.count], i * 3))
+          }
+          full = read()
+        } finally {
+          scenery.look = view
+        }
+        let changed = 0
+        for (let i = 0; i < full.length; i++) if (full[i] !== normal[i]) changed++
+        const saved = r.tris - short
         for (const [what, passes] of [
           ['wall', ['carrier']],
           ['snow', ['ground', 'hillPatch']],
@@ -130,7 +149,7 @@ async (page) => {
         const shifted = read()
         let jump = 0
         for (let i = 0; i < shifted.length; i++) jump = Math.max(jump, Math.abs(normal[i] - shifted[i]))
-        return { png, rows, blank, jump }
+        return { png, rows, blank, jump, changed, saved }
       }
     })
     for (const [width, height] of [
@@ -151,18 +170,23 @@ async (page) => {
               { lift: 4, k: 1, side: 1 },
               { house: 3, side: -1 },
             ]
+      let skipped = 0
       for (const [j, site] of sites.entries()) {
-        const { png, rows, blank, jump } = await page.evaluate((s) => window.against(s), site)
+        const { png, rows, blank, jump, changed, saved } = await page.evaluate((s) => window.against(s), site)
         const key = ['sills', name, j, width + 'x' + height].join('-')
         for (const { what, dark, pale, peak } of rows) {
           if (dark < 200 || pale || peak < 9)
             problems.push(key + ' ' + what + ' dark ' + dark + ' pale ' + pale + ' peak ' + peak)
           checked.push(key + '-' + what)
         }
+        if (changed || saved < 0) problems.push(key + ' changed ' + changed + ' channels, saved ' + saved + ' triangles')
+        skipped += saved
+        checked.push(key + '-street')
         if (!blank || jump > 2) problems.push(key + ' empty ' + blank + ' change ' + jump)
         checked.push(key + '-open', key + '-back')
         await writeFile('tools/shots/' + key + '.png', Buffer.from(png.split(',')[1], 'base64'))
       }
+      if (!skipped) problems.push(name + ' drew every house at ' + width)
     }
   }
   return { checked, problems }

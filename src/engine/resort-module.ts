@@ -212,6 +212,17 @@ interface Exports {
     pose: number,
     room: number,
   ) => void
+  jp_pieces: (
+    v: number,
+    n: number,
+    ix: number,
+    count: number,
+    cuts: number,
+    sections: number,
+    model: number,
+    parts: number,
+    room: number,
+  ) => number
   jp_mesh: (plan: number, n: number, verts: number, m: number, indices: number, room: number) => number
   jp_roof: (points: number, n: number, at: number, room: number) => void
 }

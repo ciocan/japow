@@ -57,6 +57,7 @@ interface Exports {
   ) => void
   jp_near: (scene: number, x: number, z: number, ...buffers: number[]) => number
   jp_trees: (scene: number, reach: number, detail: number, all: number, ...buffers: number[]) => number
+  jp_street: (scene: number, ...buffers: number[]) => number
   jp_cast: (scene: number, ...buffers: number[]) => number
   jp_wheels: (scene: number, clock: number, ...buffers: number[]) => number
   jp_roll: (scene: number, clock: number, ...buffers: number[]) => number
@@ -94,6 +95,9 @@ export class Scenery {
   sheaveCount = 0
   wheelCount = 0
   casterCount = 0
+  firstHouse = 0
+  streetCount = 0
+  readonly street: Uint32Array
   readonly casters: Float64Array
   readonly shadows: Uint32Array
   readonly hubs: Float64Array
@@ -130,8 +134,9 @@ export class Scenery {
       return places - n
     })
     this.starts.push(places)
-    const parts = map.lifts.reduce((n, l) => n + l.towers.length + 2, 0)
+    const parts = map.lifts.reduce((n, l) => n + l.towers.length + 2, map.houses.length)
     const casters = reserve(Float64Array, parts * 7),
+      street = reserve(Uint32Array, map.houses.length * 3),
       shadows = reserve(Uint32Array, parts * 3),
       nearTowers = reserve(Uint32Array, towers + 1),
       heads = reserve(Float64Array, towers * BOGIE),
@@ -155,6 +160,7 @@ export class Scenery {
       spans = reserve(Uint32Array, 1 + 2 * SECTORS),
       tiles = reserve(Float32Array, TILES * 3)
     this.casters = casters()
+    this.street = street()
     this.shadows = shadows()
     this.nearTowers = nearTowers()
     this.heads = heads()
@@ -237,46 +243,21 @@ export class Scenery {
       f[U.eye + 1],
       f[U.eye + 2],
     )
+    this.streetCount = this.e.jp_street(
+      this.scene,
+      this.view.byteOffset,
+      16,
+      this.casters.byteOffset + 56 * this.firstHouse,
+      (this.casterCount - this.firstHouse) * 7,
+      this.street.byteOffset,
+      this.street.length,
+    )
   }
 
-  /** Each cut marks the first vertex of one tower or station.
-   * Share the index buffer with the colour pass. */
-  addLift(id: number, v: Float32Array, ix: Uint16Array, cuts: number[]) {
-    let next = 0
-    for (const [j, start] of cuts.entries()) {
-      const end = cuts[j + 1] ?? v.length / 10
-      while (next < ix.length && ix[next] < start) next++
-      const first = next
-      while (next < ix.length && ix[next] < end) next++
-      if (first === next) continue
-      let minX = Infinity,
-        minY = Infinity,
-        minZ = Infinity,
-        maxX = -Infinity,
-        maxY = -Infinity,
-        maxZ = -Infinity
-      for (let p = start * 10; p < end * 10; p += 10) {
-        minX = Math.min(minX, v[p])
-        maxX = Math.max(maxX, v[p])
-        minY = Math.min(minY, v[p + 1])
-        maxY = Math.max(maxY, v[p + 1])
-        minZ = Math.min(minZ, v[p + 2])
-        maxZ = Math.max(maxZ, v[p + 2])
-      }
-      this.casters.set(
-        [
-          (minX + maxX) / 2,
-          (minY + maxY) / 2,
-          (minZ + maxZ) / 2,
-          Math.hypot(maxX - minX, maxY - minY, maxZ - minZ) / 2,
-          id,
-          first,
-          next - first,
-        ],
-        this.casterCount * 7,
-      )
-      this.casterCount++
-    }
+  /** A sphere and a range of indices for each station, tower and house. */
+  addParts(parts: Float64Array) {
+    this.casters.set(parts, this.casterCount * 7)
+    this.casterCount += parts.length / 7
   }
 
   /** Which sections of the same steel and roofs to draw for the sun. */
@@ -287,7 +268,7 @@ export class Scenery {
       this.view.byteOffset,
       16,
       this.casters.byteOffset,
-      this.casterCount * 7,
+      this.firstHouse * 7,
       this.shadows.byteOffset,
       this.shadows.length,
     )

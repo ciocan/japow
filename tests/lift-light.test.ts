@@ -23,7 +23,7 @@ test.skipIf(!rusutsu.made)('keep buildings between the sun and the rider, includ
   scene.casters.set([
     401, 650, 515, 1, 1, 30, 18, 402, 650, 515, 2, 1, 48, 30, 406, 650, 515, 3, 1, 78, 24, 401, 650, 515, 2, 2, 12, 30,
   ])
-  scene.casterCount = 4
+  scene.casterCount = scene.firstHouse = 4
   const n = scene.cast(u)
   expect(n).toBe(2)
   expect([...scene.shadows.subarray(0, n * 3)]).toEqual([1, 30, 48, 2, 12, 30])
@@ -74,9 +74,9 @@ for (const { resort, made } of [rusutsu, await mountain('hirafu')]) {
       const cuts: number[] = []
       const lift = unmarked(l)
       const mesh = still(lift, resort.lifts[id + 1], resort.lifts, cuts)
-      const { v, ix } = mesh.build(bench)
+      const { v, ix, parts } = mesh.build(bench, cuts, id)
       const start = scene.casterCount
-      scene.addLift(id, v, ix, cuts)
+      if (parts) scene.addParts(parts)
       if (l.way !== 'back') count += l.towers.length + 2
       expect(scene.casterCount).toBe(count)
       let index = 0
@@ -158,3 +158,24 @@ for (const { resort, made } of [rusutsu, await mountain('hirafu')]) {
     }
   }
 }
+
+test.skipIf(!rusutsu.made)('only streets inside the frame reach the camera', () => {
+  const scene = new Scenery(new WebAssembly.Instance(resortModule), rusutsu.resort)
+  const u = new Float32Array(128)
+  u.set([420, 610, 530], U.org)
+  for (const j of [0, 5, 10, 15]) u[U.view + j] = 1
+  scene.addParts(
+    new Float64Array([
+      420, 610, 535, 1, 1, 0, 9, 420, 610, 532, 1, 1, 9, 12, 420, 610, 530, 1, 1, 21, 24, 420, 610, 511, 2, 1, 45,
+      18000, 422, 610, 530, 1, 1, 18045, 6,
+    ]),
+  )
+  scene.look(u)
+  scene.buildings(u)
+  expect(scene.streetCount).toBe(2)
+  expect([...scene.street.subarray(0, 6)]).toEqual([1, 9, 36, 1, 18045, 6])
+  u[U.org + 2] = 546
+  scene.look(u)
+  scene.buildings(u)
+  expect(scene.streetCount).toBe(0)
+})

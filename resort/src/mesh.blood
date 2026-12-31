@@ -186,6 +186,47 @@ pub fn mesh(plan: [f64], mut v: [Vertex], mut ix: [u16]) -> u32 {
     m.ix.len().to_u32()
 }
 
+// The same cut points serve the camera and the sun. Measure the
+// actual vertices, including overhanging snow, after rounding to f32.
+@export("jp_pieces")
+pub fn pieces(v: [Vertex], ix: [u16], cuts: [u32], model: u32, mut out: [f64]) -> u32 {
+    let next: u64 = 0
+    let at: u64 = 0
+    for i in 0..cuts.len() {
+        let start = cuts[i].to_u64()
+        let end = if i+1 == cuts.len() { v.len() } else { cuts[i+1].to_u64() }
+        if end > v.len() || end < start || at+7 > out.len() { break }
+        while next < ix.len() && ix[next].to_u64() < start { next += 1 }
+        let first = next
+        while next < ix.len() && ix[next].to_u64() < end { next += 1 }
+        if first == next { continue }
+        let a = v[start]
+        let b = a
+        for j in start+1..end {
+            let p = v[j]
+            a.x = std.num.min(a.x, p.x)
+            a.y = std.num.min(a.y, p.y)
+            a.z = std.num.min(a.z, p.z)
+            b.x = std.num.max(b.x, p.x)
+            b.y = std.num.max(b.y, p.y)
+            b.z = std.num.max(b.z, p.z)
+        }
+        let low = Point { x: a.x.to_f64(), y: a.y.to_f64(), z: a.z.to_f64() }
+        let high = Point { x: b.x.to_f64(), y: b.y.to_f64(), z: b.z.to_f64() }
+        let d = high.less(low)
+        let middle = low.along(d, 0.5)
+        out[at] = middle.x
+        out[at+1] = middle.y
+        out[at+2] = middle.z
+        out[at+3] = 0.5*std.f64.sqrt(d.dot(d))
+        out[at+4] = model.to_f64()
+        out[at+5] = first.to_f64()
+        out[at+6] = (next-first).to_f64()
+        at += 7
+    }
+    at.to_u32()
+}
+
 priv fn turn(p: [f64], a: u32, b: u32, c: u32) -> f64 {
     let i = a.to_u64()*2
     let j = b.to_u64()*2

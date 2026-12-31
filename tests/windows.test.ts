@@ -7,7 +7,8 @@ import { mountain, rusutsu } from './hill'
 
 const order = [0, 1, 2, 0, 2, 3]
 const work = new Workspace()
-for (const { resort, made } of [rusutsu, await mountain('hirafu')]) {
+const places = [rusutsu, await mountain('hirafu')]
+for (const { resort, made } of places) {
   if (!made) continue
   test('window sizes and corners at ' + resort.lifts[0].name, () => {
     const surfaces = new Set<number>()
@@ -35,5 +36,40 @@ for (const { resort, made } of [rusutsu, await mountain('hirafu')]) {
     expect(surfaces.has(33)).toBe(true)
     if (resort.houses.some((h) => h.look === 'tower')) expect(surfaces.has(19)).toBe(true)
     if (resort.houses.some((h) => h.look === 'hotel')) expect(surfaces.has(20)).toBe(true)
+  })
+}
+
+// Compare the boxes Blood measured with every corner of every wall,
+// including the first and last house in each batch of vertices.
+for (const { resort, made } of places) {
+  if (!made) continue
+  test('the camera can skip complete buildings at ' + resort.lifts[0].name, () => {
+    let houses = 0,
+      miss = 0,
+      spread = -Infinity
+    for (const [id, m] of town(resort.houses).entries()) {
+      const { v, ix, parts } = m.build(work, m.cuts, id)
+      if (!parts) throw new Error('Empty street')
+      let end = 0
+      for (let at = 0; at < parts.length; at += 7) {
+        const [x, y, z, r, model, first, count] = parts.subarray(at, at + 7)
+        if (first !== end || model !== id || count % 3 !== 0 || count < 3 || first + count > ix.length) miss++
+        const low = m.cuts[at / 7],
+          high = m.cuts[at / 7 + 1] ?? m.vertices
+        end = first + count
+        for (let j = first; j < end; j++) {
+          const vertex = ix[j],
+            i = vertex * 10
+          if (vertex < low || vertex >= high) miss++
+          spread = Math.max(spread, Math.hypot(v[i] - x, v[i + 1] - y, v[i + 2] - z) - r)
+        }
+        houses++
+      }
+      expect(end).toBe(ix.length)
+    }
+    expect(houses).toBe(resort.houses.length)
+    expect(miss).toBe(0)
+    expect(Number.isFinite(spread)).toBe(true)
+    expect(spread).toBeLessThan(0.00001)
   })
 }
