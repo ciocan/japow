@@ -1,5 +1,5 @@
 // The cable is at the origin. A chair faces -Z. All lengths are in metres.
-import { PAIR, QUAD, SINGLE } from './resort'
+import { PAIR, QUAD, SINGLE, type Look } from './resort'
 import { type Paint, Shape, type Triple, up } from './shape'
 
 const STEEL: Paint = [0.46, 0.52, 0.61, 40],
@@ -261,9 +261,145 @@ function restraint(m: Shape, side: number, n: number, fine: boolean) {
   }
 }
 
+// A fixed rear window and a visor that swings up over it.
+// The two curved panes have the same centre at the hinge.
+// The bar has a second, lower pivot behind the first one.
+function hood(m: Shape, w: number, colour: Exclude<Look['hood'], 'none'>, fine: boolean, panes?: Shape) {
+  const panel: Paint =
+    colour === 'smoke'
+      ? [0.041, 0.053, 0.069, 43]
+      : colour === 'cream'
+        ? [0.69, 0.67, 0.53, 43]
+        : [0.75, 0.79, 0.84, 43]
+  const trim: Paint = [0.012, 0.018, 0.023, 45]
+  const glass = panes ?? m
+  const rear: Paint = [0.053, 0.081, 0.101, panes ? 71 : 39]
+  const front: Paint =
+    colour === 'smoke' ? [0.049, 0.074, 0.098, panes ? 76 : 44] : [0.129, 0.149, 0.154, panes ? 76 : 44]
+  const wide = w + 0.162,
+    pin = 0.184,
+    y = -2.84
+  if (!fine) {
+    const row = (height: number, depth: number): Triple[] => [
+      [-wide, height, depth + 0.019],
+      [0, height, depth],
+      [wide, height, depth + 0.019],
+    ]
+    m.loft([row(-3.241, 0.655), row(-3.21, 0.678), row(-3.176, 0.701)], panel)
+    m.loft([row(-3.176, 0.701), row(-2.817, 1.016), row(-2.279, 0.794), row(-2.016, 0.366), row(-2.012, 0.131)], rear)
+    const edge = (t: number) => row(y + 0.958 * Math.sin(t), pin - 0.958 * Math.cos(t))
+    m.loft([-0.134, 0.295, 0.813, 1.194, 1.57].map(edge), front)
+    for (const s of [-1, 1]) {
+      const cheek = (t: number) => edge(t)[s > 0 ? 2 : 0]
+      m.face([[s * wide, y, pin], cheek(-0.134), cheek(0.76), cheek(1.57)], front)
+      m.face(
+        [
+          [s * wide, y, pin],
+          [s * wide, -2.817, 1.016],
+          [s * wide, -2.279, 0.794],
+          [s * wide, -2.015, 0.15],
+        ],
+        rear,
+      )
+    }
+    return
+  }
+  // Roll each window around the corners. The last few cm turn
+  // sharply into the flat triangular cheek at each end of the seat.
+  const span = [-1, -0.995, -0.983, -0.96, -0.92, -0.78, -0.46, 0, 0.46, 0.78, 0.92, 0.96, 0.983, 0.995, 1]
+  function glassBand(moving: boolean) {
+    const radius = moving ? 0.965 : 0.841
+    const lo = moving ? -0.135 : 1.55,
+      hi = moving ? 1.57 : 3.076
+    const paint = moving ? front : rear,
+      rubber = moving ? trim : RUBBER
+    const spoke = (a: number, t: number): Triple => {
+      const end = Math.abs(a)
+      const f = Math.max(0, (end - 0.92) / 0.08)
+      const r = radius - 0.027 * a * a - 0.051 * (1 - Math.sqrt(Math.max(0, 1 - f * f)))
+      const x = (moving ? wide : wide - 0.03) * a
+      return [x, y + r * Math.sin(t), pin - r * Math.cos(t)]
+    }
+    const arc = Array.from({ length: 13 }, (_, i) => lo + (i * (hi - lo)) / 12)
+    const rows = arc.map((t) => span.map((a) => spoke(a, t)))
+    glass.loft(rows, paint)
+    for (const s of [-1, 1]) {
+      const x = s * (moving ? wide : wide - 0.03)
+      const pivot = (t: number): Triple => [x, y + 0.059 * Math.sin(t), pin - 0.059 * Math.cos(t)]
+      const edge = arc.map((t) => spoke(s, t))
+      glass.loft(
+        arc.map((t, i) => [pivot(t), edge[i]]),
+        paint,
+      )
+      m.bar(edge, 0.012, rubber, 6)
+      m.bar([pivot(lo), edge[0]], moving ? 0.016 : 0.009, rubber, 7)
+      m.bar([pivot(hi), edge.at(-1)!], 0.01, rubber, 6)
+    }
+    m.bar(rows[0], moving ? 0.015 : 0.009, rubber, 7)
+    if (moving) m.bar(rows.at(-1)!, 0.007, rubber, 7)
+    return rows.at(-1)!
+  }
+  const sill = glassBand(false)
+  glassBand(true)
+  // A low fascia behind the back pads. Leave an open slot
+  // under the centre and sweep each end down to its bracket.
+  const skirt = (a: number, t: number): Triple => {
+    const f = Math.max(0, (Math.abs(a) - 0.46) / 0.54)
+    return [a * (wide - 0.03), -3.241 + 0.065 * t - 0.172 * f * f * (1 - 0.45 * t), 0.655 + 0.046 * t - 0.025 * a * a]
+  }
+  m.loft(
+    [0, 0.12, 0.87, 1].map((t) => span.map((a) => skirt(a, t))),
+    panel,
+  )
+  m.bar(
+    span.map((a) => skirt(a, 0)),
+    0.008,
+    RUBBER,
+    7,
+  )
+  m.bar(
+    span.map((a) => skirt(a, 1)),
+    0.008,
+    CAST,
+    7,
+  )
+  glass.loft(
+    [
+      span.map((a) => skirt(a, 1)),
+      span.map((a) => [a * (wide - 0.03), -3.072, 0.858 - 0.057 * a * a] as Triple),
+      span.map((a) => [a * (wide - 0.03), -2.95, 0.957 - 0.062 * a * a] as Triple),
+      sill,
+    ],
+    rear,
+  )
+  for (const s of [-1, 1]) {
+    const support = s * (w - 0.144)
+    m.bar([[support, -3.454, 0.366], [support, -3.452, 0.585], skirt(support / (wide - 0.03), 0.36)], 0.015, CAST, 6)
+    const x = s * (w + 0.214)
+    m.bar(
+      [
+        [x, -2.842, 0.596],
+        [x, -2.84, pin],
+      ],
+      0.024,
+      CAST,
+      8,
+    )
+    bolt(m, s * (w + 0.171), y, pin, 0.048, 0.045, STEEL)
+    bolt(m, s * (w + 0.22), y, pin, 0.01, 0.038, CAST)
+    bolt(m, s * (w + 0.231), y, pin, 0.007, 0.021, BRIGHT)
+    bolt(m, s * (w + 0.176), -2.9, 0.55, 0.042, 0.04, CAST)
+    const reflect = (a: number, t: number): Triple => {
+      const [x, h, z] = skirt(s * a, t)
+      return [x, h, z + 0.006]
+    }
+    m.face([reflect(0.675, 0.28), reflect(0.852, 0.28), reflect(0.852, 0.7), reflect(0.675, 0.7)], RED)
+  }
+}
+
 // The cross tube sits above a standing rider's helmet. Both sides
 // turn into runners under the pan. The foot of the hanger sits aft.
-export function chair(w: number, seat: number, fine: boolean) {
+export function chair(w: number, seat: number, fine: boolean, cover: Look['hood'] = 'none', panes?: Shape) {
   if (seat === SINGLE) return single(w, fine)
   const m = new Shape(),
     n = seat === QUAD ? 4 : seat === PAIR ? 2 : 6,
@@ -328,6 +464,11 @@ export function chair(w: number, seat: number, fine: boolean) {
   for (let i = 1; i <= 5; i++) {
     const a = (i * Math.PI) / 10
     arm.push([side - corner * (1 - Math.cos(a)), -1.76 - corner * (1 - Math.sin(a)), 0.63])
+  }
+  if (cover !== 'none') {
+    // The visor nests between the arms of the hanger.
+    for (let i = 4; i < arm.length; i++) arm[i][0] += i === 4 ? 0.049 : i === 5 ? 0.14 : 0.187
+    hood(m, w, cover, fine, panes)
   }
   const bow = fine ? arm : [arm[0], arm[3], arm[10], arm[13], arm[15]]
   m.bar([...bow, ...bow.toReversed().map(([x, y, z]): Triple => [-x, y, z])], 0.019, STEEL, sides)

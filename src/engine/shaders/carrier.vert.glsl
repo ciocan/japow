@@ -16,7 +16,18 @@ flat out vec4 vPaint;
 
 void main() {
   vec3 p = aPos, n = aNorm;
-  if (aCol.a == 46.0 || aCol.a == 47.0) {
+  float pane = step(70.0,aCol.a);
+  float mat = aCol.a-32.0*pane;
+  if (mat == 44.0 || mat == 45.0) {
+    // The visor clears a larger arc than the safety bar.
+    vec2 pivot = vec2(-2.84,0.184);
+    float angle = (1.565/1.22)*iHow.w;
+    float c = cos(angle), s = sin(angle);
+    mat2 swing = mat2(c,s,-s,c);
+    p.yz = pivot+swing*(p.yz-pivot);
+    n.yz = swing*n.yz;
+  }
+  if (mat == 46.0 || mat == 47.0) {
     // The same swing as the hand in Game.sit.
     vec2 axle = vec2(-2.9,0.55);
     float ca = cos(iHow.w), sa = sin(iHow.w);
@@ -26,9 +37,6 @@ void main() {
   }
   float c = cos(iHow.x), s = sin(iHow.x);
   mat2 yaw = mat2(c,-s,s,c);
-  float mat = aCol.a;
-  float pane = step(80.0,mat);
-  mat -= 32.0*pane;
   if (mat >= 58.0) {
     // The pair of doors on the platform side comes off its seals
     // before sliding clear. The other pair stays closed.

@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { still } from '../src/engine/lift'
 import { rusutsu } from './hill'
+import { Shape } from '../src/engine/shape'
 import { chair } from '../src/engine/carrier'
 import { CABIN, PAIR, QUAD, SINGLE, SIX } from '../src/engine/resort'
 import { Workspace } from '../src/engine/resort-module'
@@ -219,3 +220,56 @@ if (rusutsu.made)
     expect(Number.isFinite(room)).toBe(true)
     expect(room).toBeGreaterThan(1.0)
   })
+
+for (const [kind, cover] of [
+  [QUAD, 'white'],
+  [QUAD, 'cream'],
+  [PAIR, 'cream'],
+  [QUAD, 'smoke'],
+  [SIX, 'smoke'],
+] as const) {
+  test('the ' + cover + ' screen folds over the back window, type ' + kind, () => {
+    // Check both models, including visor locations on the distant cable.
+    for (const near of [true, false]) {
+      const w = work.e.jp_width(kind)
+      const panes = near ? new Shape() : undefined
+      const chairModel = chair(w, kind, near, cover, panes)
+      const count = chairModel.build(work).ix.length / 3
+      const glass = (panes ?? chairModel).build(work)
+      let fixed = 0,
+        moving = 0,
+        front = Infinity,
+        back = -Infinity,
+        open = Infinity,
+        low = Infinity
+      const angle = 1.565,
+        c = Math.cos(angle),
+        s = Math.sin(angle)
+      const v = glass.v
+      for (let i = 0; i < v.length; i += 10) {
+        const mat = v[i + 9] - (near ? 32 : 0)
+        if (mat === 39) {
+          fixed++
+          back = Math.max(back, v[i + 2])
+        }
+        if (mat === 44) {
+          moving++
+          if (Math.abs(v[i]) > w - 0.2) continue
+          const y = v[i + 1] + 2.84,
+            z = v[i + 2] - 0.184
+          front = Math.min(front, z + 0.184)
+          low = Math.min(low, y + 0.9)
+          if (0.184 + s * y + c * z < 0.45) open = Math.min(open, 0.9 + c * y - s * z)
+        }
+      }
+      expect(fixed).toBeGreaterThan(near ? 180 : 7)
+      expect(moving).toBeGreaterThan(near ? 180 : 7)
+      expect(front).toBeLessThan(-0.71)
+      expect(back).toBeGreaterThan(0.95)
+      expect(low).toBeLessThan(0.82)
+      expect(open).toBeGreaterThan(1.76)
+      expect(Number.isFinite(open)).toBe(true)
+      expect(count + (near ? glass.ix.length / 3 : 0)).toBeLessThan(near ? 8600 : 344)
+    }
+  })
+}

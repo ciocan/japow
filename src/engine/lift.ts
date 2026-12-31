@@ -16,11 +16,6 @@ const POSTS: Record<Look['post'], Paint> = {
     grey: [0.13, 0.145, 0.16, 0],
     red: [0.42, 0.06, 0.02, 0],
   },
-  HOODS: Record<Exclude<Look['hood'], 'none'>, Paint> = {
-    white: [0.72, 0.74, 0.75, 5],
-    cream: [0.68, 0.64, 0.46, 5],
-    smoke: [0.07, 0.08, 0.095, 0],
-  },
   GEARS: Record<Look['gear'], Paint> = {
     blue: [0.15, 0.27, 0.37, 0],
     yellow: [0.46, 0.36, 0.07, 0],
@@ -37,7 +32,6 @@ const POSTS: Record<Look['post'], Paint> = {
   },
   STEEL: Paint = [0.3, 0.32, 0.34, 0],
   FRAME: Paint = [0.52, 0.54, 0.56, 5],
-  SMOKE: Paint = [0.035, 0.042, 0.05, 5],
   CLAD: Paint = [0.36, 0.39, 0.41, 0],
   PANEL: Paint = [0.1, 0.33, 0.6, 0],
   YELLOW: Paint = [0.5, 0.29, 0.02, 0],
@@ -469,48 +463,6 @@ function cover(m: Shape, { x, z, floor, long }: Shed, on: number[], right: numbe
   m.box([x, floor + 5.95, z], v(W * 0.86, right), up(0.22), v(l * 0.95, on), SNOW, 0.85)
 }
 
-/** Its bubble, closed: dark above and white below. A smoked one is all dark, and you can see in from the sides. */
-function bubble(shell: Paint, W: number) {
-  const m = new Shape(),
-    smoked = shell === HOODS.smoke,
-    upper = smoked ? shell : SMOKE
-  const side: [number, number][] = [
-    [-1.86, 0.72],
-    [-1.84, 0.2],
-    [-2.1, -0.35],
-    [-2.62, -0.72],
-    [-3.12, -0.84],
-    [-3.62, -0.74],
-  ]
-  for (let i = 1; i < side.length; i++) {
-    const [y0, z0] = side[i - 1],
-      [y1, z1] = side[i],
-      paint = i === side.length - 1 ? shell : upper
-    m.face(
-      [
-        [-W, y0, z0],
-        [W, y0, z0],
-        [W, y1, z1],
-        [-W, y1, z1],
-      ],
-      paint,
-    )
-    for (const s of [-1, 1]) {
-      if (smoked && i > 2) continue
-      m.face(
-        [
-          [s * W, y0, z0],
-          [s * W, y1, z1],
-          [s * W, y1, 0.3],
-          [s * W, y0, 0.6],
-        ],
-        i > 3 ? shell : upper,
-      )
-    }
-  }
-  return m
-}
-
 export const still = standing
 
 /** Half the width of a chair. */
@@ -540,23 +492,21 @@ export function places(seat: number, own: boolean): Sitting[] {
 /** Lifts with the same name here have the same chairs. */
 const name = ({ seat, look }: LiftMap) => `${seat} ${seat === CABIN ? (look.cabin ?? 'red') : look.hood}`
 
-/** Everything that hangs from the cables: a model for each kind, first what the rider sits in and then what closes it, and
- *  which kind each lift has. */
+/** Each seat carries its own bar and hood. The close windows
+ *  share the same places in a second pass. */
 export function seats(lifts: LiftMap[]) {
-  type Model = { near: Shape; far?: Shape; panes?: Shape }
+  type Model = { near: Shape; far: Shape; panes?: Shape }
   const names = [...new Set(lifts.map(name))]
-  const kinds = names.map((n): [Model, Model | null] => {
+  const kinds = names.map((n): Model => {
     const { seat, look } = lifts.find((l) => name(l) === n)!
     if (seat === CABIN) {
       const kind = look.cabin ?? 'red',
         panes = new Shape()
-      return [{ near: cabin(kind, true, true, panes), far: cabin(kind, false), panes }, null]
+      return { near: cabin(kind, true, true, panes), far: cabin(kind, false), panes }
     }
-    const W = bench.e.jp_width(seat)
-    return [
-      { near: chair(W, seat, true), far: chair(W, seat, false) },
-      look.hood === 'none' ? null : { near: bubble(HOODS[look.hood], W + 0.08) },
-    ]
+    const w = bench.e.jp_width(seat)
+    const panes = look.hood === 'none' ? undefined : new Shape()
+    return { near: chair(w, seat, true, look.hood, panes), far: chair(w, seat, false, look.hood), panes }
   })
   return { kinds, of: lifts.map((l) => names.indexOf(name(l))) }
 }

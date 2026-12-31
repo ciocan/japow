@@ -53,7 +53,7 @@ export class Hill {
   private readonly buffer: WebGLBuffer
   private readonly lifts: { seat: number; stands: Part; entry: Part; exit: Part }[]
   private readonly panes: [Part, number, number][] = []
-  private readonly seats: ({ near: Part; far?: Part; panes?: Part } | null)[][]
+  private readonly seats: { near: Part; far: Part; panes?: Part }[]
   private readonly hooks: WebGLBuffer
   private readonly corner: [number, number]
 
@@ -65,11 +65,10 @@ export class Hill {
     this.gear = travel(r.body)
     const { kinds, of } = seats(map.lifts)
     // At the start of a beat every lift has the most chairs it can have.
-    const capacities = kinds.flatMap(() => [0, 0])
+    const capacities = kinds.map(() => 0)
     of.forEach((seat, i) => {
       const n = game.chairs(i, 0, -1).length / HANGER
-      capacities[2 * seat] += n
-      if (kinds[seat][1]) capacities[2 * seat + 1] += n
+      capacities[seat] += n
     })
     this.scenery = new Scenery(new WebAssembly.Instance(resortModule), map, capacities)
     const gl = (this.gl = r.gl)
@@ -123,16 +122,11 @@ export class Hill {
       }
       return { vao, count: ix.length }
     }
-    this.seats = kinds.map((kind) =>
-      kind.map(
-        (model) =>
-          model && {
-            near: part(model.near),
-            far: model.far && part(model.far),
-            panes: model.panes && part(model.panes),
-          },
-      ),
-    )
+    this.seats = kinds.map((model) => ({
+      near: part(model.near),
+      far: part(model.far),
+      panes: model.panes && part(model.panes),
+    }))
     this.lifts = map.lifts.map((l, i) => {
       const n = l.line.length,
         middle = [0, 1, 2].map((a) => (l.line[a] + l.line[n - 3 + a]) / 2),
@@ -317,30 +311,28 @@ export class Hill {
       if (visible & 2 && entry.count) draws.push([entry, 0, 1])
       if (visible & 4 && exit.count) draws.push([exit, 0, 1])
       if (stands.count) draws.push([stands, 0, 1])
-      scene.hang(seat, this.game.chairs(i, f[U.misc + 3], i === lift ? chair : -1), f)
+      scene.hang(seat, this.game.chairs(i, f[U.misc + 3], i === lift ? chair : -1))
     })
-    // Seat and hood ranges are in ascending order. Closing each gap cannot overwrite a later range.
+    // Close and distant models share one upload. Both ranges
+    // are in ascending order, so we can close each gap in place.
     this.panes.length = 0
     let used = 1
-    this.seats.forEach((kind, k) =>
-      kind.forEach((shape, which) => {
-        const i = k * 2 + which
-        if (!shape) return
-        const n = scene.hanging[4 * k + which],
-          far = scene.hanging[4 * k + 2 + which]
-        if (!n && !far) return
-        if (n) scene.hooks.copyWithin(used * INST, scene.starts[i] * INST, (scene.starts[i] + n) * INST)
-        if (far)
-          scene.hooks.copyWithin((used + n) * INST, (scene.starts[i + 1] - far) * INST, scene.starts[i + 1] * INST)
-        if (shape.panes && n) this.panes.push([shape.panes, used, n])
-        if (!shape.far) draws.push([shape.near, used, n + far])
-        else {
-          if (n) draws.push([shape.near, used, n])
-          if (far) draws.push([shape.far, used + n, far])
-        }
-        used += n + far
-      }),
-    )
+    this.seats.forEach((shape, i) => {
+      const n = scene.hanging[2 * i],
+        far = scene.hanging[2 * i + 1]
+      if (n) {
+        scene.hooks.copyWithin(used * INST, scene.starts[i] * INST, (scene.starts[i] + n) * INST)
+        if (shape.panes) this.panes.push([shape.panes, used, n])
+        draws.push([shape.near, used, n])
+        used += n
+      }
+      if (far) {
+        const end = scene.starts[i + 1]
+        scene.hooks.copyWithin(used * INST, (end - far) * INST, end * INST)
+        draws.push([shape.far, used, far])
+        used += far
+      }
+    })
     gl.bindBuffer(gl.ARRAY_BUFFER, this.hooks)
     gl.bufferData(gl.ARRAY_BUFFER, scene.hooks, gl.DYNAMIC_DRAW, 0, used * INST)
     const u = use(this.kit === 2 ? 'close' : 'prop')

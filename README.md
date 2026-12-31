@@ -204,6 +204,8 @@ Tests that need long rides use `PRACTICE` mode, where fences do not stop the rid
 - `tests/station.test.ts` checks the queue, the brake, map starts, the return cable and the space around each gate.
 - `bun tools/browser/stations.ts` tries to ride through walls, ropes and staff huts. It checks every vertex near an impact and at the pass readers. It tries both turns on each ramp and waits over a minute with the brake on before leaving.
 - `tests/cabin.test.ts` checks the floor, the gap at the seals, the glass and the faces on each gondola. It also measures how long the doors stay open and which side opens.
+- `bun tools/browser/visors.ts` checks the room over the helmet on every covered chair at 30, 60 and 120 Hz. It follows the visor down and back up.
+
 - `bun tools/browser/doors.ts` checks the rider and the board at every step through both doors at 30, 60 and 120 Hz. It checks the grip, both benches and the gap under the tail.
 - `tests/bench.test.ts` follows the rider onto the cushion of each chair or cabin. It checks where the hands, knees and hips come to rest, the length of the legs and the speed of the change.
 - `node tools/browser/smoke.mjs boarding` looks at eighteen points on every lift at five sizes. It repeats fifteen of them with other riders, from the first reach for the safety bar until the view has come all the way round. It takes twenty-one more views from the first reach for a binding to the first turn away. It also checks nine views from outside the gate to the seat. It measures the rider and the helmet with and without the chair, checks the skip button and saves the views.

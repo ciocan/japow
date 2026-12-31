@@ -24,8 +24,9 @@ void main() {
   if (dot(n,v) < 0.0) n = -n;
   float facing = max(0.0,dot(n,v));
   float rim = pow(max(1.0-facing,0.0),4.0);
-  bool panel = vPaint.a >= 80.0;
+  bool panel = vPaint.a >= 70.0;
   float mat = panel ? vPaint.a-32.0 : vPaint.a;
+  bool screen = mat == 39.0 || mat == 44.0;
   // Look past a post on the way round and past the whole chair
   // as it crosses the lens just after leaving it.
   vec3 ap = vP-eye.xyz;
@@ -70,6 +71,14 @@ void main() {
   } else if (mat == 42.0 || mat == 47.0) {
     shine = 0.025;
     power = 14.0;
+  } else if (screen) {
+    // At arm's length look through the acrylic. From across
+    // the valley the curve mostly reflects the snow and trees.
+    vec3 mirror = outside(ray,0.034);
+    spec = mirror*(0.26+0.58*rim);
+    col *= 0.53;
+    shine = 0.45;
+    power = 142.0;
   } else if (mat == 48.0 || mat == 57.0) {
     // Cold sky, dark band of trees and the bright snow below it.
     vec3 mirror = outside(ray,0.028);
@@ -120,7 +129,11 @@ void main() {
     within = min(0.94,within + 0.31*smoothstep(-1.66,-1.15,vQ.y) + 0.17*rim);
     alpha = mix(pane,within,vInside) * (1.0-vNear);
   }
-  if (panel && mat != 48.0) {
+  if (panel && screen) {
+    float tint = vPaint.b < 0.12 ? 0.54 : 0.42;
+    alpha = (mix(tint,0.16,vOccupied)+0.29*rim)*(1.0-vNear);
+  }
+  if (panel && mat != 48.0 && !screen) {
     // The rub rail and number stay in front of the tint. Let the
     // board under the bench show through as the car leaves.
     float tint = vInside*smoothstep(0.38,0.58,vSide);
