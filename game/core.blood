@@ -143,14 +143,15 @@ priv fn noise(x: f32, y: f32) -> f32 {
     a + (b - a) * su + (c - a) * sv + (a - b - c + d) * su * sv
 }
 
-/// Value noise in 0..1 that repeats every `period` cells.
-priv fn tile_noise(x: f32, y: f32, period: i32, lane: i32) -> f32 {
+/// Value noise in 0..1. Long ripples repeat at a different interval on each axis.
+priv fn tile_noise(x: f32, y: f32, period: i32, lane: i32, rows: i32 = 0) -> f32 {
+    let high = if rows>0 { rows } else { period }
     let fx = floor(x)
     let fy = floor(y)
     let x0 = wrap_cell(fx.to_i32(), period)
-    let y0 = wrap_cell(fy.to_i32(), period)
+    let y0 = wrap_cell(fy.to_i32(), high)
     let x1 = wrap_cell(x0 + 1, period)
-    let y1 = wrap_cell(y0 + 1, period)
+    let y1 = wrap_cell(y0 + 1, high)
     let u = x - fx
     let v = y - fy
     let su = u * u * u * (u * (u * 6.0 - 15.0) + 10.0)

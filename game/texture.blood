@@ -8,9 +8,49 @@ priv fn byte(x: f32) -> u8 { (sat(x) * 255.0 + 0.5).to_u8() }
 
 /// Height of wind-packed snow at a texel: long ripples, then grain.
 priv fn crust(x: f32, y: f32) -> f32 {
-    let bend = tile_fbm(x, y, 3, 3, 70)
-    let ripple = tile_noise(x * 5.0 + bend * 2.0, y * 13.0 + bend * 3.0, 65, 80)
-    0.55 * tile_fbm(x, y, 6, 5, 90) + 0.20 * ripple + 0.16 * tile_noise(x * 64.0, y * 64.0, 64, 95)
+    // The snow falls with a wind close to two parts east to one
+    // south. Whole turns of each axis meet at all four edges.
+    let along = x*2.0+y
+    let across = y*2.0-x
+    let bend = tile_fbm(x+0.23,y+0.11,3,3,70)-0.5
+    let rib = tile_noise(along*3.0+bend*1.6, across*10.0+bend*3.7, 3, 80, 10)
+    let lip = tile_noise(along*7.0+bend*2.1, across*24.0+bend*6.8+rib*1.3, 7, 81, 24)
+    let drift = tile_fbm(x+0.16,y+0.28,6,4,90)
+    // Turn the grain across the ripples. Drift breaks up the repeat.
+    let grit = tile_noise((x+y)*45.0+rib, (x-y)*45.0+drift, 45, 95)
+    0.30*drift + 0.23*rib + 0.22*lip + 0.16*grit
+}
+
+// Keep two rows of the relief so the height under one texel
+// also gives the slope of its neighbours.
+priv fn snow_tile(mut px: [u8]) {
+    let lines = [0.0f32;512]
+    let one = 1.0 / SIDE.to_f32()
+    for j in 0..SIDE+1 {
+        let row = (j%2)*SIDE
+        for i in 0..SIDE {
+            lines[row+i] = crust(i.to_f32()*one,(j%SIDE).to_f32()*one)
+        }
+        if j==0 { continue }
+        let y = j-1
+        let last = (y%2)*SIDE
+        for i in 0..SIDE {
+            let o = (y*SIDE+i)*4
+            let h = lines[last+i]
+            px[o] = byte(0.5 + (h-lines[last+(i+1)%SIDE])*3.4)
+            px[o+1] = byte(0.5 + (h-lines[row+i])*3.4)
+            px[o+2] = byte(h)
+            px[o+3] = byte(at(i.to_i32(),y.to_i32(),99))
+        }
+    }
+}
+
+test "the wind crust meets itself along the whole edge" {
+    for i in 0..SIDE {
+        let q = i.to_f32()/SIDE.to_f32()
+        assert abs(crust(0.0,q)-crust(1.0,q))<0.00002
+        assert abs(crust(q,0.0)-crust(q,1.0))<0.00002
+    }
 }
 
 /// Kind 0, snow: normal x, normal z, height, glint. Kind 1, vapour: cloud, wisp, billow, white noise.
@@ -18,6 +58,7 @@ priv fn crust(x: f32, y: f32) -> f32 {
 @export("jp_texture")
 pub fn texture(kind: u32, mut px: [u8]) {
     if px.len() < 262144 { return }
+    if kind == 0 { snow_tile(mut px); return }
     if kind == 2 { peak(mut px); return }
     let one = 1.0 / SIDE.to_f32()
     for y in 0..SIDE {
@@ -25,18 +66,10 @@ pub fn texture(kind: u32, mut px: [u8]) {
             let o = (y * SIDE + x) * 4
             let u = x.to_f32() * one
             let v = y.to_f32() * one
-            if kind == 0 {
-                let h = crust(u, v)
-                px[o] = byte(0.5 + (h - crust(u + one, v)) * 3.4)
-                px[o + 1] = byte(0.5 + (h - crust(u, v + one)) * 3.4)
-                px[o + 2] = byte(h)
-                px[o + 3] = byte(at(x.to_i32(), y.to_i32(), 99))
-            } else {
-                px[o] = byte(tile_fbm(u, v, 4, 6, 100) * 1.5 - 0.25)
-                px[o + 1] = byte(tile_fbm(u, v, 8, 5, 110) * 1.5 - 0.25)
-                px[o + 2] = byte(1.0 - 2.0 * abs(tile_fbm(u, v, 7, 4, 120) - 0.5) * 2.0)
-                px[o + 3] = byte(at(x.to_i32(), y.to_i32(), 130))
-            }
+            px[o] = byte(tile_fbm(u, v, 4, 6, 100) * 1.5 - 0.25)
+            px[o + 1] = byte(tile_fbm(u, v, 8, 5, 110) * 1.5 - 0.25)
+            px[o + 2] = byte(1.0 - 2.0 * abs(tile_fbm(u, v, 7, 4, 120) - 0.5) * 2.0)
+            px[o + 3] = byte(at(x.to_i32(), y.to_i32(), 130))
         }
     }
 }
