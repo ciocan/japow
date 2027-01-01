@@ -44,9 +44,31 @@ void main() {
   if (aHow.x > 0.5 && aHow.x < 1.5) p.xyz -= aNorm * 0.015 * smoothstep(0.72, 0.835, aPos.y);
   // And the skirt of the jacket stands off them.
   if (aHow.x < 0.5) p.xyz += aNorm * 0.012 * (1.0 - smoothstep(0.76, 0.90, aPos.y));
+  vec3 p0 = carry(b.x, p), p1 = carry(b.y, p);
   vec3 n0 = carry(b.x, n), n1 = carry(b.y, n);
-  vP = carry(b.x, p) * w.x + carry(b.y, p) * w.y + carry(b.z, p) * w.z;
+  vP = p0 * w.x + p1 * w.y + carry(b.z, p) * w.z;
   vN = n0 * w.x + n1 * w.y + carry(b.z, n) * w.z;
+#ifndef OTHER
+  // Only the two elbows need the extra volume. Use the same two-bone
+  // dual quaternion blend on the close rider and on the shadow.
+  if ((aBone.x == 3.0 || aBone.x == 5.0) && w.x * w.y > 0.0) {
+    // Bone rows become columns here. Turn the upper arm onto the forearm.
+    mat3 upper = mat3(uBones[b.x].xyz, uBones[b.x + 1].xyz, uBones[b.x + 2].xyz);
+    mat3 fore = mat3(uBones[b.y].xyz, uBones[b.y + 1].xyz, uBones[b.y + 2].xyz);
+    mat3 r = transpose(fore) * upper;
+    float c = 0.5 * sqrt(max(0.0, 1.0 + r[0].x + r[1].y + r[2].z));
+    if (c > 0.001) {
+      vec3 axis = vec3(r[1].z - r[2].y, r[2].x - r[0].z, r[0].y - r[1].x) / (4.0 * c);
+      // Let the inside fold against the middle of the thigh during a grab.
+      vec3 thigh = carry(b.x + 12, vec4(sign(aPos.x) * 0.166, 0.664, 0.079, 1.0));
+      float room = smoothstep(0.10, 0.15, distance(vP, thigh));
+      float scale = room * w.x * w.y / (1.0 - 2.0 * w.x * w.y * (1.0 - c));
+      float along = (w.x - w.y) * (1.0 - c);
+      vP += scale * (cross(p1 - p0, axis) - (p1 - p0) * along);
+      vN += scale * (cross(n1 - n0, axis) - (n1 - n0) * along);
+    }
+  }
+#endif
   // Where a joint is bent, the cloth between its two bones bunches up.
   vBend = min(4.0 * w.x * w.y, 1.0) * clamp(length(uBones[b.x].xyz - uBones[b.y].xyz) + length(uBones[b.x + 1].xyz - uBones[b.y + 1].xyz) - 0.3, 0.0, 1.6);
   vQ = aPos; vM = aNorm; vH = aHow;
