@@ -71,6 +71,49 @@ for (const kind of [QUAD, PAIR, SIX, SINGLE]) {
   })
 }
 
+function grip(fine: boolean, hand: number) {
+  const { v } = chair(work.e.jp_width(QUAD), QUAD, fine, 'none', undefined, hand).build(work)
+  const points = []
+  for (let i = 0; i < v.length; i += 10) if (v[i + 9] === 37) points.push([v[i], v[i + 1], v[i + 2]])
+  expect(points.length).toBeGreaterThan(0)
+  return points
+}
+
+test('the grip stays in view when the chair changes detail at 38 m', () => {
+  // Look across the cable from seat height, with the portrait lens at rest.
+  const focal = 844 / (2 * 0.655)
+  // The grip alone follows the pitch of the cable. See carrier.vert.glsl.
+  function project(points: number[][], pitch: number, yaw: number) {
+    const c = Math.cos(pitch),
+      s = Math.sin(pitch),
+      a = Math.cos(yaw),
+      b = Math.sin(yaw)
+    return points.map(([x, y, z]) => {
+      const along = s * y + c * z
+      const scale = focal / (38 + b * x - a * along)
+      return [(a * x + b * along) * scale, (2.7 + c * y - s * z) * scale]
+    })
+  }
+  const angles = Array.from({ length: 24 }, (_, i) => (Math.PI * i) / 12)
+  let worst = 0
+  for (const hand of [-1, 1]) {
+    const near = grip(true, hand),
+      far = grip(false, hand)
+    for (const pitch of [-Math.PI / 12, 0, Math.PI / 12])
+      for (const yaw of angles) {
+        const a = project(near, pitch, yaw),
+          b = project(far, pitch, yaw)
+        for (const angle of angles) {
+          const c = Math.cos(angle),
+            s = Math.sin(angle)
+          const edge = (points: number[][]) => Math.max(...points.map(([x, y]) => c * x + s * y))
+          worst = Math.max(worst, Math.abs(edge(a) - edge(b)))
+        }
+      }
+  }
+  expect(worst).toBeLessThan(2)
+})
+
 test('King No.4 has one pole and no back or side rails', () => {
   for (const fine of [true, false]) {
     const { v } = chair(work.e.jp_width(SINGLE), SINGLE, fine).build(work)

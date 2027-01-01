@@ -279,7 +279,7 @@ def execute():
             else:
                 report["notes"].append("Set JAPOW_BLENDER to the Blender executable for the five Cycles renders.")
             browser("mountain", "birds", "grove", "trees", "pillows", "transmission", "crest", "torii", "fence", "lantern", "pools", "farm", "park", "masts", "beams", "scatter", "groomer", "sparks")
-            browser("passengers", "aerial", "pylon", "terminal", "cushions", "sills", "lens", "boarding", "crowd")
+            browser("passengers", "aerial", "pylon", "terminal", "grips", "cushions", "sills", "lens", "boarding", "crowd")
             if model:
                 browser("equipment", "gear")
             if pair:

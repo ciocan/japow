@@ -61,6 +61,7 @@ void main() {
   vec3 ray = reflect(-v,n);
   float shine = mat == 5.0 ? 0.45 : 0.035;
   float power = 35.0;
+  float distant = 0.0;
   vec3 spec = vec3(0.0);
   if (mat == 1.0) {
     // A soft broken lip on the windward edge of the roof.
@@ -189,12 +190,14 @@ void main() {
     shine = 0.025;
     power = 14.0;
   } else if (screen) {
-    // At arm's length look through the acrylic. From across
-    // the valley the curve mostly reflects the snow and trees.
+    // Both models meet at 38 m. By then the narrow reflections
+    // on each face have merged into a band of snow and sky.
+    distant = (1.0-vOccupied)*smoothstep(26.0,36.0,length(ap));
     vec3 mirror = outside(ray,0.034);
-    spec = mirror*(0.26+0.58*rim);
+    vec3 band = mix(groundLight.rgb,zenith.rgb,smoothstep(-2.84,-1.92,vQ.y));
+    spec = mix(mirror*(0.26+0.58*rim),0.38*band,distant);
     col *= 0.53;
-    shine = 0.45;
+    shine = mix(0.45,0.06,distant);
     power = 142.0;
   } else if (mat == 48.0 || mat == 57.0) {
     // Cold sky, dark band of trees and the bright snow below it.
@@ -282,6 +285,7 @@ void main() {
   if (panel && screen) {
     float tint = vPaint.b < 0.12 ? 0.54 : 0.42;
     alpha = (mix(tint,0.16,vOccupied)+0.29*rim)*(1.0-vNear);
+    alpha = mix(alpha,1.0,distant);
   }
   if (panel && mat != 48.0 && !screen) {
     // The rub rail and number stay in front of the tint. Let the
