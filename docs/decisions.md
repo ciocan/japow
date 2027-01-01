@@ -516,3 +516,7 @@ Radu asked for an invisible check for scripts now, before anybody needs it.
 
 - **Keep the elbow round in a turn.** Agreed. Mixing the two arm positions took up to a third of the area out of the sleeve where the bones share the weight equally. Use a dual quaternion there on the rider and the shadow. Leave the knees, the hands and the other riders alone.
 - **Leave room for the thigh.** Claude. On the way out of a spinning Mute the fuller sleeve came within 90 mm of the leg axis. Let it fold between 15 and 10 cm from the middle of the thigh. That leaves 105 mm in the same grab. Measure the drawn sleeve when checking a grab or the first touch of snow in a fall.
+
+## The first draw, 1 January 2027
+
+- **Compare the first use with a repeat.** Agreed. Draw the same frames twice in a private check. Keep loading separate from the first spray, fall and glass. Record when the browser calls us back. Its frame timestamp can be older than the work that built the scene. Leave the start of the game alone until a phone shows a repeatable delay.

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>First frames · Japow</title>
+    <style>
+      body { margin: 0; background: #eaf1f9; color: #172648; font: 16px system-ui, sans-serif }
+      canvas { display: block; width: 100vw; height: 100dvh }
+      main { max-width: 39rem; margin: auto; padding: 1rem }
+      nav { display: flex; justify-content: space-between }
+      a { padding-block: 0.6rem; color: inherit }
+      pre { font-size: clamp(12px, 3.4vw, 16px); line-height: 1.5; font-variant-numeric: tabular-nums }
+      canvas[hidden] { display: none }
+    </style>
+  </head>
+  <body>
+    <canvas></canvas>
+    <main hidden>
+      <nav><a href="?practice">Practice</a><a href="?rusutsu">Rusutsu</a><a href="?hirafu">Hirafu</a></nav>
+      <pre></pre>
+      <p>Times are in milliseconds. Gap is the interval between browser callbacks. Peak is the longest of the next three,
+        including that gap. The browser can queue work after a draw.</p>
+    </main>
+    <script type="module" src="./first.js"></script>
+  </body>
+</html>
