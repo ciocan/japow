@@ -3,11 +3,25 @@ import { RANKED } from '../src/engine/mode'
 import { D, E, INST, M, MOVE, OVER, U, type Game } from '../src/engine/module'
 import type { Recorder } from '../src/engine/recording'
 import { clamp, start } from './ride'
+import { safeTurn } from './waves'
 
-// See chunks_tests.blood. A twelfth wave brings back the bowl and then the pipe.
-export const mountains = [4242, 285529, 763983, 1581985, 123472, 254661, 300963, 1504815, 3233423]
-
-export const safeTurn = (g: Game) => clamp(g.aim(g.hud.speed * 0.75, false) * 2.6, -0.6, 0.6)
+/** Stop at the crossing or the hit. Even a fall ends before the full result screen. */
+export function judgeTurn(g: Game, tape: Recorder, seed: number) {
+  const h = g.hud
+  const moves = tape.moves
+  if (!moves) throw Error('Missing recording')
+  const scored = g.replay(seed, RANKED, moves)
+  if (
+    scored.ended ||
+    scored.frames !== moves.length / MOVE ||
+    scored.score !== h.score ||
+    scored.metres !== h.metres ||
+    scored.how !== h.how ||
+    scored.flock !== h.best
+  )
+    throw Error('The judge disagrees on the turn')
+  return { moves, ...scored }
+}
 
 /** The torii in the picture at this fence. Each model has three levels of detail. */
 export function openings(g: Game, s: number) {
@@ -69,20 +83,7 @@ export function tryTurn(
     if (frame < seen.frame) throw Error('Lost the safe approach')
     // The centres are at least 13 m apart. Even the widest narrow gate is under 4 m each side.
     const result = !crossed ? 'fall' : Math.abs(g.motion()[M.x] - seen.x) < 4 ? 'narrow' : 'wide'
-    const moves = tape.moves
-    if (!moves) throw Error('Missing recording')
-    // Stop at the crossing or the hit. Even a fall ends before the full result screen.
-    const scored = g.replay(seed, RANKED, moves)
-    if (
-      scored.ended ||
-      scored.frames !== moves.length / MOVE ||
-      scored.score !== now.score ||
-      scored.metres !== now.metres ||
-      scored.how !== now.how ||
-      scored.flock !== now.best
-    )
-      throw Error('The judge disagrees on the turn')
-    return { result, moves, ...scored }
+    return { result, ...judgeTurn(g, tape, seed) }
   }
   throw Error('Did not reach the fence')
 }

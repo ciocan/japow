@@ -148,12 +148,17 @@ test "snow changes with the wave, and the run steepens to the great gate" {
     assert steeper(-1500, 900.0) == 0.0 && steeper(7, 900.0) == 0.0
 }
 
+// The same seeds as tests/waves.ts.
+priv fn long_runs() -> [i32; 9] {
+    [4242i32, 285529, 763983, 1581985, 123472, 254661, 300963, 1504815, 3233423]
+}
+
 // The replay check uses one recording per seed. They cover every
 // ordered pair that any run can meet up to the second pass of the bowl.
 test "the long recordings cover all pairs in twelve waves" {
     let offered = [false; 81]
     let checked = [false; 81]
-    let samples = [4242i32, 285529, 763983, 1581985, 123472, 254661, 300963, 1504815, 3233423]
+    let samples = long_runs()
     for i in 0i32..999 {
         let seed = if i == 997 { BANK_SEED } else if i == 998 { RAIL_SEED } else { -2000 - i }
         let included = i >= 997
@@ -173,4 +178,61 @@ test "the long recordings cover all pairs in twelve waves" {
         if checked[i] { count += 1 }
     }
     assert count == 56
+}
+
+test "eleven starts cover every ordinary pair before the great gate" {
+    // Both chunks must fit in five waves. Leave the two fixed practice starts to the long recordings.
+    let offered = [false; 256]
+    let ridden = [false; 256]
+    let last = (GREAT_M / CHUNK_M).to_i32()
+    for i in 0i32..997 {
+        let seed = -2000 - i
+        let included = i == 46 || i == 986
+        for n in long_runs() { if n % 997 == i { included = true } }
+        let a = chunk_in(seed, 1)
+        for k in 2i32..(last + 1) {
+            let b = chunk_in(seed, k)
+            // Eight kinds in each place and four ways to choose sides.
+            let at = (a.kind * 8 + b.kind).to_u64() * 4
+            if a.side > 0.0 { at += 2 }
+            if b.side > 0.0 { at += 1 }
+            offered[at] = true
+            if included { ridden[at] = true }
+            a = b
+        }
+    }
+    let pairs = 0u32
+    let sides = 0u32
+    let covered = 0u32
+    for pair in 0..64u64 {
+        let any = false
+        let seen = false
+        for side in 0..4u64 {
+            let at = pair * 4 + side
+            if offered[at] {
+                any = true
+                sides += 1
+            }
+            if ridden[at] {
+                seen = true
+                covered += 1
+            }
+        }
+        assert any == seen
+        if seen { pairs += 1 }
+    }
+    assert pairs == 55 && sides == 208
+    assert covered >= 112
+}
+
+test "two daily runs in a row differ within the first two waves" {
+    for day in 0i32..997 {
+        let different = false
+        for k in 1i32..9 {
+            let a = chunk_in(-2000 - daily(day), k)
+            let b = chunk_in(-2000 - daily(day + 1), k)
+            if a.kind != b.kind || a.side != b.side { different = true }
+        }
+        assert different
+    }
 }

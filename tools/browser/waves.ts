@@ -6,10 +6,8 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import {
   BANK_LINE,
-  BACK,
   E,
   FALL,
-  JUMP,
   OVER,
   PRACTICE,
   RAIL_LINE,
@@ -22,8 +20,8 @@ import {
   type Readout,
 } from '../../src/engine/module'
 import { Recorder } from '../../src/engine/recording'
-import { mountains } from '../../tests/choices'
-import { clamp, dice, start, type Move } from '../../tests/ride'
+import { start } from '../../tests/ride'
+import { driver, mountains, styles, type Style } from '../../tests/waves'
 
 const [baseline, output = 'tools/shots/waves'] = Bun.argv.slice(2)
 const before = await Bun.file(baseline).arrayBuffer()
@@ -37,45 +35,8 @@ const tape = new Recorder(ref),
 mkdirSync(output, { recursive: true })
 // The six orders of the old gates game, including its pillow field.
 const laps = [30868, 7717, 4242, 84887, 38585, 131189]
-const styles = ['careful', 'fast', 'erratic'] as const
 const failures = ['none']
 for (const [name, code] of Object.entries(FALL)) failures[code] = name
-type Style = (typeof styles)[number]
-
-function driver(g: Game, seed: number, style: Style, lap: boolean) {
-  const lag: number[] = [],
-    r = dice(seed)
-  let drift = 0,
-    held = 0,
-    pulse = 0
-  return (h: Readout, frame: number): Move => {
-    if (!frame) return [0, 0, 0]
-    const safe = style === 'careful',
-      late = style === 'erratic'
-    const line = lap ? g.guide() : g.aim(h.speed * (safe ? 0.75 : 0.7), !safe) * (safe ? 2.6 : 3)
-    if (safe) return [lap ? line : clamp(line, -0.6, 0.6), 0, 0]
-    lag.push(line)
-    drift = drift * 0.985 + (r() - 0.5) * (late ? 0.08 : 0.02)
-    let turn = clamp((lag.length > (late ? 12 : 3) ? lag.shift()! : 0) + drift)
-    let action = 0
-    if (late) {
-      // A missed change of edge, a hard reversal or a flip off the flat.
-      if (--held <= 0 && r() < 0.002) {
-        pulse = r() > 0.5 ? 1 : -1
-        held = 22 + Math.floor(r() * 95)
-        if (r() < 0.25) action = JUMP | BACK
-      }
-      if (held > 0) turn = pulse
-      if (h.skid > 0.15 && held > 0 && held < 22 && pulse < 0) turn = -pulse
-    }
-    if (!late || held <= 0) {
-      if (h.skid) turn = 0
-      else if (h.wear > 0.85) turn = clamp(turn, -0.6, 0.6)
-    }
-    return [turn, 0, action]
-  }
-}
-
 const steady = (n: number) => Number(n.toFixed(5))
 type Check = {
   frame: number
