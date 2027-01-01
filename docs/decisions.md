@@ -525,3 +525,4 @@ Radu asked for an invisible check for scripts now, before anybody needs it.
 ## Local release checks, 1 January 2027
 
 - **Check the port again before starting a server.** Claude. Another checkout took port 4173 during a long graphics comparison. If a server is already there, leave it alone and mark that check as blocked. Keep checking both Wasm files in the browser as well.
+- **Read the local scores after the server stops.** Claude. SQLite can leave a write log with the latest runs or fold them into the database and remove the log. Read the log when it exists. Only open the file as immutable when the log is gone. Keep both checks read only.

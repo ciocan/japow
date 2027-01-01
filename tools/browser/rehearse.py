@@ -188,6 +188,16 @@ def snapshot():
     return files
 
 
+def open_store(db):
+    # The local server has stopped. If SQLite removed the write log on close,
+    # read the finished file without asking it to create new files on disk.
+    # A log that is still there can hold the latest scores.
+    uri = db.as_uri() + "?mode=ro"
+    if not db.with_name(db.name + "-wal").exists():
+        uri += "&immutable=1"
+    return contextlib.closing(sqlite3.connect(uri, uri=True))
+
+
 def archive(name, service, production=False):
     base = root / ".cloudflare/state/v3"
     source = (root / "src/engine/japow.wasm").read_bytes()
@@ -202,7 +212,7 @@ def archive(name, service, production=False):
     files = {p.name: p for p in (base / "r2").rglob("*") if p.is_file() and not p.is_symlink()}
     objects = {}
     for db in (base / "r2").rglob("*.sqlite"):
-        with contextlib.closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as con:
+        with open_store(db) as con:
             if con.execute("SELECT 1 FROM sqlite_master WHERE name='_mf_objects'").fetchall():
                 for key, blob, size in con.execute(
                     "SELECT key, blob_id, size FROM _mf_objects WHERE key LIKE 'runs/%'"
@@ -211,7 +221,7 @@ def archive(name, service, production=False):
                         objects[key] = files[blob]
     runs = []
     for db in (base / "d1").rglob("*.sqlite"):
-        with contextlib.closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as con:
+        with open_store(db) as con:
             if not con.execute("SELECT 1 FROM sqlite_master WHERE name='runs'").fetchall():
                 continue
             for key, seed, shown, secs, score, metres, how in con.execute(
