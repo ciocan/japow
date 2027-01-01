@@ -9,6 +9,8 @@ async (page) => {
   page.on('console', (e) => {
     if (e.type() === 'error') problems.push(e.text())
   })
+  // Check offline fitting here. stats.mjs repeats a choice with visits on.
+  await page.addInitScript(() => localStorage.setItem('japow-stats', 'off'))
   page.on('request', (r) => {
     if (r.method() === 'POST' || /resort\.wasm|_serverFn|\/api\//.test(r.url())) problems.push('online in practice')
   })

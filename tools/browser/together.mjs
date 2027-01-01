@@ -7,7 +7,13 @@ async (page) => {
   if (!client.ok || !client.headers.get('content-type')?.includes('javascript'))
     throw new Error('Use bun dev for this test.')
   const problems = [], checked = []
-  const watch = (p) => {
+  const watch = async (p) => {
+    // Each rider has a separate browser profile. Keep both on the local server.
+    await p.addInitScript(() => localStorage.setItem('japow-stats', 'off'))
+    p.on('request', (r) => {
+      if (/^https?:/.test(r.url()) && new URL(r.url()).origin !== `http://localhost:${port}`)
+        problems.push('external request during a local ride')
+    })
     p.on('pageerror', (e) => problems.push(e.message))
     p.on('console', (m) => {
       if (m.type() === 'error') problems.push(m.text())
@@ -37,11 +43,11 @@ async (page) => {
       || !models.every((d) => d.bones.every(Number.isFinite))) return 'bad pose'
     return models.some((d) => d.seen) ? 'visible' : 'outside'
   })
-  watch(page)
+  await watch(page)
   for (const name of ['rusutsu', 'hirafu']) {
     const other = await page.context().browser().newPage()
-    watch(other)
     try {
+      await watch(other)
       await open(page, name)
       await open(other, name)
       await Promise.all([join(page), join(other)])
