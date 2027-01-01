@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from urllib.parse import urlsplit
 from urllib.request import build_opener, ProxyHandler
 
 kit = Path(__file__).resolve().parent
@@ -23,13 +24,22 @@ if not (repo / "game/ride.blood").is_file() or not (repo / "node_modules").is_di
     sys.exit("Pass a Japow checkout with dependencies installed.")
 if not (repo / "tools/browser/smoke.mjs").is_file() and not (kit / "smoke.mjs").is_file():
     sys.exit("No local browser runner.")
-for port in (4173, 9410, 9411, 4217):
+
+
+def in_use(port):
     for addr in ("127.0.0.1", "::1"):
         try:
             with socket.create_connection((addr, port), timeout=.5):
-                sys.exit(f"Port {port} is already in use. No services were changed.")
+                return True
         except OSError:
             pass
+    return False
+
+
+if __name__ == "__main__":
+    for port in (4173, 9410, 9411, 4217):
+        if in_use(port):
+            sys.exit(f"Port {port} is already in use. No services were changed.")
 
 out = Path(tempfile.mkdtemp(prefix="japow-rehearsal-")).resolve()
 root = out / "snapshot"
@@ -94,6 +104,11 @@ def local_check(url):
 
 @contextlib.contextmanager
 def service(name, argv, address):
+    # Another checkout can start a server while the rides or GPU checks run.
+    port = urlsplit(address).port if isinstance(address, str) else address
+    if in_use(port):
+        yield record(name, "blocked", f"Port {port} is already in use")
+        return
     with (out / (name + ".log")).open("xb") as log:
         proc = subprocess.Popen(argv, cwd=root, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
         try:
@@ -111,7 +126,7 @@ def service(name, argv, address):
                 if ready:
                     break
                 time.sleep(.25)
-            yield record(name, "passed" if ready else "failed", name + ".log")
+            yield record(name, "passed" if ready and proc.poll() is None else "failed", name + ".log")
         finally:
             # Only the group created above can be stopped by this invocation.
             if proc.poll() is None:
