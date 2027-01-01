@@ -1,0 +1,19 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1;
+ objectVersion = 56;
+ objects = {
+  BE0000000000000000000001 = {isa = PBXProject; attributes = {LastUpgradeCheck = 1600;}; buildConfigurationList = BE0000000000000000000002; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; knownRegions = (en, Base); mainGroup = BE0000000000000000000003; projectDirPath = ""; projectRoot = ""; targets = (BE0000000000000000000004,);};
+  BE0000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (BE0000000000000000000005,); defaultConfigurationName = Debug; defaultConfigurationIsVisible = 0;};
+  BE0000000000000000000003 = {isa = PBXGroup; children = (BE0000000000000000000006, BE0000000000000000000007,); sourceTree = "<group>";};
+  BE0000000000000000000004 = {isa = PBXNativeTarget; buildConfigurationList = BE0000000000000000000008; buildPhases = (BE0000000000000000000009,); buildRules = (); dependencies = (); name = RideUI; productName = RideUI; productReference = BE0000000000000000000007; productType = "com.apple.product-type.bundle.ui-testing";};
+  BE0000000000000000000005 = {isa = XCBuildConfiguration; name = Debug; buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 18.0; SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; CLANG_ENABLE_MODULES = YES; ENABLE_TESTABILITY = YES; };};
+  BE0000000000000000000006 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ride.swift; sourceTree = "<group>";};
+  BE0000000000000000000007 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = RideUI.xctest; sourceTree = BUILT_PRODUCTS_DIR;};
+  BE0000000000000000000008 = {isa = XCConfigurationList; buildConfigurations = (BE000000000000000000000A,); defaultConfigurationName = Debug; defaultConfigurationIsVisible = 0;};
+  BE0000000000000000000009 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (BE000000000000000000000B,); runOnlyForDeploymentPostprocessing = 0;};
+  BE000000000000000000000A = {isa = XCBuildConfiguration; name = Debug; buildSettings = { PRODUCT_NAME = RideUI; PRODUCT_BUNDLE_IDENTIFIER = local.japow.smoke; GENERATE_INFOPLIST_FILE = YES; TARGETED_DEVICE_FAMILY = 1; };};
+  BE000000000000000000000B = {isa = PBXBuildFile; fileRef = BE0000000000000000000006;};
+ };
+ rootObject = BE0000000000000000000001;
+}

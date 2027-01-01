@@ -1,11 +1,17 @@
 // WebGL2 renderer. It owns GPU resources only; Blood decides what is drawn and where.
 
+import { Exposure } from './exposure'
 import type { Crowd } from './crowd'
 import type { Hill } from './hill'
 import { drawMarks, riderFs, riderVs } from './rider'
 import { JACKETS } from './jackets'
 import * as S from './shaders'
 import {
+  FORWARD_STANCE,
+  RIGHT_FOOT,
+  POWDER_NOSE,
+  TAPERED_TAIL,
+  SET_BACK,
   STRIP_FLOATS,
   INST,
   INST_MAX,
@@ -26,7 +32,7 @@ import {
 
 const FAR_LOD = 2
 const INSTANCE_BYTES = INST * 4,
-  FRAME_FLOATS = U.misc + 4 // the part of the uniform block the shaders read
+  FRAME_FLOATS = U.lamp + 8 // the part of the uniform block the shaders read
 const STRIDE = 10
 const SHADOW = 1024
 
@@ -42,6 +48,8 @@ interface Mesh {
 
 export class Renderer {
   readonly gl: WebGL2RenderingContext
+  readonly film: Exposure
+  private readonly manualDepth: boolean
   readonly p: Record<string, Pass> = {}
   level = 0
   private readonly settings: number
@@ -54,6 +62,7 @@ export class Renderer {
   freshEye = true
   private readonly drift: number
   private far = 0
+  private closeReady = false
   private frameBuffer!: WebGLBuffer
   private shadow!: WebGLFramebuffer
   private shadowTexture!: WebGLTexture
@@ -68,6 +77,8 @@ export class Renderer {
   private puffV!: WebGLBuffer
   private props!: Mesh[]
   private bodies!: Mesh[]
+  private riderV!: WebGLBuffer
+  private fitted = 0
   /** The player's model, for the ones that the others get. */
   body!: Model
   private puffVao!: WebGLVertexArrayObject
@@ -82,20 +93,23 @@ export class Renderer {
   constructor(
     readonly canvas: HTMLCanvasElement,
     private readonly game: Game,
+    lifts = false,
   ) {
     const gl = canvas.getContext('webgl2', {
       alpha: false,
-      antialias: true,
-      depth: true,
+      antialias: false,
+      depth: false,
       stencil: false,
       powerPreference: 'high-performance',
     })
     if (!gl) throw new Error('This browser has no WebGL2.')
     this.gl = gl
+    this.film = new Exposure(gl)
     this.textures(game)
+    this.manualDepth = this.checkShadow()
     this.programs()
     this.terrain()
-    this.models(game)
+    this.models(game, lifts)
     this.settings = game.reserve(9 * 8)
     this.drift = game.reserve(game.e.jp_drift_size())
     this.resize()
@@ -112,12 +126,61 @@ export class Renderer {
     ] as const) {
       const s = gl.createShader(type)
       if (!s) throw new Error('The graphics were lost while the page was loading.')
-      gl.shaderSource(s, src)
+      gl.shaderSource(
+        s,
+        this.manualDepth ? src.replace('#version 300 es\n', '#version 300 es\n#define MANUAL_DEPTH\n') : src,
+      )
       gl.compileShader(s)
       gl.attachShader(p, s)
     }
     gl.linkProgram(p)
     return p
+  }
+
+  // A complete depth map can still return black for every comparison.
+  // Read one pixel before loading the scene. The ride has no readback.
+  private checkShadow() {
+    const gl = this.gl,
+      pixel = new Uint8Array(4)
+    const p = this.program(
+      `#version 300 es
+       void main() {
+         vec2 p=vec2(gl_VertexID==1 ? 3.0 : -1.0, gl_VertexID==2 ? 3.0 : -1.0);
+         gl_Position=vec4(p,0.0,1.0);
+       }`,
+      `#version 300 es
+       precision highp float;
+       uniform highp sampler2DShadow depth;
+       out vec4 result;
+       void main() {
+         result=vec4(texture(depth,vec3(0.5,0.5,0.25)),texture(depth,vec3(0.5,0.5,0.75)),1.0,1.0);
+       }`,
+    )
+    if (gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadow)
+      gl.clearDepth(0.5)
+      gl.clear(gl.DEPTH_BUFFER_BIT)
+      gl.clearDepth(1)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      gl.useProgram(p)
+      gl.uniform1i(gl.getUniformLocation(p, 'depth'), 2)
+      gl.viewport(0, 0, 1, 1)
+      gl.drawArrays(gl.TRIANGLES, 0, 3)
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
+      gl.useProgram(null)
+    }
+    for (const s of gl.getAttachedShaders(p) ?? []) gl.deleteShader(s)
+    gl.deleteProgram(p)
+    if (pixel[0] === 255 && !pixel[1] && pixel[2] === 255) return false
+    // Keep the same depth maps. The shader does the four comparisons
+    // before averaging, just as a working linear sampler would.
+    for (const unit of [2, 5]) {
+      gl.activeTexture(gl.TEXTURE0 + unit)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.NONE)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+    }
+    return true
   }
 
   private programs() {
@@ -137,6 +200,7 @@ export class Renderer {
       puff: [S.PUFF_VS, S.PUFF_FS],
       flake: [S.FLAKE_VS, S.FLAKE_FS],
       lens: [S.SKY_VS, S.LENS_FS],
+      display: [S.SKY_VS, S.DISPLAY_FS],
     })
     this.frameBuffer = gl.createBuffer()
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.frameBuffer)
@@ -161,6 +225,11 @@ export class Renderer {
       uSlope: 8,
       uCover: 9,
       uAcross: 10,
+      uScene: 11,
+      uPeak: 12,
+      uCedar: 15,
+      uSilhouette: 16,
+      uOccluder: 17,
     }
     for (const [name, p] of linked) {
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
@@ -176,6 +245,7 @@ export class Renderer {
       gl.uniformBlockBinding(p, gl.getUniformBlockIndex(p, 'Frame'), 0)
       gl.useProgram(p)
       for (const [id, unit] of Object.entries(units)) if (u[id]) gl.uniform1i(u[id], unit)
+      if (u.uScale) gl.uniform1f(u.uScale, this.film.scale)
       this.p[name] = { p, u }
     }
   }
@@ -193,12 +263,15 @@ export class Renderer {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap)
       return t
     }
-    for (const kind of [0, 1]) {
-      make(kind, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR, gl.REPEAT)
+    for (const kind of [0, 1, 3]) {
+      make(kind === 3 ? 15 : kind, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR, gl.REPEAT)
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, game.texture(kind))
       gl.generateMipmap(gl.TEXTURE_2D)
       if (aniso && kind === 0) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4)
     }
+    make(12, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR, gl.CLAMP_TO_EDGE)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 512, 128, 0, gl.RGBA, gl.UNSIGNED_BYTE, game.texture(2))
+    gl.generateMipmap(gl.TEXTURE_2D)
     const depth = (unit: number, size: number) => {
       const t = make(unit, gl.LINEAR, gl.LINEAR, gl.CLAMP_TO_EDGE)
       gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, size, size)
@@ -214,6 +287,19 @@ export class Renderer {
     }
     ;[this.shadowTexture, this.shadow] = depth(2, SHADOW)
     ;[this.bodyTexture, this.bodyShadow] = depth(5, BODY)
+    // Read the distance to the blocker through a second sampler.
+    // The depth attachment and the comparison sampler stay the same.
+    const raw = gl.createSampler()
+    if (!raw) throw new Error('The graphics were lost while the page was loading.')
+    gl.samplerParameteri(raw, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+    gl.samplerParameteri(raw, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+    gl.samplerParameteri(raw, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.samplerParameteri(raw, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    gl.samplerParameteri(raw, gl.TEXTURE_COMPARE_MODE, gl.NONE)
+    gl.bindSampler(16, raw)
+    gl.bindSampler(17, raw)
+    gl.activeTexture(gl.TEXTURE17)
+    gl.bindTexture(gl.TEXTURE_2D, this.shadowTexture)
     make(6, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR, gl.CLAMP_TO_EDGE)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, drawMarks())
     gl.generateMipmap(gl.TEXTURE_2D)
@@ -268,7 +354,18 @@ export class Renderer {
     gl.bindVertexArray(null)
   }
 
-  private models(game: Game) {
+  /** The index buffer and all other clothing are shared between setups. */
+  equip(mode: number) {
+    const changed = mode & (FORWARD_STANCE | RIGHT_FOOT | POWDER_NOSE | TAPERED_TAIL | SET_BACK)
+    if (this.fitted === changed) return
+    const v = this.game.fit(this.body.v, mode),
+      gl = this.gl
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.riderV)
+    gl.bufferSubData(gl.ARRAY_BUFFER, this.body.v.byteLength - v.byteLength, v)
+    this.fitted = changed
+  }
+
+  private models(game: Game, lifts: boolean) {
     const gl = this.gl
     this.instV = this.buffer(gl.ARRAY_BUFFER, INST_MAX * INSTANCE_BYTES)
     this.puffV = this.buffer(gl.ARRAY_BUFFER, PUFFS * 48)
@@ -286,6 +383,12 @@ export class Renderer {
         this.attrib(0, 3, 10, 0)
         this.attrib(1, 3, 10, 3)
         this.attrib(2, 4, 10, 6)
+        const end = m.verts * 10
+        if (m.v.length > end) {
+          this.attrib(5, 4, 10, end)
+          this.attrib(6, 3, 10, end + 4)
+          this.attrib(7, 3, 10, end + 7)
+        }
         this.buffer(gl.ELEMENT_ARRAY_BUFFER, m.ix)
         gl.bindBuffer(gl.ARRAY_BUFFER, this.instV)
         this.attrib(3, 4, INST, 0, 1)
@@ -294,11 +397,12 @@ export class Renderer {
       }
     }
     this.bodies = ([0, 1] as const).map((who) => {
-      const m = game.body(who),
+      const m = game.body(!who && lifts ? 2 : who),
         floats = who === 0 ? RIDER_FLOATS : 13
       const vao = gl.createVertexArray()
       gl.bindVertexArray(vao)
-      this.buffer(gl.ARRAY_BUFFER, m.v)
+      const vertices = this.buffer(gl.ARRAY_BUFFER, m.v)
+      if (who === 0) this.riderV = vertices
       this.attrib(0, 3, floats, 0)
       this.attrib(1, 3, floats, 3)
       this.attrib(2, 4, floats, 6)
@@ -329,6 +433,7 @@ export class Renderer {
       this.canvas.width = cw
       this.canvas.height = ch
     }
+    this.film.resize(cw, ch)
     this.aspect = cw / ch
   }
 
@@ -366,11 +471,16 @@ export class Renderer {
     gl.useProgram(p)
     if (u.uSize) gl.uniform2f(u.uSize, this.canvas.width, this.canvas.height)
     if (u.uRider) gl.uniform4fv(u.uRider, this.game.picture, PIC.rider, 4)
+    if (u.uPlates) gl.uniform4fv(u.uPlates, this.game.uni, U.plates, 8)
     if (u.uShade) gl.uniform4fv(u.uShade, this.game.uni, U.shade, 24)
     if (u.uFar) gl.uniform1f(u.uFar, this.far)
     if (u.uSelf) gl.uniform4fv(u.uSelf, this.game.picture, PIC.self, 12)
     if (u.uBlur) gl.uniform1f(u.uBlur, this.game.picture[PIC.blur])
     if (u.uJacket) gl.uniform3fv(u.uJacket, this.jacket)
+    if (u.uSource) {
+      const f = this.game.uni
+      gl.uniform4fv(u.uSource, f, U.sources, 4 + 8 * f[U.sources])
+    }
     if (u.uGlow) gl.uniform1f(u.uGlow, this.game.picture[PIC.glow])
     return u
   }
@@ -417,9 +527,14 @@ export class Renderer {
   private drawRider(name: string, game: Game) {
     const gl = this.gl,
       u = this.use(name)
-    gl.uniform4fv(u.uBones, game.uni, U.rider, RIDER_BONES * 12)
+    const hill = this.hill
+    if (hill?.kit) gl.uniform4fv(u.uBones, hill.passenger)
+    else gl.uniform4fv(u.uBones, game.uni, U.rider, RIDER_BONES * 12)
     gl.bindVertexArray(this.bodies[0].vao)
-    this.elements(this.bodies[0].count)
+    if (hill) {
+      const { count, first } = hill.gear[hill.kit]
+      this.elements(count, first)
+    } else this.elements(this.bodies[0].count)
   }
 
   private drawFox(name: string, game: Game) {
@@ -454,15 +569,20 @@ export class Renderer {
       game.patch.byteLength / 8,
     )
     this.freshEye = false
+    this.hill?.seat()
     this.hill?.scenery.look(f)
+    this.hill?.gather()
     this.crowd?.gather(game)
 
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.frameBuffer)
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, f, 0, FRAME_FLOATS)
     const count = p[PIC.count]
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.instV)
-    gl.bufferData(gl.ARRAY_BUFFER, INST_MAX * INSTANCE_BYTES, gl.DYNAMIC_DRAW)
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, game.inst, 0, count * INST)
+    // A length of zero sends the whole array.
+    if (count) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.instV)
+      gl.bufferData(gl.ARRAY_BUFFER, INST_MAX * INSTANCE_BYTES, gl.DYNAMIC_DRAW)
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, game.inst, 0, count * INST)
+    }
     const puffs = d[D.puffs]
     if (puffs) {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.puffV)
@@ -486,11 +606,16 @@ export class Renderer {
     gl.enable(gl.POLYGON_OFFSET_FILL)
     gl.polygonOffset(1.5, 2)
     // The shadow texture must not be bound for reading while it is being written.
+    gl.activeTexture(gl.TEXTURE17)
+    gl.bindTexture(gl.TEXTURE_2D, null)
+    gl.activeTexture(gl.TEXTURE16)
+    gl.bindTexture(gl.TEXTURE_2D, null)
     gl.activeTexture(gl.TEXTURE2)
     gl.bindTexture(gl.TEXTURE_2D, null)
     this.batches('propD', PIC.batches, p[PIC.shadow])
     this.drawFox('skinD', game)
     this.crowd?.shadow(this.use)
+    this.hill?.shadow(this.use)
     gl.activeTexture(gl.TEXTURE5)
     gl.bindTexture(gl.TEXTURE_2D, null)
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.bodyShadow)
@@ -499,9 +624,13 @@ export class Renderer {
     this.drawRider('riderD', game)
     gl.disable(gl.POLYGON_OFFSET_FILL)
     gl.bindTexture(gl.TEXTURE_2D, this.bodyTexture)
+    gl.activeTexture(gl.TEXTURE16)
+    gl.bindTexture(gl.TEXTURE_2D, this.bodyTexture)
+    gl.activeTexture(gl.TEXTURE17)
+    gl.bindTexture(gl.TEXTURE_2D, this.shadowTexture)
     gl.activeTexture(gl.TEXTURE2)
     gl.bindTexture(gl.TEXTURE_2D, this.shadowTexture)
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.film.target)
 
     // Solid things, near ones first.
     gl.viewport(0, 0, this.canvas.width, this.canvas.height)
@@ -513,6 +642,17 @@ export class Renderer {
     // Close props first, with the program that can dissolve them, then the rest.
     this.batches('close', p[PIC.shadow], p[PIC.close])
     this.batches('prop', p[PIC.close], p[PIC.solid])
+    // WebKit can pause at the first course flag as it compiles the close shader.
+    // Use one hidden triangle of the last mesh if nothing is close yet.
+    if (!this.closeReady && p[PIC.shadow] < p[PIC.solid]) {
+      this.closeReady = true
+      if (p[PIC.shadow] === p[PIC.close]) {
+        this.use('close')
+        gl.depthFunc(gl.NEVER)
+        this.elements(3, 0, 1)
+        gl.depthFunc(gl.LEQUAL)
+      }
+    }
     if (this.hill) {
       this.hill.lift(this.use)
       this.hill.trees(this.use, level.far * 2, level.detail)
@@ -540,15 +680,20 @@ export class Renderer {
     if (!this.hill) {
       this.use('sky')
       gl.drawArrays(gl.TRIANGLES, 0, 3)
+      this.calls++
+      this.tris++
     }
 
     // Snow in the air.
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+    this.hill?.glass(this.use)
     if (puffs) {
       this.use('puff')
       gl.bindVertexArray(this.puffVao)
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, puffs)
+      this.calls++
+      this.tris += puffs * 2
     }
     this.crowd?.mist(this.use)
     gl.bindVertexArray(this.bare)
@@ -556,13 +701,31 @@ export class Renderer {
     gl.uniform3fv(u.uCam, p, PIC.cam, 3)
     gl.uniform3fv(u.uRush, p, PIC.rush, 3)
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, p[PIC.flakes])
+    this.calls++
+    this.tris += p[PIC.flakes] * 2
     if (p[PIC.lens]) {
       gl.disable(gl.DEPTH_TEST)
       this.use('lens')
       gl.drawArrays(gl.TRIANGLES, 0, 3)
+      this.calls++
+      this.tris++
     }
     gl.depthMask(true)
-    this.calls += 4
+    this.present()
+  }
+
+  private present() {
+    const { gl, film } = this
+    film.resolve()
+    film.release()
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.disable(gl.DEPTH_TEST)
+    gl.disable(gl.BLEND)
+    gl.bindVertexArray(this.bare)
+    this.use('display')
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    this.calls++
+    this.tris++
   }
 
   /** Draw a real mountain from wherever the camera has been put, while the ride stands still. */
@@ -572,20 +735,33 @@ export class Renderer {
     if (!hill) return
     this.calls = this.tris = 0
     const level = this.quality
+    game.uni[U.basis + 11] = level.detail
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.frameBuffer)
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, game.uni, 0, FRAME_FLOATS)
     gl.enable(gl.DEPTH_TEST)
     gl.depthMask(true)
     gl.disable(gl.BLEND)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.film.target)
     gl.viewport(0, 0, this.canvas.width, this.canvas.height)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+    hill.seat()
     hill.scenery.look(game.uni)
+    hill.gather()
     hill.behind(this.use)
     this.drawRider('rider', game)
     this.crowd?.gather(game)
     this.crowd?.draw(this.use)
     hill.lift(this.use)
     hill.trees(this.use, level.far * 2, level.detail, true)
+    // The survey fades into the country along its rim. Keep writing
+    // depth until the glass, which is the only transparent lift part.
+    gl.enable(gl.BLEND)
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
     hill.draw(this.use, level.far * 2)
+    gl.depthMask(false)
+    hill.glass(this.use)
+    gl.disable(gl.BLEND)
+    gl.depthMask(true)
+    this.present()
   }
 }

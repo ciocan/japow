@@ -3,15 +3,199 @@ namespace japow
 /// How far a spring moves this frame; all the way when the view cuts.
 priv fn glide(snap: bool, dt: f32, rate: f32) -> f32 { if snap { 1.0 } else { ease(rate, dt) } }
 
+// Look over one shoulder on an approach to a rail. Use the same
+// straight chord as the pipe on the page, including around a bend.
+priv fn Game.rail_view(g: Game, mut c: Camera, want: V3, far: f32) -> (V3, f32, f32) {
+    c.across = V3.default()
+    if !g.run() || g.mode != RIDING { return (want, 0.0, 0.0) }
+    let here = g.r.p
+    let first = floor((-here.z - 23.0) / STRIP_M).to_i32()
+    for k in first..first+7 {
+        let slot = ring(k)
+        if g.grove.key[slot] != k { continue }
+        for i in 0..g.grove.n[slot].to_u64() {
+            let bar = g.grove.all[slot * PER + i]
+            if bar.kind != RAIL && bar.kind != BOX { continue }
+            let left = bar.s + here.z
+            if left < -23.0 || left > 69.0 { continue }
+            let side = v3(cos(bar.yaw), 0.0, -sin(bar.yaw))
+            c.entry = bar.p
+            c.across = side
+            let path = v3(side.z, 0.0, -side.x)
+            let across = here.sub(bar.p).dot(side)
+            let near = ramp(15.0, 5.0, abs(across)) * ramp(69.0, 35.0, left) * ramp(-23.0, -7.0, left)
+            let shift = sign(bar.p.x - valley(bar.s)) * 1.36
+            // Extend the top of the rail back to the rider. If the
+            // slope rolls over, rise just enough to see over the lip.
+            let h = bar.p.y + bar.scale * RAIL_UP - bar.tilt * here.sub(bar.p).dot(path)
+            let rise = clamp(h - here.y - 0.10, 0.0, 4.5)
+            return (want.mix(path.mul(-far).madd(side, shift), near), near, rise * near)
+        }
+    }
+    (want, 0.0, 0.0)
+}
+
+// Match the speed of the moving target, then take up the small gap
+// left by a landing or a quick change of direction. Work in metres.
+priv fn Camera.follow(mut c: Camera, want: V3, speed: V3, dt: f32, snap: bool) -> V3 {
+    if snap {
+        c.speed = speed
+        c.last = want
+        return want
+    }
+    let velocity = want.sub(c.last).mul(1.0 / dt)
+    let change = velocity.madd(c.last.sub(c.p), 4.5).sub(c.speed)
+    c.speed = c.speed.madd(change, min(ease(15.0, dt), 65.0 * dt / max(change.len(), 0.001)))
+    c.last = want
+    c.p.madd(c.speed, dt)
+}
+
+// The places that must stay in the picture in a tuck, a flip or a fall.
+// Leave a little more room where the goggles and the ends of the deck sit.
+priv fn Camera.compose(c: Camera, pose: Pose, rail: f32, aspect: f32, deck: M3, board: V3, hands: bool = false) -> V3 {
+    let right = rotate(c.f.cross(UP).norm(), c.f, c.roll)
+    let up = right.cross(c.f)
+    let left: f32 = 0.0
+    let across: f32 = 0.0
+    let top: f32 = 0.0
+    let bottom: f32 = 0.0
+    let ends = deck.x.mul(BOARD_LONG)
+    let helmet = pose.neck.madd(pose.head.y, 0.14)
+    for pt in [board.add(ends), board.sub(ends), pose.hips, helmet] {
+        let d = pt.sub(c.p)
+        let z = max(d.dot(c.f), 0.1)
+        let x = d.dot(right) / z
+        let y = d.dot(up) / z
+        left = max(left, -x)
+        across = max(across, x)
+        top = max(top, y)
+        bottom = max(bottom, -y)
+    }
+    let portrait = ramp(1.36, 1.04, aspect)
+    if hands || portrait > 0.0 {
+        // The free hand can reach higher than the head in a Japan.
+        let low = bottom
+        for hand in pose.wrist {
+            let d = hand.sub(c.p)
+            let z = max(d.dot(c.f), 0.10)
+            let y = d.dot(up)
+            if hands { top = max(top, (y + 0.12) / z) }
+            low = max(low, (0.12 - y) / z)
+        }
+        bottom = mix(bottom, low, portrait)
+    }
+    let wide = c.tall * aspect * 0.77
+    let x = spill(across - wide) - spill(left - wide)
+    // A warning needs about 54 pixels below the tail on a 280 pixel screen.
+    let room = max(rail, ramp(2.2, 2.7, aspect))
+    // On a phone the thumbs share the lower part of the picture.
+    let edge = mix(mix(0.73, 0.616, room), 0.35, portrait)
+    let y = spill(top - c.tall * 0.76) - spill(bottom - c.tall * edge)
+    c.f.madd(right, x).madd(up, y).norm()
+}
+
+// Soft limit so there is no kick at the edge of the frame.
+priv fn spill(d: f32) -> f32 { 0.5 * (d + sqrt(d * d + 0.0004)) }
+
+// A ridge can hide a line well before the rider reaches its lip.
+// Sight across the snow that has already been built. A point at t
+// blocks the line when its height exceeds (1-t) * eye + t * goal.
+priv fn Game.sight(g: Game, eye: V3) -> f32 {
+    let finish = 52.0 - g.r.p.z
+    let x = valley(finish)
+    let extra: f32 = 0.0
+    for side in [-7.0f32, 0.0, 7.0] {
+        let target = x + side
+        let y = g.ground.height(g.seed, target, -finish) + 0.87
+        for t in [0.18f32, 0.33, 0.49, 0.62, 0.74, 0.82, 0.89] {
+            let at = g.ground.height(g.seed, mix(eye.x, target, t), mix(eye.z, -finish, t))
+            extra = max(extra, (at + 0.1 - mix(eye.y, y, t)) / (1.0 - t))
+        }
+    }
+    min(extra, 3.2)
+}
+
+// Slip through a torii or between trunks. Ease the lens away before
+// it reaches a post. The rider's path and the gate stay where they are.
+priv fn Game.passage(g: Game, eye: V3, target: V3) -> (V3, f32) {
+    let v = if g.mode == OVER { g.cam.speed } else { g.r.v }
+    let across = clamp(v.x / max(10.0, -v.z), -0.65, 0.65)
+    let off: f32 = 0.0
+    let below: f32 = eye.y
+    let shift: f32 = 0.0
+    let frame: f32 = 1.0
+    let first = floor((-eye.z - 10.0) / STRIP_M).to_i32()
+    for k in first..first+3 {
+        let slot = ring(k)
+        if g.grove.key[slot] != k { continue }
+        for i in 0..g.grove.n[slot].to_u64() {
+            let item = g.grove.all[slot * PER + i]
+            if item.kind != TORII && item.kind != FIR && item.kind != BIRCH { continue }
+            let d = eye.sub(item.p)
+            if abs(d.z) > 10.0 { continue }
+            let weight = ramp(10.0, 1.6, abs(d.z))
+            let x = d.x + d.z * across
+            let radius = item.scale
+            let steer: f32 = 0.0
+            if item.kind == TORII {
+                let post = 2.64 * radius
+                if abs(x) > post + 2.5 { continue }
+                let room = 1.15 + 0.32 * radius
+                let side = if abs(x) > post + 0.75 { 1.0 } else { -1.0 }
+                steer = sign(x) * side * max(0.0, room - side * (abs(x) - post))
+                if g.mode == OVER {
+                    // When a slide ends beyond the post, stop on the same side.
+                    // Swing uphill to keep a full view of the fallen rider.
+                    let at = target.x - item.p.x
+                    let out = sign(at)
+                    let gap = abs(at) - post
+                    let past = ramp(0.0, 1.15, gap) * ramp(7.5, 4.8, gap) * ramp(0.0, 0.55, g.clock)
+                    let step = max(0.0, post + 1.50 - out * d.x)
+                    steer = mix(steer, out * step, past)
+                    let reach = max(0.0, gap - 1.50)
+                    let back = sqrt(max(0.0, 3.8 * 3.8 - reach * reach))
+                    shift = past * weight * max(0.0, target.z + back - eye.z)
+                    frame = mix(1.0, -out * 0.85, past * weight)
+                }
+                let roof = item.p.y + 2.78 * radius + 0.4 * d.z
+                let duck = ramp(post + 2.5, post, abs(x))
+                below = min(below, mix(eye.y, roof, weight * duck))
+            } else {
+                // Follow the rider on the same side of each trunk. Project
+                // back to the crossing once the board is past the tree.
+                let at = target.x - item.p.x + min(0.0, target.z - item.p.z) * across
+                let lane = if g.mode == OVER { target.x - item.p.x } else { mix(x, at, 0.78) }
+                steer = sign(lane) * clamp(1.45 - x * sign(lane), 0.0, 2.25) * ramp(2.9, 1.6, abs(x))
+            }
+            if abs(steer * weight) > abs(off) { off = steer * weight }
+        }
+    }
+    (v3(eye.x + off, below, eye.z + shift), frame)
+}
+
 /// A chase camera on springs: low, close to the snow, looking down the mountain.
-pub fn Game.film(mut g: Game, dt: f32, aspect: f32, snap: bool) {
+pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
     let c = g.cam
+    if c.draw_in > 0.0 {
+        c.p = c.free
+        c.f = c.gaze
+    }
     let r = g.r
+    // Start slowing the lens when the rider first touches the bamboo.
+    if g.body.approach < 0.0 && g.mode == RIDING {
+        r.p.y = max(r.p.y, pose.o.y)
+        r.p.z = max(r.p.z, pose.o.z)
+    }
+    if g.body.bamboo < 0.0 {
+        g.body.stop_slide(mut r)
+        r.p.y = g.ground.height(g.seed, r.p.x, r.p.z)
+    }
     let speed = sqrt(r.v.x * r.v.x + r.v.z * r.v.z)
     let quick = sat((speed - 7.0) / 17.0)
 
     // On the piste the rider is the show: come in low and close, and keep the whole body in the frame.
-    let show = g.piste * r.groom * (1.0 - c.orbit)
+    let chair = if g.hill() { g.lift.seated() } else { 0.0 }
+    let show = g.piste * r.groom * (1.0 - c.orbit) * (1.0 - chair)
 
     // The rider's height, without the bobbing.
     c.y += (if snap { 0.0 } else { r.v.y * dt })
@@ -20,10 +204,67 @@ pub fn Game.film(mut g: Game, dt: f32, aspect: f32, snap: bool) {
     c.orbit += ((if g.mode == TITLE { 1.0 } else if g.mode == OVER { 0.55 } else { 0.0 }) - c.orbit) * glide(snap, dt, 1.3)
     let swing = c.orbit * (0.98 + 0.24 * sin(g.time * 0.17))
     // The valley has one way down, so there the view may lag behind the turns. On a hill it has to come round.
-    let yaw = r.dir * (if g.hill() { 1.0 } else { mix(0.72, 0.46, show) }) + swing + (if g.hill() { g.lift.look } else { 0.0 })
+    let yaw = r.dir * (if g.hill() { 1.0 } else { mix(0.72, 0.46, show) }) + swing + chair * g.lift.look
+    // On a narrow screen, look through the turn. At 42 metres both
+    // lines should be visible, even as the rider changes sides.
+    let heading = r.dir
+    if g.run() && g.live() {
+        let line = std.f32.atan2(valley(42.0 - r.p.z) - r.p.x, 42.0)
+        let margin = max(0.035, 0.62 * aspect - 0.25)
+        heading = clamp(r.dir, line - margin, line + margin)
+        yaw = clamp(yaw, line - margin, line + margin)
+    }
+    // On a phone the lens can swing past the board mid-fall. Stay
+    // on the same shoulder through the impact before coming round.
+    let narrow = if g.contact && g.run() && g.mode == OVER { ramp(1.36, 0.72, aspect) } else { 0.0 }
+    if narrow > 0.0 {
+        let from = std.f32.atan2(-c.back.x, c.back.z)
+        let turn = clamp(wrap_angle(yaw - from), -0.23, 0.23) * ramp(0.12, 0.95, g.clock)
+        yaw = mix(yaw, from + turn, narrow)
+    }
+    let lane: f32 = 0.0
+    if g.hill() {
+        let (amount, direction) = g.lift.lane(r.p)
+        // Keep the full view of the ramp while the chair passes.
+        lane = if g.lift.off > 0.0 { 0.0 } else { amount }
+        yaw += wrap_angle(direction - yaw) * amount
+        heading += wrap_angle(direction - heading) * amount
+        // A slow collision can turn the board a right angle in
+        // one step. The queue can take it round even further.
+        // Let the spring turn no faster than the lens.
+        if !snap && g.lift.ride < 0.0 && !g.lift.leaving {
+            let from = std.f32.atan2(-c.back.x, c.back.z)
+            let turn = wrap_angle(yaw - from)
+            if abs(turn) > 0.32 {
+                yaw = from + sign(turn) * 0.32
+                heading = yaw
+            }
+        }
+    }
     let far = (if aspect < 1.0 { 5.1 } else { 4.6 }) + 0.7 * quick + min(r.air, 1.0) * 1.0 + c.orbit * 0.4 - 0.5 * show - (if g.mode == OVER { 0.7 } else { 0.0 })
+    // Leave an extra metre for the rider to roll before closing in.
+    if narrow > 0.0 { far += narrow * ramp(0.95, 0.12, g.clock) }
+    let crossing: f32 = 0.0
+    if chair > 0.0 && g.lift.all[g.lift.at].seat != CABIN && g.lift.all[g.lift.at].seat != SINGLE {
+        let arc = abs(g.lift.look)
+        crossing = ramp(0.45, 1.16, arc) * ramp(2.31, 1.55, arc)
+    }
+    far -= 0.65 * lane + 1.62 * crossing
     let want = v3(-sin(yaw) * far, 0.0, cos(yaw) * far)
-    c.back = c.back.mix(want, glide(snap, dt, 5.0))
+    // Move over the shoulder that leaves the grabbing hand in view.
+    if r.air > 0.0 && ((g.run() && g.mode == RIDING) || (g.contact && g.live())) {
+        // Keep to the same side through a spin. On a melon the
+        // hand goes behind the boot, farther out of sight.
+        let shift = if g.contact {
+            let extra: f32 = if r.grab_kind == 4 { 1.41 } else { 0.35 }
+            r.setup.front() * (0.85 + extra * r.grab)
+        } else { 0.85 }
+        want = want.madd(v3(cos(yaw), 0.0, sin(yaw)), shift * ramp(0.0, 0.33, r.air))
+    }
+    let (angle, rail, rise) = g.rail_view(mut c, want, far)
+    // Keep the vertical spring independent of side to side movement.
+    angle.y = if g.mode == TITLE { 0.0 } else if g.hill() { c.back.y * chair } else { c.back.y }
+    c.back = c.back.mix(angle, glide(snap, dt, 5.0))
 
     let p = v3(r.p.x + c.back.x, 0.0, r.p.z + c.back.z)
     let ground = max(
@@ -33,17 +274,36 @@ pub fn Game.film(mut g: Game, dt: f32, aspect: f32, snap: bool) {
     // High enough above the slope to see the line ahead; low and close on the title.
     // A hard turn presses the one who films as well.
     let heavy = 0.20 * sat(abs(r.lean) - 0.4) * (if r.air > 0.0 { 0.0 } else { 1.0 })
-    let lift = mix(2.15 - 0.45 * show - heavy, 1.15, c.orbit)
+    let lift = mix(2.15 - 0.45 * show - heavy, 1.15, c.orbit) + 0.45 * rail + 1.32 * rise
     let high = max(mix(ground + lift, c.y + lift + 2.1 * (1.0 - c.orbit) + 0.3, 0.45), ground + 0.95)
+    // The knees hide a far grip from above. Follow the
+    // board down a little, then recover the view into the landing.
+    if g.contact && r.air > 0.0 && (r.grab_kind == 2 || r.grab_kind == 3 || r.grab_kind == 5) {
+        high = max(ground + 0.95, high - 1.06*ramp(0.0,0.65,r.grab)*ramp(0.22,0.73,r.eta))
+    }
+    high -= 0.92 * lane
+    let ridge = if g.run() && g.live() { g.sight(v3(p.x, high, p.z)) } else { 0.0 }
+    c.ridge += (ridge - c.ridge) * glide(snap, dt, if ridge > c.ridge { 8.0 } else { 3.2 })
+    high += c.ridge
     // On a chair the ground is far below, so the view keeps to the chair: over its back, looking on past the rider.
-    if g.hill() && g.chair() >= 0.0 { high = c.y + 2.5 }
-    p.y = c.y + c.back.y
+    if g.hill() && g.lift.ride >= 0.0 {
+        let over = if g.lift.all[g.lift.at].seat == CABIN { 2.36 } else { 1.68 }
+        // Rise as we come in to see over the passengers beside the rider.
+        high = mix(high, c.y + over + 4.1 * crossing, chair)
+    }
     c.back.y += (high - c.y - c.back.y) * glide(snap, dt, 7.0)
     p.y = max(c.y + c.back.y, ground + 0.75)
 
+    let bias: f32 = 1.0
+    if g.run() && g.mode != TITLE {
+        let (safe, frame) = g.passage(p, r.p)
+        p = safe
+        bias = frame
+    }
+
     // Look at the rider's chest and at the snow they are about to ride.
     let ahead = 13.0 + 5.0 * quick
-    let to = v3(r.p.x + sin(r.dir) * ahead, 0.0, r.p.z - cos(r.dir) * ahead)
+    let to = v3(r.p.x + sin(heading) * ahead, 0.0, r.p.z - cos(heading) * ahead)
     let near = v3(0.0, 0.95, 0.0)
     let far_y = g.ground.height(g.seed, to.x, to.z) + 3.3 - c.y
     let look = near.mix(v3(to.x - r.p.x, far_y, to.z - r.p.z), 0.88 - 0.80 * c.orbit)
@@ -51,10 +311,13 @@ pub fn Game.film(mut g: Game, dt: f32, aspect: f32, snap: bool) {
         // The ride is over. Whichever way they faced, the one filming comes to where they lie.
         let lies = g.body.doll[HIP_A].mix(g.body.doll[SHO_A], 0.5)
         look = v3(lies.x - r.p.x, lies.y - c.y - 0.34, lies.z - r.p.z)
-        // On a wide screen the words and buttons fill the middle, so the rider goes to the right of them.
-        let across = v3(-c.back.x, 0.0, -c.back.z).norm().cross(UP)
-        look = look.madd(across, -0.84 * far * c.tall * aspect * ramp(1.0, 1.5, aspect))
+        // On a wide screen the words and buttons fill the middle, so the rider goes to one side of them.
+        let across = v3(r.p.x - p.x, 0.0, r.p.z - p.z).norm().cross(UP)
+        look = look.madd(across, -0.84 * bias * far * c.tall * aspect * ramp(1.0, 1.5, aspect))
     }
+    look.y -= 2.15 * rail + 1.80 * rise + 0.4 * c.ridge
+    if lane > 0.0 { look = look.mix(v3(0.0, 0.87, 0.0), lane) }
+    if chair > 0.0 { look = look.mix(v3(0.0, 0.60, 0.0), ramp(0.0, 0.74, chair)) }
     c.aim = c.aim.mix(look, glide(snap, dt, if g.mode == OVER { 3.2 } else { 6.5 }))
     let aim = c.aim
     // Letting go of the carving view all at once would be a cut.
@@ -68,29 +331,81 @@ pub fn Game.film(mut g: Game, dt: f32, aspect: f32, snap: bool) {
     let eye = v3(r.p.x + aim.x, c.y + aim.y, r.p.z + aim.z)
 
     c.shake *= std.f32.exp(-5.5 * dt)
-    let rumble = c.shake * 0.10 + 0.005 * quick * (if r.air > 0.0 { 0.2 } else { 1.0 }) + 0.010 * r.wear * r.wear
+    let rumble = c.shake * 0.045 + 0.003 * quick * (if r.air > 0.0 { 0.2 } else { 1.0 }) + 0.006 * r.wear * r.wear
     let t = g.time
     // Someone is riding behind with the camera in one hand.
     let sway = 0.6 + 0.6 * quick
     p = p.add(v3((sin(t * 2.3) + 0.6 * sin(t * 3.9 + 1.0)) * 0.030, (sin(t * 2.9 + 0.5) + 0.7 * sin(t * 5.3)) * 0.022, 0.0).mul(sway))
     p = p.add(v3(sin(t * 47.0) * rumble, sin(t * 59.0 + 1.0) * rumble, sin(t * 41.0 + 2.0) * rumble * 0.5))
 
+    // Skip to the top of a lift in one cut.
+    let cut = snap || p.sub(c.last).len() > 5.0
+    let before_v = c.speed.y
+    p = c.follow(p, r.v, dt, cut)
+    // Start climbing before the lens reaches the uphill face of a lip.
+    // For each point ahead, keep enough vertical speed to clear it if
+    // we can still accelerate upwards at 34 m/s².
+    if !cut {
+        let climb = c.speed.y
+        for i in 0..8 {
+            let time = dt + i.to_f32() * 0.045
+            let q = c.p.madd(c.speed, time)
+            let floor_y = g.ground.height(g.seed, q.x, q.z)
+            climb = max(climb, (floor_y + 0.99 - c.p.y) / time - 17.0 * time)
+        }
+        c.speed.y = min(climb, before_v + 92.0 * dt)
+        p.y = c.p.y + c.speed.y * dt
+    }
+    p.y = max(p.y, g.ground.height(g.seed, p.x, p.z) + 0.75)
     c.p = p
-    c.f = eye.sub(p).norm()
-    // However hard the turn, the rider stays in the picture: past two thirds of the way to its side, the lens follows.
-    let body = r.p.madd(r.up, 0.85 * cos(r.lean)).madd(v3(cos(r.dir), 0.0, sin(r.dir)), 0.85 * sin(r.lean)).sub(p)
-    let beside = c.f.cross(UP).norm()
-    let slant = std.f32.atan2(body.dot(beside), max(body.dot(c.f), 0.1))
-    let most = std.f32.atan(0.66 * c.tall * aspect)
-    let swung = (slant - clamp(slant, -most, most)) * (1.0 - c.orbit)
-    c.f = c.f.mul(cos(swung)).madd(beside, sin(swung)).norm()
-    let tip = sin(t * 1.7) * 0.007 + sin(t * 3.1 + 2.0) * 0.005
-    c.roll += ((r.lean * 0.13 + tip) * (1.0 - c.orbit) - c.roll) * glide(snap, dt, 4.5)
-    let right = c.f.cross(UP).norm()
-    c.r = rotate(right, c.f, c.roll)
-    c.u = c.r.cross(c.f)
     let base = if aspect < 1.0 { 0.655 } else { mix(0.54, 0.47, sat((aspect - 1.3) / 0.9)) }
+    // In a fall the helmet can be a whole body length from the
+    // board. Open the lens gently where a wall stops it backing up.
+    if g.hill() && c.draw_in > 0.0 {
+        base += 0.16 * ramp(0.66,0.44,aspect) * ramp(0.0,1.75,c.draw_in) * g.body.limp
+    }
     c.tall += (base * (1.0 + 0.20 * quick) - c.tall) * glide(snap, dt, 3.0)
+    let tip = sin(t * 1.7) * 0.007 + sin(t * 3.1 + 2.0) * 0.005
+    c.roll += ((clamp(r.lean * 0.13, -0.132, 0.132) + tip) * (1.0 - c.orbit) - c.roll) * glide(snap, dt, 4.5)
+    let before = c.f
+    c.f = c.f.mix(eye.sub(p).norm(), glide(cut, dt, 28.0)).norm()
+    if g.mode != TITLE {
+        if chair > 0.0 || (g.hill() && g.lift.queue.cabin) {
+            let cabin = g.lift.all[g.lift.at].seat == CABIN
+            let bench = frame_z(v3(sin(r.dir), 0.0, -cos(r.dir)), UP)
+            let (deck, board) = g.lift_board(pose.m, pose.o, pose.hips, bench, cabin, 0.0, ramp(0.0, 0.40, chair), true)
+            c.f = c.compose(pose, 1.0, aspect, deck, board)
+        } else { c.f = c.compose(pose, rail, aspect, pose.m, pose.o, g.contact && r.grab > 0.0 && r.air > 0.0) }
+        // A wide arc towards the hand can put the landing outside a
+        // narrow frame. Reuse the flight time to keep the snow in sight.
+        if g.contact && r.air > 0.0 && r.grab > 0.0 && aspect < 1.2 {
+            let time = r.eta
+            let drop = r.p.madd(r.v,time).madd(UP,-0.5*G*time*time).sub(p)
+            let side = c.f.cross(UP).norm()
+            let angle = drop.dot(side) / max(drop.dot(c.f),0.50)
+            let wide = c.tall * aspect * 0.73
+            let off = spill(angle - wide) - spill(-angle - wide)
+            c.f = c.f.madd(side,off * ramp(0.0,0.28,r.grab)).norm()
+        }
+    }
+    if !cut {
+        // One radian a second through a landing. Let the lens follow a faster fall.
+        let reach = (if g.run() && g.mode == RIDING && r.tumble <= 0.0 { 1.0 } else { 2.15 }) * dt
+        let step = c.f.sub(before)
+        if step.dot(step) > reach * reach { c.f = before.madd(step.norm(), reach).norm() }
+    }
+    if g.hill() {
+        g.by_walls(mut c, dt, aspect, cut)
+        if c.draw_in > 0.0 {
+            // Looking almost straight down, a further tilt for the
+            // tail can turn the whole frame through half a circle.
+            let offset = c.p.sub(r.p)
+            let weight = ramp(0.0,0.30,c.draw_in) * ramp(0.3,1.85,offset.x*offset.x+offset.z*offset.z)
+            c.f = c.f.mix(c.compose(pose, 0.0, aspect, pose.m, pose.o),weight).norm()
+        }
+    }
+    c.r = rotate(c.f.cross(UP).norm(), c.f, c.roll)
+    c.u = c.r.cross(c.f)
     c.aspect = aspect
     g.cam = c
 }

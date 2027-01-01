@@ -1,6 +1,7 @@
 // The map of a real resort: the shape of the ground, the trees, the lifts and the country around. `tools/resort/bake.ts`
 // writes it from survey data, and the page, the tests and the module read it. x is metres east, z is metres south.
 
+import { MAX_POSTS, SKATE_CM, WALK_CM } from './layout.gen'
 import { assemble } from './survey'
 export { heightAt, pressedAt, indoors, landing, pointAt, shadows } from './survey'
 
@@ -15,6 +16,9 @@ export interface Forest {
   tall: Float32Array
   kind: Uint8Array
 }
+
+/** The tapered square posts need a wider wrap than the pipes. */
+export const padRadius = (l: LiftMap) => (l.look.round ? 0.58 : 0.68)
 
 export interface Tower {
   x: number
@@ -93,6 +97,117 @@ export interface Name {
   z: number
   lift: boolean
   from: Start // the top of the piste, or the place to wait for the lift
+}
+
+/** Plan of one end in metres. Look down the line from the surveyed end.
+ *  Across is positive on the right, along is positive towards the line.
+ *  The painted lane, the hut and the ride all take their edges from here. */
+export function platform(l: LiftMap, k: number) {
+  const { line, gauge, door } = l,
+    s = l.sheds[k]
+  const i = k ? line.length - 3 : 0
+  const dx = line.at(-3)! - line[0],
+    dz = line.at(-1)! - line[2]
+  const scale = (k ? -1 : 1) / Math.hypot(dx, dz)
+  const along = ((s.x - line[i]) * dx + (s.z - line[i + 2]) * dz) * scale
+  const room = s.kind === 'hall' || s.kind === 'gable' || s.kind === 'stilts'
+  const edge = Math.abs(gauge) / 2
+  const side = Math.sign(gauge)
+  const half = room ? s.wide / 2 : s.kind === 'deck' ? 7.3 : edge + (k && l.way === 'up' ? 2.45 : 3.55)
+  const rear = Math.min(-3.65, room ? along - s.long / 2 : 0)
+  const front = Math.max(k ? 8.2 : 14.4, room || s.kind === 'dome' || s.kind === 'pod' ? along + s.long / 2 : 0)
+  const left = s.kind === 'deck' ? -5.3 : !k && side > 0 && s.kind === 'bare' ? -edge - 1.45 : -half
+  // At the west end of the two-way gondola the base faces the platform
+  // for the ride back. Keep the queue on its own side of that exit.
+  const gate = k ? 0 : room || s.kind === 'none' ? (l.way === 'both' ? 3.25 : 6.8) : 0
+  // Gondola 1 shares the east hall. Its cable meets the wall at an
+  // angle. The distance is to the doorway, along the passenger lane.
+  const reach = s.kind === 'none' ? 10.64 : half
+  const staff = ['bare', 'pod', 'dome'].includes(s.kind)
+  const hut = staff ? (k ? [door < 0 ? -7.6 : 7.6, s.kind === 'bare' ? 7 : 5] : [-1.35 * side, -6.75]) : [0, 0]
+  // Keep both posts inside the ropes, with room for an upright board.
+  const aisle = gauge * 0.5 + side * 1.72
+  const readers = gate ? [side * (reach - 0.26), gate, 1.7] : [aisle, rear + 0.28, 1.59]
+  // The ropes can run well past a wall. Only a solid room or a
+  // staff hut comes between the rider and the camera.
+  let walls = [0, 0, 0, 0, 0]
+  if (room) walls = [0, along, s.wide / 2, s.long / 2, s.floor + s.high]
+  if (staff) walls = [...hut, 1.75, 2.2, s.floor + 3.8]
+  if (s.kind === 'deck') walls = [5.7, 3, 1.26, 1.85, s.floor + 3.2]
+  return { rear, front, left, right: half, gate, reach, hut, readers, walls }
+}
+
+/** The first seventeen numbers describe the line. The two sets
+ *  of fourteen after them are the station limits in game/station.blood. */
+export function liftData(l: LiftMap, _: number, all: LiftMap[]) {
+  const {
+    gap,
+    gauge,
+    leave,
+    full,
+    creep,
+    every,
+    stay,
+    seat,
+    sheds: [bottom, top],
+    door,
+  } = l
+  const enclosed = top.kind !== 'bare' && top.kind !== 'roof'
+  const data = [
+    gap,
+    gauge,
+    leave,
+    full,
+    creep,
+    every,
+    stay,
+    seat,
+    top.x,
+    top.z,
+    top.long,
+    top.wide,
+    door,
+    Number(enclosed),
+    bottom.x,
+    bottom.z,
+    bottom.long,
+  ]
+  for (const k of [0, 1]) {
+    const p = platform(l, k)
+    // A transfer can end inside the base of another lift. Carry
+    // the rider through the shared hall before closing the gate.
+    const host =
+      l.sheds[k].kind !== 'none'
+        ? -1
+        : all.findIndex((other) => {
+            const b = other.sheds[0],
+              s = l.sheds[k]
+            return b.kind === 'gable' && Math.hypot(s.x - b.x, s.z - b.z) < b.long / 2
+          })
+    data.push(p.left, p.right, p.rear, p.front, p.gate, p.reach, ...p.hut, host + 1, ...p.walls)
+  }
+  if (l.way !== 'back') {
+    if (l.towers.length > MAX_POSTS) throw Error('Too many towers on a lift')
+    data.push(padRadius(l))
+    for (const t of l.towers) data.push(t.x, t.top, t.z)
+  }
+  return data
+}
+
+/** The survey gives the loading stripe. Start a few pushes
+ *  behind it, clear of the chairs passing on the rope. */
+export function lineup(map: Resort, place: Name): Start {
+  const { from } = place
+  if (!place.lift) return from
+  const lift = map.lifts.find((l) => l.name === place.text)
+  if (!lift) return from
+  const { x, z, dir } = from,
+    out = ((lift.seat === CABIN ? WALK_CM : SKATE_CM) * Math.sign(lift.gauge)) / 100
+  return {
+    x: x - 4.65 * Math.sin(dir) + out * Math.cos(dir),
+    z: z + 4.65 * Math.cos(dir) + out * Math.sin(dir),
+    dir,
+  }
 }
 
 export interface House {

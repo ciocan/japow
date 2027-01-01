@@ -2,7 +2,8 @@
 // frame rates and with thumbs and keys, and checks that the replay of each one, packed and unpacked, ends the same.
 
 import { expect, setDefaultTimeout, test } from 'bun:test'
-import { FRONT, OVER, RIDING, RUN } from '../src/engine/module'
+import { RANKED } from '../src/engine/mode'
+import { FRONT, OVER } from '../src/engine/module'
 import { MAX_FRAMES, pack, Recorder, unpack } from '../src/engine/recording'
 import { clamp, dice, loadGame, start } from './ride'
 
@@ -15,7 +16,7 @@ function played(n: number, hz: number, keys: boolean) {
   const r = dice(n * 7919 + hz),
     seed = Math.floor(r() * 1e9),
     recorder = new Recorder(page)
-  start(page, seed, RIDING + RUN)
+  start(page, seed, RANKED)
   let steer = 0,
     slow = 0
   for (let t = 0; t < hz * 240; t++) {
@@ -52,7 +53,7 @@ for (const keys of [false, true])
       moves = await Promise.all(packed.map((bytes) => unpack(server, bytes)))
     for (const [i, run] of runs.entries()) {
       expect(moves[i]).toEqual(run.moves)
-      const again = server.replay(run.seed, RIDING + RUN, moves[i])
+      const again = server.replay(run.seed, RANKED, moves[i])
       expect([again.score, again.metres, again.how, again.flock]).toEqual([
         run.end.score,
         run.end.metres,
@@ -91,14 +92,14 @@ test('a changed recording earns what its own moves earn', () => {
     moves = run.moves.slice()
   const middle = Math.floor(moves.length / 8)
   for (let i = middle; i < middle + 60; i++) moves[i * 4 + 2] = 90
-  const again = server.replay(run.seed, RIDING + RUN, moves)
+  const again = server.replay(run.seed, RANKED, moves)
   expect(again.score).not.toBe(run.end.score)
   // Cut short, it never falls. With more on the end, the rest is ignored.
-  expect(server.replay(run.seed, RIDING + RUN, run.moves.slice(0, middle * 4)).ended).toBe(false)
+  expect(server.replay(run.seed, RANKED, run.moves.slice(0, middle * 4)).ended).toBe(false)
   const longer = new Uint8Array(run.moves.length * 2)
   longer.set(run.moves)
   longer.set(run.moves, run.moves.length)
-  expect(server.replay(run.seed, RIDING + RUN, longer).score).toBe(run.end.score)
+  expect(server.replay(run.seed, RANKED, longer).score).toBe(run.end.score)
 })
 
 test('the previous plain recording format still works in both directions', async () => {

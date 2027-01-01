@@ -90,7 +90,7 @@ priv fn remember(mut s: Snowfield, values: [f64; 11]) {
 }
 
 @derive(Copy, Default)
-struct Feel { dir: f64, lean: f64, groom: f64, across: f64, sink: f64 }
+struct Feel { dir: f64, lean: f64, groom: f64, across: f64, sink: f64, nx: f64, nz: f64 }
 
 // The board's rotation comes first after the pelvis. Subtract the slope's part of the tilt.
 priv fn feel(p: [f64]) -> Feel {
@@ -114,7 +114,7 @@ priv fn feel(p: [f64]) -> Feel {
     let groom = p[12]
     let across = std.num.min(std.f64.abs(nx*c+nz*sn),1.0)
     let sink = (0.18+0.11*std.f64.pow(edge,1.5))*(1.0-groom)
-    Feel { dir,lean,groom,across,sink }
+    Feel { dir,lean,groom,across,sink,nx,nz }
 }
 
 priv fn cloud(p: [f64], f: Feel, far: f64, burst: u32, how: f64) -> Cloud {
@@ -167,10 +167,12 @@ pub fn follow(mut s: Snowfield, p: [f64], cuts: u32, flags: u32, mut last: [f64]
             burst = 2
             how = weight
         }
-        if burst != 0 {
-            let size = if fell { 0.6 } else { 0.34+0.38*weight }
-            let deep = if fell { 0.3 } else { 0.12+0.3*weight }
-            remember(mut s,[x,z,x,z,0.0,f.groom,0.0,0.0,size,deep*(1.0-0.78*f.groom),0.0])
+        if fell {
+            remember(mut s,[x,z,x,z,0.0,f.groom,0.0,0.0,0.6,0.3*(1.0-0.78*f.groom),0.0])
+        } else if burst == 2 {
+            // A negative radius carries the landing weight. Both
+            // ends stay in this cell even if the board is sideways.
+            remember(mut s,[x,z,x,z,f.nx,f.groom,0.0,f.nz,-weight,0.0,0.0])
         }
         update = landed || a*a+b*b >= least
         if update && !landed {

@@ -67,7 +67,7 @@ async (page) => {
   // The controls, on a practice mountain where falls do not end the run.
   await page.evaluate(() => {
     window.japow.begin(3, 4242)
-    const s = (window.__seen = { press: 0, twirl: 0, air: 0, flip: 0, spin: 0, lean: 0, events: [] }),
+    const s = (window.__seen = { from: 0, direction: 1, press: 0, twirl: 0, air: 0, flip: 0, spin: 0, lean: 0, events: [] }),
       { hud } = window.japow,
       event = hud.event
     hud.event = function (e) {
@@ -79,8 +79,10 @@ async (page) => {
       s.press = Math.max(s.press, h.press)
       s.twirl = Math.max(s.twirl, Math.abs(h.twirl))
       s.air = Math.max(s.air, h.air)
-      s.flip = Math.max(s.flip, Math.abs(h.flip))
-      s.spin = Math.max(s.spin, Math.abs(h.spin))
+      if (h.air > 0) {
+        s.flip = Math.max(s.flip, s.direction * h.flip)
+        s.spin = Math.max(s.spin, s.direction * (h.spin - s.from))
+      }
       s.lean = h.lean
     }, 8)
   })
@@ -122,34 +124,60 @@ async (page) => {
   ]) {
     let best = 0
     for (let tries = 0; tries < 3 && best < 5; tries++) {
-      await ready()
-      await wait(250)
-      await clear()
-      await press(2, 300, 640)
-      await slide(2, x, y, 3)
-      if (name === 'flick up flips') {
-        await wait(420)
-        await shot('flip-live')
+      // Take off on the same stretch of snow each time. It leaves
+      // room for a full flip. One sideways flick now gives a 180.
+      await page.evaluate(() => window.japow.begin(3, 4242))
+      await page.waitForFunction(() => {
+        const h = window.japow.game.hud
+        return h.metres >= 84 && h.metres < 100 && !h.air && h.tumble <= 0
+      })
+      // Turn all the way around with two jumps. Measure each jump
+      // from its own takeoff, including the second one in switch.
+      let turned = 0
+      for (let j = 0; j < (what === 'spin' ? 2 : 1); j++) {
+        await ready()
+        await clear()
+        await page.evaluate((direction) => {
+          window.__seen.from = window.japow.game.hud.spin
+          window.__seen.direction = direction
+        }, x < 300 || y > 640 ? -1 : 1)
+        await press(2, 300, 640)
+        await slide(2, x, y, 3)
+        if (name === 'flick up flips') {
+          await wait(420)
+          await shot('flip-live')
+        }
+        await lift(2)
+        await wait(1500)
+        const angle = (await seen())[what]
+        const target = what === 'spin' ? Math.PI : Math.PI * 2
+        if (Math.abs(angle - target) > 0.24) break
+        if (!(await page.evaluate(() => window.japow.game.hud.tumble <= 0))) break
+        turned += angle
       }
-      await lift(2)
-      await wait(1500)
-      best = Math.max(best, (await seen())[what])
+      best = Math.max(best, turned)
     }
     out[name] = +best.toFixed(1)
     if (best < 5) out.problems.push('FAILED ' + name)
   }
   await lift(1)
-  // Pull the left thumb down: the nose lifts. Slide: the board comes round. Let go: it scores.
+  // A short pull presses the tail. A longer one now brakes.
+  // Let go as the board comes around, even on a slow display.
+  const reach = await page.evaluate(() => window.japow.input.reach)
   for (let tries = 0; tries < 4; tries++) {
-    await ready()
+    await page.evaluate(() => window.japow.begin(3, 4242))
+    await page.waitForFunction(() => {
+      const h = window.japow.game.hud
+      return h.metres >= 19 && h.metres < 30 && !h.air && h.tumble <= 0
+    })
     await clear()
     await press(1, 95, 560)
-    await slide(1, 95, 640, 4)
-    await wait(450)
-    await slide(1, 170, 645)
-    await wait(650)
-    if (!tries) await shot('butter-live')
+    await slide(1, 95, 608, 4)
+    await page.waitForFunction(() => window.japow.game.hud.press > 0.96, null, {timeout: 2500})
+    await slide(1, 95 + 0.68 * reach, 608)
+    await page.waitForFunction(() => window.__seen.twirl > 2.65, null, {timeout: 3500})
     await lift(1)
+    if (!tries) await shot('butter-live')
     await wait(500)
     out.press = await seen()
     if (out.press.events.some((e) => e[0] === 17)) break
@@ -193,7 +221,7 @@ async (page) => {
           const { input, game } = window.japow,
             take = input.take,
             gaps = []
-          input.take = () => ({ steer: game.guide(), hold: 1, flags: 0 })
+          input.take = () => ({ steer: game.guide(), hold: 0, flags: 0 })
           let last = 0,
             n = 0
           const f = (t) => {

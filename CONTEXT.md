@@ -8,6 +8,16 @@ An arcade snowboarding game about how hard you dare to carve. This is the langua
 One ride, from dropping in to the fall that ends it.
 _Avoid_: Game, round, level
 
+**Practice**:
+An unranked run on the same mountain each time. Real falls end the run. The score stays on the screen and leaves no record.
+_Avoid_: Tutorial, sandbox
+
+**Dev mode**:
+A counter for Practice. FPS is how often the browser calls the game to draw a frame. The report measures one attempt. Only the player can copy it. A separate preview can steer through powder for 64 seconds. It starts only when asked and keeps going after falls.
+
+**Board setup**:
+The board, lead foot and stance for practice. A twin rides either end first. A powder board has a wide nose and the bindings further back. A duck stance points both feet out. A forward stance points both toward the nose.
+
 **Resort**:
 A real mountain that the game rides from survey data, such as Mount Isola at Rusutsu. It has no score and no end.
 _Avoid_: Level, map (that is the file it is made from)
@@ -51,6 +61,10 @@ _Avoid_: Finish line, final gate
 **Daily mountain**:
 The one course that everybody who shares a date can ride, as often as they like. It keeps its own best score for that day.
 _Avoid_: Challenge, event, daily run
+
+**Season**:
+The time that scores can be compared under the same rules. When the ride or points change enough to make that unfair, both lists and personal bests start fresh. Earlier seasons keep their scores.
+_Avoid_: All-time (the list covers one season)
 
 **Edge control**:
 The main skill of the game: choosing how far to lean at each moment without falling.

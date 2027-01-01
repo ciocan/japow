@@ -1,10 +1,12 @@
 // Loads the Blood module and gives its buffers names. Shared by the game and the tests.
 
 import {
+  CONTACT,
   DAY_S,
   DRAWS,
   INST,
   INST_MAX,
+  MOTION,
   MOVE,
   OTHER_PUFFS,
   PATCH_FLOATS,
@@ -14,12 +16,13 @@ import {
   PUFFS,
   RESORT,
   RIDER_FLOATS,
+  SOUNDS,
   STRIP_FLOATS,
   TRAIL_N,
   U,
   UNI,
 } from './layout.gen'
-import type { Resort } from './resort'
+import type { LiftMap, Resort } from './resort'
 
 export * from './layout.gen'
 
@@ -91,6 +94,8 @@ interface Exports {
   jp_simplifies: (kind: number) => number
   jp_prepare: (state: number, stage: number, n: number) => number
   jp_controls_size: () => number
+  jp_setup_controls: (c: number, separate: number) => void
+  jp_right_up: (c: number, x: number, y: number, time: number, air: number, cancelled: number) => void
   jp_clear: (c: number) => void
   jp_touch: (c: number, right: number, air: number) => void
   jp_key: (c: number, button: number, on: number, repeat: number, air: number) => void
@@ -100,8 +105,7 @@ interface Exports {
   jp_timing_size: () => number
   jp_elapsed: (t: number, ms: number) => number
   jp_real_time: (t: number) => number
-  jp_feedback: (t: number, code: number, a: number, old: number) => number
-  jp_buzz: (t: number, dt: number, wear: number, mode: number) => number
+  jp_feedback: (t: number, buffer: number, n: number, real: number, old: number) => number
   jp_settle: (t: number) => void
   jp_spell: (at: number, n: number, lean: number, flock: number, dt: number) => void
   jp_actions: (screen: number, resort: number) => number
@@ -124,7 +128,7 @@ interface Exports {
   ) => void
   jp_music_size: () => number
   jp_listen: (m: number, time: number) => void
-  jp_layers: (m: number, f: number, n: number, time: number, out: number, room: number) => number
+  jp_layers: (m: number, state: number, zone: number, time: number, out: number, room: number) => number
   jp_next_beat: (m: number) => number
   jp_beat: (
     m: number,
@@ -148,6 +152,7 @@ interface Exports {
     n: number,
   ) => number
   jp_state_size: () => number
+  jp_motion: (state: number, out: number, count: number) => void
   jp_start: (state: number, seed: number, mode: number) => void
   jp_guide: (state: number) => number
   jp_aim: (state: number, ahead: number, risky: number) => number
@@ -157,6 +162,8 @@ interface Exports {
   jp_hill_trees: (state: number, list: number, n: number) => void
   jp_hill_lift: (state: number, which: number, line: number, n: number, about: number, m: number) => void
   jp_chairs: (state: number, which: number, clock: number, ride: number, both: number, at: number, n: number) => number
+  jp_on_foot: (state: number) => number
+  jp_lift_kit: (state: number, guest: number, dir: number, right: number, sit: number, to: number, n: number) => number
   jp_aboard: (state: number) => number
   jp_riding: (state: number, which: number, t: number, more: number, at: number, n: number) => number
   jp_hill_skip: (state: number) => void
@@ -168,11 +175,13 @@ interface Exports {
   jp_other_puffs: (state: number, dt: number, puffs: number, n: number) => number
   jp_build: (state: number, stage: number, size: number, rows: number) => number
   jp_frame: (...args: number[]) => void
+  jp_observe?: (...args: number[]) => void
   jp_replay: (...args: number[]) => number
   jp_texture: (kind: number, at: number, n: number) => void
   jp_voice: (kind: number, hz: number, rate: number, at: number, n: number) => void
   jp_decay: (rate: number, at: number, n: number) => void
   jp_prop: (kind: number, lod: number, ...out: number[]) => void
+  jp_fit_gear: (mode: number, v: number, length: number) => number
   jp_body: (who: number, ...out: number[]) => void
 }
 
@@ -263,6 +272,7 @@ export class Game {
   readonly e: Exports
   private readonly at = {} as Record<BufferName, number>
   private readonly state: number
+  private probe = 0
   private seen?: ArrayBuffer
   private layers: number[] = [] // the map of a resort in the module's memory: where each layer is and its length
   private about = 0
@@ -329,6 +339,13 @@ export class Game {
   start(seed: number, mode: number) {
     this.e.jp_start(this.state, seed, mode)
   }
+  /** A test can sample forces without changing the frame layout. Valid until the next sample or memory growth. */
+  motion() {
+    this.probe ||= this.reserve(4 * MOTION)
+    this.e.jp_motion(this.state, this.probe, MOTION)
+    return new Float32Array(this.e.memory.buffer, this.probe, MOTION)
+  }
+
   guide() {
     return this.e.jp_guide(this.state)
   }
@@ -341,7 +358,7 @@ export class Game {
   }
 
   /** Give the module the map of a resort. It stays in its memory until the page closes. */
-  loadHill(r: Resort) {
+  loadHill(r: Resort, describe: (l: LiftMap, index: number, all: LiftMap[]) => number[]) {
     this.layers = [r.heights, r.across, r.groom, r.sun, r.sky].flatMap((layer: Layer) => {
       const at = this.alloc(layer.byteLength)
       new Uint8Array(this.e.memory.buffer, at, layer.byteLength).set(
@@ -349,24 +366,9 @@ export class Game {
       )
       return [at, layer.length]
     })
-    r.lifts.forEach(({ line, gap, gauge, leave, full, creep, every, stay, seat, sheds: [, top], door }, i) => {
-      const enclosed = top.kind !== 'bare' && top.kind !== 'roof'
-      const about = [
-          gap,
-          gauge,
-          leave,
-          full,
-          creep,
-          every,
-          stay,
-          seat,
-          top.x,
-          top.z,
-          top.long,
-          top.wide,
-          door,
-          Number(enclosed),
-        ],
+    r.lifts.forEach((l, i) => {
+      const { line } = l
+      const about = describe(l, i, r.lifts),
         bytes = about.length * 8 + line.byteLength,
         at = this.alloc(bytes),
         path = at + about.length * 8
@@ -398,7 +400,7 @@ export class Game {
   /** Start a ride on the map, from its own start or from anywhere on it. */
   startHill(x = this.map!.start.x, z = this.map!.start.z, dir = this.map!.start.dir) {
     this.setHill(this.map!, x, z, dir)
-    this.start(1, PRACTICE + RESORT)
+    this.start(1, PRACTICE + RESORT + CONTACT)
     this.fillHill()
   }
 
@@ -409,11 +411,24 @@ export class Game {
     this.e.jp_hill_trees(this.state, this.at.stage, trees.length)
   }
 
-  /** The next call that uses the strip buffer replaces this list. Each chair has x, y, z, direction, time and ownership. */
+  /** The next call that uses the strip buffer replaces this list. Each chair has x, y, z, direction, time, ownership and bar angle or signed door opening. */
   chairs(which: number, clock: number, ride: number) {
     const both = this.map!.lifts[which].way === 'up'
     const n = this.e.jp_chairs(this.state, which, clock, ride, +both, this.at.stage, this.stage.length)
     return this.stage.subarray(0, n)
+  }
+
+  /** Fit the loose boots once per frame. The riding pose stays intact. */
+  onBench(bones: Float32Array, guest = 0, dir = 0, right = 0, sit = 1) {
+    const { stage } = this
+    stage.set(bones)
+    const kit = this.e.jp_lift_kit(this.state, guest, dir, right, sit, stage.byteOffset, bones.length)
+    if (kit) bones.set(stage.subarray(0, bones.length))
+    return kit
+  }
+
+  get onFoot() {
+    return !!this.e.jp_on_foot(this.state)
   }
 
   get aboard() {
@@ -493,6 +508,28 @@ export class Game {
 
   outcome(session: number, now: number) {
     return this.e.jp_outcome(session, this.state, now)
+  }
+
+  /** Read the bones, events and instruments without preparing a picture.
+   *  Keep tracks when a later frame will need the snow. Older builds draw every frame. */
+  observe(dt: number, steer: number, hold: number, flags: number, aspect: number, snow: 'tracks' | 'none') {
+    if (!this.e.jp_observe) {
+      this.frame(dt, steer, hold, flags, aspect, 300, 1)
+      return
+    }
+    this.e.jp_observe(
+      this.state,
+      this.at.trail,
+      snow === 'tracks' ? SIZES.trail : 0,
+      dt,
+      steer,
+      hold,
+      flags,
+      aspect,
+      this.at.uni,
+      SIZES.uni,
+    )
+    this.refresh()
   }
 
   frame(
@@ -606,6 +643,10 @@ export class Game {
     return new Uint8Array(this.scratch(n, (p) => this.e.jp_texture(kind, p, n)))
   }
 
+  mix(music: number, time: number, out: number) {
+    return this.e.jp_layers(music, this.state, this.uni[U.hud + 5], time, out, SOUNDS)
+  }
+
   voice(kind: number, hz: number, rate: number, seconds: number) {
     const n = Math.floor(rate * seconds)
     return new Float32Array(this.scratch(n * 4, (p) => this.e.jp_voice(kind, hz, rate, p, n)))
@@ -644,8 +685,23 @@ export class Game {
     return this.model((...out) => this.e.jp_prop(kind, lod, ...out), 10)
   }
   /** 0 is the rider and 1 the fox. */
-  body(who: 0 | 1) {
-    return this.model((...out) => this.e.jp_body(who, ...out), who === 0 ? RIDER_FLOATS : 13)
+  body(who: 0 | 1 | 2) {
+    return this.model((...out) => this.e.jp_body(who, ...out), who === 1 ? 13 : RIDER_FLOATS)
+  }
+
+  /** Replace the boots and deck only. The stock mesh stays available for a reset. */
+  fit(stock: Floats, mode: number) {
+    const at = this.alloc(stock.byteLength)
+    try {
+      const v = new Float32Array(this.e.memory.buffer, at, stock.length)
+      v.set(stock)
+      const offset = this.e.jp_fit_gear(mode, at, v.length)
+      if (!offset || offset >= v.length || offset % RIDER_FLOATS) throw new Error('incomplete rider model')
+      return v.slice(offset)
+    } finally {
+      this.e.blood_free(at, stock.byteLength)
+      this.refresh()
+    }
   }
 
   private model(call: (...out: number[]) => void, floats: number): Model {
@@ -654,13 +710,15 @@ export class Game {
     const v = this.alloc(nv * 4),
       ix = this.alloc(ni * 4),
       sizes = this.alloc(16)
-    call(v, nv, ix, ni, sizes, 2)
-    const [verts, indices] = new Uint32Array(this.e.memory.buffer, sizes, 2)
-    if (verts * floats > nv || indices > ni) throw new Error('model too large')
+    // Older recordings have only the vertex and index counts.
+    new Uint32Array(this.e.memory.buffer, sizes, 3)[2] = 0
+    call(v, nv, ix, ni, sizes, 3)
+    const [verts, indices, extra] = new Uint32Array(this.e.memory.buffer, sizes, 3)
+    if (verts * floats + extra > nv || indices > ni) throw new Error('model too large')
     const out = {
       verts,
       indices,
-      v: new Float32Array(this.e.memory.buffer, v, verts * floats).slice(),
+      v: new Float32Array(this.e.memory.buffer, v, verts * floats + extra).slice(),
       ix: Uint16Array.from(new Uint32Array(this.e.memory.buffer, ix, indices)),
     }
     this.e.blood_free(v, nv * 4)

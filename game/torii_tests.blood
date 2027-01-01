@@ -1,0 +1,67 @@
+namespace japow
+
+test "the posts meet the beam and stay on either side of the opening" {
+    let (height, radius) = bulk(Prop { kind: TORII, scale: 1.0, ..Prop.default() })
+    assert simplifies(TORII) == 0
+    for lod in 0..3u32 {
+        let m = prop_mesh(TORII,lod)
+        assert m.ix.len()/3 < 856
+        let high: f32 = 0.0
+        let post = [0u32, 0u32]
+        let foot = [0u32, 0u32]
+        for i in 0..m.count().to_u64() {
+            let at = i*FLOATS
+            let p = v3(m.v[at], m.v[at+1], m.v[at+2])
+            let side: u64 = if p.x < 0.0 { 0 } else { 1 }
+            if p.y < 2.5 { assert abs(p.x) > POST - 0.47 }
+            if abs(abs(p.x)-POST) < 0.23 && abs(p.z) < 0.23 {
+                if p.y > 5.12 && p.y < 5.24 { post[side] += 1 }
+                if p.y < -1.10 { foot[side] += 1 }
+            }
+            high = max(high,v3(p.x,p.y-height,p.z).len())
+        }
+        for i in 0..2u64 { assert post[i] >= 6 && foot[i] >= 4 }
+        assert high <= radius
+        for i in 0..(m.ix.len()/3) {
+            let p = [V3.default();3]
+            for j in 0..3u64 {
+                let v = m.ix[i*3+j].to_u64()*FLOATS
+                p[j] = v3(m.v[v],m.v[v+1],m.v[v+2])
+            }
+            assert p[1].sub(p[0]).cross(p[2].sub(p[0])).len() > 0.000001
+        }
+    }
+}
+
+test "a flag fits its bounds and the posts reach below sloping snow" {
+    let (h,r) = bulk(Prop { kind: FLAG, scale: 1.0, ..Prop.default() })
+    let f = pennant()
+    for i in 0..f.count().to_u64() {
+        let q = i*FLOATS
+        let p = v3(f.v[q],f.v[q+1]-h,0.09)
+        assert p.len() <= r
+    }
+    // The bottom of each sleeve must be below the local snow on
+    // both sides of a gate, including over a pillow or on a bank.
+    let m = torii()
+    let bottom: f32 = 0.0
+    for i in 0..m.count().to_u64() { bottom = min(bottom,m.v[i*FLOATS+1]) }
+    let most: f32 = 0.0
+    let count: u32 = 0
+    for seed in [3i32,24,56,123,246,424,-1003,-1024,-1123,-1424,-2005,-2024,-2056,-2123,-2246,-2424] {
+        for k in 1..220i32 {
+            for gap in gaps_in(seed,k) {
+                if gap.scale <= 0.0 { continue }
+                let row = row_at(seed,gap.s)
+                let y = row.height(gap.u)
+                for side in [-1.0f32,1.0] {
+                    let x = gap.u+side*POST*gap.scale
+                    most = max(most,(y-row.height(x))/gap.scale)
+                    count += 1
+                }
+            }
+        }
+    }
+    assert count > 2000
+    assert most+0.12 < -bottom
+}

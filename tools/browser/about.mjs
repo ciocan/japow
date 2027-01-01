@@ -70,12 +70,32 @@ async (page) => {
     expect(Math.abs(y - 1200) < 100, `${what} moved the reader from 1200 to ${y}`)
   }
   const about = page.url()
-  await page.route('**/*.js', (r) => setTimeout(() => r.continue().catch(() => {}), 600))
+  // Hold back the scripts until the reader has already scrolled.
+  let release
+  const scripts = new Promise((resolve) => {
+    release = resolve
+  })
+  const local = 'http://localhost:4173/**'
+  const wait = async (route) => {
+    if (route.request().resourceType() === 'script') await scripts
+    await route.continue()
+  }
+  await page.route(local, wait)
   await page.goto(about, { waitUntil: 'commit' })
   await page.waitForFunction(() => document.documentElement.scrollHeight > 2500)
-  await page.evaluate(() => scrollTo(0, 1200))
+  await page.evaluate(async () => {
+    await document.fonts.ready
+    scrollTo(0, 1200)
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  })
+  release()
   await place('loading')
-  await page.unroute('**/*.js')
+  await page.unroute(local, wait)
+  await page.keyboard.press('r')
+  await page.waitForSelector('#resorts')
+  await page.goBack()
+  await page.waitForSelector('#about')
+  await place('the first visit to Resorts')
   await page.evaluate(() => scrollTo(0, 1200))
   await page.waitForTimeout(1500) // the browser takes a moment to note the place
   await page.reload()

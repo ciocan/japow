@@ -1,0 +1,259 @@
+namespace japow
+
+const RAIL_TWIST: f32 = 0.70
+
+// A rail or the top of a box. Measure distance in the plane of the
+// feature. A metre of sliding is a little less than a metre on the map.
+@derive(Copy)
+struct Top {
+    path: V3
+    up: V3
+    side: V3
+    length: f32
+}
+
+priv fn top_of(a: V3, b: V3) -> Top {
+    let path = b.sub(a).norm()
+    let side = path.cross(UP).norm()
+    Top { path, side, up: side.cross(path), length: b.sub(a).len() }
+}
+
+// Only the running base can take weight. Leave a margin inside the
+// steel edge on each side. The flat box is 60 cm wide.
+priv fn inside_rail(jib: u32) -> f32 { if jib == 2 { 0.30 } else { 0.108 } }
+
+pub fn Game.try_rail(mut g: Game, mut r: Rider, jib: u32, a: V3, b: V3) -> bool {
+    let bar = top_of(a, b)
+    if g.slide_on(mut r, jib, a, b, bar) { return true }
+    g.brush_rail(mut r, jib, a, b, bar)
+    false
+}
+
+priv fn Game.slide_on(mut g: Game, mut r: Rider, jib: u32, a: V3, b: V3, bar: Top) -> bool {
+    if r.clear > 0.0 || r.tumble > 0.0 || r.skid > 0.0 || r.press > 0.25 { return false }
+    let from = r.p.sub(a)
+    let at = from.dot(bar.path)
+    let side = from.dot(bar.side)
+    let high = from.dot(bar.up)
+    let speed = r.v.dot(bar.path)
+    let cross = r.v.dot(bar.side)
+    let lift = r.v.dot(bar.up)
+    if at < 0.0 || at > bar.length - 0.5 || abs(side) > inside_rail(jib) || speed < 1.0 { return false }
+    if abs(cross) > 0.25 * speed || abs(g.dyn.roll) > 0.20 || cos(r.flip) < 0.94 || r.grab > 0.2 { return false }
+    // Ride the ramp up to the start or come down onto the top. A jump
+    // already rising away from the ramp stays free of it.
+    let entry = at < 0.55 && abs(high) < 0.065 && r.air < 0.09 && r.since >= 0.0
+    if !entry && (lift > 0.0 || high > 0.012 || high < -0.10) { return false }
+
+    // The legs absorb the normal speed. Charge the last few millimetres
+    // up to the top against the impact first and then against forward speed.
+    let lost = 0.5 * lift * lift + G * high * bar.up.y
+    let along = sqrt(max(0.0, speed * speed + 2.0 * min(0.0, lost)))
+    g.dyn.impact += max(0.0, lost)
+    let previous = g.figure()
+    g.dyn.seat = previous.hips.sub(g.r.p)
+    g.dyn.foot = previous.o.sub(g.r.p)
+    g.drop_edge()
+    g.dyn.settle = 0.0
+    r.p = r.p.madd(bar.up, -high)
+    r.v = bar.path.mul(along).madd(bar.side, cross)
+    r.up = bar.up
+    r.dir = std.f32.atan2(bar.path.x, -bar.path.z)
+    r.lean = 0.0
+    r.lean_v = 0.0
+    r.held = 0.0
+    r.shift = 0.0
+    r.butter = 0.0
+    r.press = 0.0
+    r.press_v = 0.0
+    r.pressed = 0.0
+    r.twirl = 0.0
+    // The first step across the ramp began before the boundary.
+    r.rail_in = if entry { 0.0 } else { at }
+    r.rail_across = 0.0
+    r.rail_metres = 0.0
+    g.lock_on(mut r, jib, a, b)
+    true
+}
+
+// The last couple of centimetres of the base can brush the pipe
+// without supporting a slide. A glancing impact redirects a small
+// part of the forward speed. There is no jump in position.
+priv fn Game.brush_rail(mut g: Game, mut r: Rider, jib: u32, a: V3, b: V3, bar: Top) {
+    let from = r.p.sub(a)
+    let at = from.dot(bar.path)
+    let high = from.dot(bar.up)
+    let side = from.dot(bar.side)
+    let width: f32 = if jib == 2 { 0.30 } else { 0.055 }
+    let down = r.tumble > 0.0
+    if at < 0.0 || at > bar.length || high > 0.02 || high < -1.3 { return }
+    let edge = abs(side) - width
+    if edge > (if down { 0.68 } else { 0.24 }) { return }
+    let out = if side < 0.0 { bar.side.mul(-1.0) } else { bar.side }
+    let into = -r.v.dot(out)
+    if !down && high > -0.10 {
+        if r.rail_metres > 0.0 { return }
+        // Keep the nose out of the side as the ramp drops away.
+        if r.clear > 0.0 {
+            r.up = bar.up
+            return
+        }
+        let lift = r.v.dot(bar.up)
+        let speed = r.v.dot(bar.path)
+        if lift > 0.15 { return }
+        // A turned nose can reach the rim before the waist does.
+        let path = v3(sin(r.dir), 0.0, -cos(r.dir))
+        let aim = path.madd(bar.up, -path.dot(bar.up)).norm()
+        let nose = rotate(aim, bar.up, -r.spin)
+        let reach = 0.154 + 0.64 * abs(nose.dot(out))
+        if edge > reach + 0.040 { return }
+        r.up = bar.up
+        // Below the crown the board can only run into the side.
+        if edge > reach || high < -0.025 { return }
+        if abs(side) < inside_rail(jib) || into > 1.0 || lift < -2.0 || speed < 1.0 {
+            g.wipe_out(mut r, 0.60, STRUCK)
+            return
+        }
+        // At most three degrees of deflection, capped at a walking pace.
+        let skim = min(speed * 0.054, 1.16)
+        let away = max(-into, skim)
+        let paid = away * away - into * into
+        let along = sqrt(max(0.0, speed * speed - paid))
+        g.dyn.impact += 0.5 * lift * lift
+        r.v = bar.path.mul(along).madd(out, away)
+        r.rail_a = a
+        r.rail_b = b
+        r.jib = jib
+        r.clear = 0.24
+        return
+    }
+    if into <= 0.0 { return }
+    r.v = r.v.madd(out, 1.35*into)
+    g.dyn.impact += 0.5 * (1.0-0.35*0.35) * into*into
+    r.dir = clamp(std.f32.atan2(r.v.x, -r.v.z), -1.28, 1.28)
+    if into > 1.0 || at < 0.6 { g.wipe_out(mut r, 0.60, STRUCK) }
+}
+
+// Project the board across the pipe. A falling rider can still
+// lever the nose against it after both boots have moved off it.
+priv fn extent(m: M3, n: V3) -> f32 {
+    0.64 * abs(m.x.dot(n)) + 0.012 * abs(m.y.dot(n)) + 0.148 * abs(m.z.dot(n))
+}
+
+priv fn Rider.cover(r: Rider, bar: Top, d: V3, m: M3, n: V3) -> f32 {
+    let rim = if r.jib == 2 { 0.30 * abs(n.dot(bar.side)) } else { 0.055 * (1.0 - n.dot(bar.up)) }
+    extent(m, n) + rim - d.dot(n)
+}
+
+pub fn Rider.off_steel(r: Rider, o: V3, m: M3) -> V3 {
+    let bar = top_of(r.rail_a, r.rail_b)
+    let d = o.sub(r.rail_a)
+    let along = d.dot(bar.path)
+    if along < -0.65 || along > bar.length + 0.65 { return V3.default() }
+    let width: f32 = if r.jib == 2 { 0.30 } else { 0.055 }
+    let overlap = width + extent(m, bar.side) - abs(d.dot(bar.side))
+    // Ease the knees back out over about a tenth of a second
+    // after a skim. In a fall the board is no longer held up.
+    let release: f32 = if r.tumble > 0.0 { 0.03 } else { 0.12 }
+    if overlap < -release { return V3.default() }
+    let n = m.y.madd(bar.path, -m.y.dot(bar.path)).norm()
+    let deep = r.cover(bar, d, m, n)
+    if r.tumble > 0.0 && deep > 0.0 {
+        // A corner can roll off the round side. Find a shorter way
+        // clear before lifting the whole rider along the board normal.
+        let out = bar.side.mul(sign(d.dot(bar.side)))
+        for v in [bar.up, out, out.add(bar.up).norm(), out.madd(bar.up, 0.4142).norm(), bar.up.madd(out, 0.4142).norm()] {
+            let gap = r.cover(bar, d, m, v)
+            if gap < deep {
+                deep = gap
+                n = v
+            }
+        }
+    }
+    n.mul(clamp(deep, 0.0, 0.10) * ramp(-release, 0.0, overlap))
+}
+
+// Slide with a flat base. Gravity can add speed down the rail. Friction
+// can only remove it. Carry any sideways speed until it also runs out.
+pub fn Game.slide_rail(mut g: Game, mut r: Rider, dt: f32) {
+    let bar = top_of(r.rail_a, r.rail_b)
+    let v = g.dyn.begin(r.v, WIND, dt).madd(UP, 0.5 * G * dt)
+    let vn = G * bar.up.y
+    let forward = -G * bar.path.y * dt
+    let mid = v.dot(bar.path) + 0.5 * forward
+    let across = v.dot(bar.side)
+    let loss = clamp(mid, -0.065 * vn * dt, 0.065 * vn * dt)
+    let scrub = clamp(across, -0.10 * vn * dt, 0.10 * vn * dt)
+    let speed = mid - 0.5 * loss
+    let drift = across - 0.5 * scrub
+    g.dyn.brake += speed * loss + drift * scrub
+    let from = r.p.sub(r.rail_a)
+    let at = from.dot(bar.path) + speed * dt
+    let side = from.dot(bar.side) + drift * dt
+    r.p = r.rail_a.madd(bar.path, at).madd(bar.side, side)
+    r.v = bar.path.mul(mid + 0.5 * forward - loss).madd(bar.side, across - scrub)
+    r.grind += dt
+    r.safe = max(0.0, r.safe - dt)
+    r.push = vn
+    r.sink = 0.0
+    r.hand = 0.0
+    r.laid = 0.0
+    r.squat += (0.48 - r.squat) * ease(9.0, dt)
+    r.squat_v = 0.0
+    let want = clamp(g.steer * 1.5, -1.0, 1.0)
+    let (angle, rate) = follow_angle(r.spin, r.spin_v, r.rail_spin + want * 0.5 * PI, 15.0, dt)
+    r.spin = angle
+    // Close to straight the rider checks the last of the yaw
+    // against the base while there is still steel under the feet.
+    let check = ramp(0.35, 0.0, abs(angle - r.rail_spin)) * (1.0 - abs(want))
+    r.spin_v = rate * std.f32.exp(-8.0 * check * dt)
+    r.rail_across = max(r.rail_across, abs(angle - r.rail_spin))
+    if abs(r.spin - r.rail_spin) > 1.30 { r.slid += dt }
+
+    if abs(side) > inside_rail(r.jib) || speed <= 0.0 {
+        r.grind = 0.0
+        r.clear = 0.35
+        // On losing the edge, carry some of the speed out sideways.
+        let across = sign(side) * min(2.4, max(0.0, speed)*0.20)
+        r.v = bar.path.mul(sqrt(max(0.0, speed * speed - across * across))).madd(bar.side, across)
+        g.wipe_out(mut r, 0.6, STRUCK)
+        return
+    }
+    let pop = g.jump > 0.0
+    if at < bar.length && !pop { return }
+    r.rail_metres = min(at, bar.length) - r.rail_in
+    if pop {
+        // The same leg extension as a jump off snow, normal to the rail.
+        let impulse = 2.3 + 0.5 * sat(r.squat)
+        r.v = r.v.madd(bar.up, impulse)
+        g.dyn.work += 0.5 * impulse * impulse
+        g.tell(POP, 0.0, 0.0, 0.0)
+    }
+    g.wind_up(r)
+    // The legs are still turning at the edge. The shoulders held
+    // against them carry the remaining fraction of that speed.
+    let upper = (YAW_I - LOWER_I) * (1.0 - RAIL_TWIST)
+    g.flight.carry = r.spin_v * (LOWER_I + upper) / YAW_I
+    r.grind = 0.0
+    r.clear = 0.5
+    r.air = 0.002
+    r.off = 1.0
+    r.held = 0.0
+    r.flip_v = 0.0
+    r.facing = floor(r.rail_spin / PI + 0.5)
+    r.spin_to = r.facing * PI
+    g.jump = 0.0
+}
+
+// A moment at an angle is neither a 50-50 nor a boardslide. Waiting until
+// the landing also keeps a fall or a skid from banking a slide.
+pub fn Game.finish_rail(mut g: Game, mut r: Rider) {
+    let metres = r.rail_metres
+    r.rail_metres = 0.0
+    if r.tumble > 0.0 || r.skid > 0.0 || metres < 2.0 { return }
+    let across = r.slid > 0.18
+    if !across && r.rail_across > 0.26 { return }
+    let bonus: f32 = if across { r.slid * 160.0 } else { 0.0 }
+    let got = g.trick(50.0 + metres * 12.0 + bonus)
+    g.tell(GRIND, (if across { 1.0 } else { 0.0 }) + 10.0 * r.jib.to_f32(), metres, got)
+}

@@ -1,0 +1,242 @@
+namespace japow
+
+// A step starts with wind and half of gravity. Opposing impulses act at its
+// middle. Carry their mean velocity through space before the other half of g.
+// Each line of the energy account measures work per kg, in m²/s².
+@derive(Copy, Default)
+@repr(C)
+pub struct Dynamics {
+    fore: f32             // balance along the board for the hips
+    tip: f32              // bend at either end under its share of the load
+    tail: f32
+    seat: V3             // hips and board at the last airborne step
+    foot: V3
+    settle: f32
+    last_fall_step: f32
+    roll: f32             // edge angle, independent of body inclination
+    roll_v: f32
+    drift: f32            // yaw of the board relative to the track
+    normal: f32           // support perpendicular to the snow, in m/s²
+    demand: f32           // requested acceleration across the track
+    grip: f32
+    radius: f32           // smallest arc the bent board can cut
+    lateral: f32
+    compression: f32
+    rise_work: f32       // across-slope energy transferred to the snow springs
+    yield_at_rest: f32   // previous patch, zero after leaving the snow
+    stored: f32           // recoverable energy in the board and snow
+    coiled: f32          // work still held in the loaded end of a press
+    rebound: f32         // total returned to jumps, already in the velocity
+    spring_end: f32      // binding loaded when the rider began to extend
+    damper: f32
+    wind: f32
+    snow: f32
+    brake: f32
+    impact: f32
+    brush: f32
+    knees: f32           // normal speed still being absorbed by the pose
+    work: f32
+}
+
+// Exact critically damped response during one constant input sample.
+priv fn follow_angle(x: f32, v: f32, to: f32, frequency: f32, dt: f32) -> (f32, f32) {
+    let a = x - to
+    let b = v + frequency * a
+    let k = std.f32.exp(-frequency * dt)
+    (to + (a + dt * b) * k, (v - dt * frequency * b) * k)
+}
+
+// 0.6² / (2 × 0.0245), from the curvature at the waist of the 157 cm deck.
+const SIDECUT: f32 = 7.346939
+
+pub fn Dynamics.begin(mut d: Dynamics, v: V3, drag: f32, dt: f32) -> V3 {
+    let air = v.mul(1.0 / (1.0 + v.len() * drag * dt))
+    d.wind += 0.5 * (v.dot(v) - air.dot(air))
+    d.normal = 0.0
+    d.lateral = 0.0
+    d.demand = 0.0
+    d.grip = 0.0
+    d.radius = 0.0
+    d.compression = 0.0
+    air.madd(UP, -0.5 * G * dt)
+}
+
+priv fn travel(mut r: Rider, before: V3, after: V3, dt: f32) {
+    r.p = r.p.madd(before.add(after), 0.5 * dt)
+    r.v = after.madd(UP, -0.5 * G * dt)
+}
+
+pub fn Dynamics.unload(mut d: Dynamics) {
+    d.yield_at_rest = 0.0
+    d.damper += d.stored + d.coiled
+    d.stored = 0.0
+    d.coiled = 0.0
+    d.spring_end = 0.0
+}
+
+// A bend stores half the force difference at the bindings times the
+// travel at the running end. Only a press can wind it up. Easing off
+// without jumping lets the snow absorb the work.
+pub fn Dynamics.preload(mut d: Dynamics, p: Pressure, r: Rider) {
+    if r.press <= 0.0 && d.coiled == 0.0 { return }
+    let angle = r.bend()
+    let travel = r.setup.arm(r.loaded_end())*sin(angle*r.press)
+    let force = clamp((p.front-p.rear)*r.loaded_end(),0.0,G)
+    if r.setup.directional {
+        // Torque is proportional to the angle times the stiffness.
+        // Set the reference stroke at nine tenths of the load so
+        // even the stiff end never uses more than the boot supplies.
+        force *= min(1.0,0.90*r.setup.stiffness(r.loaded_end())*angle/PRESS_BEND)
+    }
+    let held = 0.5*force*travel
+    if r.kick > 0.0 || r.pressed <= 0.0 { held = min(held,d.coiled) }
+    d.work += max(0.0,held-d.coiled)
+    d.damper += max(0.0,d.coiled-held)
+    d.coiled = held
+}
+
+// Return at most what was stored. The board must still be pushing
+// against the snow under the same boot at the end of the extension.
+pub fn Dynamics.unwind(mut d: Dynamics, p: Pressure, speed: f32) -> f32 {
+    if d.spring_end == 0.0 || d.coiled <= 0.0 || speed <= 0.0 || d.normal <= 0.0 || !p.over(d.spring_end,0.70) {
+        d.spring_end = 0.0
+        return speed
+    }
+    let out = sqrt(speed*speed+2.0*d.coiled)
+    d.rebound += d.coiled
+    d.coiled = 0.0
+    out
+}
+
+// Yield in metres under one gravity. Float increases with speed. Cutting
+// through the soft layer on a narrow edge sinks the board more deeply again.
+priv fn travel_at_rest(firm: f32, speed: f32, roll: f32) -> f32 {
+    let flat = 0.21 - 0.10 * sat(speed / 20.0)
+    let cut = 0.13 * min(abs(roll), 1.0) * sat(speed / 9.0)
+    mix(flat + cut, 0.018, firm)
+}
+
+// Let a high end share the load before the waist reaches a lip. Never bridge
+// more than the board's own running rise or sag into an unsupported hollow.
+pub fn Contact.depth(c: Contact, below: f32, firm: f32) -> f32 {
+    let outer = mix(0.27, 0.14, firm)
+    let rise = outer * (c.high[0] + c.high[3]) + (0.5 - outer) * (c.high[1] + c.high[2])
+    below * c.normal.y + clamp(rise, -0.012, 0.052)
+}
+
+// A change of spring rate under the board costs half the change
+// in stiffness times compression squared. Take that from the speed
+// along the snow, up to the work of climbing a 1 in 4 slope.
+// Softening loses the excess in support. Landing has no previous rate.
+pub fn Dynamics.climb(mut d: Dynamics, v: V3, n: V3, depth: f32, rest: f32, dt: f32) -> V3 {
+    let last = d.yield_at_rest
+    d.yield_at_rest = rest
+    if last <= rest || depth <= 0.0 { return v }
+    let need = 0.5 * G * depth * depth * (1.0 / rest - 1.0 / last)
+    let along = v.madd(n,-v.dot(n))
+    let speed = along.len()
+    if speed < 0.01 { return v }
+    let energy = 0.5 * speed * speed
+    let paid = min(need, min(energy, 0.25 * G * speed * dt))
+    d.rise_work += paid
+    d.stored += paid
+    v.madd(along, sqrt(max(0.0,1.0-paid/energy))-1.0)
+}
+
+// Solve the spring and damper at the midpoint. A changing rate or a new
+// surface cannot give back more energy than past compression has stored.
+pub fn Dynamics.support(mut d: Dynamics, depth: f32, vn: f32, rest: f32, dt: f32) -> f32 {
+    d.compression = max(0.0, depth)
+    if depth < 0.0 {
+        d.unload()
+        return 0.0
+    }
+    let k = G / rest
+    let rate = 1.65 * sqrt(k) + 0.5 * dt * k
+    let push = (k * depth - rate * vn) / (1.0 + 0.5 * dt * rate)
+    let available = sqrt(vn*vn + 2.0 * d.stored) - vn
+    let impulse = min(clamp(push, 0.0, 12.0 * G) * dt, max(0.0, available))
+    let mid = vn + 0.5 * impulse
+    let next = max(depth - dt * mid, 0.0)
+    let left = max(0.0, d.stored - impulse * mid)
+    d.stored = min(left, 0.5 * k * next * next)
+    d.damper += left - d.stored
+    d.normal = impulse / dt
+    impulse
+}
+
+// Only the component into the landing needs to be absorbed. Leave at most
+// 1.6 m/s for the board and snow, about 7 cm of travel on a firm spring.
+pub fn Dynamics.absorb(mut d: Dynamics, vn: f32) -> f32 {
+    let legs = max(-vn - 1.6, 0.0)
+    d.impact -= legs * (vn + 0.5 * legs)
+    legs
+}
+
+// Load at both ends bends the edge into an arc. One light boot limits
+// the turn. Beyond the cutting force the edge slips across the snow.
+pub fn Dynamics.arc(mut d: Dynamics, p: Pressure, r: Rider, speed: f32, guide: f32, dt: f32) -> f32 {
+    let firm = r.groom
+    let pair = 2.0 * min(p.front, p.rear) / max(d.normal, 0.001)
+    let nose = p.at[0] / r.setup.stiffness(1.0)
+    let tail = p.at[3] / r.setup.stiffness(-1.0)
+    let span = 2.0 * min(nose, tail) / max(d.normal * mix(0.54, 0.28, firm), 0.001)
+    let flex = sat(0.45 * pair + 0.35 * min(span, 1.0) + 0.20 * sat(d.normal/G))
+    d.radius = max(GRIP, SIDECUT * cos(d.roll)) / mix(0.52, 1.0, flex)
+    let engaged = ramp(0.0, 0.22, abs(d.roll))
+    let hard = mix(1.35, 3.25, firm)
+    let hold = (1.0 - 0.55 * r.wear * r.wear) * (1.0 - 0.80 * r.loose)
+    d.grip = d.normal * mix(0.55, hard, engaged) * mix(0.5, 1.0, pair) * hold
+    // Ankles tip the edge ahead of the body at the changeover.
+    let lean = if r.lean * d.roll > 0.0 { r.lean } else { 0.0 }
+    d.demand = d.normal * std.f32.tan(lean) * engaged + guide
+    let cap = min(d.grip, speed * speed / d.radius)
+    d.lateral = clamp(d.demand, -cap, cap)
+    let excess = (d.demand - d.lateral) / max(d.normal, G * 0.5)
+    let slide = clamp(0.20 * lean * (1.0 - firm) + 0.28 * excess + 0.24 * r.skid_on * r.loose, -0.68, 0.68)
+    d.drift += (slide - d.drift) * ease(mix(8.0, 16.0, firm), dt)
+    d.lateral
+}
+
+// Turning costs no energy by itself. Any work against snow is a separate
+// force. The brake and resistance can stop the board but never reverse it.
+pub fn Dynamics.glide(mut d: Dynamics, v: V3, n: V3, resistance: f32, braking: f32, dt: f32) -> V3 {
+    let vn = v.dot(n)
+    let t = v.madd(n, -vn)
+    let speed = t.len()
+    if braking > 0.0 {
+        // Holding still needs the whole step of downhill gravity. Aim
+        // just uphill of zero so the final half of gravity cancels it,
+        // and the two half-step displacements cancel at rest as well.
+        let stop = UP.madd(n,-n.y).mul(0.5*G*dt)
+        let cost = 0.5*(t.dot(t)-stop.dot(stop))
+        if cost >= -0.000001 && t.sub(stop).len() <= braking*dt {
+            d.brake += max(0.0,cost)
+            return stop.madd(n,vn)
+        }
+    }
+    if speed < 0.00001 { return v }
+    let turn = -d.lateral * dt / speed
+    let rolling = max(0.0, speed - resistance * dt)
+    let left = max(0.0, rolling - braking * dt)
+    d.snow += 0.5 * (speed - rolling) * (speed + rolling)
+    d.brake += 0.5 * (rolling - left) * (rolling + left)
+    rotate(t, n, turn).mul(left/speed).madd(n, vn)
+}
+
+// Resolve at least four samples of a cell even when one frame covers a lip.
+priv fn step_count(time: f32, speed: f32) -> u32 {
+    let rate = max(1.0 / STEP, speed * 4.0 / CELL)
+    std.f32.ceil(time * rate - 0.00001).to_u32()
+}
+
+// The moment at a boot depends on the load outside the binding. Carry
+// that bend into each end of the model, with the same sign in switch.
+pub fn Dynamics.flex(mut d: Dynamics, p: Pressure, dt: f32, s: Setup) {
+    let move_to = if d.normal > 0.0 { p.centre } else { -s.setback }
+    d.fore += (move_to-d.fore)*ease(15.0,dt)
+    let nose = clamp((p.at[0]-0.14*G)*s.arm(1.0)*0.021/s.stiffness(1.0),-0.01,0.07)
+    let back = clamp((p.at[3]-0.14*G)*s.arm(-1.0)*0.021/s.stiffness(-1.0),-0.01,0.07)
+    d.tip += (nose-d.tip) * ease(32.0,dt)
+    d.tail += (back-d.tail) * ease(32.0,dt)
+}

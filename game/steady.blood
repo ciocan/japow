@@ -66,7 +66,7 @@ pub fn M3.blend(a: M3, b: M3, t: f32) -> M3 {
 }
 
 /// `b`, or as near to it as `most` radians from `a` allows.
-priv fn M3.toward(a: M3, b: M3, most: f32) -> M3 {
+pub fn M3.toward(a: M3, b: M3, most: f32) -> M3 {
     let (axis, angle) = turn_between(a, b)
     if angle <= most { b } else { a.turned(axis, most) }
 }
@@ -106,10 +106,10 @@ const SPINE: f32 = 1.5
 const NECKED: f32 = 1.45
 
 /// The feet from the board, and the hips within reach of them.
-priv fn Pose.stand(mut p: Pose) {
+pub fn Pose.stand(mut p: Pose) {
     for i in 0..2u64 {
         let sgn: f32 = if i == 0 { 1.0 } else { -1.0 }
-        p.ankle[i] = p.o.madd(p.m.x, STANCE * sgn).add(twist(p.m, DUCK * sgn).apply(v3(0.0, ANKLE.y, ANKLE.z)))
+        p.ankle[i] = p.setup.ankle(p.o, p.m, sgn)
     }
     for _ in 0..3u32 {
         for i in 0..2u64 {
@@ -128,14 +128,53 @@ priv fn Pose.stand(mut p: Pose) {
 }
 
 /// Move from what is held toward the pose `p`, for `dt` seconds. Leaves in `p` what to draw.
-pub fn Held.follow(mut h: Held, mut p: Pose, r: Rider, limp: f32, dt: f32) {
+pub fn Held.follow(mut h: Held, mut p: Pose, r: Rider, limp: f32, practice: bool, dt: f32, rest: f32 = 0.0) {
     // A trick turns the board and everything on it as fast as it likes. Only what comes on top of that is held back.
     let turn = (16.0 + abs(r.spin_v) + abs(r.flip_v) + abs(r.lean_v)) * dt
     let part = (17.0 - 7.0 * limp) * dt
     let slide = (if r.air > 0.0 || limp > 0.0 { 9.0 } else { 5.0 }) * dt
+    let falling = practice && limp > 0.0 && r.tumble > 0.0
+    if falling {
+        // The bindings can pull the feet round faster than the shoulders.
+        turn = 10.6 * dt
+        part = 8.5 * dt
+        slide = 5.8 * dt
+    }
+    let rise = practice && limp > 0.0 && r.tumble <= 0.0
+    if rise {
+        // Start gently. Leave time to turn through half a circle
+        // and plant both feet before handing back to the springs.
+        let moving = ramp(1.0,0.82,limp)
+        turn = 7.0 * dt * moving
+        part = 7.3 * dt * moving
+        slide = 2.4 * dt * moving
+    }
     let raw = p
-    h.m = h.m.toward(raw.m, turn)
-    h.hips = go_toward(h.hips, raw.m.of(raw.hips.sub(raw.o)), slide)
+    h.m = h.m.toward(raw.m, turn * (1.0 - rest))
+    let want = raw.m.of(raw.hips.sub(raw.o))
+    if rise {
+        // Go around the boots. A straight line can cross one ankle.
+        let feet = v3(0.0, ANKLE.y, ANKLE.z)
+        let a = h.hips.sub(feet)
+        let b = want.sub(feet)
+        let angle = std.f32.atan2(a.z,a.y)
+        let bend = std.f32.atan2(b.z*a.y-b.y*a.z,b.y*a.y+b.z*a.z)
+        let arc = angle + clamp(bend,-part,part)
+        let from = sqrt(a.y*a.y+a.z*a.z)
+        let to = sqrt(b.y*b.y+b.z*b.z)
+        let span = from + clamp(to-from,-slide,slide)
+        h.hips = feet.add(v3(a.x+clamp(b.x-a.x,-slide,slide),cos(arc)*span,sin(arc)*span))
+    } else {
+        let travel = slide
+        if practice && p.carve && r.air <= 0.0 && r.grind <= 0.0 && limp <= 0.0 && r.lean * r.lean_v < 0.0 {
+            // The board is already rolling away. Give the hips a
+            // little longer to follow it out of the heel edge.
+            let path = v3(sin(r.dir), 0.0, -cos(r.dir))
+            let toe = p.m.z.dot(path.cross(r.up)) * r.lean > 0.0
+            travel *= 1.0 - (if toe { 0.06 } else { 0.20 }) * r.groom
+        }
+        h.hips = go_toward(h.hips, want, travel)
+    }
     h.pelvis = h.pelvis.toward(raw.m.seen(raw.pelvis), part)
     h.chest = h.chest.toward(STILL.toward(raw.pelvis.seen(raw.chest), SPINE), part)
     h.head = h.head.toward(STILL.toward(raw.chest.seen(raw.head), NECKED), part)
@@ -161,16 +200,34 @@ pub fn Held.follow(mut h: Held, mut p: Pose, r: Rider, limp: f32, dt: f32) {
     // The arms.
     for i in 0..2u64 {
         let sgn: f32 = if i == 0 { 1.0 } else { -1.0 }
-        h.wrist[i] = go_toward(h.wrist[i], raw.chest.of(raw.wrist[i].sub(raw.ribs)), slide * 1.4)
+        let want = raw.chest.of(raw.wrist[i].sub(raw.ribs))
+        let pole = raw.chest.of(raw.elbow[i].side)
+        if falling {
+            // Keep each elbow outside the jacket as the arms fold.
+            want.x = sgn * max(0.27, sgn * want.x)
+            pole = v3(sgn, -0.36, -0.28).madd(pole, 0.44)
+            if rest > 0.0 {
+                let up = p.chest.of(r.up)
+                // The arms can brace against the slope. They cannot
+                // hold the whole body up in a headstand.
+                let level = min(p.hips.sub(p.ribs).dot(r.up), 0.0) - 0.08
+                let loose = want.mix(v3(0.47 * sgn, -0.01, 0.10), 0.50)
+                let low = loose.madd(up, level - loose.dot(up))
+                low.x = sgn * max(0.29, sgn * low.x)
+                want = want.mix(low, rest)
+                pole = pole.mix(v3(sgn, -0.14, -0.11), 0.84 * rest)
+            }
+        }
+        h.wrist[i] = go_toward(h.wrist[i], want, slide * (if falling { 0.61 } else { 1.4 }))
         h.clav[i] = h.clav[i].toward(raw.chest.seen(raw.clav[i]), part)
         h.hand[i] = h.hand[i].toward(raw.chest.seen(raw.hand[i]), part * 1.2)
         p.clav[i] = p.chest.on(h.clav[i])
         let root = p.ribs.add(p.chest.apply(v3(CLAV.x * sgn, CLAV.y - CHEST.y, 0.0)))
         p.shoulder[i] = root.add(p.clav[i].apply(v3((SHOULDER.x - CLAV.x) * sgn, SHOULDER.y - CLAV.y, 0.0)))
         let arm = p.ribs.add(p.chest.apply(h.wrist[i])).sub(p.shoulder[i])
-        let now = point_toward(h.arm[i], p.chest.of(arm).norm(), part)
+        let now = point_toward(h.arm[i], p.chest.of(arm).norm(), if falling { part * 0.72 } else { part })
         p.wrist[i] = p.shoulder[i].madd(p.chest.apply(now), clamp(arm.len(), 0.16, (UPPER_ARM + FOREARM) * 0.985))
-        h.elbow[i] = roll_with(h.elbow[i], h.arm[i], now, raw.chest.of(raw.elbow[i].side), part)
+        h.elbow[i] = roll_with(h.elbow[i], h.arm[i], now, pole, if falling { part * 1.4 } else { part })
         h.arm[i] = now
         p.elbow[i] = joint(p.shoulder[i], p.wrist[i], UPPER_ARM, FOREARM, p.chest.apply(h.elbow[i]))
         p.hand[i] = p.chest.on(h.hand[i])

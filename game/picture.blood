@@ -119,13 +119,23 @@ priv fn aim_shadow(f: [f32], mut out: [f32]) {
 
 priv fn snowfall(mut m: Drift, f: [f32], dt: f64, cut: u32, mut out: [f32]) {
     let box = [18.0f64, 12.0, 18.0]
-    let wind = [1.1f64, -1.5, 0.6]
+    // Carry the flakes with the spray. The streak uses the wind at
+    // the shutter, independent of how long the last frame took.
+    let time = f[U_EYE+3]
+    let s = f[U_ORG+3]
+    let air = snow_air(time - 0.5*dt.to_f32(),s)
+    let end = snow_air(time,s)
+    let wind = [air.x.to_f64(), -1.5, air.z.to_f64()]
+    let blur = [end.x.to_f64(), -1.5, end.z.to_f64()]
+    // Close 30% of the gap in 1/60 s. A paused redraw carries the same streak.
+    let follow = 1.0 - std.f64.exp(-21.4004966 * dt)
     for i in 0..3u64 {
         let at = f[U_ORG+i].to_f64() + f[U_EYE+i].to_f64()
         let speed = if cut != 0 { 0.0 } else { (at-m.eye[i])/std.num.max(dt,0.004) }
         m.eye[i] = at
         m.blow[i] += wind[i]*dt
-        m.rush[i] += ((wind[i]-std.num.clamp(speed,-45.0,45.0))*0.011-m.rush[i])*0.3
+        if cut != 0 { m.rush[i] = 0.0 }
+        m.rush[i] += ((blur[i]-std.num.clamp(speed,-45.0,45.0))*0.011-m.rush[i])*follow
         let c = (at-m.blow[i])/box[i]
         out[PIC_CAM+i] = (c-std.f64.floor(c)).to_f32()
         out[PIC_RUSH+i] = m.rush[i].to_f32()
@@ -157,7 +167,7 @@ pub fn picture(mut m: Drift, f: [f32], d: [i32], dt: f64, cut: u32, flakes: f64,
     for i in 0..3u64 { out[PIC_RIDER+i] = f[U_RIDER+192+i*4+3] }
     out[PIC_RIDER+3] = air
     out[PIC_BLUR] = (0.007 + 0.014*std.num.min(air.to_f64(),2.0)).to_f32()
-    out[PIC_GLOW] = f[U_SKY+3]*0.1
+    out[PIC_GLOW] = f[U_LAMP+8] // The fox can be several gates ahead.
     out[PIC_FLAKES] = std.f64.floor((160.0+1500.0*f[U_SKY+11].to_f64())*flakes+0.5).to_f32()
     out[PIC_LENS] = if f[U_MISC].to_f64() > 0.02 { 1.0 } else { 0.0 }
     let first: i32 = 0

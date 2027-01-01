@@ -3,8 +3,8 @@
 import { createServerFn } from '@tanstack/react-start'
 import type { Finished, Signed } from '../engine/board'
 import type { Batch } from '../engine/stats'
-import { begin, boards, finish, isDay, name } from './board'
-import { admit, busy, hasty, holder, points, server } from './cloudflare.server'
+import { archive, begin, boards, finish, isDay, name, pastList } from './board'
+import { admit, busy, database, hasty, holder, points, server } from './cloudflare.server'
 import { check, write } from './stats'
 
 const text = (value: unknown, most: number) => {
@@ -75,7 +75,11 @@ export const nameRun = createServerFn({ method: 'POST' })
 
 export const readBoards = createServerFn({ method: 'GET' })
   .validator((data: { day: string }) => ({ day: date(field(data, 'day')) }))
-  .handler(async ({ data }) => ((await hasty()) ? null : boards(await server(), data.day)))
+  .handler(async ({ data }) => ((await hasty()) ? null : boards({ db: database() }, data.day)))
+
+export const readArchive = createServerFn({ method: 'GET' })
+  .validator((data: { season: number; day: string | null }) => pastList(field(data, 'season'), field(data, 'day')))
+  .handler(async ({ data }) => ((await hasty()) ? null : archive(database(), data)))
 
 /** Count what happened on a page. */
 export const countEvents = createServerFn({ method: 'POST' })

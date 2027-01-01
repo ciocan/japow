@@ -7,7 +7,7 @@ priv fn crossings(pcm: [f32]) -> u64 {
 }
 
 test "every voice is finite, audible and within range" {
-    for kind in 0..6u32 {
+    for kind in 0..7u32 {
         let pcm = Vec.filled(22050, 0.0f32)
         voice(kind, 440.0, 44100.0, mut pcm)
         let peak: f32 = 0.0
@@ -45,4 +45,76 @@ test "a bad pitch leaves the buffer alone" {
     voice(KOTO, 0.0, 44100.0, mut pcm)
     voice(KOTO, 440.0, 0.0, mut pcm)
     assert crossings(pcm) == 0
+}
+
+// The pressure that cuts the track, not just the angle of the hips, makes the rasp.
+test "the edge and the fan follow load, slip, snow and the side in view" {
+    let edge = v3(1.0,0.0,0.0)
+    let r = Rider { groom: 1.0, v: v3(0.0,0.0,-19.0), ..Rider.default() }
+    let cut = SnowCut { weight: 1.0, roll: 1.1, across: edge, ..SnowCut.default() }
+    let out = Vec.filled(LAYERS, 0.0f64)
+    sliding(r,cut,edge,false,mut out)
+    assert out[4] > 0.13 && out[11] == 0.0 && out[8] == 0.0
+    let pan = out[13]
+    let base = out[2]
+    let hiss = out[4]
+    cut.roll = -cut.roll
+    sliding(r,cut,edge,false,mut out)
+    assert out[4] == hiss && out[13] == -pan && pan < -0.10
+    cut.weight = 0.25
+    sliding(r,cut,edge,false,mut out)
+    assert out[4] < hiss * 0.4 && out[2] < base
+    cut.weight = 1.0
+    cut.slip = 7.0
+    sliding(r,cut,edge,false,mut out)
+    assert out[11] > 0.4 && out[4] < hiss * 0.6
+    let scratch = out[12]
+    r.groom = 0.0
+    r.sink = 0.52
+    sliding(r,cut,edge,false,mut out)
+    assert out[2] > base*2.0 && out[12] < scratch*0.65 && out[11] < 0.4
+    r.wear = 0.7
+    sliding(r,cut,edge,false,mut out)
+    let warning = out[8]
+    let pace = out[10]
+    assert warning > 0.13
+    r.wear = 1.0
+    r.loose = 1.0
+    sliding(r,cut,edge,false,mut out)
+    assert out[8] > warning && out[10] > pace
+}
+
+test "no edge under the chair, in the air or over steel" {
+    let r = Rider { groom: 1.0, v: v3(0.0,0.0,-18.0), wear: 1.0, ..Rider.default() }
+    let cut = SnowCut { weight: 1.0, roll: 1.0, slip: -5.0, ..SnowCut.default() }
+    for i in 0..4u32 {
+        r.air = if i == 1 { 1.0 } else { 0.0 }
+        r.grind = if i == 2 { 1.0 } else { 0.0 }
+        if i == 3 { cut.weight = 0.0 }
+        let out = Vec.filled(LAYERS, -1.0f64)
+        sliding(r,cut,UP,i==0,mut out)
+        for k in [2u64,4,8,11,13] { assert out[k] == 0.0 }
+        assert (out[6] > 0.0) == (i==2)
+        assert out[0] > 0.0 && out[1] > 0.0
+    }
+}
+
+test "one clack at impact without swallowing a different event" {
+    let m = Music { firm: 1.0, side: -0.22, ..Music.default() }
+    let out = Vec.filled(SOUNDS, 0.0f64)
+    assert cues(mut m,LAND,0.04,0.0,1.0,0.5,0.5,mut out) == 0
+    assert cues(mut m,LAND,0.90,0.0,1.01,0.5,0.5,mut out) == 2
+    assert out[LAYERS] == THUMP.to_f64() && out[LAYERS+CUE] == SNAP.to_f64()
+    assert out[LAYERS+4] == m.side && out[LAYERS+CUE+4] == m.side
+    let heavy = out[LAYERS+2]
+    let sharp = out[LAYERS+CUE+2]
+    assert cues(mut m,LAND,0.90,0.0,1.03,0.5,0.5,mut out) == 0
+    assert cues(mut m,SKID,1.0,0.0,1.03,0.5,0.5,mut out) == 1
+    m.firm = 0.1
+    assert cues(mut m,LAND,0.30,0.0,1.06,0.5,0.5,mut out) == 2
+    assert out[LAYERS+2] < heavy && out[LAYERS+CUE+2] < sharp*0.1
+    assert cues(mut m,SAVE,0.0,0.0,1.10,0.5,0.5,mut out) == 3
+    assert out[LAYERS+2*CUE] == SNAP.to_f64()
+    assert cues(mut m,GREAT,0.0,0.0,1.12,0.5,0.5,mut out) == 11
+    assert LAYERS+11*CUE == SOUNDS
 }

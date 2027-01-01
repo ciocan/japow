@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, expect, mock, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
+import { BOARD_TABS } from '../src/engine/board'
 import { recognise } from '../src/engine/browser'
 import { RULES, type Mode } from '../src/engine/mode'
 import { BUTTONS, MOST, type Batch, type Event } from '../src/engine/stats'
@@ -84,6 +85,24 @@ test('a visit with two runs tells the whole way through', async () => {
   expect(slow.fps).toBeCloseTo(30, 0)
   // Everything the page counts is something the server knows.
   for (const batch of sent) expect(check(batch).events).toEqual(batch.events)
+})
+
+test('a Practice visit counts the fall without sending the score or distance', async () => {
+  const counter = new Counter()
+  counter.visit('practice')
+  counter.ready()
+  counter.start('new')
+  ride(counter, 10)
+  counter.end(fell)
+  await settle()
+  expect(names()).toEqual(['open', 'start', 'end', 'frames'])
+  const end = events()[2]
+  expect(end).toMatchObject({ event: 'end', where: 'practice', what: 'wash' })
+  expect(end).not.toHaveProperty('score')
+  expect(end).not.toHaveProperty('metres')
+  for (const batch of sent) expect(check(batch).events).toEqual(batch.events)
+  const kept = check({ ...sent[0], events: [{ ...end, ...fell }] })
+  expect(kept.events).toEqual([end])
 })
 
 test('nothing is sent while somebody rides', async () => {
@@ -497,11 +516,10 @@ test('every mode that is counted gets through to the server', () => {
 })
 
 test('every button with an ID is counted', () => {
-  const found = new Set<string>()
+  const found = new Set<string>(BOARD_TABS)
   for (const file of readdirSync('src/components').filter((f) => f.endsWith('.tsx'))) {
     const text = readFileSync(`src/components/${file}`, 'utf8')
-    for (const [, id] of text.matchAll(/<(?:button|BigButton|Link|Away|Game)\s+(?:ref=\{\w+\}\s+)?id="([\w-]+)"/g))
-      found.add(id)
+    for (const [, id] of text.matchAll(/<(?:button|BigButton|Link|Away|Game|a)\s+[^>]*?\bid="([\w-]+)"/g)) found.add(id)
   }
   expect<string[]>([...BUTTONS].sort()).toEqual([...found].sort())
 })

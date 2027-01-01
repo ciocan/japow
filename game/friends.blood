@@ -8,7 +8,7 @@ namespace japow
 pub fn Game.hatch(mut g: Game, p: V3, state: u32) -> bool {
     for i in (if state == 1 { PERCHES } else { 0 })..BIRDS {
         if g.birds[i].state == 0 {
-            g.birds[i] = Bird { p, v: V3.default(), yaw: 0.0, seed: g.rand(), age: 0.0, state }
+            g.birds[i] = Bird { p, seed: g.rand(), state, ..Bird.default() }
             return true
         }
     }
@@ -61,7 +61,9 @@ pub fn Game.scatter(mut g: Game, n: u32) {
         if g.birds[i].state == 2 {
             g.birds[i].state = 3
             g.birds[i].age = 0.0
+            let speed = g.birds[i].v
             g.birds[i].v = g.r.v.mul(0.4).add(v3(g.wild() * 5.0, 5.0 + 3.0 * g.rand(), g.wild() * 5.0))
+            g.birds[i].launch = speed.sub(g.birds[i].v)
             if g.flock > 0 { g.flock -= 1 }
             left -= 1
         }
@@ -87,12 +89,13 @@ pub fn Game.fly(mut g: Game, dt: f32) {
             if near && r.tumble <= 0.0 && g.live() {
                 if g.flock < FLOCK_MAX {
                     b.state = 2
-                    b.v = r.v.mul(0.6)
+                    b.v = V3.default()
                     g.flock += 1
                     g.best_flock = max_u32(g.best_flock, g.flock)
                 } else {
                     b.state = 3
                     b.v = v3(r.v.x * 0.5, 6.0, r.v.z * 0.5)
+                    b.launch = b.v.mul(-1.0)
                 }
                 b.age = 0.0
                 g.caught += 1
@@ -111,7 +114,7 @@ pub fn Game.fly(mut g: Game, dt: f32) {
             let row = floor(j / 2.0)
             let t = g.time * 1.7 + b.seed * 40.0
             // On the run they keep to the sky, because the rider has to read the slope below it.
-            let above: f32 = if g.run() { 0.75 + row * 0.05 } else { 0.0 }
+            let above: f32 = if g.run() { 1.97 + row * 0.07 } else { 0.0 }
             let spot = r.p
                 .madd(side, wing * (0.95 + row * 0.40) + 0.16 * sin(t))
                 .madd(f, 1.5 + 1.2 * g.cam.orbit - row * 0.34 + 0.22 * sin(t * 0.7 + 1.0))
@@ -124,12 +127,94 @@ pub fn Game.fly(mut g: Game, dt: f32) {
             b.yaw = r.dir
         } else {
             b.v = b.v.madd(v3(sin(b.seed * 40.0) * 3.0, 3.0, -2.0), dt)
-            b.p = b.p.madd(b.v, dt)
+            b.launch = b.launch.mul(std.f32.exp(-14.0 * dt))
+            b.p = b.p.madd(b.v.add(b.launch), dt)
             b.yaw = std.f32.atan2(b.v.x, -b.v.z)
             if b.age > 2.6 { b.state = 0 }
         }
         g.birds[i] = b
     }
+}
+
+// The larger shape that makes a distant bird legible should not
+// fill the lens when we ride past. Ease into the limit over half a metre.
+pub fn Camera.bird_size(c: Camera, b: Bird, rider: V3) -> f32 {
+    let z = max(0.0, b.p.sub(c.p).dot(c.f))
+    let d = b.p.sub(rider)
+    let far = if b.state == 1 { 1.0 + 0.5 * ramp(1.6, 6.0, sqrt(d.x * d.x + d.z * d.z)) } else { 1.0 }
+    let near = z * 0.17
+    let edge = sat(1.0 - abs(far - near) / 0.55)
+    min(far, near) - 0.1375 * edge * edge
+}
+
+// Birds curl around the shoulder on the last few metres. The point
+// to ride to stays where it was. Keep the shadow with the bird.
+pub fn Game.wings(mut g: Game, pose: Pose, dt: f32) {
+    let c = g.cam
+    let ends = pose.m.x.mul(BOARD_LONG)
+    let helmet = pose.neck.madd(pose.head.y, 0.14)
+    for i in 0..BIRDS {
+        let b = g.birds[i]
+        if b.state == 0 { continue }
+        let d = b.p.sub(g.r.p)
+        let near = if b.state != 1 { 1.0 } else { ramp(5.5, 1.78, sqrt(d.x * d.x + d.z * d.z)) }
+        if near <= 0.0 && b.curve == 0.0 && b.wing == 0 { continue }
+        let size = c.bird_size(b, g.r.p)
+        let q = b.p.sub(c.p)
+        let z = max(q.dot(c.f), 0.01)
+        let x = q.dot(c.r)
+        let y = q.dot(c.u)
+        let left: f32 = 0.0
+        let right: f32 = 0.0
+        // Project the whole pose to the depth of the bird.
+        for pt in [pose.o.add(ends), pose.o.sub(ends), pose.o, pose.ribs, helmet] {
+            let from = pt.sub(c.p)
+            let ratio = z / max(from.dot(c.f), 0.1)
+            let gap = 0.395 * ratio + 0.485 * size
+            let dx = x - from.dot(c.r) * ratio
+            let dy = abs(y - from.dot(c.u) * ratio)
+            let around = ramp(gap + 1.4, gap, dy)
+            left = min(left, (-gap - dx) * around)
+            right = max(right, (gap - dx) * around)
+        }
+        // A new bird may have to join the other wing of the flock.
+        // Climb clear of the flags first, then cross above the line.
+        if g.run() && b.state == 2 && b.age < 1.1 {
+            let up = y / (z * c.tall)
+            let stay = ramp(0.65, 0.34, up) * ramp(1.1, 0.64, b.age)
+            let room = 0.54 * size + min(z, 8.0) * 0.16
+            left = min(left, (-room - x) * stay)
+            right = max(right, (room - x) * stay)
+        }
+        // Keep to one side until the turn is over. A change of sign
+        // in the spring used to send it back across the goggles.
+        if b.wing == 0 { b.wing = if -left < right { -1 } else { 1 } }
+        let goal = near * (if b.wing < 0 { left } else { right })
+        // Brake over the distance left to the turn. Stopping at
+        // the centre in one frame gives the flock a sideways kick.
+        let limit = min(17.0, sqrt(275.0 * abs(goal - b.curve)))
+        let want = clamp((goal - b.curve) * 29.0, -limit, limit)
+        let a = clamp((want - b.curve_v) * ease(61.0, dt), -220.0 * dt, 220.0 * dt)
+        b.curve_v += a
+        b.curve += b.curve_v * dt
+        if goal == 0.0 && abs(b.curve) < 0.001 && abs(b.curve_v) < 0.05 {
+            b.curve = 0.0
+            b.curve_v = 0.0
+            b.wing = 0
+        }
+        g.birds[i] = b
+    }
+}
+
+// Birds rise a little as they cross above the helmet.
+pub fn Camera.fly_over(c: Camera, b: Bird, centre: V3, pose: Pose) -> V3 {
+    let q = centre.sub(c.p)
+    let d = pose.neck.madd(pose.head.y, 0.14).sub(c.p)
+    let delta = q.madd(d, -q.dot(c.f) / max(d.dot(c.f), 0.1))
+    let offset = b.p.sub(pose.o)
+    let approach = if b.state == 1 { ramp(6.0, 1.7, sqrt(offset.x * offset.x + offset.z * offset.z)) } else { 1.0 }
+    let h = 0.30 * approach * ramp(-0.65, 0.55, delta.dot(c.u)) * ramp(2.5, 0.8, abs(delta.dot(c.r)))
+    centre.madd(c.u, h)
 }
 
 priv fn max_u32(a: u32, b: u32) -> u32 { if a > b { a } else { b } }

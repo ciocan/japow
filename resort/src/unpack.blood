@@ -49,7 +49,7 @@ pub fn expand(mut a: [u8], width: u32, mut sky: [u8], tight: u32) {
 
 // Counts in square order, then the three byte planes for east, south and height in quarters of a metre.
 @export("jp_forest")
-pub fn forest(s: Survey, a: [u8], wide: u32, mut trees: [f32]) -> u32 {
+pub fn forest(s: Survey, a: [u8], wide: u32, mut trees: [f32], gates: [f64]) -> u32 {
     let n = trees.len()/3
     if wide == 0 || a.len() < n*3 { return 0 }
     let at = a.len()-n*3
@@ -59,11 +59,32 @@ pub fn forest(s: Survey, a: [u8], wide: u32, mut trees: [f32]) -> u32 {
         if end > n { return 0 }
         let x = s.x+(q%wide.to_u64()).to_f64()*32.0
         let z = s.z+(q/wide.to_u64()).to_f64()*32.0
+        let first = i
         while i < end {
             trees[i] = (x+a[at+i].to_f64()*0.25).to_f32()
             trees[n+i] = (z+a[at+n+i].to_f64()*0.25).to_f32()
             trees[2*n+i] = a[at+2*n+i].to_f32()*0.25
             i += 1
+        }
+        // Only look inside squares that meet a gate. Keep the
+        // trees in map order, with the same height and species.
+        if first == end { continue }
+        for j in 0..gates.len() / 4 {
+            let at = j * 4
+            let a = gates[at]
+            let b = gates[at + 1]
+            if std.f64.abs(a - x - 16.0) > 22.0 || std.f64.abs(b - z - 16.0) > 22.0 { continue }
+            let u = gates[at + 2]
+            let v = gates[at + 3]
+            for t in first..end {
+                let dx = trees[t].to_f64() - a
+                let dz = trees[n + t].to_f64() - b
+                let side = dx * u + dz * v
+                if std.f64.abs(dx * v - dz * u) > 3.72 || std.f64.abs(side) > 3.65 { continue }
+                let shift: f64 = (if side < 0.0 { -3.72 } else { 3.72 }) - side
+                trees[t] = (a + dx + shift * u).to_f32()
+                trees[n + t] = (b + dz + shift * v).to_f32()
+            }
         }
     }
     if i == n { 1 } else { 0 }

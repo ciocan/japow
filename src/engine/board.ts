@@ -1,15 +1,20 @@
 // The leaderboard as the page and the server both see it.
 
+/** Raise this when changes to the ride or points make old scores unfair. Personal bests start over too. */
+export const SEASON = 2
 export const TOP = 10
+export const BOARD_TABS = ['tab-today', 'tab-ever', 'tab-past'] as const
 export type Device = 'mobile' | 'desktop'
 
-export interface Entry {
-  id: string
+export interface Score {
   name: string
   score: number
   device: Device
 }
-/** The daily mountain of one date, and every mountain there has been. Best first. */
+export interface Entry extends Score {
+  id: string
+}
+/** The daily mountain of one date, and every mountain this season. Best first. */
 export interface Boards {
   day: string
   today: Entry[]
@@ -43,9 +48,9 @@ export function ordinal(n: number) {
   return `${n}${['th', 'st', 'nd', 'rd'][last] ?? 'th'}`
 }
 
-/** "3rd today, 9th of all time" */
+/** "3rd today, 9th in Season 2" */
 export function standing({ today, ever }: Place) {
-  const parts = [today && `${ordinal(today)} today`, ever && `${ordinal(ever)} of all time`]
+  const parts = [today && `${ordinal(today)} today`, ever && `${ordinal(ever)} in Season ${SEASON}`]
   return parts.filter(Boolean).join(', ')
 }
 

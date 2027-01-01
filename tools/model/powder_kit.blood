@@ -1,0 +1,278 @@
+// A boot in a binding, and one sleeve in bind pose. Metres, up Y and toes toward Z.
+namespace bloodshot.powder_kit
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+priv fn sin(x: f32) -> f32 { std.f32.sin(x) }
+priv fn cos(x: f32) -> f32 { std.f32.cos(x) }
+
+@derive(Copy)
+priv struct Hoop {
+    c: bloodshot.V3
+    a: bloodshot.V3
+    b: bloodshot.V3
+}
+
+priv fn ring(y: f32, z: f32, width: f32, length: f32) -> Hoop {
+    Hoop { c: v(0.0, y, z), a: v(width, 0.0, 0.0), b: v(0.0, 0.0, -length) }
+}
+
+// A round section on cloth. A squarer profile on the sole and webbing.
+priv fn corner(x: f32, strength: f32) -> f32 {
+    x + strength * x * (1.0 - x*x)
+}
+
+priv fn point(r: Hoop, i: u64, n: u64, k: f32) -> bloodshot.V3 {
+    let a = 6.2831853 * (i % n).to_f32() / n.to_f32()
+    r.c.add(r.a.mul(corner(cos(a), k))).add(r.b.mul(corner(sin(a), k)))
+}
+
+priv fn skin(mut m: bloodshot.Mesh3D, rings: [Hoop], n: u64, k: f32) {
+    let base = m.positions.len()
+    let last = rings.len - 1
+    for j in 0..rings.len {
+        let before = rings[if j > 0 { j - 1 } else { j }]
+        let after = rings[if j < last { j + 1 } else { j }]
+        let h = rings[j]
+        for i in 0..n {
+            let around = point(h, i+1, n, k).sub(point(h, i+n-1, n, k))
+            let along = point(after, i, n, k).sub(point(before, i, n, k))
+            m.vertex(point(h, i, n, k), around.cross(along).unit(), i.to_f32()/n.to_f32(), j.to_f32()/last.to_f32())
+            let a = base + j * n + i
+            let b = base + j * n + (i+1) % n
+            if j < last {
+                m.triangle(a, b, b+n)
+                m.triangle(a, b+n, a+n)
+            }
+        }
+    }
+    for end in 0..2u64 {
+        let r = rings[last * end]
+        let normal = r.a.cross(r.b).unit().mul(if end == 0 { -1.0 } else { 1.0 })
+        let first = m.positions.len()
+        m.vertex(r.c, normal, 0.5, 0.5)
+        for i in 0..n {
+            m.vertex(point(r, i, n, k), normal, 0.0, 0.0)
+            let a = first + i + 1
+            let b = first + (i+1) % n + 1
+            if end == 0 { m.triangle(first, b, a) } else { m.triangle(first, a, b) }
+        }
+    }
+}
+
+priv fn last_shape() -> bloodshot.Mesh3D {
+    let m = bloodshot.Mesh3D {}
+    skin(mut m, [
+        ring(0.035, 0.010, 0.048, 0.135), ring(0.046, 0.010, 0.050, 0.141)
+        ring(0.068, 0.009, 0.051, 0.137), ring(0.080, 0.006, 0.050, 0.132)
+        ring(0.091, -0.003, 0.049, 0.117), ring(0.101, -0.018, 0.050, 0.096)
+        ring(0.120, -0.032, 0.052, 0.075), ring(0.139, -0.042, 0.054, 0.062)
+        ring(0.155, -0.043, 0.055, 0.060), ring(0.191, -0.035, 0.057, 0.064)
+        ring(0.210, -0.031, 0.059, 0.066), ring(0.224, -0.028, 0.061, 0.066)
+        ring(0.246, -0.022, 0.061, 0.065), ring(0.254, -0.020, 0.055, 0.057)
+        ring(0.255, -0.020, 0.046, 0.050), ring(0.251, -0.020, 0.042, 0.047)
+        ring(0.210, -0.027, 0.041, 0.044)
+    ], 24, 0.25)
+    m
+}
+
+priv fn rubber() -> bloodshot.Mesh3D {
+    let m = bloodshot.Mesh3D {}
+    skin(mut m, [
+        ring(0.017, 0.009, 0.046, 0.134), ring(0.021, 0.010, 0.051, 0.143)
+        ring(0.033, 0.010, 0.052, 0.145), ring(0.040, 0.010, 0.052, 0.145)
+        ring(0.044, 0.010, 0.050, 0.141)
+    ], 24, 0.39)
+    skin(mut m, [
+        ring(0.215, -0.031, 0.060, 0.066), ring(0.221, -0.029, 0.064, 0.069)
+        ring(0.244, -0.023, 0.064, 0.069), ring(0.250, -0.022, 0.060, 0.065)
+        ring(0.246, -0.022, 0.056, 0.059), ring(0.215, -0.031, 0.056, 0.060)
+    ], 20, 0.18)
+    m
+}
+
+priv fn plate() -> bloodshot.Mesh3D {
+    let m = bloodshot.Mesh3D {}
+    m.push_beveled_aabb(v(-0.063, 0.0, -0.127), v(0.063, 0.018, 0.117), 0.006, 2)
+    for side in [-1.0f32, 1.0f32] {
+        let x = 0.056 * side
+        m.push_beveled_aabb(v(x-0.007, 0.009, -0.116), v(x+0.007, 0.040, 0.106), 0.006, 2)
+        m.push_beveled_box(v(0.015, 0.061, 0.107), 0.006, 2,
+            bloodshot.Transform3D.at(v(x, 0.046, -0.068)).pitch(0.34))
+    }
+    // A heel cup with a low corner next to each ankle.
+    let shell: Vec<Hoop> = []
+    for i in 0..21u64 {
+        let t = (i.to_f32()/20.0-0.5) * 2.45
+        let h = 0.102 - 0.032 * sin(t) * sin(t)
+        shell.push(Hoop {
+            c: v(0.069*sin(t), 0.029+h, -0.037-0.079*cos(t))
+            a: v(0.0, h, h*0.175), b: v(-0.007*sin(t), 0.0, 0.007*cos(t))
+        })
+    }
+    skin(mut m, shell, 16, 0.455)
+    m
+}
+
+priv fn straps() -> bloodshot.Mesh3D {
+    let m = bloodshot.Mesh3D {}
+    for toe in [true, false] {
+        let belt: Vec<Hoop> = []
+        let width: f32 = if toe { 0.016 } else { 0.024 }
+        let depth: f32 = if toe { 0.005 } else { 0.008 }
+        for i in 0..21u64 {
+            let t = (i.to_f32()/20.0-0.5)*3.14159265
+            let z = if toe { 0.098 + 0.012*cos(t) } else { -0.045 + 0.078*cos(t) }
+            let h = if toe { 0.075 } else { 0.129 }
+            let dy = if toe { 0.25 } else { 0.58 }
+            let across = v(0.0, -dy, 1.0).unit()
+            let along = v(0.060*cos(t), -h*sin(t), if toe { -0.012*sin(t) } else { -0.078*sin(t) })
+            belt.push(Hoop {
+                c: v(0.060*sin(t)*(1.0+0.17*cos(t)*cos(t)), 0.027+h*cos(t), z)
+                a: across.mul(width*(0.62+0.38*cos(t)))
+                b: along.cross(across).unit().mul(depth)
+            })
+        }
+        skin(mut m, belt, 12, 0.43)
+    }
+    m
+}
+
+priv fn hardware() -> bloodshot.Mesh3D {
+    let m = bloodshot.Mesh3D {}
+    for toe in [true, false] {
+        let y: f32 = if toe { 0.071 } else { 0.092 }
+        let z: f32 = if toe { 0.105 } else { -0.005 }
+        m.push_beveled_box(v(0.013, 0.030, 0.030), 0.003, 1, bloodshot.Transform3D.at(v(0.058, y, z)).pitch(0.32))
+        m.push_beveled_box(v(0.007, 0.036, 0.016), 0.003, 1, bloodshot.Transform3D.at(v(0.069, y, z)).pitch(0.32))
+    }
+    m.push_tube(v(0.0, 0.192, 0.026), v(0.0, 0.190, 0.040),
+        bloodshot.TubeOptions { r0: 0.016, r1: 0.014, segments: 18 })
+    for side in [-1.0f32, 1.0f32] {
+        m.push_tube(v(0.053*side, 0.064, -0.077), v(0.071*side, 0.064, -0.077),
+            bloodshot.TubeOptions { r0: 0.009, r1: 0.009, segments: 12 })
+    }
+    m
+}
+
+priv fn sleeve() -> bloodshot.Mesh3D {
+    let m = bloodshot.Mesh3D {}
+    let path: Vec<Hoop> = []
+    let shoulder = v(0.185, 1.338, 0.0)
+    let elbow = v(0.401, 1.131, 0.015)
+    let wrist = v(0.532, 0.974, 0.178)
+    for i in 0..37u64 {
+        let t = (i.to_f32()-2.0)/34.0
+        let along = (shoulder.lerp(elbow, 2.0*t)).lerp(elbow.lerp(wrist, 2.0*t-1.0), ui.clamp01(4.0*t-1.5))
+        let axis = elbow.sub(shoulder).lerp(wrist.sub(elbow), ui.clamp01(3.0*t-1.0)).unit()
+        let outside = axis.cross(v(0.0, 0.0, -1.0)).unit()
+        let radius = if i < 2 { 0.061 + 0.012*i.to_f32() } else if i > 33 { 0.060 } else {
+            0.081 - 0.015*t + (0.006 - 0.004*cos(6.2831853*t))*sin(t*45.0-1.6*cos(t*7.0))
+        }
+        let skew = 0.10*sin(t*19.0)
+        let a = outside.add(axis.mul(skew)).unit()
+        // The shoulder overlaps the coat at the seam. Keep the inside of the sleeve out of the collar.
+        let join = v(0.015*(1.0-ui.clamp01(t*6.0)), 0.0, 0.0)
+        let seam = -0.006 * cos(t*30.0) - 0.008 * sin(t*37.0)
+        let round = axis.cross(a).unit()
+        path.push(Hoop {
+            c: along.add(join).add(outside.mul(seam)).add(round.mul(0.006*sin(t*38.0)))
+            a: a.mul(radius), b: round.mul(radius*(0.95+0.06*cos(t*27.0)))
+        })
+    }
+    skin(mut m, path, 24, 0.03)
+    m
+}
+
+@derive(Copy)
+pub struct Kit {
+    priv boot: bloodshot.MeshId
+    priv trim: bloodshot.MeshId
+    priv shell: bloodshot.MeshId
+    priv belt: bloodshot.MeshId
+    priv steel: bloodshot.MeshId
+    priv coat: bloodshot.MeshId
+    priv sweep: bloodshot.MeshId
+    priv card: bloodshot.MeshId
+}
+
+priv fn place(r: Kit, mut s: bloodshot.Scene3D, boot: bool) {
+    let at = bloodshot.Transform3D {}
+    if boot {
+        s.instance(r.boot, at, bloodshot.Material3D { albedo: v(0.054,0.076,0.118), roughness: 0.78 })
+        s.instance(r.trim, at, bloodshot.Material3D { albedo: v(0.023,0.027,0.038), roughness: 0.51 })
+        s.instance(r.shell, at, bloodshot.Material3D { albedo: v(0.75,0.68,0.56), roughness: 0.35 })
+        s.instance(r.belt, at, bloodshot.Material3D { albedo: v(0.92,0.30,0.037), roughness: 0.48 })
+        s.instance(r.steel, at, bloodshot.Material3D { albedo: v(0.39,0.46,0.52), metallic: 0.91, roughness: 0.26 })
+    } else {
+        s.instance(r.coat, at, bloodshot.Material3D { albedo: v(0.42,0.085,0.039), roughness: 0.81 })
+    }
+}
+
+priv fn lens(t: f32, boot: bool) -> bloodshot.Camera3D {
+    let angle = 3.14159265*t+0.69
+    let at = if boot { v(0.0,0.122,0.0) } else { v(0.368,1.144,0.072) }
+    let distance: f32 = if boot { 1.16 } else { 2.12 }
+    let eye = at.add(v(sin(angle),0.29,cos(angle)).mul(distance))
+    bloodshot.Camera3D.photograph(eye, at, at.sub(eye).length()-0.05, 0.036, 0.071, 16.0)
+}
+
+impl bloodshot.Painter for Kit {
+    fn draw(r: Kit, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        v.stack("Equipment", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v =>
+            let t = bloodshot.secs(sample.t_ns)
+            let boot = t < 2.0
+            expose(r, mut stage.scene3d, t, boot)
+        }
+    }
+}
+
+priv fn expose(r: Kit, mut s: bloodshot.Scene3D, t: f32, boot: bool) {
+    s.begin(lens(t, boot), bloodshot.Trace3D {
+        spp: 24u32, bounces: 4u32, sample_key: .Some(191u64)
+        denoise_passes: 3u32, coverage_filter: 0.58
+        environment: v(0.26,0.32,0.42), exposure: 1.0
+    })
+    place(r, mut s, boot)
+    s.instance(r.sweep, bloodshot.Transform3D {}, bloodshot.Material3D { albedo: v(0.21,0.26,0.32), roughness: 0.70 })
+    let up = v(0.0,1.0,0.0)
+    let at = if boot { v(0.0,0.11,0.0) } else { v(0.37,1.15,0.04) }
+    s.area_light(r.card, at.add(v(-0.49,0.72,0.52)), at, up, 0.56, 0.59, v(9.8,8.9,7.2))
+    s.area_light(r.card, at.add(v(0.43,0.50,-0.47)), at, up, 0.22, 0.55, v(4.5,6.1,8.4))
+}
+
+priv fn film() -> bloodshot.Scene<Kit> fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let r = Kit {
+        boot: g.add(last_shape()), trim: g.add(rubber()), shell: g.add(plate())
+        belt: g.add(straps()), steel: g.add(hardware()), coat: g.add(sleeve())
+        sweep: g.add(bloodshot.Mesh3D.cyclorama(70.0,30.0,-32.0,14.0,35.0))
+        card: g.add(bloodshot.Mesh3D.panel())
+    }
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Binding")
+    seq.seek(bloodshot.ms(2000))
+    let _ = seq.beat("Sleeve")
+    seq.seek(bloodshot.ms(4000))
+    bloodshot.Scene<Kit> {
+        title: "Boot and sleeve", duration_ns: bloodshot.ms(4000), rig: move r, geometry: move g
+        spec: bloodshot.CanvasSpec.hd1080p60(), tl: seq.compile_timeline()?, audio: []
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        try {
+            let film = film()?
+            let args = std.os.args()
+            if args.len() == 1 && args[0] == "--kit-glb" {
+                let s = bloodshot.Scene3D {}
+                s.begin(lens(0.0,true), bloodshot.Trace3D {})
+                place(film.rig, mut s, true)
+                place(film.rig, mut s, false)
+                let bytes = bloodshot.export_scene_glb(film.geometry, s)?
+                std.sys.Fs.write("target/gear.glb", bytes)?
+                0
+            } else { bloodshot.run_cli(film) }
+        } catch { _ => 1 }
+    }
+}

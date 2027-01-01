@@ -27,14 +27,14 @@ export function run(
   enough: (r: Run) => boolean = () => false,
 ): Run {
   start(g, seedOf(mountain), RIDING + step)
-  g.frame(DT, 0, 0, 0, 0.46, 300, 1)
+  g.observe(DT, 0, 0, 0, 0.46, 'none')
   const out: Run = { end: g.hud, secs: 0, best: 0, great: 0, lines: [], flocks: [], events: [] }
   for (let t = 0; t < seconds; t += DT) {
     const was = g.hud,
       move = steer(was, t),
       [s, hold, flags] = typeof move === 'number' ? [move, 0, 0] : move
     g.build(3)
-    g.frame(DT, s, hold, flags, 0.46, 300, 1)
+    g.observe(DT, s, hold, flags, 0.46, 'none')
     const h = g.hud
     out.end = h
     out.secs = t

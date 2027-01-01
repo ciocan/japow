@@ -40,6 +40,17 @@ Toeside and edge-change knees are my readings from a graph of one frontside turn
 
 ## Japanese styles
 
+### What to look for in the linked turns
+
+Radu pointed to the [duck lesson](https://www.youtube.com/shorts/kCKRg9C8apQ), the [discussion and its films](https://carversconnection.com/community/videos/japanese-style-carving/) and the [five elements][YK9]. I sampled the public films and stepped through the edge changes below. The times are positions in the edits. Camera roll, loose trousers and changes of speed in the edit rule out reading exact joint angles or forces from them.
+
+- **Feet and knees.** In the first five seconds of the duck lesson the inside hand brushes, lifts and returns. Watch the triangle drawn at 0:07 and the demonstration at 0:30 to 0:50. As the legs fold, the knees come inside the boot centres. The rear knee comes further toward the middle. Leave space between the legs. The marker on the film is a cue for the shape.
+- **Two edges.** In [the opening film from 1:20](https://www.youtube.com/watch?v=JiyfWLDrad8&t=80s) the hips come close to the heel edge at 1:22. At 1:23.7 the legs reach out and the inside forearm is close to the snow. At 1:24.7 the board is under the rider and the chest is over the front leg. Repeat at 1:25 to 1:29. Compare the direction of the chest with that of the shins. The head stays up to see the exit.
+- **Forward bindings.** In [these turns at 1:14 to 1:18](https://www.youtube.com/watch?v=vVvSLKxENr4&t=74s) the rider folds low between two long reaches. The film lists 42 and 39 degrees. [This run at 0:39 to 0:42](https://www.youtube.com/watch?v=QckWG8sWzsQ&t=39s) lists 27 and 9 degrees with 52 cm between the bindings, the forward setup in practice. The outside arm balances the turn while the inside hand releases as the rider rises. Compare [36 and 27 degrees at 3:21](https://www.youtube.com/watch?v=KDsUBcdK84M&t=201s).
+- **Timing.** In [the front view at 0:53 to 0:56](https://www.youtube.com/watch?v=hG2rmCVMTDw&t=53s) the rider rises between arcs. At [1:04 to 1:08 in another run](https://www.youtube.com/watch?v=fR0-HDRdC_A&t=64s) the glove comes clear before the legs finish extending. The rider then folds into the next edge. Keep room for a taller link as well as a low one.
+
+The other replies give useful comparisons. Watch the [long reach across the hill at 0:26](https://www.youtube.com/watch?v=r_Th69p3hXA&t=26s), the [rotation drill](https://www.youtube.com/watch?v=OLc6zmiG8wY&t=59s), [the turn into a trick](https://www.youtube.com/watch?v=kdBcAGaG7Jk&t=37s) and [the race line through the gates](https://www.youtube.com/watch?v=-CBhTw21ryA&t=35s). The [Korean forward carving series](https://www.youtube.com/playlist?list=PLN_OEEJuPrzwRPk2JBb7tqcVF72jvXJup) breaks out [angulation](https://www.youtube.com/watch?v=GqkhS8Merdg&t=448s), [folding at the hips](https://www.youtube.com/watch?v=GdrU04lbIG4&t=222s), [rebound](https://www.youtube.com/watch?v=MzA3Z89Lwa0&t=469s) and [looking into the turn](https://www.youtube.com/watch?v=Csdz8tldc-g&t=144s). Keep those drills separate from the duck example. One [members-only video](https://www.youtube.com/watch?v=g2wdifxJ6pI) was unavailable.
+
 ### Duck-stance technical carving
 
 ミラトリ means mirror carving and trick: deep carves that look the same regular and switch, plus tricks [MT]. Its stance is given as +15/-15 [MTx], though another coach calls a rear angle past -12 too hard for carving [KO]. In duck the pelvis can face about 19 toward the nose, against 46 in a forward stance [YK11].
@@ -97,6 +108,26 @@ I found no technique page for 雪板. My inference: with no bindings, drop grabs
 - **当て込み:** S-turn toward a far target, heel to toe, shoulders high. Drive the rear foot in as the hips settle, without staring at the target [HP].
 - **Pose, my inference:** cruise knees 35 and 60. At the hit the rear knee goes 90 to 35 in 0.25 s, yaw 30 ahead of the board. The front hand points down the line and the rear hand skims.
 - **Clothing, my inference:** bib, hood up, gaiter, large goggles.
+
+## Stops
+
+- Compare the [heel](https://www.youtube.com/watch?v=ZOBWrifx5BE) and [toe](https://www.youtube.com/watch?v=VSjdiNbbp-E) sides in the [JSBA lesson](https://www.orion-tour.co.jp/ski/news/skinavi/6270/). The board travels sideways. The rider faces downhill on the heels and uphill on the toes. The knees and ankles can change the bite of the edge while the arms stay quiet. Each clip includes a sustained slide. Holding an edge does not by itself mean the rider has stopped.
+- [How to Stop, 1:41 to 1:48](https://www.youtube.com/watch?v=uAOJq-xhDY0&t=101s) shows the lower body from one end of the board. The hips settle, knees flex and the lower edge comes up. At [2:23 to 2:30](https://www.youtube.com/watch?v=uAOJq-xhDY0&t=143s) the board sweeps broadside, a low curtain of snow builds and the rider comes to rest with both bindings down.
+- My inference for this game. Let the feet steer across the old track before loading the uphill edge. Load both feet. Bend the ankles and knees over the toes. On the heels, lower the hips behind the heels and reach forward for balance. Keep a little forward travel during the pivot. Take energy out through slip under pressure. Ease the edge off as the spray dies. Holding still should need no work. Preserve the lead foot on release, even in switch.
+
+## Lifts
+
+Follow the order and overlap of contacts. Cuts in the footage make the length of the trip hard to measure.
+
+- In [5 Tips, 0:11 to 0:13](https://www.youtube.com/watch?v=a9e2uCQHbjw&t=11s) the board slides ahead of the loose boot. It comes back beside the board for another push. At [0:45 to 0:55](https://www.youtube.com/watch?v=a9e2uCQHbjw&t=45s) it clears the binding and rests on the board just in front of it. Compare the [Japanese skating lesson](https://www.orion-tour.co.jp/ski/navi/articles/howto/4538).
+- At [1:44 to 1:55](https://www.youtube.com/watch?v=a9e2uCQHbjw&t=104s) the empty bench goes first. The board points along the ruts. Its nose crosses the loading mark before the knees come up. The gloved hand goes overhead and pulls the bar down at [1:58 to 2:05](https://www.youtube.com/watch?v=a9e2uCQHbjw&t=118s).
+- For a side view see [How to Survive the Chairlift, 2:07 to 2:11](https://www.youtube.com/watch?v=wl7sIvMgrqg&t=127s). The near hand reaches behind as the seat arrives. The rider bends at the hips and knees, settles back and lifts the other arm. Compare the [JSBA demonstration](https://www.orion-tour.co.jp/ski/news/skinavi/6263/).
+- [5 Tips, 2:50 to 3:06](https://www.youtube.com/watch?v=a9e2uCQHbjw&t=170s) separates lifting the bar from standing. The nose already points along the ramp on approach. At 3:04 the loose foot is over the pad. It stays there as the chair falls behind. In [the other view, 3:00 to 3:04](https://www.youtube.com/watch?v=wl7sIvMgrqg&t=180s) the rider tips forward at the blue stripe, takes weight on the board, then moves the free boot. The two exits differ. Choose the glide for a clear ramp. Keep the stance low until clear.
+- [Nippon Cable shows how a detachable grip works](https://www.nipponcable.com/blog/4148/). It lets the rope go, passes to the station rail and returns to the rope on departure. In the game the wheel keeps up with the rope. A detached chair or cabin takes the slower turn below it.
+- At Grand Hirafu compare the [sides and eaves of the Ace Gondola](https://rhythmjapan.com/our-stories/grand-hirafu-renovations) with the [blue panels of King No.3 Six](https://www.experienceniseko.com/news/new-in-niseko-king-sixpack-lift). Use the width of the wheel to size the housing. Keep the operator's view through the glass clear of the snow cap.
+- At Rusutsu compare the gable, blue supports and yellow sign at [East Gondola 2](https://www.skiresort.info/ski-resort/rusutsu/ski-lifts/l96710/) with the [buildings at Isola](https://www.skiresort.info/ski-resort/rusutsu/test-result/gastronomy/). Look for the low triangles on [No.1 Quad](https://www.skiresort.info/ski-resort/rusutsu/ski-lifts/l96718/) and the curve of the cover on [No.4 Quad](https://www.skiresort.info/ski-resort/rusutsu/ski-lifts/l96721/). At [Ace Gondola](https://goetheweb.jp/lifestyle/travel/20260208-grand-hirafu) use the dark glazing and light along the roof. The doors in the game follow the measured paths of the cars and the people.
+- Compare the silver tubes on [Ace Gondola](https://www.snow-freaks.com/repo_20241229.html), the dark beams on [Across No.1 Pair](https://www.skiresort.info/ski-resort/rusutsu/ski-lifts/l96715/) and the warning plate on [Tower Pair](https://www.skiresort.info/ski-resort/rusutsu/ski-lifts/l96714/). Look at how the rollers fit [under a rope](https://liftblog.com/chair-23-mammoth-mountain-ca/) or [above it](https://forum.stationsdeski.net/t2744-les-pylones-des-telesieges-fixes). For this game the bend in the rope sets the side. The six wheels on each side, the padding and the room for a passing grip are game dimensions.
+- My inference for this game. Time the pickup from the cable. Stop beside the path if there is too little time left. Let the moving seat finish the push. Align the board before it touches snow. Let the hand and boot find support before straightening the legs. Buckle up out of the landing lane. A cabin takes both feet off the board.
 
 ## Powder basics
 
@@ -173,6 +204,13 @@ Loose fits add room at the waist, thigh, knee and cuff. Hip-length jackets are t
 - The hem hides the hip crease. Cloth trails motion by 50 to 100 ms.
 - Boots stand 30 cm tall, highbacks 25 cm. Soles add 4 cm of height.
 - A helmet widens the head by 5 cm, a beanie by 1 to 2. Goggles cover a third of the face. Gloves double hand thickness.
+
+### Baggy fit
+
+- [Snow pants, 0:01 and 0:06 to 0:10](https://www.youtube.com/shorts/1HFmmMstep0). A short loose top leaves most of the thigh visible. The outside seam falls nearly straight to the boot. The few large folds point in from the pocket and stack over the ankle. The black straps are still visible.
+- [Fit changes, 0:03, 0:17, 0:20 and 0:29](https://www.youtube.com/shorts/I5nT5BhxsvQ). On a raised knee the cloth stretches over the kneecap and gathers behind it. The pocket changes the outline from the side. The two legs do not wrinkle the same way.
+- [Bib, 0:02 to 0:08](https://www.youtube.com/shorts/x4u5Xd4d5-w). Check the rear view in motion against the stills. The seat hangs low and broad between the legs. The cuffs gather above the boot and the heavier shell overlaps them. There is still daylight between the lower legs on a turn.
+- My inference. Drop the shoulder and allow space through the sleeve, seat, thigh and knee. Vary the panels, pocket flaps, heel folds and hem along the leg. Hold the cloth off the highback. Check the same shape against the snow and chair in a low pose. Keep each jacket colour readable in the distance.
 
 ## Footage
 

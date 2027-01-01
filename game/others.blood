@@ -32,9 +32,17 @@ priv fn whole(list: [f32]) -> bool {
     true
 }
 
+// A remote pose gives the top of the tilted board. Subtract the sideways
+// shift in Game.stance before placing its lower edge on the snow.
+priv fn from_deck(lean: f32, groom: f32) -> f32 {
+    let shift = EDGE * groom * (1.0-cos(lean))
+    sign(lean) * (mark_out(lean,groom) - shift) - BOARD_UP * sin(lean)
+}
+
 /// Cut up to 32 pieces of the others' tracks: from x and z to x and z, then the lean, how pressed the snow is, how deep
 /// the board sinks, how far it is turned across its way as a sine, for a dent its radius and its depth, and the lean at
-/// the start. Call it after `jp_frame`. Returns a bit for each piece that it has cut, with the first one lowest. The rest
+/// the start. For a landing, slot 8 is minus the weight and slots 4 and 7 point along the board.
+/// Call it after `jp_frame`. Returns a bit for each piece that it has cut, with the first one lowest. The rest
 /// has to wait, because more changed areas than fit would send the whole texture to the graphics card.
 @export("jp_other_tracks")
 pub fn other_tracks(mut g: Game, mut px: [f32], pieces: [f32], mut draws: [i32]) -> u32 {
@@ -51,12 +59,17 @@ pub fn other_tracks(mut g: Game, mut px: [f32], pieces: [f32], mut draws: [i32])
         if abs(a.x - mid.x) > near || abs(a.z - mid.z) > near || abs(b.x - mid.x) > near || abs(b.z - mid.z) > near { continue }
         done = done | (1u32 << i.to_u32())
         let r = pieces[o + 8]
+        if r < 0.0 {
+            let nose = v3(pieces[o+4],0.0,pieces[o+7])
+            if nose.dot(nose) <= 1.001 { g.trail.landing(mut px,a,nose,sat(pieces[o+5]),sat(-r)) }
+            continue
+        }
         if r > 0.0 {
             g.trail.dent(mut px, a.x, a.z, min(r, 0.8), clamp(pieces[o + 9], 0.0, 0.5))
             continue
         }
         let across = clamp(pieces[o + 7], 0.0, 1.0)
-        // Only a rider who presses the tail turns the board that far.
+        // A rider braking or pressing can turn the board across the track.
         let press = ramp(0.22, 0.6, across)
         let lean = clamp(pieces[o + 4], -1.2, 1.2)
         let was = clamp(pieces[o + 10], -1.2, 1.2)
@@ -64,7 +77,7 @@ pub fn other_tracks(mut g: Game, mut px: [f32], pieces: [f32], mut draws: [i32])
         // To the right of the way from one to the other, where the lower edge is in a turn to the right.
         let l = max(b.sub(a).len(), 0.0001)
         let right = v3((a.z - b.z) / l, 0.0, (b.x - a.x) / l)
-        g.trail.board(mut px, a.madd(right, sign(was) * mark_out(was, groom)), b.madd(right, sign(lean) * mark_out(lean, groom)), lean, groom, pieces[o + 6], press, std.f32.asin(across), 0.0, 1.0)
+        g.trail.board(mut px, a.madd(right, from_deck(was,groom)), b.madd(right, from_deck(lean,groom)), lean, groom, pieces[o + 6], press, std.f32.asin(across), 0.0, 1.0)
     }
     g.trail.list(mut draws)
     done
@@ -76,6 +89,7 @@ pub fn other_tracks(mut g: Game, mut px: [f32], pieces: [f32], mut draws: [i32])
 @export("jp_other_snow")
 pub fn other_snow(mut g: Game, who: [f32], dt: f32, burst: u32) {
     if who.len() < THROWN || !whole(who) || !std.f32.is_finite(dt) { return }
+    let cut = g.cut
     let (r, rng, fan, spray, crumbs) = (g.r, g.rng, g.fan, g.spray, g.crumbs)
     let p = v3(who[0], who[1], who[2])
     let v = v3(clamp(who[3], -45.0, 45.0), clamp(who[4], -45.0, 45.0), clamp(who[5], -45.0, 45.0))
@@ -84,6 +98,11 @@ pub fn other_snow(mut g: Game, who: [f32], dt: f32, burst: u32) {
     g.rng = g.others.rng
     if burst == 0 {
         g.r = Rider { p, v, dir: who[6], lean: clamp(who[7], -1.2, 1.2), groom, sink: clamp(who[9], 0.0, 0.5), loose: ramp(0.22, 0.6, who[10]), ..Rider.default() }
+        // The live pose has no surface normal. Recover the slope
+        // in the direction of travel from the other rider's speed.
+        let tilt = -v.y / max(1.0,v.x*v.x+v.z*v.z)
+        let n = v3(v.x*tilt,1.0,v.z*tilt).norm()
+        g.cut = g.r.cut(n,g.r.lean,G,0.0,false)
         // Nobody keeps what is left of a grain for each of them. A random start comes to the same on average.
         g.fan = g.rand()
         g.spray = g.rand()
@@ -101,6 +120,7 @@ pub fn other_snow(mut g: Game, who: [f32], dt: f32, burst: u32) {
     g.others.rng = g.rng
     g.others.busy = 0
     g.r = r
+    g.cut = cut
     g.rng = rng
     g.fan = fan
     g.spray = spray
@@ -112,8 +132,8 @@ pub fn other_snow(mut g: Game, who: [f32], dt: f32, burst: u32) {
 @export("jp_other_puffs")
 pub fn other_puffs(mut g: Game, dt: f32, mut puffs: [f32]) -> u32 {
     if puffs.len() < OTHER_PUFFS * 12 || !std.f32.is_finite(dt) { return 0 }
-    drift_all(mut g.others.puffs, mut g.others.active, clamp(dt, 0.0, 0.05))
-    g.cam.place(g.others.puffs, g.others.active, mut puffs, g.corner(), g.r.v).to_u32()
+    drift_all(mut g.others.puffs, mut g.others.active, clamp(dt, 0.0, 0.05), g.time, -g.r.p.z)
+    g.cam.place(g.others.puffs, g.others.active, mut puffs, g.corner()).to_u32()
 }
 
 // Keep the order of the single-board calls, including the other riders' random draws.

@@ -169,7 +169,9 @@ export class Counter {
   /** A fall has ended the run. It goes out once the frame is done. */
   end({ what, metres, score }: { what: string; metres: number; score: number }) {
     if (!this.ride) return
-    this.stop({ event: 'end', what, nth: ++this.ends, metres: Math.floor(metres), score: Math.floor(score) })
+    // Practice results stay on the device even if the player counts visits.
+    const result = this.where === 'practice' ? {} : { metres: Math.floor(metres), score: Math.floor(score) }
+    this.stop({ event: 'end', what, nth: ++this.ends, ...result })
     setTimeout(() => this.flush())
   }
 

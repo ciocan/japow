@@ -64,7 +64,7 @@ async function play(who: string, mountains: number) {
     for (; t < 60 * 240; t++) {
       const [s, hold, flags] = steer(h, m, r, g)
       g.build(3)
-      g.frame(1 / 60, s, hold, flags, 0.46, 300, 1)
+      g.observe(1 / 60, s, hold, flags, 0.46, 'none')
       const now = g.hud
       for (const [code, , b] of g.events) {
         if (code === E.gate && b < 0) out.over++

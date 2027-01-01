@@ -1,5 +1,6 @@
 // What a player has done so far, the daily mountain, and what the end of a run says about them.
 
+import { SEASON } from './board'
 import { FALL, GREAT_M, type Game } from './module'
 
 export { GREAT_M }
@@ -52,12 +53,13 @@ export function settle(game: Game, was: Records, run: Run): { records: Records; 
   }
 }
 
-const KEY = 'japow-records'
+// The first season predates numbered keys. Only write to the current season.
+const recordsKey = (season: number) => (season === 1 ? 'japow-records' : `japow-records-${season}`)
 
 /** What the phone has kept, or `known` where it keeps nothing. Another tab may have added to it since the last look. */
-export function readRecords(known: Records = NOTHING): Records {
+export function readRecords(known: Records = NOTHING, season = SEASON): Records {
   try {
-    const kept: unknown = JSON.parse(localStorage.getItem(KEY) ?? 'null')
+    const kept: unknown = JSON.parse(localStorage.getItem(recordsKey(season)) ?? 'null')
     return typeof kept === 'object' && kept ? { ...NOTHING, ...(kept as Partial<Records>) } : { ...known }
   } catch {
     return { ...known }
@@ -65,7 +67,7 @@ export function readRecords(known: Records = NOTHING): Records {
 }
 export function writeRecords(r: Records) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(r))
+    localStorage.setItem(recordsKey(SEASON), JSON.stringify(r))
   } catch {
     /* storage can be blocked */
   }

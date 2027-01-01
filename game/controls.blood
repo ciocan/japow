@@ -7,6 +7,8 @@ pub const FRONT: u32 = 4
 pub const SPIN_LEFT: u32 = 8
 pub const SPIN_RIGHT: u32 = 16
 pub const GRAB: u32 = 32
+// The key only. In a recording GRAB with hold 2 means brake. A grab always has hold 1.
+pub const STOP: u32 = 64
 
 @derive(Default)
 @repr(C)
@@ -16,33 +18,61 @@ pub struct Controls {
     keys: u32
     low: f64
     pull: bool
+    stop: bool
     flicked: bool
+    separate: bool  // jump and press use separate keys
+    nose: bool
+    origin: f64
+    returning: bool
+    reach: bool
+    action: Action
 }
 
 @export("jp_controls_size")
 pub fn controls_size() -> u32 { std.mem.size_of<Controls>().to_u32() }
 
+@export("jp_setup_controls")
+pub fn setup_controls(mut c: Controls, separate: u32) {
+    c = Controls { separate: separate != 0, ..Controls.default() }
+}
+
 @export("jp_clear")
 pub fn clear_controls(mut c: Controls) {
-    c = Controls { steer: c.steer, ..Controls.default() }
+    c = Controls { steer: if c.separate { 0.0 } else { c.steer }, separate: c.separate, ..Controls.default() }
 }
 
 @export("jp_key")
 pub fn key(mut c: Controls, button: u32, on: u32, repeat: u32, air: u32) {
+    if c.separate {
+        if repeat != 0 && on != 0 { return }
+        // A separate jump button lets the rider turn right and jump straight.
+        if (button & JUMP) != 0 {
+            if on != 0 && air == 0 { c.flags = c.flags | (button & 31) }
+            return
+        }
+        if button == GRAB && on == 0 { c.reach = false }
+        if air != 0 && on != 0 && (button == BACK || button == FRONT) {
+            if button == BACK && (c.keys & GRAB) != 0 { c.reach = true }
+            return
+        }
+    }
     if on == 0 {
-        c.keys = c.keys & (button ^ 63)
+        c.keys = c.keys & (button ^ 127)
         return
     }
     c.keys = c.keys | button
-    if repeat != 0 { return }
+    if repeat != 0 || c.separate { return }
     if air != 0 { c.flags = c.flags | (button & 30) }
     else if button == BACK { c.flags = c.flags | JUMP }
 }
 
 @export("jp_touch")
 pub fn touch(mut c: Controls, right: u32, air: u32) {
-    if right == 0 { c.pull = false }
-    else {
+    if right == 0 {
+        c.pull = false
+        c.stop = false
+        c.nose = false
+    } else {
         c.flicked = false
         if air == 0 { c.flags = c.flags | JUMP }
     }
@@ -52,20 +82,31 @@ pub fn touch(mut c: Controls, right: u32, air: u32) {
 pub fn reach(short: f64) -> f64 { std.num.clamp(short * 0.13, 40.0, 64.0) }
 
 pub fn slide(mut c: Controls, dx: f64, dy: f64, x: f64, y: f64, centre: f64, lock: f64) -> f64 {
-    if !c.pull && dy > 38.0 && dy > std.f64.abs(dx) * 1.6 {
+    let along = if c.separate { std.f64.abs(dy) } else { dy }
+    if c.returning && along < 20.0 { c.returning = false }
+    // The first 34 pixels lift one end. Pull farther down to stop.
+    let threshold: f64 = if c.separate { 34.0 } else { 38.0 }
+    if !c.pull && !c.returning && along > threshold && along > std.f64.abs(dx) * 1.6 {
         c.pull = true
-        c.low = y
+        c.nose = dy < 0.0
+        c.low = if c.nose { -y } else { y }
     }
     if c.pull {
-        c.low = std.num.max(c.low, y)
-        if c.low-y > 28.0 { c.pull = false }
+        if c.separate && !c.nose && dy >= 78.0 { c.stop = true }
+        let at = if c.nose { -y } else { y }
+        c.low = std.num.max(c.low, at)
+        if c.low-at > 28.0 {
+            c.pull = false
+            c.stop = false
+            c.returning = c.separate && along >= 20.0
+        }
     }
     // Move the centre with a thumb past full lock so that turning back answers at once.
     std.num.clamp(centre, x-lock, x+lock)
 }
 
 @export("jp_pull")
-pub fn pulling(c: Controls) -> u32 { if c.pull { 1 } else { 0 } }
+pub fn pulling(c: Controls) -> u32 { if !c.pull { 0 } else if c.stop { 3 } else if c.nose { 2 } else { 1 } }
 
 pub fn flick(mut c: Controls, dx: f64, dy: f64, air: u32) {
     let far = std.num.max(std.f64.abs(dx),std.f64.abs(dy))
@@ -90,6 +131,10 @@ pub fn take(mut c: Controls, dt: f64, left: u32, x: f64, right: u32, air: u32) -
     }
     let rate: f64 = if left != 0 { 40.0 } else { 11.0 }
     c.steer += (want-c.steer) * (1.0-std.f64.exp(-rate*dt))
+    if c.separate {
+        if right != 0 { hold_action(mut c,dt,air) }
+        return ride_buttons(mut c,right,air)
+    }
     let flags = c.flags
     c.flags = 0
     let hold: u32 = if c.pull || ((c.keys & FRONT) != 0 && air == 0) { 2 }
@@ -240,7 +285,12 @@ pub fn down(mut c: Controls, mut t: Thumb, right: u32, air: u32, x: f64, y: f64,
     t.last = 0
     t.centre = x
     t.trail[0] = Sample { x, y, time }
-    touch(mut c, right, air)
+    if right == 0 {
+        c.origin = y
+        c.returning = false
+    }
+    if c.separate && right != 0 { right_down(mut c,x,y,time,air) }
+    else { touch(mut c, right, air) }
 }
 
 @export("jp_drag")
@@ -250,7 +300,12 @@ pub fn drag(mut c: Controls, mut t: Thumb, right: u32, air: u32, x: f64, y: f64,
     t.trail[t.last % 128] = Sample { x, y, time }
     while t.last > t.first+1 && time-t.trail[t.first % 128].time > 110.0 { t.first += 1 }
     let old = t.trail[t.first % 128]
-    if right == 0 { t.centre = slide(mut c, x-old.x, y-old.y, x, y, t.centre, lock) }
+    if right == 0 {
+        // Measure a press from touchdown. The short flick history can make a
+        // return to centre look like a press in the other direction.
+        let dy = if c.separate { if air == 0 { y-c.origin } else { 0.0 } } else { y-old.y }
+        t.centre = slide(mut c, x-old.x, dy, x, y, t.centre, lock)
+    } else if c.separate { right_drag(mut c,x,y,time,air) }
     else { flick(mut c, x-old.x, y-old.y, air) }
     t.centre
 }

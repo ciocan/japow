@@ -7,13 +7,18 @@ pub struct Active { words: [u64;18] }
 
 pub fn Active.clear(mut a: Active) { a.words = [0u64;18] }
 
-priv fn Active.mark(mut a: Active, slot: u64) {
+pub fn Active.mark(mut a: Active, slot: u64) {
     a.words[slot/64] = a.words[slot/64] | (1u64 << (slot%64))
 }
 
-pub fn Game.puff(mut g: Game, p: V3, v: V3, life: f32, size: f32, grow: f32, kind: f32) {
+pub fn Game.puff(mut g: Game, p: V3, v: V3, life: f32, size: f32, grow: f32, kind: f32, density: f32 = 1.0) {
     // Every burst starts with positive life. Only drift retires slots.
-    let one = Puff { p, v, age: 0.0, life, size, grow, seed: g.rand(), kind }
+    let seed = g.rand()
+    if density <= 0.001 { return }
+    g.add_puff(Puff { p, v, age: 0.0, life, size, grow, seed, kind, density })
+}
+
+priv fn Game.add_puff(mut g: Game, one: Puff) {
     // The snow of the others must not push out the player's own.
     if g.others.busy != 0 {
         let slot = g.others.n % OTHER_PUFFS
@@ -37,7 +42,7 @@ pub fn Game.burst(mut g: Game, p: V3, v: V3, n: u32, power: f32, size: f32) {
         let dir = v3(sin(a) * out, up, cos(a) * out)
         let smoke = i % 5 == 0
         let life = if smoke { 0.7 + 0.6 * g.rand() } else { 0.30 + 0.45 * g.rand() }
-        g.puff(p.madd(dir, 0.03), dir.add(v), life, size * (0.3 + 0.5 * g.rand()), size * 1.7, if smoke { 0.0 } else { 3.0 })
+        g.puff(p.madd(dir, 0.03), dir.add(v), life, size * (0.3 + 0.5 * g.rand()), size * 1.7, if smoke { 0.0 } else { 4.0 })
         for _ in 0..3u32 {
             let loose = v3(dir.x * (0.6 + g.rand()), dir.y * (0.5 + 1.2 * g.rand()), dir.z * (0.6 + g.rand()))
             g.puff(p, loose.add(v), 0.5 + 0.6 * g.rand(), 0.006 + 0.026 * g.rand() * g.rand(), 0.0, 1.0)
@@ -45,10 +50,145 @@ pub fn Game.burst(mut g: Game, p: V3, v: V3, n: u32, power: f32, size: f32) {
     }
 }
 
-pub fn Game.sparkle(mut g: Game, p: V3, v: V3, n: u32) {
-    for _ in 0..n {
+// Send the sparks out from the rider's shoulders, across the
+// direction of travel. At the great gate the two showers start
+// further apart. Keep the same six draws per spark.
+pub fn Game.gate_sparks(mut g: Game, r: Rider, great: bool = false) {
+    let n: u32 = if great { 24 } else { 14 }
+    let half: f32 = if great { 0.94 } else { 0.68 }
+    g.sparkle(r.p.madd(UP,1.0),r.v.mul(0.9),n,half)
+}
+
+priv fn gate_grain(p: V3, d: V3, side: V3, half: f32) -> (V3,V3) {
+    let across = d.dot(side)
+    let point = p.madd(side,half+0.067*across).madd(UP,0.12*d.y)
+    (point,d.madd(side,0.81+0.68*abs(across)-across))
+}
+
+pub fn Game.sparkle(mut g: Game, p: V3, v: V3, n: u32, half: f32 = 0.0) {
+    let right = if abs(v.x)+abs(v.z)>0.001 { v.cross(UP).norm() } else { v3(1.0,0.0,0.0) }
+    for i in 0..n {
         let d = v3(g.wild(), g.wild(), g.wild()).mul(2.4)
-        g.puff(p, v.add(d), 0.5 + 0.4 * g.rand(), 0.07 + 0.06 * g.rand(), -0.05, 2.0)
+        let side = if i%2==0 { right } else { right.mul(-1.0) }
+        let (at,kick) = if half>0.0 { gate_grain(p,d,side,half) } else { (p,d) }
+        g.puff(at, v.add(kick), 0.5 + 0.4 * g.rand(), 0.07 + 0.06 * g.rand(), -0.05, 2.0)
+    }
+}
+
+// The mark on the ground and the snow leaving it share one contact.
+// Weight is in multiples of g. Slip is in metres per second.
+@derive(Copy, Default)
+@repr(C)
+pub struct SnowCut {
+    at: V3
+    path: V3
+    across: V3
+    up: V3
+    roll: f32
+    weight: f32
+    slip: f32
+    centre: f32
+}
+
+pub fn Rider.cut(r: Rider, n: V3, roll: f32, support: f32, balance: f32, pressing: bool) -> SnowCut {
+    let right = v3(sin(r.dir),0.0,-cos(r.dir)).cross(n).norm()
+    let along = n.cross(right)
+    let nose = if r.spin == 0.0 { along } else { rotate(along,n,-r.spin) }
+    // With the tail leading, keep left and right in the direction of travel.
+    let lead: f32 = if nose.dot(along) < 0.0 { -1.0 } else { 1.0 }
+    let path = nose.mul(lead)
+    let across = path.cross(n)
+    let angle = if r.stopping { roll } else { roll * abs(path.dot(along)) }
+    let off = mark_out(angle,r.groom)
+    let at = r.p.madd(across, if roll > 0.0 { off } else { -off })
+    let press = if pressing { r.one_end() } else { 0.0 }
+    if press > 0.0 {
+        at = at.madd(nose,(r.loaded_end()*STANCE-r.setup.setback)*press)
+    }
+    SnowCut { at, path, across, up: n, roll: angle, weight: clamp(support/G,0.0,3.0),
+        slip: r.v.dot(across), centre: lead * balance * (1.0-press) }
+}
+
+// A flat board splits the wake. As an edge sets, the fan leaves from
+// that edge toward the outside of the turn.
+priv fn SnowCut.out(c: SnowCut, t: f32) -> V3 {
+    let share = mix(sat(0.5 + 0.25*c.slip), if c.roll < 0.0 { 1.0 } else { 0.0 }, ramp(0.0,0.16,abs(c.roll)))
+    if t < share { c.across } else { c.across.mul(-1.0) }
+}
+
+// A submerged board splits the powder at the surface. Both halves
+// follow the actual slope. An edge sends more of the snow to one side.
+priv fn Game.split_snow(mut g: Game, dt: f32, run: f32) {
+    let c = g.cut
+    let deep = ramp(0.18, 0.53, g.r.sink) * ramp(0.64, 0.04, g.r.groom)
+    let push = deep * ramp(0.45, 2.4, c.weight) * ramp(3.0, 13.0, run)
+    if push <= 0.001 { return }
+    // A pair about every 20 cm under full load. Use hashes of the
+    // drawing slots so no other event loses its random draw.
+    let rate = min(126.0, run * (2.8 + 2.4*push))
+    g.plough += dt*rate
+    while g.plough >= 1.0 {
+        g.plough -= 1.0
+        let k = (g.nputs % 16777216).to_i32()
+        let offset = 0.27 + 0.24*at(k,0,61) - run*g.plough/rate
+        let base = c.at.madd(c.path, offset)
+        let bias = clamp(-0.74*c.roll + 0.06*c.slip, -0.75, 0.75)
+        for j in 0i32..2 {
+            let sign: f32 = if j == 0 { -1.0 } else { 1.0 }
+            let side = c.across.mul(sign)
+            let a = at(k,j,62)
+            let b = at(k,j,63)
+            let h = at(k,j,64)
+            let p = base.madd(side,0.16 + 0.19*a)
+            p.y = g.ground.height(g.seed, p.x, p.z) + 0.028
+            let drive = push * (0.78 + 0.29*sign*bias)
+            let kick = min(run, 22.0) * (0.20 + 0.24*drive)
+            let v = c.path.mul(run * (0.61 + 0.27*a))
+                .madd(side, kick * (0.74 + 0.65*b))
+                .madd(c.up, kick * (0.30 + 0.50*h))
+            g.add_puff(Puff { p, v, age: 0.0, life: 0.31+0.19*h, size: 0.092+0.114*push, grow: 0.79+0.83*drive,
+                seed: at(k,j,65), kind: 5.0, density: drive })
+            if push < 0.28 { continue }
+            let lift = v.madd(side, kick*(0.62*h-0.18)).madd(c.up, kick*(0.45*b-0.12))
+            g.add_puff(Puff { p, v: lift, age: 0.0, life: 0.29+0.22*a, size: 0.013+0.026*b, grow: -0.022,
+                seed: at(k,j,66), kind: 1.0, density: drive })
+        }
+    }
+}
+
+// A stop scrapes almost the full length of the edge. Lift short
+// sheets and chips from the loaded side in the direction of slip.
+// Share the distance counter with the wake in soft snow. The slot
+// gives the variation without drawing from the ride's random stream.
+priv fn Game.scrape(mut g: Game, dt: f32, run: f32) {
+    let c = g.cut
+    let slip = -sign(c.roll)*c.slip
+    let drive = ramp(0.7,7.0,slip) * ramp(0.08,0.42,abs(c.roll)) * min(1.0,c.weight)
+    if drive == 0.0 { return }
+    let out = c.across.mul(sign(c.slip))
+    let soft = 1.0 - g.r.groom
+    let rate = min(115.0, slip * (3.4 + 2.4*drive))
+    g.plough += dt*rate
+    while g.plough >= 1.0 {
+        g.plough -= 1.0
+        let k = (g.nputs % 16777216).to_i32()
+        let a = at(k,0,71)
+        let b = at(k,0,72)
+        let h = at(k,0,73)
+        let lag = g.plough / rate
+        let p = c.at.madd(c.path, (a-0.5)*1.32 - run*lag).madd(out,0.025-slip*lag)
+        p.y = g.ground.height(g.seed,p.x,p.z) + 0.027
+        let throw = min(13.0,slip) * (0.32 + 0.41*b)
+        let v = c.path.mul(0.64*run).madd(out,throw)
+            .madd(c.up,(0.65+0.14*throw)*(0.75+0.66*h+0.40*soft))
+        g.add_puff(Puff { p, v, age: 0.0, life: 0.20+0.16*b+0.09*soft,
+            size: 0.052 + 0.038*drive, grow: 0.56+0.39*soft, seed: at(k,0,74), kind: 3.0, density: drive })
+        for j in 0i32..2 {
+            let grain = at(k,j,75)
+            let lift = v.madd(out,throw*(0.62*grain-0.21)).madd(c.up,1.36*at(k,j,76))
+            g.add_puff(Puff { p, v: lift, age: 0.0, life: 0.31+0.22*a, size: 0.008+0.012*grain,
+                grow: -0.01, seed: at(k,j,77), kind: 1.0, density: drive })
+        }
     }
 }
 
@@ -68,64 +208,134 @@ pub fn Game.throw_snow(mut g: Game, dt: f32) {
     let soft = 1.0 - r.groom
     // An edge about to go throws more snow, in bursts as it chatters, and a skidding board throws the most.
     let burst = 1.0 + r.wear * r.wear * (1.2 + 1.8 * max(sin(r.wear_t * 75.0), 0.0)) + 2.6 * r.loose
-    let f = v3(sin(r.dir), 0.0, -cos(r.dir))
-    let side = v3(cos(r.dir), 0.0, sin(r.dir))
-    // It leaves toward the outside of the turn.
-    let out = if r.lean > 0.0 { side.mul(-1.0) } else { side }
+    // The counters also set the order of the ride's random draws. Keep
+    // them on the old clock. Spend each draw according to the actual cut.
     let flow = sat(speed / 18.0)
-    let base = v3(r.p.x, r.p.y + r.sink * 0.85 + 0.01, r.p.z).madd(out, -EDGE * r.groom * edge)
-    let climb = r.v.y
+    let cut = g.cut
+    let across = sat(abs(cut.slip) / 4.0 + 0.55 * r.loose)
+    let load = sqrt(min(2.0,cut.weight))
+    let angle = min(1.15,abs(cut.roll))
+    let shear = angle * sqrt(angle) + across * mix(0.72,0.46,soft)
+    let force = min(speed * shear * load, 34.0)
+    let drive = min(1.0, load * mix(0.18,0.54,soft) + load * shear)
+    let up = cut.up
+    let f = cut.path
+    let run = max(r.v.dot(f),0.0)
+    let base = cut.at.madd(UP, r.sink*0.85 + 0.012).madd(f,cut.centre)
+
+    if g.others.busy == 0 {
+        if r.stopping { g.scrape(dt, run) }
+        else if r.sink > 0.18 { g.split_snow(dt,run) }
+    }
 
     // The fan. Most of it comes off behind the front foot, where the board is deepest.
+    // The buried edge adds up to 10 cm to the fresh sheet's radius.
+    // As it starts thicker it needs less room to spread.
+    let sheet = 0.5 * min(r.sink,0.20) * soft * sat(load * shear)
     g.fan += dt * flow * (bite * mix(70.0, 88.0, soft) + 7.0 * soft) * burst
     while g.fan > 1.0 {
         g.fan -= 1.0
         let t = g.rand()
-        let p = base.madd(f, 0.30 - 0.95 * t).madd(out, 0.05 + 0.06 * g.rand()).madd(UP, 0.01)
-        let up = 0.35 + 0.65 * g.rand()
-        let throw = speed * bite * mix(0.115, 0.205, soft)
-        let v = f.mul(speed * (0.52 + 0.30 * g.rand())).madd(out, throw * (0.55 + 0.65 * g.rand()) + 0.4)
-            .madd(UP, throw * up * mix(0.85, 1.45, soft) + 0.35 + climb * 0.5)
-        g.puff(p, v, 0.26 + 0.24 * g.rand() + 0.22 * soft, 0.05 + 0.05 * bite, 0.55 + (0.75 + 0.55 * soft) * bite, 3.0)
+        let x = g.rand()
+        let out = cut.out(x)
+        let p = base.madd(f, 0.30 - 0.91 * t).madd(out, 0.015 + 0.055 * x).madd(up, 0.01)
+        let rise = 0.35 + 0.65 * g.rand()
+        let throw = force * mix(0.137, 0.30, soft)
+        let climb = throw * rise * mix(0.73, 1.15, soft) + 0.35
+        let v = f.mul(run * (0.50 + 0.32 * g.rand())).madd(out, throw * (0.61 + 0.74 * g.rand()) + 0.4)
+            .madd(up, climb)
+        g.puff(p, v, 0.26 + 0.24 * g.rand() + 0.22 * soft, 0.043 + 0.046 * shear + sheet,
+            0.43 + (0.57 + 0.58 * soft) * shear - 2.0 * sheet, 3.0, drive)
+        // A chip breaks free with part of the sheet's lift. Give it a
+        // little scatter without another kick high above the plume.
+        // Reuse the draws so the next run of trees stays the same.
+        if g.others.busy == 0 && drive > 0.35 {
+            let count: u32 = if soft > 0.5 { 3 } else { 1 }
+            for j in 0..count {
+                let k = (t * 16777216.0).to_i32()
+                let a = at(k,j.to_i32(),33)
+                let b = at(k,j.to_i32(),34)
+                let lift = v.madd(f,run*(0.39*a-0.09)).madd(out,throw*(0.85*b-0.25)).madd(up,0.22*a - climb*(0.35 - 0.40*a))
+                g.add_puff(Puff { p, v: lift, age: 0.0, life: 0.26+0.24*x, size: 0.009+0.019*b,
+                    grow: -0.01, seed: at(k,j.to_i32(),35), kind: 1.0, density: drive })
+            }
+        }
     }
-    // Smoke.
+    // A cut in packed snow sheds chips. Fewer loose grains hang in
+    // the air behind them, so the mist spreads over less ground.
+    let spread = mix(0.58,1.0,soft)
     g.spray += dt * flow * (5.0 + (34.0 + 26.0 * soft) * bite + 9.0 * soft) * burst
     while g.spray > 1.0 {
         g.spray -= 1.0
-        let p = base.madd(f, g.wild() * 0.5 - 0.35).madd(out, 0.10 + 0.25 * g.rand()).madd(UP, 0.10 * g.rand())
-        let v = f.mul(speed * (0.16 + 0.26 * g.rand()))
-            .madd(out, 0.4 + speed * bite * (0.05 + 0.13 * g.rand()))
-            .madd(UP, 0.5 + speed * bite * mix(0.05 + 0.08 * g.rand(), 0.10 + 0.22 * g.rand(), soft) + climb * 0.3)
-        let life = 0.8 + 0.7 * g.rand() + 0.5 * bite
-        g.puff(p, v, life, 0.10 + 0.12 * bite, 0.65 + (0.85 + 0.6 * soft) * bite * (0.4 + g.rand()), 0.0)
+        let t = g.wild()
+        let x = g.rand()
+        let out = cut.out(x)
+        let p = base.madd(f, t * 0.42 - 0.27).madd(out, 0.045 + 0.18 * x).madd(up, 0.10 * g.rand())
+        let v = f.mul(run * (0.16 + 0.26 * g.rand()))
+            .madd(out, 0.4 + force * (0.07 + 0.16 * g.rand()))
+            .madd(up, 0.5 + force * mix(0.05 + 0.08 * g.rand(), 0.10 + 0.22 * g.rand(), soft))
+        let life = 0.8 + 0.7 * g.rand() + 0.5 * shear
+        g.puff(p, v, life, spread * (0.086 + 0.10 * shear),
+            spread * (0.5 + (0.68 + 0.6 * soft) * shear * (0.4 + g.rand())), 0.0, drive)
     }
     // Grains, and crumbs of packed snow among them.
     g.crumbs += dt * flow * (10.0 + 170.0 * bite) * burst
     while g.crumbs > 1.0 {
         g.crumbs -= 1.0
-        let p = base.madd(f, 0.35 - 0.95 * g.rand()).madd(out, 0.10 * g.rand())
+        let t = g.rand()
+        let x = g.rand()
+        let out = cut.out(x)
+        let p = base.madd(f, 0.35 - 0.95 * t).madd(out, 0.075 * x)
         let hard = g.rand() * g.rand()
-        let v = f.mul(speed * (0.42 + 0.42 * g.rand()))
-            .madd(out, 0.4 + speed * bite * (0.05 + 0.20 * g.rand()))
-            .madd(UP, 0.6 + speed * bite * (0.04 + 0.19 * g.rand()) + 0.8 * g.rand() + climb * 0.4)
-        g.puff(p, v, 0.35 + 0.45 * g.rand(), 0.005 + 0.020 * hard, 0.0, 1.0)
+        let v = f.mul(run * (0.42 + 0.42 * g.rand()))
+            .madd(out, 0.4 + force * (0.07 + 0.24 * g.rand()))
+            .madd(up, 0.6 + force * (0.04 + 0.19 * g.rand()) + 0.8 * g.rand())
+        g.puff(p, v, 0.35 + 0.45 * g.rand(), 0.005 + 0.022 * hard, 0.0, 1.0, drive)
     }
     // The sliding hand smokes too.
     if r.hand > 0.5 && g.rand() < dt * 80.0 * r.hand * flow {
-        let v = f.mul(speed * (0.45 + 0.25 * g.rand())).madd(out, 0.5 * g.wild()).madd(UP, 0.5 + 0.9 * g.rand() + climb * 0.4)
-        g.puff(g.palm, v, 0.30 + 0.25 * g.rand(), 0.03 + 0.03 * g.rand(), 0.60, 3.0)
-        g.puff(g.palm, v.madd(UP, 0.8), 0.35 + 0.3 * g.rand(), 0.006 + 0.010 * g.rand(), 0.0, 1.0)
+        let v = f.mul(run * (0.45 + 0.25 * g.rand())).madd(cut.across, 0.5 * g.wild()).madd(up, 0.5 + 0.9 * g.rand())
+        g.puff(g.palm, v, 0.30 + 0.25 * g.rand(), 0.03 + 0.03 * g.rand(), 0.60, 4.0, drive)
+        g.puff(g.palm, v.madd(up, 0.8), 0.35 + 0.3 * g.rand(), 0.006 + 0.010 * g.rand(), 0.0, 1.0, drive)
     }
 }
 
-pub fn Game.drift(mut g: Game, dt: f32) { drift_all(mut g.puffs, mut g.active, dt) }
+// A broad gust moves up the mountain. Its speed and direction vary
+// on a shorter clock. Sample once at the rider for all the snow in view.
+priv fn snow_air(time: f32, s: f32) -> V3 {
+    let push = 1.16 + 0.63*sin(1.05*time) + 0.26*sin(0.018*s + 0.025*time)
+    let side = 0.29*sin(0.69*time) - 0.13*sin(1.83*time)
+    v3(1.1*push - 0.6*side, 0.0, 0.6*push + 1.1*side)
+}
 
-/// Let snow in the air move on.
-pub fn drift_all(mut puffs: [Puff], mut active: Active, dt: f32) {
-    let breeze = v3(0.8, 0.1, 0.5)
-    let slow = std.f32.exp(-2.3 * dt)
-    let light = std.f32.exp(-0.7 * dt)
-    let heavy = std.f32.exp(-3.4 * dt)
+@derive(Copy)
+priv struct Drag {
+    terminal: V3
+    fraction: f32
+    travel: f32
+}
+
+// The gap to terminal speed closes exponentially. Integrate over
+// the whole step so even a fast grain travels as far at 20 Hz.
+priv fn snow_drag(air: V3, settle: f32, rate: f32, dt: f32) -> Drag {
+    let fraction = ease(rate,dt)
+    Drag { terminal: v3(air.x,-settle,air.z), fraction, travel: dt - fraction/rate }
+}
+
+pub fn Game.drift(mut g: Game, dt: f32) {
+    drift_all(mut g.puffs, mut g.active, dt, g.time, -g.r.p.z)
+}
+
+/// Let snow in the air move on. Time is at the end of the step.
+pub fn drift_all(mut puffs: [Puff], mut active: Active, dt: f32, time: f32, s: f32) {
+    if dt <= 0.0 { return }
+    let air = snow_air(time - 0.5*dt,s)
+    // Chips fall under their own weight. The sheet settles faster
+    // than the fine mist. Sparks keep their own direction.
+    let chip = snow_drag(air,G/0.85,0.85,dt)
+    let mist = snow_drag(air,0.50,3.20,dt)
+    let sheet = snow_drag(air,2.80,2.95,dt)
+    let spark = snow_drag(V3.default(),0.0,2.3,dt)
     for i in 0..active.words.len() {
         let live = active.words[i]
         if live == 0 { continue }
@@ -133,7 +343,9 @@ pub fn drift_all(mut puffs: [Puff], mut active: Active, dt: f32) {
         while bits != 0 {
             let bit = std.u64.trailing_zeros(bits)
             let slot = i*64+bit
-            drift_one(mut puffs[slot], dt, breeze, slow, light, heavy)
+            let kind = puffs[slot].kind
+            let pull = if kind == 1.0 { chip } else if kind > 2.5 { sheet } else if kind == 0.0 { mist } else { spark }
+            drift_one(mut puffs[slot], dt, pull)
             if puffs[slot].age >= puffs[slot].life {
                 live = live ^ (1u64 << bit)
             }
@@ -143,23 +355,44 @@ pub fn drift_all(mut puffs: [Puff], mut active: Active, dt: f32) {
     }
 }
 
-priv fn drift_one(mut p: Puff, dt: f32, breeze: V3, slow: f32, light: f32, heavy: f32) {
+@inline
+priv fn drift_one(mut p: Puff, dt: f32, pull: Drag) {
+    let end = pull.terminal
+    // Keep a grain's fall speed with it as the mist spreads.
+    if p.kind == 0.0 { end.y *= 0.55 + 0.90*p.seed }
+    let gap = end.sub(p.v)
+    p.p = p.p.add(p.v.mul(dt).madd(gap,pull.travel))
+    p.v = p.v.madd(gap,pull.fraction)
+    p.size = max(p.size + p.grow * dt * (1.0 - 0.6 * (p.age+0.5*dt) / p.life), 0.004)
     p.age += dt
-    if p.kind == 1.0 {
-        p.v = p.v.mul(light)
-        p.v.y -= 8.5 * dt
-    } else if p.kind == 3.0 {
-        // Fine snow stops almost at once in the air, and the heavier part of it falls.
-        p.v = breeze.add(p.v.sub(breeze).mul(heavy))
-        p.v.y -= 6.0 * dt
-    } else if p.kind == 0.0 {
-        p.v = breeze.add(p.v.sub(breeze).mul(slow))
-        p.v.y -= 1.1 * dt
-    } else {
-        p.v = p.v.mul(slow)
+}
+
+test "skip snow inside the clear part of the lens and keep light at the rim" {
+    let c = Camera { r: v3(1.0,0.0,0.0), u: UP, f: v3(0.0,0.0,1.0), aspect: 0.75, tall: 0.6, ..Camera.default() }
+    // A ray to the corner travels 1.25 times as far as a ray through the centre.
+    let a = Active { words: [0u64;18] }
+    let p = [Puff.default(); 8]
+    let kinds = [0.0f32, 3.0, 1.0, 2.0]
+    let depths = [1.0f32, 1.0, 0.56, 0.728]
+    for k in 0..4u64 {
+        for j in 0..2u64 {
+            let i = k*2+j
+            a.mark(i)
+            p[i].kind = kinds[k]
+            p[i].life = 1.0
+            p[i].size = 1.0
+            p[i].p = v3(0.0,0.0,depths[k]+0.03*(2.0*j.to_f32()-1.0))
+        }
     }
-    p.p = p.p.madd(p.v, dt)
-    p.size = max(p.size + p.grow * dt * (1.0 - 0.6 * p.age / p.life), 0.004)
+    let out = [0.0f32;96]
+    assert c.place(p,a,mut out,V3.default()) == 4
+    for i in 0..4u64 {
+        assert out[i*12+6] == kinds[i]
+        assert out[i*12+2] > depths[i]
+    }
+    // In landscape the same flake can still reach a distant corner.
+    c.aspect = 2.0
+    assert c.place(p,a,mut out,V3.default()) == 8
 }
 
 test "snow outside the picture stays in the draw if its blur can reach the edge" {
@@ -178,7 +411,7 @@ test "snow outside the picture stays in the draw if its blur can reach the edge"
     p[3].p = v3(0.0,2.4,2.0)
     let out = [0.0f32;48]
     let zero = v3(0.0,0.0,0.0)
-    assert c.place(p,a,mut out,zero,zero) == 2
+    assert c.place(p,a,mut out,zero) == 2
     assert out[0] == 1.5 && out[13] == -2.1
 }
 
@@ -189,14 +422,83 @@ test "snow visits both ends of a word and retires a slot before reuse" {
         a.mark(i)
         p[i].life = 0.1
     }
-    drift_all(mut p,mut a,0.05)
+    drift_all(mut p,mut a,0.05,0.0,0.0)
     assert a.words[0] == 1 + (1u64 << 63)
     assert p[63].age == 0.05 && p[64].age == 0.05 && p[1099].age == 0.05
-    drift_all(mut p,mut a,0.05)
+    drift_all(mut p,mut a,0.05,0.0,0.0)
     for w in a.words { assert w == 0 }
     a.mark(0)
     a.mark(0)
     assert a.words[0] == 1
     a.clear()
     assert a.words[0] == 0
+}
+
+test "a full snow pool can wrap, expire and fill again without a stale particle" {
+    let a = Active { words: [0u64;18] }
+    let p = [Puff.default(); 1100]
+    for i in 0..1100u64 {
+        p[i].life = if i % 2 == 0 { 0.025 } else { 0.125 }
+        p[i].p = v3(0.0,0.0,-2.0)
+        a.mark(i)
+    }
+    let c = Camera { r: v3(1.0,0.0,0.0), u: UP, f: v3(0.0,0.0,-1.0), aspect: 1.0, tall: 1.0, ..Camera.default() }
+    let px = Vec.filled(1100*12, 0.0f32)
+    let o = V3.default()
+    assert c.place(p,a,mut px,o) == 1100
+    drift_all(mut p,mut a,0.05,0.0,0.0)
+    assert c.place(p,a,mut px,o) == 550
+    for j in 0..1100u64 {
+        let i = (1077+j)%1100
+        p[i] = Puff { p: v3(0.0,0.0,-2.0), life: 0.08, seed: i.to_f32()/1100.0, size: 0.04, ..Puff.default() }
+        a.mark(i)
+    }
+    drift_all(mut p,mut a,0.0,0.0,0.0)
+    assert c.place(p,a,mut px,o) == 1100
+    for i in 0..1100u64 {
+        assert px[i*12+4] == 0.0
+        assert px[i*12+5] == i.to_f32()/1100.0
+    }
+    drift_all(mut p,mut a,0.04,0.0,0.0)
+    drift_all(mut p,mut a,0.04,0.0,0.0)
+    assert c.place(p,a,mut px,o) == 0
+    for w in a.words { assert w == 0 }
+}
+
+test "a wake across a slope follows the downhill edge, even in switch" {
+    let n = v3(0.2,1.0,-0.4).norm()
+    for sign in [-1.0f32,1.0] {
+        let r = Rider { groom: 1.0, lean: -sign*0.52, v: v3(0.0,-8.0,-20.0), ..Rider.default() }
+        let c = r.cut(n,sign*0.68,G,0.0,false)
+        assert abs(c.path.dot(n)) < 0.00001
+        assert abs(c.across.dot(n)) < 0.00001
+        // The board points across a side hill. Eight metres per second
+        // down has a component along the tilted right axis (1,-0.2,0).
+        assert abs(c.slip - 1.6/sqrt(1.04)) < 0.00001
+        assert abs(c.at.dot(c.across)*sign-EDGE) < 0.00001
+        assert abs(c.out(0.01).dot(c.across)+sign) < 0.00001
+        r.spin = PI
+        let back = r.cut(n,sign*0.68,0.0,0.0,false)
+        assert back.out(0.99).dot(c.out(0.01)) > 0.99
+        assert back.at.sub(c.at).len()<0.00001
+        assert back.weight == 0.0
+    }
+}
+
+test "gate sparks leave both shoulders and clear a crossing rider" {
+    let p = v3(14.0,15.0,33.0)
+    for way in [-1.0f32,1.0] {
+        let side = v3(0.6,0.0,-0.8).mul(way)
+        for half in [0.68f32,0.94] {
+            for x in [-2.4f32,0.0,2.4] {
+                for z in [-2.4f32,0.0,2.4] {
+                    let (q,v) = gate_grain(p,v3(x,1.7,z),side,half)
+                    assert q.sub(p).dot(side)>0.45
+                    assert q.sub(p).len()<1.25
+                    assert v.dot(side)>0.80
+                    assert v.y==1.7
+                }
+            }
+        }
+    }
 }

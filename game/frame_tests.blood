@@ -1,0 +1,35 @@
+namespace japow
+
+test "clouds return some of the first light to snow in shade" {
+    let patch = [0.0f32;8192]
+    let f = [0.0f32;904]
+    for i in 0..1024u64 { patch[i*4+3]=1.0 }
+    let p = v3(8.0,0.0,-8.0)
+    let s = sky_at(-4242, COURSE_S + 3.0 * WAVE_M)
+    let cover = s.cloud
+    s.cloud = 0.0
+    let clear = cloud_light(s)
+    assert clear.zenith.sub(s.zenith).len()==0.0 && clear.horizon.sub(s.horizon).len()==0.0
+    snow_light(mut f,patch,p,clear,false)
+    let red = f[U_BOUNCE]
+    s.cloud = cover
+    let lit = cloud_light(s)
+    snow_light(mut f,patch,p,lit,false)
+    assert f[U_BOUNCE]>red+0.02 && f[U_BOUNCE+2]>f[U_BOUNCE]
+    assert lit.horizon.x>s.horizon.x
+    assert lit.dir.sub(s.dir).len()==0.0 && lit.sun.sub(s.sun).len()==0.0
+    assert lit.cloud==s.cloud && lit.snowfall==s.snowfall && lit.fog==s.fog && lit.night==s.night
+    s.snowfall = 1.0
+    let dull = cloud_light(s)
+    assert dull.zenith.x<lit.zenith.x && dull.horizon.x<lit.horizon.x
+}
+
+test "cloud light stays steady as the moon takes over" {
+    // At the middle of the last 70 m the key light changes direction.
+    let dusk = COURSE_S + 4.0 * WAVE_M - 35.0
+    let a = cloud_light(sky_at(-4242, dusk - 0.01))
+    let b = cloud_light(sky_at(-4242, dusk + 0.01))
+    assert a.dir.sub(b.dir).len()>0.1
+    assert a.zenith.sub(b.zenith).len()<0.001
+    assert a.horizon.sub(b.horizon).len()<0.001
+}

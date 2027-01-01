@@ -1,0 +1,360 @@
+namespace japow
+
+// Look along the line from one end of the survey. The values in
+// liftData place the walls, fence, staff hut and passenger gate.
+// Entry is the distance to a side gate. Zero marks
+// an open queue that starts behind the wheel instead.
+@derive(Copy, Default)
+@repr(C)
+pub struct Platform {
+    at: V3
+    on: V3
+    left: f32
+    right: f32
+    rear: f32
+    front: f32
+    entry: f32
+    reach: f32
+    hut: f32
+    along: f32
+    hall: u64
+    radius: f32
+    room: V3       // centre of the solid building, at roof height
+    half: f32
+    length: f32
+}
+
+pub fn platform(at: V3, on: V3, row: [f64], i: u64) -> Platform {
+    let rear = row[i + 2].to_f32()
+    let front = row[i + 3].to_f32()
+    let room = at.madd(v3(-on.z, 0.0, on.x), row[i + 9].to_f32()).madd(on, row[i + 10].to_f32())
+    room.y = row[i + 13].to_f32()
+    Platform {
+        at, on, left: row[i].to_f32(), right: row[i + 1].to_f32(), rear, front,
+        entry: row[i + 4].to_f32(), reach: row[i + 5].to_f32(),
+        hut: row[i + 6].to_f32(), along: row[i + 7].to_f32(),
+        hall: row[i + 8].to_u64(), room,
+        half: row[i + 11].to_f32(), length: row[i + 12].to_f32(),
+        radius: max(abs(rear), abs(front)) + max(11.0, row[i + 5].to_f32()) + 3.0
+    }
+}
+
+pub fn Platform.across(p: Platform) -> V3 { v3(-p.on.z, 0.0, p.on.x) }
+
+priv fn Platform.near(p: Platform, pos: V3) -> bool {
+    abs(pos.x - p.at.x) < p.radius && abs(pos.z - p.at.z) < p.radius
+}
+
+// Leave room for both tips and the rider's hands, even sideways.
+pub const TIP: f32 = 0.94
+
+priv fn Platform.contains(p: Platform, a: f32, b: f32) -> bool {
+    a >= p.left - TIP && a <= p.right + TIP && b >= p.rear - TIP && b <= p.front + TIP
+}
+
+// An incoming board must point into the lane at walking speed.
+// At a shared station only the opening on this cable's side works.
+pub fn Platform.enter(p: Platform, r: Rider, gauge: f32, steer: f32, start: bool) -> bool {
+    let offset = r.p.sub(p.at)
+    let side = sign(gauge)
+    let a = offset.dot(p.across()) * side
+    let b = offset.dot(p.on)
+    let facing = v3(sin(r.dir), 0.0, -cos(r.dir))
+    if p.entry > 0.0 {
+        return abs(b - p.entry) < 1.04 && a >= p.reach - 0.1 && a < p.reach + 3.0 && facing.dot(p.across()) * side < -0.54
+    }
+    // An open lane also receives transfers through its outer rope.
+    if abs(b - 7.35) < 1.15 && a >= p.reach && a <= p.reach + 2.45 {
+        let angle = facing.dot(p.across()) * side
+        if angle < -0.29 && (start || r.v.dot(p.across()) * side < -0.52) { return true }
+        // Gliding along a rope straightens the board. A rider
+        // steering through the gap still means to take the lift.
+        if angle < 0.08 && a < p.reach + TIP + 0.18 && facing.dot(p.on) * side * steer < -0.48 { return true }
+    }
+    abs(a - abs(gauge) * 0.5 - 1.72) < 1.05 && b > p.rear - 3.0 && b <= p.rear && facing.dot(p.on) > 0.54
+}
+
+// The hut can leave a gap narrower than the board. A push away
+// from one wall could put a map start beyond the other. The
+// nearest open point is on a face or where two faces meet.
+priv fn Platform.around(p: Platform, pos: V3) -> V3 {
+    if p.hut == 0.0 || p.hall > 0 || !p.near(pos) { return pos }
+    let across = p.across()
+    let a = pos.sub(p.at).dot(across)
+    let b = pos.sub(p.at).dot(p.on)
+    let room = TIP + 0.003
+    let left = p.left - room
+    let right = p.right + room
+    let rear = p.rear - room
+    let front = p.front + room
+    let lo = p.hut - p.half - room
+    let hi = p.hut + p.half + room
+    let back = p.along - p.length - room
+    let face = p.along + p.length + room
+    if (a <= left || a >= right || b <= rear || b >= front) &&
+       (a <= lo || a >= hi || b <= back || b >= face) { return pos }
+    let best = pos
+    let distance: f32 = 1.0e8
+    for u in [a, left, right, lo, hi] {
+        for v in [b, rear, front, back, face] {
+            if u > left && u < right && v > rear && v < front { continue }
+            if u > lo && u < hi && v > back && v < face { continue }
+            let d = (u - a) * (u - a) + (v - b) * (v - b)
+            if d >= distance { continue }
+            distance = d
+            best = pos.madd(across, u - a).madd(p.on, v - b)
+        }
+    }
+    best
+}
+
+// A point picked on the uphill rope starts at the marked queue.
+// A tap on the return line or in the machinery starts on open snow.
+pub fn Game.start_by_lift(mut g: Game) {
+    for k in 0..g.lift.count {
+        let p = g.lift.all[k].base
+        if !p.near(g.r.p) { continue }
+        if p.enter(g.r, g.lift.all[k].gauge, 0.0, true) { return }
+        let offset = g.r.p.sub(p.at)
+        let a = offset.dot(p.across())
+        let b = offset.dot(p.on)
+        let gauge = g.lift.all[k].gauge
+        let outer = (a - gauge * 0.5) * sign(gauge)
+        let heading = v3(sin(g.r.dir), 0.0, -cos(g.r.dir))
+        if b < p.rear || b > 12.55 || outer < -0.82 || outer > 2.65 || heading.dot(p.on) < 0.54 { continue }
+        // A map start can wait for any number of chairs. Face
+        // down the aisle so neither tip sticks out into the rope.
+        let lane = gauge * 0.5 + g.lift.all[k].aisle() * sign(gauge)
+        let from = p.at.madd(p.on, 7.35).madd(p.across(), lane)
+        g.r.p = v3(from.x, 0.0, from.z)
+        g.r.dir = std.f32.atan2(p.on.x, -p.on.z)
+        return
+    }
+    let r = g.r
+    for k in 0..g.lift.count {
+        r.p = g.lift.all[k].base.around(r.p)
+        r.p = g.lift.all[k].summit.around(r.p)
+    }
+    g.stop_at_stations(mut r, 0.0)
+    // Closely spaced pairs can share a fence. If the nearest
+    // side is in the next queue, put a map start behind the wheels.
+    for k in 0..g.lift.count {
+        let p = g.lift.all[k].base
+        if !p.near(r.p) || p.hall > 0 { continue }
+        let here = r.p.sub(p.at)
+        if p.contains(here.dot(p.across()), here.dot(p.on)) {
+            r.p = r.p.madd(p.on, p.rear - 1.5 - here.dot(p.on))
+            g.lift.touches = 0
+            g.stop_at_stations(mut r, 0.0)
+        }
+    }
+    g.r = r
+}
+
+// Stop the normal motion. A glancing board keeps sliding along
+// the barrier. A hard hit also takes the rider off their feet.
+pub fn Game.barrier(mut g: Game, mut r: Rider, normal: V3, depth: f32, dt: f32) {
+    if depth <= 0.0 { return }
+    r.p = r.p.madd(normal, depth + 0.002)
+    let speed = r.v.dot(normal)
+    if speed >= 0.0 { return }
+    if speed < -5.0 { g.wipe_out(mut r, 0.5, STRUCK) }
+    r.v = r.v.madd(normal, -r.v.dot(normal))
+    if g.lift.leaving && r.v.dot(r.v) < 0.36 { return }
+    let along = v3(-normal.z, 0.0, normal.x)
+    let face = v3(sin(r.dir), 0.0, -cos(r.dir))
+    let way = if face.dot(along) < 0.0 { along.mul(-1.0) } else { along }
+    r.dir += clamp(wrap_angle(std.f32.atan2(way.x, -way.z) - r.dir), -1.0, 1.0) * min(5.0 * dt, 1.0)
+}
+
+// The same plane that catches the board has to stop the hands
+// in a fall. Work from a point on it to keep centimetres at the
+// far end of the map.
+@derive(Copy)
+@repr(C)
+pub struct Fence {
+    at: V3
+    normal: V3
+}
+
+pub fn Fence.gap(f: Fence, p: V3) -> f32 { p.sub(f.at).dot(f.normal) }
+
+// Leave room for the curve of a tip and the lift at each end.
+pub fn Fence.deck(f: Fence, o: V3, m: M3) -> f32 {
+    0.81 * abs(m.x.dot(f.normal)) + 0.158 * abs(m.z.dot(f.normal)) + 0.073 - f.gap(o)
+}
+
+priv fn Game.outside(mut g: Game, mut r: Rider, p: Platform, a: f32, b: f32, left: f32, right: f32, rear: f32, front: f32, dt: f32) {
+    let u = min(a - left, right - a)
+    let v = min(b - rear, front - b)
+    let depth = min(u, v)
+    if depth < -2.4 { return }
+    let normal = if u < v {
+        p.across().mul(if a - left < right - a { -1.0 } else { 1.0 })
+    } else {
+        p.on.mul(if b - rear < front - b { -1.0 } else { 1.0 })
+    }
+    let wall = Fence { at: r.p.madd(normal, depth), normal }
+    if depth + TIP > 0.0 {
+        g.barrier(mut r, normal, depth + TIP, dt)
+        // The ropes of the Across pair lifts converge. Sliding along
+        // one can push the board through the other. Stop at the point
+        // where the board fits between them.
+        for i in 0..g.lift.touches {
+            let other = g.lift.sides[i]
+            let loss = TIP - other.gap(r.p)
+            let dot = other.normal.dot(normal)
+            if loss <= 0.0 || dot >= 0.0 || dot < -0.999 { continue }
+            let tangent = other.normal.madd(normal, -dot)
+            r.p = r.p.madd(tangent, (loss + 0.001) / (1.0 - dot * dot))
+            if r.v.dot(other.normal) < 0.0 { r.v = v3(0.0, r.v.y, 0.0) }
+        }
+    }
+    if g.lift.touches < 4 {
+        g.lift.sides[g.lift.touches] = wall
+        g.lift.touches += 1
+    }
+}
+
+// A rider coming off the chair keeps its side of the ramp. A
+// crossover starts past the wheel. The door closes to a free
+// rider as soon as the tail clears the platform.
+priv fn Game.exit_lane(mut g: Game, mut r: Rider, dt: f32) -> bool {
+    let k = g.lift.at
+    let p = g.lift.all[k].summit
+    let offset = r.p.sub(p.at)
+    let a = offset.dot(p.across())
+    let b = offset.dot(p.on)
+    if p.hall > 0 {
+        let room = g.lift.all[p.hall - 1].base
+        let here = r.p.sub(room.at)
+        let x = here.dot(room.across())
+        let z = here.dot(room.on)
+        if !room.contains(x, z) { return false }
+        let path = min(4.30, -5.0 - 1.4 * x)
+        g.barrier(mut r, room.on, path - 1.85 - z, dt)
+        g.barrier(mut r, room.on.mul(-1.0), z - path - 1.85, dt)
+        g.barrier(mut r, room.across().mul(-1.0), x - 0.60, dt)
+        return true
+    }
+    if !p.contains(a, b) { return false }
+    let side = sign(g.lift.all[k].gauge)
+    let out = p.across().mul(-side)
+    let u = -a * side
+    let turn = g.lift.all[k].beyond == SIDE_EXIT
+    let cross = g.lift.all[k].exit_side * side < 0.0
+    // Keep the board clear of the return line and the feet of
+    // the drive.
+    let low: f32 = 1.66
+    // Once the rider has cleared the wheel, keep the moving
+    // chairs behind them, even if they turn round on the ramp.
+    if g.lift.off > 1.8 {
+        let before = g.old.sub(p.at).dot(p.on)
+        g.barrier(mut r, p.on.mul(-1.0), b - max(-2.48, before), dt)
+    }
+    // On a crossover the board goes behind the wheel before
+    // changing sides. Catch the first of those two rails it meets.
+    if turn && cross {
+        if u < low && b > -1.30 {
+            if low - u < b + 1.30 {
+                g.barrier(mut r, out, low - u, dt)
+            } else {
+                g.barrier(mut r, p.on.mul(-1.0), b + 1.30, dt)
+            }
+        }
+        let edge = if side > 0.0 { -p.left } else { p.right }
+        g.barrier(mut r, out.mul(-1.0), u - edge + TIP, dt)
+    } else {
+        g.barrier(mut r, out, low - u, dt)
+    }
+    if !turn {
+        g.barrier(mut r, p.on.mul(-1.0), b - 6.05, dt)
+        // Taper the aisle before the doorway. A sudden change in
+        // width moves a passenger half a metre in a single frame.
+        let width = mix(4.30, 5.38, ramp(-0.2, 3.6, b))
+        g.barrier(mut r, out.mul(-1.0), u - width, dt)
+    } else {
+        let edge = if g.lift.all[k].exit_side > 0.0 { -p.left } else { p.right }
+        let across = if cross { -u } else { u }
+        let limit = mix(6.05, 5.42, ramp(edge - 2.4, edge - 0.78, across))
+        g.barrier(mut r, p.on, max(-5.42, p.rear + TIP) - b, dt)
+        g.barrier(mut r, p.on.mul(-1.0), b - limit, dt)
+    }
+    true
+}
+
+// Touch the pad on the side we came from. Its tangent gives the
+// falling rider the same support as the wall of a station.
+priv fn Game.stop_at_posts(mut g: Game, mut r: Rider, k: u64, dt: f32) {
+    if g.lift.posts[k].n == 0 { return }
+    let b = g.lift.posts[k].bounds
+    if r.p.x < b.west || r.p.x > b.east || r.p.z < b.north || r.p.z > b.south { return }
+    let pad = g.lift.posts[k].pad
+    let range = pad + 2.4
+    for i in 0..g.lift.posts[k].n {
+        let p = g.lift.posts[k].all[i]
+        let away = v3(r.p.x - p.x, 0.0, r.p.z - p.z)
+        let d2 = away.dot(away)
+        if d2 > range * range || r.p.y > p.y { continue }
+        let d = sqrt(d2)
+        // The first post can be just past the boarding lane. Start
+        // a tap in its centre on the open side, clear of the ropes.
+        let normal = if d > 0.001 { away.mul(1.0 / d) } else {
+            let end = g.lift.all[k].summit
+            if end.near(p) { end.on } else { g.lift.all[k].base.on }
+        }
+        let wall = Fence { at: p.madd(normal, pad), normal }
+        g.barrier(mut r, normal, pad + TIP - away.dot(normal), dt)
+        if g.lift.touches < 4 {
+            g.lift.sides[g.lift.touches] = wall
+            g.lift.touches += 1
+        }
+    }
+}
+
+pub fn Game.stop_at_stations(mut g: Game, mut r: Rider, dt: f32) {
+    if g.lift.leaving {
+        if g.lift.off > 0.0 && g.exit_lane(mut r, dt) { return }
+        g.lift.leaving = false
+    }
+    for k in 0..g.lift.count {
+        g.stop_at_posts(mut r, k, dt)
+        for j in 0..2u64 {
+            let p = if j == 0 { g.lift.all[k].base } else { g.lift.all[k].summit }
+            if p.hall > 0 || !p.near(r.p) { continue }
+            let offset = r.p.sub(p.at)
+            let a = offset.dot(p.across())
+            let b = offset.dot(p.on)
+            g.outside(mut r, p, a, b, p.left, p.right, p.rear, p.front, dt)
+            if p.hut != 0.0 {
+                let to = r.p.sub(p.at)
+                g.outside(mut r, p, to.dot(p.across()) - p.hut, to.dot(p.on) - p.along, -p.half, p.half, -p.length, p.length, dt)
+            }
+        }
+    }
+}
+
+// At a junction the fall line can run straight into the next
+// station. A rider coasting from the ramp looks a few seconds
+// ahead and takes the downhill side of the building. Touching
+// a control gives the choice of line back to the rider.
+pub fn Lift.past_hall(l: Lift, r: Rider, home: f32, pull: f32) -> (f32, f32) {
+    if !l.coasting || l.off > 0.0 { return (home, pull) }
+    let down = v3(sin(home), 0.0, -cos(home))
+    for k in 0..l.count {
+        let p = l.all[k].summit
+        let delta = r.p.sub(p.at)
+        if abs(delta.x) > p.radius + 22.0 || abs(delta.z) > p.radius + 22.0 { continue }
+        let along = delta.dot(p.on)
+        if along > p.front + 2.0 || along < p.rear - 7.0 { continue }
+        let a = delta.dot(p.across())
+        let side: f32 = if a < p.left { -1.0 } else if a > p.right { 1.0 } else { 0.0 }
+        if side == 0.0 { continue }
+        let gap = max(p.left - a, a - p.right)
+        let toward = -side * p.across().dot(down)
+        if toward < 0.06 || gap > 3.2 + 3.25 * r.v.len() * toward { continue }
+        let way = p.on.madd(p.across(), side * clamp((4.25 - gap) * 0.07, -0.46, 0.46))
+        return (std.f32.atan2(way.x, -way.z), 1.0)
+    }
+    (home, pull)
+}

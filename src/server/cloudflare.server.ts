@@ -3,12 +3,16 @@
 import { getRequestHeader, getRequestUrl } from '@tanstack/react-start/server'
 import { env, waitUntil, type Limit } from 'cloudflare:workers'
 import wasmUrl from '../engine/japow.wasm?url'
-import { open, RIDING, RUN } from '../engine/module'
+import { RANKED } from '../engine/mode'
+import { open } from '../engine/module'
 import type { Server } from './board'
 import { network } from './guard'
 import compiled from './judge.wasm'
 import { human, makePass, readPass, secretFor } from './pass'
 import { makeKey } from './tickets'
+
+/** Reading scores needs neither a ticket nor a copy of the game. */
+export const database = () => env.DB
 
 /** Make something once for all requests. A failure must not stick to every request after it. */
 function once<T>(make: () => Promise<T>) {
@@ -35,7 +39,9 @@ const judge = once(() => {
 async function keepModule() {
   const key = `builds/${__BUILD__}.wasm`
   if (await env.RUNS.head(key)) return
-  const file = await env.ASSETS.fetch(new URL(wasmUrl, 'https://japow.run').href)
+  // Vite only serves local requests. Use the same host as the dev page.
+  const origin = import.meta.env.DEV ? 'http://localhost:4173' : 'https://japow.run'
+  const file = await env.ASSETS.fetch(new URL(wasmUrl, origin).href)
   if (file.ok) await env.RUNS.put(key, new Uint8Array(await file.arrayBuffer()))
   else console.warn({ message: 'the module was not kept', status: file.status })
 }
@@ -48,7 +54,7 @@ export async function server(): Promise<Server> {
     key,
     build: __BUILD__,
     game,
-    replay: (seed, moves) => game.replay(seed, RIDING + RUN, moves),
+    replay: (seed, moves) => game.replay(seed, RANKED, moves),
     now: Date.now,
   }
 }

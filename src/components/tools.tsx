@@ -1,3 +1,5 @@
+import { shortcut } from '../engine/menu'
+
 const BUTTON = 'focus-ring size-12 cursor-pointer place-items-center'
 const ICON =
   'size-[30px] line-[2.6] [filter:drop-shadow(0_0_1px_var(--color-ai))_drop-shadow(0_0_1px_var(--color-ai))_drop-shadow(0_0_1.5px_var(--color-ai))]'
@@ -20,7 +22,7 @@ export function Tools({ sound, over, full, onSound, onFull, onPause, onHome }: P
         <button
           id="leave"
           type="button"
-          aria-keyshortcuts="H"
+          {...shortcut('H')}
           title="Home (H)"
           onClick={onHome}
           className="focus-ring flex h-12 cursor-pointer touch-manipulation items-center px-1.5 text-[17px] font-black text-white ink-[4.5px]"
@@ -33,7 +35,7 @@ export function Tools({ sound, over, full, onSound, onFull, onPause, onHome }: P
           id="full"
           type="button"
           aria-label="Full screen"
-          aria-keyshortcuts="F"
+          {...shortcut('F')}
           aria-pressed={full}
           title="Full screen (F)"
           onClick={onFull}
@@ -54,7 +56,7 @@ export function Tools({ sound, over, full, onSound, onFull, onPause, onHome }: P
         id="sound"
         type="button"
         aria-label="Sound"
-        aria-keyshortcuts="M"
+        {...shortcut('M')}
         aria-pressed={sound}
         onClick={onSound}
         className={`grid ${BUTTON}`}

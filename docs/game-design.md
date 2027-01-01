@@ -32,7 +32,7 @@ A pillar is a rule that every later idea is checked against. An idea that serves
 | Left  | Hold a deep lean        | Wears the edge                |
 | Left  | Ease off, or swap edges | Clears the wear               |
 | Right | Touch                   | Jumps                         |
-| Right | Flick                   | Starts a flip or spin, always |
+| Right | Flick                   | Starts a flip or spin         |
 | Right | Keep down in the air    | Grabs until you let go        |
 
 Keyboard keys do the same. A key is only on or off, which is why hold time matters as well as thumb distance.
@@ -55,7 +55,7 @@ There is no meter. The player hears a clean hiss turn into a chatter, sees the s
 
 ### Landings
 
-A flick always starts the trick. Up or down is a whole flip, and left or right is half a turn. If there is time, the rider finishes it for you. If not, you land partway round.
+Finish the carve before trying a jump or a trick. A flick from a loaded board starts the trick. Up or down is a whole flip, and left or right is half a turn. If there is time, the rider finishes it for you. If not, you land partway round.
 
 A hop off the flat lasts about 0.45 seconds and a flip needs about 0.75, so flips need a kicker or a drop. Those give about a second, which is one flip, or two with speed and a jump off the lip. A flick on the snow jumps and flips at once, so the best moment is at the lip.
 

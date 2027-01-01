@@ -11,15 +11,19 @@ import { whole, type Message } from './wire'
 
 const TOP_S = 2.5 // to wait at the top for the first pose after it
 
-/** How somebody sits on a lift that runs to the north. It is from a real ride on the No.1 Quad at Rusutsu. */
-export const SITTING = unpack(
-  Uint8Array.from(
-    'c2ffb8017a00ff0148a76e95f8a24ed508a12821999ed46d18a07881d8a220f908a384c5b7a7f3c556aec47587b37cb789aac7bdf7a42d41a99b3d6918a0e1913997c6e549941ce7f39fa6cd57aa0000'.match(
-      /../g,
-    )!,
-    (b) => Number.parseInt(b, 16),
-  ),
-  new Float32Array(PARTS),
+// Two places facing north, three seconds after boarding the No.1
+// Quad and the Isola Gondola at Rusutsu. The cabin bench is deeper.
+function passenger(bytes: string) {
+  return unpack(
+    Uint8Array.from(bytes.match(/../g)!, (b) => Number.parseInt(b, 16)),
+    new Float32Array(PARTS),
+  )
+}
+export const SITTING = passenger(
+  '00000e027801ff01289ed401f89fd60108a0d80108a0ae05b8a0f2a928a0daa587a3c2e5d39b3dc7e3a655722ab374dbf9a66b32e8a3da55989cc321fca33f4bfc98588ec58c793bf6988eae779b0000',
+)
+const INSIDE = passenger(
+  '00004802cc01ff0108a0d40108a0da01b89fe101589fd2e9b799f3a928a0e39987a2d2c9939c129bb3a52f12aab35553e9a6c266a8a5e271289cc629bca312634c9a2eea558c54af2699c19a679a0000',
 )
 
 type Frame = Extract<Message, { type: 'frame' }>
@@ -43,6 +47,11 @@ export class Other {
   here = false
   inside = false
   seated = false
+  kit = 0
+  riding: Game | null = null
+  cabin = false
+  facing = 0
+  right = 0
   readonly at: Point = [0, 0, 0] // the board's running surface
   readonly v: Point = [0, 0, 0] // m/s
   readonly parts = new Float32Array(PARTS)
@@ -59,6 +68,10 @@ export class Other {
       this.oy = y
       this.oz = z
       stand(this.parts, this.at[0] - x, this.at[1] - y, this.at[2] - z, this.body)
+      this.kit =
+        this.seated && this.riding
+          ? this.riding.onBench(this.body, this.cabin ? 2 : 1, this.facing, this.right, this.sit)
+          : 0
       this.built = true
     }
     return this.body
@@ -248,11 +261,15 @@ export class Others {
     const [right, ahead, turned] = place,
       { work, shown, parts } = this
     work.e.jp_place(chair.x, chair.z, chair.dir, right, ahead, shown.byteOffset, shown.length)
-    turn(SITTING, chair.dir + turned, parts)
+    r.cabin = seat === CABIN
+    r.riding = this.game
+    r.facing = chair.dir + turned
+    r.right = turned > Math.PI / 2 ? -right : right
+    turn(r.cabin ? INSIDE : SITTING, r.facing, parts)
     work.e.jp_sit(
       r.playback,
       heightAt(this.map, shown[0], shown[2]),
-      chair.y - chair.drop,
+      chair.y - chair.drop + (seat === CABIN ? 0.024 : 0.012),
       r.sit,
       shown.byteOffset,
       shown.length,

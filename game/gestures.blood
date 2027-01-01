@@ -1,0 +1,105 @@
+namespace japow
+
+// A spin must start while there is still snow to push
+// against. Keep one decision per touch, even on a long grab.
+@derive(Default)
+@repr(C)
+pub struct Action {
+    x: f64
+    y: f64
+    down: f64
+    held: f64
+    moved: f64
+    waiting: bool
+    grab: bool
+    in_air: bool
+    reach: bool
+}
+
+pub fn right_down(mut c: Controls, x: f64, y: f64, time: f64, air: u32) {
+    c.action = Action { x, y, down: time, waiting: air == 0, in_air: air != 0, grab: air != 0, ..Action.default() }
+}
+
+pub fn right_drag(mut c: Controls, x: f64, y: f64, time: f64, air: u32) {
+    let dx = x - c.action.x
+    let dy = y - c.action.y
+    let ax = std.f64.abs(dx)
+    let ay = std.f64.abs(dy)
+    let far = std.num.max(ax,ay)
+    c.action.moved = std.num.max(c.action.moved,std.f64.sqrt(dx*dx+dy*dy))
+    if c.action.in_air && air != 0 && dy < -38.0 && ay > 1.6*ax {
+        c.action.reach = true
+    }
+    if !c.action.waiting { return }
+    // A diagonal drag is neither a flip nor a spin.
+    let elapsed = time - c.action.down
+    if air != 0 || (elapsed > 155.0 && c.action.moved > 12.0) {
+        c.action.waiting = false
+        return
+    }
+    // A quick stroke is clear earlier. On a slower one, allow four
+    // extra pixels so a lone noisy sample cannot trigger a spin.
+    if far < 26.0 + 4.0*std.num.clamp((elapsed-40.0)/40.0,0.0,1.0) { return }
+    if far < 2.20 * std.num.min(ax,ay) { return }
+    c.action.waiting = false
+    let trick = if ax > ay {
+        if dx < 0.0 { SPIN_LEFT } else { SPIN_RIGHT }
+    } else if dy < 0.0 { BACK } else { FRONT }
+    c.flags = c.flags | JUMP | trick
+    c.action.grab = true
+}
+
+@export("jp_right_up")
+pub fn right_up(mut c: Controls, x: f64, y: f64, time: f64, air: u32, cancelled: u32) {
+    if cancelled == 0 && c.action.waiting {
+        // A short flick may arrive as a down and an up with no move between.
+        right_drag(mut c,x,y,time,air)
+        // Allow a brief tremor outside the tap if it finishes well inside.
+        let dx = x - c.action.x
+        let dy = y - c.action.y
+        let near = c.action.moved <= 15.0 && dx*dx + dy*dy <= 81.0
+        if c.action.waiting && (c.action.moved <= 12.0 || near) { c.flags = c.flags | JUMP }
+    }
+    c.action = Action.default()
+}
+
+// A held thumb can take off and stay down to grab. Let a swipe travel
+// beyond the tap radius before committing to a straight jump.
+pub fn hold_action(mut c: Controls, dt: f64, air: u32) {
+    if !c.action.waiting { return }
+    c.action.held += dt
+    if air != 0 {
+        c.action.waiting = false
+        c.action.grab = true
+        return
+    }
+    // At low sample rates a slow drag can look still for its first
+    // few frames. Give a moving thumb time to leave the tap radius.
+    let still = c.action.held >= 0.120 && c.action.moved <= 3.0
+    let quiet = c.action.held >= 0.180 && c.action.moved <= 6.5
+    let settled = c.action.held >= 0.240 && c.action.moved <= 9.0
+    if still || quiet || settled {
+        c.flags = c.flags | JUMP
+        c.action.grab = true
+        c.action.waiting = false
+    }
+}
+
+pub fn ride_buttons(mut c: Controls, right: u32, air: u32) -> u32 {
+    let keys = c.keys
+    let hand = (keys & GRAB) != 0
+    let grabbing = hand || (right != 0 && c.action.grab)
+    let flags = c.flags
+    c.flags = 0
+    if air != 0 {
+        let reach = (hand && c.reach) || (right != 0 && c.action.reach)
+        if reach { flags = flags | GRAB }
+        return (flags << 2) | (if grabbing { 1 } else { 0 })
+    }
+    if c.stop || (keys & STOP) != 0 { return (GRAB << 2) | 2 }
+    let hold: u32 = if c.pull { if c.nose { 3 } else { 2 } }
+        else if (keys & (BACK|FRONT)) == BACK { 3 }
+        else if (keys & (BACK|FRONT)) == FRONT { 2 }
+        else if grabbing { 1 } else { 0 }
+    (flags << 2) | hold
+}

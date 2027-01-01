@@ -1,0 +1,81 @@
+namespace japow
+
+const GRANITE: f32 = 16.0
+const LAMP_WINDOW: f32 = 17.0
+const LANTERN_SNOW: f32 = 18.0
+
+/// A six sided stone lantern. The flame shines through a crescent,
+/// a round opening on the far side and a grille on each cheek.
+priv fn ishidoro() -> Mesh {
+    let m = Mesh.new()
+    let rock = STONE.mul(0.82)
+    let under = rock.mul(0.55)
+    m.band(0.456,-0.59,0.453,0.196,6,rock,GRANITE)
+    m.band(0.453,0.196,0.401,0.243,6,STONE,GRANITE)
+    m.band(0.401,0.243,0.260,0.249,6,STONE,GRANITE)
+    m.band(0.260,0.249,0.253,0.313,6,rock,GRANITE)
+    m.band(0.253,0.313,0.184,0.364,6,STONE,GRANITE)
+    m.band(0.184,0.364,0.146,0.818,6,rock,GRANITE)
+    m.band(0.146,0.818,0.206,0.859,6,under,GRANITE)
+    m.band(0.206,0.859,0.210,0.909,6,rock,GRANITE)
+    m.band(0.210,0.909,0.362,0.991,6,under,GRANITE)
+    m.band(0.362,0.991,0.356,1.049,6,STONE,GRANITE)
+    m.band(0.356,1.049,0.277,1.058,6,STONE,GRANITE)
+    let first = m.count().to_u64()
+    m.band(0.277,1.058,0.277,1.422,6,rock,LAMP_WINDOW)
+    // Keep the fire behind the sill. The shader needs the position
+    // on each face, even when the lamp is turned across the run.
+    for j in 0..6u64 {
+        for k in 0..4u64 {
+            let at = (first+4*j+k)*FLOATS
+            m.v[at+6] = if k == 1 || k == 2 { 1.0 } else { -1.0 }
+            m.v[at+7] = if k < 2 { -1.0 } else { 1.0 }
+            m.v[at+8] = j.to_f32()
+        }
+    }
+    m.band(0.277,1.422,0.492,1.398,6,under,GRANITE)
+    m.band(0.492,1.398,0.531,1.449,6,rock,GRANITE)
+    m.band(0.531,1.449,0.479,1.479,6,STONE,GRANITE)
+    m.band(0.479,1.479,0.095,1.686,6,rock,GRANITE)
+    // Turn the middle of a face towards the rider.
+    for i in 0..m.count().to_u64() {
+        for j in [0u64,3] {
+            let at = i*FLOATS+j
+            let x = m.v[at]
+            let z = m.v[at+2]
+            m.v[at] = 0.8660254*x-0.5*z
+            m.v[at+2] = 0.5*x+0.8660254*z
+        }
+    }
+    m.lantern_snow(true)
+    m.lantern_snow(false)
+    m
+}
+
+/// Snow turns under the lip of the stone roof. At the foot it piles
+/// against the plinth and tails away into the snow on the ground.
+priv fn Mesh.lantern_snow(mut m: Mesh, roof: bool) {
+    let radius = if roof { [0.139f32,0.385,0.505,0.557,0.432] } else { [0.349f32,0.462,0.575,0.735,0.810] }
+    let h = if roof { [1.935f32,1.746,1.581,1.474,1.466] } else { [0.158f32,0.163,0.109,-0.104,-0.447] }
+    let tilt = if roof { [0.45f32,0.87,1.13,1.78,2.88] } else { [-0.31f32,0.17,0.68,1.07,1.52] }
+    let tip = v3(0.047,1.973,0.021)
+    let top = if roof { m.vert(tip,UP,WHITE,LANTERN_SNOW) } else { 0u32 }
+    let sides: u32 = if roof { 12 } else { 9 }
+    for i in 0..5u64 {
+        let start = m.count()
+        for j in 0..sides {
+            let a = j.to_f32()/sides.to_f32()*TAU
+            let d = v3(sin(a),0.0,cos(a))
+            let load = 0.020*sin(3.0*a+0.6) + 0.030*cos(2.0*a+1.6)
+            let high = h[i] + (if roof && i == 4 { 0.0 } else { load })
+            let p = d.mul(radius[i]+load*0.42).madd(UP,high)
+            let n = d.mul(sin(tilt[i])).madd(UP,cos(tilt[i]))
+            m.vert(p,n,WHITE,LANTERN_SNOW)
+        }
+        for j in 0..sides {
+            let a = start+j
+            let b = start+(j+1)%sides
+            if i > 0 { m.quad(a-sides,a,b,b-sides) } else if roof { m.tri(top,a,b) }
+        }
+    }
+}

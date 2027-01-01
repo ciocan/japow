@@ -1,7 +1,7 @@
 // The tracks and the spray of the others on a resort.
 
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { CUTS, D, PIECE, TRAIL_N, U, type Game } from '../src/engine/module'
+import { GRAB, CUTS, D, PIECE, TRAIL_N, U, type Game } from '../src/engine/module'
 import { Others } from '../src/engine/others'
 import { pack } from '../src/engine/pose'
 import { Workspace } from '../src/engine/resort-module'
@@ -98,7 +98,7 @@ function stand(snow: Snow, others: Others, x: number, z: number, dir: number, no
   other.put(x, z, dir)
   for (let i = 0; i < 30; i++) {
     g.fillHill()
-    g.frame(1 / 60, 0, 2, 0, 0.46, 300, 1)
+    g.frame(1 / 60, 0, 2, GRAB, 0.46, 300, 1)
     snow.step(others, now + i * 16, 16, g.hud.x, g.hud.z, 0)
   }
 }
@@ -337,6 +337,50 @@ test.skipIf(!made)('nonsense from other pages never spoils the snow', () => {
   expect(least).toBeGreaterThan(-0.51)
   expect(most).toBeLessThan(0.35)
   expect(turn(g.hud.dir)).toBeFinite()
+})
+
+test.skipIf(!made)("another board's landing follows its yaw even when it travels sideways", () => {
+  const g = other.ride
+  const work = new Workspace(),
+    { e } = work,
+    size = e.jp_snow_size(),
+    field = work.reserve(size + 22 * 8 + CUTS * PIECE * 4),
+    p = new Float64Array(work.buffer, field + size, 15),
+    last = new Float64Array(work.buffer, p.byteOffset + p.byteLength, 7),
+    out = new Float32Array(work.buffer, last.byteOffset + last.byteLength, CUTS * PIECE)
+  for (const angle of [0, Math.PI / 2, -0.8, Math.PI]) {
+    other.put(top.x, top.z, top.dir)
+    g.fillHill()
+    g.frame(1 / 60, 0, 0, 0, 1.6, 330, 1)
+    const x = g.hud.x + 4,
+      z = g.hud.z
+    new Uint8Array(work.buffer, field, size).fill(0)
+    last.fill(0)
+    e.jp_snow(field, x, z, START)
+    p[0] = x
+    p[2] = z
+    p[5] = -14
+    p[6] = Math.cos(angle / 2)
+    p[8] = Math.sin(angle / 2)
+    p[12] = 1
+    const sample = (flags: number) => e.jp_follow(field, p.byteOffset, p.length, 0, flags, last.byteOffset, last.length)
+    sample(0)
+    p[4] = -6
+    sample(FLYING)
+    p[4] = 0
+    sample(0)
+    // The snowfield visits one of five rows per frame.
+    let n = 0
+    for (let i = 0; i < 5 && !n; i++) n = e.jp_tracks(field, out.byteOffset, out.length)
+    expect(n).toBe(1)
+    expect(g.otherTracks(out.subarray(0, PIECE))).toBe(1)
+    const along = Math.cos(angle),
+      across = Math.sin(angle)
+    for (const side of [-1, 1]) {
+      expect(texel(g.trail, x + side * across * 0.3, z + side * along * 0.3)).toBeGreaterThanOrEqual(-0.001)
+      expect(texel(g.trail, x + side * along * 0.46, z - side * across * 0.46)).toBeLessThan(-0.005)
+    }
+  }
 })
 
 test('after the history wraps only the latest 200 pieces in a cell can be cut', () => {

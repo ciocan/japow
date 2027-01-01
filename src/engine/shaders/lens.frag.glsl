@@ -16,7 +16,7 @@ void main() {
       texelFetch(uVapour, (at + ivec2(31, 7)) & 255, 0).a, texelFetch(uVapour, (at + ivec2(5, 59)) & 255, 0).a);
     float size = 0.05 + 0.20 * h.g * h.g;
     float d = length(fract(g) - 0.5 - (vec2(h.r, h.b) - 0.5) * (0.9 - 2.0 * size));
-    dots = max(dots, smoothstep(size, size * 0.35, d) * step(1.0 - k * 0.30, h.a) * (0.35 + 0.4 * h.b));
+    dots = max(dots, (1.0 - smoothstep(size * 0.35, size, d)) * step(1.0 - k * 0.30, h.a) * (0.35 + 0.4 * h.b));
   }
   float a = clamp(max(veil, dots), 0.0, 0.85) * smoothstep(0.0, 0.25, k);
   o = vec4(finish(skyLight(vec3(0.0, 1.0, 0.0)) * 1.05 + sunCol.rgb * 0.35) * a, a);

@@ -91,7 +91,13 @@ export function country(map: Resort) {
     v.set(verts, i * vertices)
     ix.set(triangles, i * indices)
   }
-  return { v, ix, sector: indices }
+  // Reuse the last sector for the light seen from above. Its centre
+  // covers 30 km at the present spacing and costs at most 256 KiB.
+  const side = Math.min(far.cols, 256)
+  if (side * side * 4 > grid.byteOffset - verts.byteOffset) throw new Error('No room for the skyline light')
+  const relief = new Uint8Array(work.buffer, verts.byteOffset, side * side * 4)
+  work.e.jp_relief(at, scratch, grid.byteOffset, grid.length, side, relief.byteOffset, relief.length)
+  return { v, ix, sector: indices, side, relief }
 }
 
 export function summit(peak: Country, base: number, work: Workspace) {

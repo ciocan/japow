@@ -1,5 +1,5 @@
 // Copy the survey into the scene once. Read the draw lists straight from Blood.
-import { BUCKET, INST, LARGE, NEIGHBOURS, PER, SECTORS, SMALL, STRIPS, U } from './layout.gen'
+import { BOGIE, SHEAVES, BUCKET, HANGER, INST, LARGE, NEIGHBOURS, PER, SECTORS, SMALL, STRIPS, U } from './layout.gen'
 import type { Resort } from './resort'
 import { survey } from './survey'
 
@@ -57,6 +57,10 @@ interface Exports {
   ) => void
   jp_near: (scene: number, x: number, z: number, ...buffers: number[]) => number
   jp_trees: (scene: number, reach: number, detail: number, all: number, ...buffers: number[]) => number
+  jp_street: (scene: number, ...buffers: number[]) => number
+  jp_cast: (scene: number, ...buffers: number[]) => number
+  jp_wheels: (scene: number, clock: number, ...buffers: number[]) => number
+  jp_roll: (scene: number, clock: number, ...buffers: number[]) => number
   jp_hooks: (scene: number, ...buffers: number[]) => void
   jp_tiles: (scene: number, bounds: number, n: number, tiles: number, room: number) => number
 }
@@ -86,6 +90,19 @@ export class Scenery {
   readonly people: Float64Array
   readonly riders: Uint32Array
   readonly starts: number[]
+  readonly nearTowers: Uint32Array
+  readonly heads: Float64Array
+  sheaveCount = 0
+  wheelCount = 0
+  private readonly liftCount: number
+  casterCount = 0
+  private readonly facades: Float64Array
+  private facadeCount = 0
+  streetCount = 0
+  readonly street: Uint32Array
+  readonly casters: Float64Array
+  readonly shadows: Uint32Array
+  readonly hubs: Float64Array
   readonly lifts: Float64Array
   readonly visible: Uint32Array
 
@@ -111,19 +128,30 @@ export class Scenery {
       return () => new Type(e.memory.buffer, offset, length)
     }
     this.scene = room(e.jp_scene_size())
-    let places = 1 // all the buildings share the first instance
+    this.liftCount = map.lifts.length
+    const towers = map.lifts.reduce((n, l) => n + (l.way === 'back' ? 0 : l.towers.length), 0)
+    // Static scenery, drive wheels, tower wheels, then the seats.
+    let places = 1 + map.lifts.length * 2 + 2 * SHEAVES * towers
     this.starts = capacities.map((n) => {
       places += n
       return places - n
     })
     this.starts.push(places)
-    const lifts = reserve(Float64Array, map.lifts.length * 4),
+    const parts = map.lifts.reduce((n, l) => n + l.towers.length + 2, map.houses.length)
+    const casters = reserve(Float64Array, parts * 7),
+      facades = reserve(Float64Array, map.houses.length * 7),
+      street = reserve(Uint32Array, map.houses.length * 3),
+      shadows = reserve(Uint32Array, parts * 3),
+      nearTowers = reserve(Uint32Array, towers + 1),
+      heads = reserve(Float64Array, towers * BOGIE),
+      hubs = reserve(Float64Array, map.lifts.length * 8),
+      lifts = reserve(Float64Array, map.lifts.length * 12),
       visible = reserve(Uint32Array, map.lifts.length),
       people = reserve(Float64Array, NEIGHBOURS * 3),
       riders = reserve(Uint32Array, NEIGHBOURS * 4),
-      cable = reserve(Float32Array, Math.max(0, ...capacities) * 6),
+      cable = reserve(Float32Array, Math.max(0, ...capacities) * HANGER),
       hooks = reserve(Float32Array, places * INST),
-      hanging = reserve(Uint32Array, capacities.length),
+      hanging = reserve(Uint32Array, capacities.length * 2),
       view = reserve(Float32Array, 16),
       bounds = reserve(Float64Array, total * 2),
       first = reserve(Uint32Array, squares + 1),
@@ -135,6 +163,14 @@ export class Scenery {
       list = reserve(Float32Array, TREES * INST),
       spans = reserve(Uint32Array, 1 + 2 * SECTORS),
       tiles = reserve(Float32Array, TILES * 3)
+    this.casters = casters()
+    this.facades = facades()
+    this.street = street()
+    this.shadows = shadows()
+    this.nearTowers = nearTowers()
+    this.heads = heads()
+    this.heads.fill(0)
+    this.hubs = hubs()
     this.lifts = lifts()
     this.visible = visible()
     this.people = people()
@@ -143,6 +179,9 @@ export class Scenery {
     this.hooks = hooks()
     this.hooks.fill(0)
     this.hooks[3] = 1
+    // Fixed structures have no passengers. The first instance
+    // lets the camera see past a tower when looking up the line.
+    this.hooks[5] = -1
     this.hanging = hanging()
     this.view = view()
     this.bounds = bounds()
@@ -209,6 +248,41 @@ export class Scenery {
       f[U.eye + 1],
       f[U.eye + 2],
     )
+    this.streetCount = this.e.jp_street(
+      this.scene,
+      this.view.byteOffset,
+      16,
+      this.facades.byteOffset,
+      this.facadeCount * 7,
+      this.street.byteOffset,
+      this.street.length,
+    )
+  }
+
+  /** A sphere and a range of indices for each station, tower and house. */
+  addParts(parts: Float64Array, street = false) {
+    if (street) {
+      this.facades.set(parts, this.facadeCount * 7)
+      this.facadeCount += parts.length / 7
+      return
+    }
+    this.casters.set(parts, this.casterCount * 7)
+    this.casterCount += parts.length / 7
+  }
+
+  /** Which sections of the same steel and roofs to draw for the sun. */
+  cast(f: Float32Array) {
+    for (let i = 0; i < 16; i++) this.view[i] = f[U.light + i]
+    return this.e.jp_cast(
+      this.scene,
+      this.view.byteOffset,
+      16,
+      this.casters.byteOffset,
+      this.casterCount * 7,
+      this.liftCount,
+      this.shadows.byteOffset,
+      this.shadows.length,
+    )
   }
 
   buildings(f: Float32Array) {
@@ -222,13 +296,33 @@ export class Scenery {
       this.visible.byteOffset,
       this.visible.length,
     )
+    this.wheelCount = this.e.jp_wheels(
+      this.scene,
+      f[U.misc + 3],
+      this.hubs.byteOffset,
+      this.hubs.length,
+      this.visible.byteOffset,
+      this.visible.length,
+      this.hooks.byteOffset + INST * 4,
+      this.visible.length * 2 * INST,
+    )
+    const start = 1 + this.wheelCount
+    this.sheaveCount = this.e.jp_roll(
+      this.scene,
+      f[U.misc + 3],
+      this.heads.byteOffset,
+      this.heads.length,
+      this.hooks.byteOffset + start * INST * 4,
+      (this.starts[0] - start) * INST,
+      this.nearTowers.byteOffset,
+      this.nearTowers.length,
+    )
     this.hanging.fill(0)
     for (let i = 0; i < 3; i++) this.hooks[i] = -f[U.org + i]
   }
 
-  hang(model: number, chairs: Float32Array) {
-    const { cable, starts, hooks, hanging } = this,
-      i = model * 2
+  hang(i: number, chairs: Float32Array) {
+    const { cable, starts, hooks, hanging } = this
     cable.set(chairs)
     this.e.jp_hooks(
       this.scene,
@@ -236,9 +330,7 @@ export class Scenery {
       chairs.length,
       hooks.byteOffset + starts[i] * INST * 4,
       (starts[i + 1] - starts[i]) * INST,
-      hooks.byteOffset + starts[i + 1] * INST * 4,
-      (starts[i + 2] - starts[i + 1]) * INST,
-      hanging.byteOffset + i * 4,
+      hanging.byteOffset + i * 8,
       2,
     )
   }

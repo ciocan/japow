@@ -147,3 +147,30 @@ test "snow changes with the wave, and the run steepens to the great gate" {
     assert top < 0.001 && abs(past - STEEPER) < 0.001
     assert steeper(-1500, 900.0) == 0.0 && steeper(7, 900.0) == 0.0
 }
+
+// The replay check uses one recording per seed. They cover every
+// ordered pair that any run can meet up to the second pass of the bowl.
+test "the long recordings cover all pairs in twelve waves" {
+    let offered = [false; 81]
+    let checked = [false; 81]
+    let samples = [4242i32, 285529, 763983, 1581985, 123472, 254661, 300963, 1504815, 3233423]
+    for i in 0i32..999 {
+        let seed = if i == 997 { BANK_SEED } else if i == 998 { RAIL_SEED } else { -2000 - i }
+        let included = i >= 997
+        for n in samples { if n % 997 == i { included = true } }
+        let a = chunk_in(seed, 1).kind
+        for k in 2i32..49 {
+            let b = chunk_in(seed, k).kind
+            let at = (a * 9 + b).to_u64()
+            offered[at] = true
+            if included { checked[at] = true }
+            a = b
+        }
+    }
+    let count: u32 = 0
+    for i in 0..81u64 {
+        assert offered[i] == checked[i]
+        if checked[i] { count += 1 }
+    }
+    assert count == 56
+}

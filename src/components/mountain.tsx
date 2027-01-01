@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { memo, useState } from 'react'
+import { shortcut } from '../engine/menu'
 import type { Note } from '../engine/live'
 import type { Size } from '../engine/minimap'
 import { keepName, lastName } from '../engine/name'
@@ -18,11 +19,22 @@ const EDGE =
 /** The names of the pistes in the view from above. engine/overview.ts fills them in, so React must render this once. */
 const Names = memo(function Names() {
   return (
-    <div
-      id="names"
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-0 hidden overflow-hidden group-data-[screen=above]/app:block"
-    />
+    <>
+      <div
+        id="names"
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 hidden overflow-hidden group-data-[screen=above]/app:block"
+      />
+      <button
+        type="button"
+        id="places"
+        aria-keyshortcuts="ArrowUp ArrowDown Home End"
+        className="focus-ring pointer-events-none absolute top-[calc(50%+28px)] left-1/2 hidden max-w-[min(90vw,312px)] short:max-[760px]:left-[72%] short:max-[760px]:max-w-[46vw] -translate-x-1/2 flex-col items-center rounded-2xl bg-ai-deep/95 px-4 py-2 text-[16px] leading-tight font-black text-white opacity-0 focus:pointer-events-auto focus:opacity-100 group-data-[screen=above]/app:flex"
+      >
+        <span id="place-name" aria-live="polite" className="text-yuzu" />
+        <span className="text-[14px] whitespace-nowrap">↑ ↓ Choose · Enter to ride</span>
+      </button>
+    </>
   )
 })
 
@@ -44,6 +56,7 @@ export function Leave() {
   return (
     <Link
       to="/resorts"
+      {...shortcut('Escape')}
       className="focus-ring pointer-events-auto absolute top-[calc(var(--top)-4px)] left-[calc(var(--side)-6px)] flex h-12 touch-manipulation items-center pr-2 text-[17px] font-black text-white ink-[4.5px]"
     >
       <Arrow className={EDGE} />
@@ -90,6 +103,7 @@ function Nick({ note, onName }: { note: Note; onName: () => void }) {
     >
       <input
         id="nick"
+        {...shortcut('N')}
         type="text"
         name="nickname"
         aria-label="Your name for the others on the mountain"
@@ -137,8 +151,11 @@ function First({ place, note, onGo, onName }: FirstProps) {
           Drop in
         </BigButton>
         <p className="text-[16px] font-black text-white ink-[4.5px]">
-          <span className="pointer-coarse:hidden">or click a run, a lift or any place</span>
-          <span className="hidden pointer-coarse:inline">or tap a run, a lift or any place</span>
+          <span className="pointer-coarse:hidden group-data-keys/app:hidden!">or click a run, a lift or any place</span>
+          <span className="hidden pointer-coarse:inline group-data-keys/app:hidden!">
+            or tap a run, a lift or any place
+          </span>
+          <span className="hidden group-data-keys/app:inline">Tab to choose a run or lift</span>
         </p>
       </div>
     </div>
@@ -200,13 +217,14 @@ export function Mountain({ place, first, minimap, note, onMinimap, onName, onAbo
         <First place={place} note={note} onGo={() => onAbove(false)} onName={onName} />
       ) : (
         <>
-          <div className="pointer-events-none absolute inset-x-0 top-[calc(var(--top)+4px)] hidden px-16 text-center group-data-[screen=above]/app:block">
+          <div
+            id="map-hint"
+            className="pointer-events-none absolute inset-x-0 top-[calc(var(--top)+4px)] hidden px-16 text-center group-data-[screen=above]/app:block"
+          >
             <p className="text-[16px] font-black text-white ink-[4.5px]">
               <span className="group-data-touched/app:hidden">
-                Click a place or a name to ride from there, or press Tab and Enter
-                <span className="block text-[14px] opacity-85">
-                  Drag or arrows turn, scroll or + and - zoom, right-drag or WASD move
-                </span>
+                Click a place to ride, or press Tab and Enter
+                <span className="block text-[14px] opacity-85">Arrows turn · + and − zoom · WASD moves</span>
               </span>
               <span className="hidden group-data-touched/app:inline">
                 Tap a place or a name to ride from there
@@ -215,7 +233,7 @@ export function Mountain({ place, first, minimap, note, onMinimap, onName, onAbo
               {note === 'old' && <span className="block text-[14px]">{OLD}</span>}
             </p>
           </div>
-          <div className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--bottom)+16px)] hidden flex-col items-center gap-3 px-6 text-center group-data-[screen=above]/app:flex">
+          <div className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--bottom)+16px)] hidden flex-col items-center gap-3 px-6 text-center short:max-[760px]:items-start [@media(max-height:340px)]:items-start group-data-[screen=above]/app:flex">
             <button
               id="back"
               type="button"

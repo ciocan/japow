@@ -34,15 +34,26 @@ test "recordings carry the fraction of a tick and keep a negative turn in one by
     assert write_move(mut out, 1.0/60.0, 0.0, 0, 0) == 167
 }
 
-test "a capped display gets full detail back after two reductions" {
+test "a capped display gets full detail back and keeps listening" {
     let t = Timing.default()
     settle_frames(mut t)
-    for i in 0..3i32 {
+    for i in 0..5i32 {
         assert level(mut t, 300.0, i) == i
-        for _ in 0..94 { assert level(mut t, 30.0, i) == i }
-        let next = level(mut t, 30.0, i)
-        if i < 2 { assert next == i+1 } else { assert next == -1 }
+        let next = i
+        for _ in 0..94 {
+            next = level(mut t, 30.0, i)
+            if next != i { break }
+        }
+        if i < 4 { assert next == i+1 } else { assert next == 0 }
     }
+    for _ in 0..300 { assert level(mut t, 30.0, 0) == 0 }
+    for _ in 0..48 { assert level(mut t, 16.7, 0) == 0 }
+    let next: i32 = 0
+    for _ in 0..8 {
+        next = level(mut t, 41.0, 0)
+        if next != 0 { break }
+    }
+    assert next == 1
 }
 
 test "a crash slows the board while the real clock keeps ticking" {
@@ -53,4 +64,120 @@ test "a crash slows the board while the real clock keeps ticking" {
     assert elapsed(mut t, 50.0) == 0.05
     assert edge_buzz(mut t, 0.01, 0.8, RIDING) == 9
     assert edge_buzz(mut t, 0.01, 0.8, RIDING) == 0
+}
+
+test "the right thumb decides once, with the board still loaded" {
+    let c = Controls.default()
+    setup_controls(mut c,1)
+    right_down(mut c,100.0,200.0,0.0,0)
+    assert take(mut c,0.016,0,0.0,1,0) == 0
+    right_drag(mut c,128.0,204.0,32.0,0)
+    assert take(mut c,0.016,0,0.0,1,0) >> 2 == (JUMP | SPIN_RIGHT)
+    right_drag(mut c,70.0,209.0,68.0,0)
+    right_up(mut c,70.0,210.0,70.0,0,0)
+    assert take(mut c,0.016,0,0.0,0,0) == 0
+    right_down(mut c,100.0,200.0,80.0,0)
+    right_up(mut c,103.0,206.0,127.0,0,0)
+    assert take(mut c,0.016,0,0.0,0,0) == (JUMP << 2)
+    right_down(mut c,100.0,200.0,200.0,0)
+    right_up(mut c,117.0,206.0,257.0,0,0)
+    assert take(mut c,0.016,0,0.0,0,0) == 0
+}
+
+test "steering and pressing do not start a trick in practice" {
+    let c = Controls.default()
+    setup_controls(mut c,1)
+    key(mut c,SPIN_LEFT,1,0,0)
+    key(mut c,JUMP,1,0,0)
+    assert take(mut c,0.016,0,0.0,0,0) == (JUMP << 2)
+    assert steering(c) < 0.0
+    clear_controls(mut c)
+    assert steering(c) == 0.0
+    key(mut c,BACK,1,0,0)
+    assert take(mut c,0.016,0,0.0,0,0) == 3
+    key(mut c,FRONT,1,0,0)
+    assert take(mut c,0.016,0,0.0,0,0) == 0
+    key(mut c,BACK,0,0,0)
+    assert take(mut c,0.016,0,0.0,0,0) == 2
+    key(mut c,FRONT|JUMP,1,0,1)
+    assert take(mut c,0.016,0,0.0,0,1) == 0
+}
+
+test "an edge warning cannot replace a crash" {
+    let t = Timing.default()
+    assert feedback(mut t, CRASH, 0.0, 0) == -1
+    assert edge_buzz(mut t, 0.01, 0.98, RIDING) == 0
+}
+
+// More than one event can reach the same picture. A new pattern stops
+// the old one immediately on a phone, including any pauses in between.
+test "the strongest pulse finishes before the warning starts again" {
+    let f = Vec.filled(UNI,0.0f32)
+    let t = Timing.default()
+    f[U_HUD] = RIDING.to_f32()
+    f[U_HUD+4] = 17.0
+    f[U_HUD+30] = 0.96
+    f[U_HUD+39] = -1.0
+    f[U_HUD+11] = 3.0
+    f[U_EVENTS] = GATE
+    f[U_EVENTS+4] = CRASH
+    f[U_EVENTS+8] = LAND
+    f[U_EVENTS+9] = 1.0
+    assert pulses(mut t,f,0.01,0) == -1
+    assert elapsed(mut t, 20.0) < 0.01
+    f[U_HUD+11] = 1.0
+    for _ in 0..6u32 {
+        assert pulses(mut t,f,0.02,0) == 0
+        elapsed(mut t,20.0)
+    }
+    f[U_HUD+11] = 0.0
+    elapsed(mut t,30.0)
+    assert pulses(mut t,f,0.03,0) == 9
+    f[U_HUD+11] = 1.0
+    f[U_EVENTS] = GREAT
+    assert pulses(mut t,f,0.01,0) == -2
+    f[U_HUD+11] = 0.0
+    for _ in 0..10u32 {
+        elapsed(mut t,20.0)
+        assert pulses(mut t,f,0.02,0) == 0
+    }
+    elapsed(mut t,30.0)
+    assert pulses(mut t,f,0.03,0) == 9
+}
+
+test "the edge cannot buzz on steel, in the air, in a skid or over a lift" {
+    let f = Vec.filled(UNI,0.0f32)
+    let t = Timing.default()
+    f[U_HUD] = RIDING.to_f32()
+    f[U_HUD+30] = 0.95
+    f[U_HUD+39] = -1.0
+    assert pulses(mut t,f,0.02,0) == 0
+    f[U_HUD+4] = 18.0
+    for k in [7u64,9,21,36,39] {
+        let v = f[U_HUD+k]
+        f[U_HUD+k] = 0.4
+        assert pulses(mut t,f,0.02,0) == 0
+        f[U_HUD+k] = v
+    }
+    assert pulses(mut t,f,0.02,0) == 9
+}
+
+test "a crash pulse waits through the start of slow motion" {
+    let f = Vec.filled(UNI,0.0f32)
+    let t = Timing.default()
+    f[U_IMPACT] = -1.0
+    f[U_HUD+11] = 2.0
+    f[U_EVENTS] = LAND
+    f[U_EVENTS+1] = 1.0
+    f[U_EVENTS+4] = CRASH
+    assert pulses(mut t,f,0.02,0) == 0
+    assert elapsed(mut t,20.0) < 0.01
+    let before = t.slow
+    f[U_HUD+11] = 0.0
+    assert pulses(mut t,f,0.02,0) == 0
+    f[U_IMPACT] = 1.0
+    assert pulses(mut t,f,0.02,0) == -1
+    assert t.slow == before
+    f[U_IMPACT] = 0.0
+    assert pulses(mut t,f,0.02,0) == 0
 }

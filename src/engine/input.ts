@@ -1,8 +1,9 @@
-// Two thumbs. The left one has the snow: slide to steer, pull down to press the tail. The right one has the
+// Two thumbs. The left one has the snow: slide to steer, pull down to press the tail, farther to brake. The right one has the
 // air: touch to jump, flick to flip or spin, keep it down to grab. Keys do the same.
 
 import type { Device } from './board'
-import { BACK, FRONT, GRAB, SPIN_LEFT, SPIN_RIGHT, type Game } from './module'
+import { reserved } from './menu'
+import { BACK, FRONT, GRAB, JUMP, SPIN_LEFT, SPIN_RIGHT, STOP, type Game } from './module'
 
 type Key = 'left' | 'right' | 'up' | 'down' | 'grab'
 const KEYS: Record<string, Key | undefined> = {
@@ -23,8 +24,21 @@ const KEYS: Record<string, Key | undefined> = {
 }
 const BUTTONS: Record<Key, number> = { up: BACK, down: FRONT, left: SPIN_LEFT, right: SPIN_RIGHT, grab: GRAB }
 
-/** Whether a key is going into a text field, and so is not for the game. */
-export const typing = (e: KeyboardEvent) => e.target instanceof HTMLInputElement
+const AIR: Record<string, number | undefined> = {
+  ' ': JUMP,
+  b: STOP,
+  i: JUMP | BACK,
+  k: JUMP | FRONT,
+  j: JUMP | SPIN_LEFT,
+  l: JUMP | SPIN_RIGHT,
+}
+
+export function button(key: string, separate = true) {
+  const jump = separate ? AIR[key.toLowerCase()] : undefined
+  if (jump) return jump
+  const k = KEYS[key]
+  return k ? BUTTONS[k] : undefined
+}
 
 /** The readout draws the thumbs at their current positions and marks where they started. */
 interface Thumb {
@@ -36,6 +50,7 @@ interface Thumb {
 }
 
 export class Input {
+  active = false
   air = false // set by the page every frame
   left: Thumb | null = null // the thumb on the snow
   right: Thumb | null = null // the thumb in the air
@@ -49,6 +64,7 @@ export class Input {
     private readonly game: Game,
   ) {
     this.controls = game.reserve(game.e.jp_controls_size())
+    game.e.jp_setup_controls(this.controls, 1)
     const bytes = game.e.jp_thumb_size()
     this.thumbs = { left: game.reserve(bytes), right: game.reserve(bytes) }
     target.addEventListener('pointerdown', (e) => this.down(e), { signal })
@@ -70,10 +86,11 @@ export class Input {
   }
 
   get pull() {
-    return !!this.left && !!this.game.e.jp_pull(this.controls)
+    return this.left ? this.game.e.jp_pull(this.controls) : 0
   }
 
   private down(e: PointerEvent) {
+    if (!this.active) return
     const side = e.clientX < innerWidth / 2 ? 'left' : 'right'
     this.device = e.pointerType === 'touch' ? 'mobile' : 'desktop'
     if (this[side]) return
@@ -83,7 +100,7 @@ export class Input {
     } catch {
       /* a synthetic pointer cannot be captured */
     }
-    // The jump goes on touch, not on release, so it never feels late. A flick right after adds the trick.
+    // Choose tap or flick before takeoff.
     this.game.e.jp_down(
       this.controls,
       this.thumbs[side],
@@ -118,15 +135,38 @@ export class Input {
       this.left = null
       this.game.e.jp_touch(this.controls, 0, 0)
     }
-    if (this.right?.id === e.pointerId) this.right = null
+    if (this.right?.id === e.pointerId) {
+      this.game.e.jp_right_up(
+        this.controls,
+        e.clientX,
+        e.clientY,
+        e.timeStamp,
+        Number(this.air),
+        Number(e.type !== 'pointerup'),
+      )
+      this.right = null
+    }
   }
 
   private key(e: KeyboardEvent, on: boolean) {
-    const k = KEYS[e.key]
-    if (!k || typing(e) || (e.target instanceof HTMLButtonElement && e.key === ' ')) return
-    e.preventDefault()
-    this.device = 'desktop'
-    this.game.e.jp_key(this.controls, BUTTONS[k], Number(on), Number(e.repeat), Number(this.air))
+    if (!this.active) return
+    // Release a held key even if focus or a modifier changed in between.
+    if (on && reserved(e)) return
+    if (on && e.key === 'Tab') {
+      this.clear()
+      return
+    }
+    const k = button(e.key)
+    if (!k) return
+    if (on) {
+      if (e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement) {
+        if (e.key === ' ' || e.key === 'Shift') return
+        e.target.blur()
+      }
+      e.preventDefault()
+      this.device = 'desktop'
+    }
+    this.game.e.jp_key(this.controls, k, Number(on), Number(e.repeat), Number(this.air))
   }
 
   clear() {

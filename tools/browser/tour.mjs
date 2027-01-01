@@ -16,7 +16,8 @@ async (page) => {
     }
   })
   await page.goto(URL_)
-  await page.waitForFunction(() => window.japow)
+  // The studio holds animation callbacks until the ride is ready.
+  await page.waitForFunction(() => window.japow, null, { polling: 100 })
   await page.evaluate(() => {
     const { game, renderer, hud, begin } = window.japow
     // Each picture waits for its moment. `into` is metres since the zone began.

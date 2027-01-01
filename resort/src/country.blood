@@ -134,6 +134,76 @@ priv fn vertex(mut v: [f32], i: u64, x: f64, y: f64, z: f64, gx: f64, gz: f64, w
     v[i+6] = if water { 1.0 } else { 0.0 }
 }
 
+priv fn light_byte(v: f64) -> u8 { (255.0*std.num.clamp(v,0.0,1.0)+0.5).to_u8() }
+
+// The skyline rings spread out with distance. From high above the
+// mountain a single triangle can straddle both sides of a bay.
+// Read the light, ridges, forest and water on the original grid.
+@export("jp_relief")
+pub fn relief(s: Survey, c: Country, data: [i16], side: u32, mut out: [u8]) {
+    let n = c.cols.to_u64()
+    let width = side.to_u64()
+    if width == 0 || width > n || out.len() < width*width*4 || data.len() < n*n || c.step <= 0.0 { return }
+    let start = (n-width)/2
+    let known = data.len() >= 2*n*n
+    let lx = s.light[0]
+    let ly = s.light[1]
+    let lz = s.light[2]
+    let scale = std.num.max(std.f64.abs(lx),std.f64.abs(lz))
+    // Trace six grid intervals up the hillside towards the sun.
+    let east: [i32; 6] = [0; 6]
+    let south: [i32; 6] = [0; 6]
+    let rise: [f64; 6] = [0.0; 6]
+    for k in 0..6u64 {
+        let d = (k+1).to_f64()/std.num.max(scale,0.00001)
+        east[k] = std.f64.floor(lx*d+0.5).to_i32()
+        south[k] = std.f64.floor(lz*d+0.5).to_i32()
+        rise[k] = ly*d*c.step
+    }
+    for j in 0..width {
+        let y = j+start
+        let above = if y > 0 { (y-1)*n } else { 0 }
+        let below = std.num.min(y+1,n-1)*n
+        for i in 0..width {
+            let x = i+start
+            let o = y*n+x
+            let h = data[o].to_f64()
+            let left = if x > 0 { data[o-1].to_f64() } else { h }
+            let right = if x+1 < n { data[o+1].to_f64() } else { h }
+            let up = data[above+x].to_f64()
+            let down = data[below+x].to_f64()
+            let gx = (right-left)/(2.0*c.step)
+            let gz = (down-up)/(2.0*c.step)
+            let steep = gx*gx+gz*gz
+            let lit = (ly-lx*gx-lz*gz)/std.f64.sqrt(1.0+steep)
+            let sun: f64 = 1.0
+            for k in 0..6u64 {
+                let a = x.to_i32()+east[k]
+                let b = y.to_i32()+south[k]
+                if a < 0 || b < 0 || a >= n.to_i32() || b >= n.to_i32() { break }
+                let over = h+rise[k]-data[b.to_u64()*n+a.to_u64()].to_f64()
+                sun = std.num.min(sun,0.5+over/(0.29*c.step))
+                if sun <= 0.0 {
+                    sun = 0.0
+                    break
+                }
+            }
+            // An isolated spot at lake level can be a dry shoulder.
+            let level = (x > 0 && left == h) || (x+1 < n && right == h) || (y > 0 && up == h) || (y+1 < n && down == h)
+            let wet = (h == 84.0 || h == 0.0) && level
+            let p = (j*width+i)*4
+            out[p] = light_byte(sun*lit)
+            out[p+1] = light_byte(0.5+(4.0*h-left-right-up-down)/c.step)
+            if known { out[p+2] = data[n*n+o].to_u8() }
+            else {
+                let cover = std.num.clamp((std.f64.sqrt(steep)-0.025)/0.126,0.0,1.0)
+                out[p+2] = light_byte(cover*std.num.clamp((1450.0-h)/450.0,0.0,1.0))
+            }
+            out[p+3] = if wet { 255 } else { 0 }
+        }
+    }
+}
+
 // One sector of rings. They spread out with the distance from the middle of the map.
 @export("jp_country")
 pub fn country(s: Survey, h: [u16], base: f64, c: Country, data: [i16], peak: Country, sector: u32,

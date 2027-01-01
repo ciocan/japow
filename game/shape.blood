@@ -1,0 +1,104 @@
+namespace japow
+
+// Compare each end against the original board. Everything between
+// the two points which meet a flat piste stays in place.
+priv fn rib_at(i: u32) -> f32 {
+    let t = i.to_f32() / (RIBS - 1).to_f32() * 2.0 - 1.0
+    BOARD_LONG * (t * 1.35 - t * t * t * 0.35)
+}
+
+pub fn Setup.shaped(s: Setup, x: f32) -> bool {
+    (s.wide && x > END_RUN) || (s.tapered && x < -END_RUN)
+}
+
+pub fn Setup.half(s: Setup, x: f32) -> f32 {
+    let side = board_half(x)
+    if !s.shaped(x) { return side }
+    // Keep the rounded outline where the edges meet.
+    let a = abs(x)
+    let end = sat((a - 0.565) / (BOARD_LONG - 0.565))
+    let extra = if x>0.0 { 0.012 } else { -0.0039 }
+    side + extra * ramp(END_RUN, 0.675, a) * sqrt(max(1.0 - end*end*end, 0.0))
+}
+
+pub fn Setup.rise(s: Setup, x: f32) -> f32 {
+    if !s.shaped(x) { return board_rise(x) }
+    let t = (abs(x) - END_RUN) / (BOARD_LONG - END_RUN)
+    board_rise(x) + (if x>0.0 { 0.021 } else { -0.0075 })*t*t
+}
+
+// Area facing the flow as the rising end pushes snow down. Integrate
+// the actual cross sections once when fitting the board.
+pub fn Setup.projected(s: Setup, side: f32) -> f32 {
+    let area: f32 = 0.0
+    let a: f32 = 0.0
+    for i in (RIBS / 2 + 1)..RIBS {
+        let b = side * rib_at(i)
+        let dh = max(0.0,s.rise(b)-s.rise(a))
+        area += dh * (max(s.half(a),0.0005)+max(s.half(b),0.0005))
+        a = b
+    }
+    area
+}
+
+// Move the same vertices on the top, base and sidewall. Change the
+// normals too. The inset is the distance from the steel, in metres.
+pub fn Setup.shape(s: Setup, mut v: [f32], j: u64) {
+    let x = v[j]
+    let face = v[j + 9]
+    let half = max(s.half(x),0.0005)
+    let side = sign(v[j + 2])
+    let run = (s.half(min(x+0.004,BOARD_LONG))-s.half(max(x-0.004,-BOARD_LONG))) / 0.008
+    let slope = (s.rise(x+0.005)-s.rise(x-0.005)) / 0.010
+    let n = if face > 1.5 { v3(-run,0.12,side) }
+        else if face > 0.5 { v3(-slope,1.0,0.0) } else { v3(slope,-1.0,0.0) }
+    n = n.norm()
+    v[j + 1] += s.rise(x) - board_rise(x)
+    if v[j + 2] != 0.0 { v[j + 2] = half * side }
+    v[j + 3] = n.x
+    v[j + 4] = n.y
+    v[j + 5] = n.z
+    v[j + 8] = (half - abs(v[j+2])) / sqrt(1.0 + run*run)
+}
+
+// Estimate the change in upward support in fresh snow from the
+// snow deflected by the leading end. Use the component of speed along
+// the board. A board on edge presents less area and pushes sideways.
+pub fn Rider.yield_under(r: Rider, speed: f32, roll: f32) -> f32 {
+    let rest = travel_at_rest(r.groom, speed, roll)
+    if (!r.setup.wide && !r.setup.tapered) || r.groom >= 1.0 { return rest }
+    let lead = cos(r.spin)
+    let area = if lead < 0.0 { r.setup.kick } else { r.setup.shovel }
+    let along = lead * speed * cos(roll)
+    // Dynamic pressure at 80 kg/m³, shared by a 75 kg rider and kit.
+    let share = 0.5 * 80.0 * area * along * along / (75.0 * G)
+    rest * (1.0 - (1.0 - r.groom)*clamp(share,-0.22,0.22))
+}
+
+// Distance from a binding to the contact point beyond it.
+pub fn Setup.arm(s: Setup, side: f32) -> f32 { END_RUN - STANCE + side * s.setback }
+
+// With the same load on both boots the tail sinks further. On yielding
+// snow the extra pitch is the shift of the load relative to the springs
+// times their travel, divided by their second moment about their mean.
+pub fn Setup.trim(s: Setup, depth: f32, firm: f32) -> f32 {
+    if s.setback == 0.0 || firm >= 1.0 { return 0.0 }
+    let outer = 2.0 * mix(0.27, 0.14, firm)
+    let spread = outer * END_RUN * END_RUN + (1.0-outer) * (STANCE*STANCE + outer*s.setback*s.setback)
+    (1.0-firm) * outer*s.setback*clamp(depth,0.0,0.32) / spread
+}
+
+// Relative bending stiffness. The nose and tail keep their response
+// even when the tail leads. These are tuning values for this board.
+pub fn Setup.stiffness(s: Setup, side: f32) -> f32 {
+    if !s.directional { return 1.0 }
+    if side > 0.0 { 0.76 } else { 1.14 }
+}
+
+// During a press the legs and the loaded end bend in series. Give
+// the legs three times the spring rate of the reference board.
+// The same stroke bends the softer end further.
+pub fn Rider.bend(r: Rider) -> f32 {
+    if !r.setup.directional { return PRESS_BEND }
+    PRESS_BEND * 4.0 / (3.0 + r.setup.stiffness(r.loaded_end()))
+}

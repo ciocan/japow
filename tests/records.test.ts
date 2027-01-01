@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
+import { SEASON } from '../src/engine/board'
 import { Coach, LESSONS } from '../src/engine/coach'
-import { readMode } from '../src/engine/mode'
-import { FALL, type Readout } from '../src/engine/module'
+import { equipment, OPENINGS, POWDER_BOARD, readMode, RULES } from '../src/engine/mode'
+import { CONTACT, FALL, FORWARD_STANCE, RIGHT_FOOT, RUN, TRAINING, type Readout } from '../src/engine/module'
 import {
   boast,
   dailySeed,
@@ -27,9 +28,30 @@ const ride = (over: Partial<Run> = {}): Run => ({
   ...over,
 })
 
+test('a change of board, foot or stance leaves the opening and rules alone', () => {
+  const starts = new Set<number>()
+  for (const { flag } of OPENINGS) {
+    for (let i = 0; i < 8; i++) {
+      const flags = equipment({ right: !!(i & 1), forward: !!(i & 2), powder: !!(i & 4) })
+      expect(flags & RIGHT_FOOT).toBe(i & 1 ? RIGHT_FOOT : 0)
+      expect(flags & FORWARD_STANCE).toBe(i & 2 ? FORWARD_STANCE : 0)
+      expect(flags & POWDER_BOARD).toBe(i & 4 ? POWDER_BOARD : 0)
+      const mode = RULES.practice.flag + flag
+      expect(flags & mode).toBe(0)
+      starts.add(flags + mode)
+    }
+  }
+  expect(starts.size).toBe(8 * OPENINGS.length)
+})
+
 test('the address picks the game', () => {
   expect(readMode('')).toBe('play')
   expect(readMode('?utm_source=x')).toBe('play')
+  expect(readMode('?practice')).toBe('practice')
+  expect(readMode('?practice&edge=run')).toBe('practice')
+  expect(readMode('?resort&practice')).toBe('resort')
+  expect(RULES.practice.flag).toBe(RUN + TRAINING)
+  expect(RULES.play.flag).toBe(RUN + CONTACT)
   expect(readMode('?old')).toBe('old')
   expect(readMode('?edge')).toBe('edge')
   expect(readMode('?edge=ask')).toBe('ask')
@@ -63,12 +85,17 @@ test('records survive another tab, blocked storage and bad data', () => {
   const kept = new Map<string, string>(),
     storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) }
   Object.assign(globalThis, { localStorage: storage })
+  kept.set('japow-records', JSON.stringify({ best: 8000, runs: 18 }))
+  expect(readRecords()).toEqual(NOTHING)
+  expect(readRecords(NOTHING, 1)).toMatchObject({ best: 8000, runs: 18 })
   const mine = { ...NOTHING, best: 50, runs: 3 }
   expect(readRecords(mine)).toEqual(mine)
   writeRecords({ ...NOTHING, best: 9000, runs: 4 }) // from another tab
   expect(readRecords(mine)).toMatchObject({ best: 9000, runs: 4 })
+  expect(readRecords(NOTHING, 1)).toMatchObject({ best: 8000, runs: 18 })
+  expect(readRecords(NOTHING, SEASON + 1)).toEqual(NOTHING)
   for (const bad of ['null', '5', '"x"', '{', '[]']) {
-    kept.set('japow-records', bad)
+    kept.set(`japow-records-${SEASON}`, bad)
     expect(readRecords(mine).best).toBe(bad === '[]' ? 0 : 50)
   }
   storage.getItem = () => {
@@ -127,7 +154,7 @@ test('lessons are short, and name keys to players who have them', () => {
 test('the coach gives the right lesson at the lip and near the gate', () => {
   const coach = new Coach(page, {}, () => false)
   for (const [chunk, metres, words] of [
-    [4, 120, 'Space off the lip, then an arrow to flip'],
+    [4, 120, 'Press I or K at the lip to flip'],
     [7, 121, 'Hold Shift to grab, let go to land'],
     [1, 1130, 'The great gate is close'],
   ] as const) {
