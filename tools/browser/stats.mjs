@@ -83,6 +83,23 @@ async (page) => {
   const ids = new Set(sent.map((s) => s.id))
   expect(ids.size === 1, `one browser had ${ids.size} IDs`)
 
+  // Practice counts starts and falls. No scores, distances, moves or detailed frame reports leave the page.
+  await p.goto(origin + '/?practice&dev')
+  await title()
+  await first(8)
+  sent.length = 0
+  await p.locator('#go').click()
+  await p.waitForSelector('[data-screen=riding]')
+  await fall()
+  await p.waitForSelector('#practice-end', { timeout: 60000 })
+  await first()
+  expect(names().join() === 'press,start,end,frames', `Practice sent ${names()}`)
+  for (const { request } of sent) {
+    const body = request.postData()
+    expect(body.includes('"practice"'), 'wrong Practice page')
+    expect(!/"(?:score|metres|moves|packed|report)"/.test(body), 'Practice result left the device')
+  }
+
   // The switch.
   await p.goto(origin + '/about')
   const box = p.locator('#count-me')

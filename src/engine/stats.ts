@@ -1,7 +1,7 @@
 // The stats as the page and the server both see them: what is counted about how the game is used. One Event is one
 // thing that happened on one page. Names, addresses and places on a mountain never go in here.
 
-import type { Device } from './board'
+import { BOARD_TABS, type Device } from './board'
 
 /** Every button that is counted, by its ID on the page. tests/stats.test.ts finds the ones that are missing. */
 export const BUTTONS = [
@@ -9,8 +9,11 @@ export const BUTTONS = [
   'above',
   'again',
   'back',
+  'cancel-setup',
   'close',
+  'copy-frames',
   'daily',
+  'dev-open',
   'drop',
   'full',
   'go',
@@ -18,15 +21,24 @@ export const BUTTONS = [
   'map',
   'other',
   'pause',
+  'places',
   'play',
+  'practice-link',
   'real',
   'repo',
   'resume',
+  'retry',
+  'retry-scores',
   'save',
+  'setup',
   'share',
   'skip',
   'sound',
+  ...BOARD_TABS,
+  'toggle-fps',
   'top',
+  'use-setup',
+  'vibration',
 ] as const
 export type Button = (typeof BUTTONS)[number]
 

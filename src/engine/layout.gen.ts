@@ -7,22 +7,46 @@ export const LAB = 8
 export const COURSE = 16
 export const RUN = 32
 export const RESORT = 64
+export const TRAINING = 128
+export const CONTACT = 65536
+export const BANK_LINE = 256
+export const RAIL_LINE = 512
+export const FORWARD_STANCE = 1024
+export const RIGHT_FOOT = 2048
+export const POWDER_NOSE = 4096
+export const TAPERED_TAIL = 8192
+export const SET_BACK = 16384
+export const DIRECTIONAL_FLEX = 32768
+export const MOTION = 87
 export const MOVE = 4
 export const DAY_S = 84
+export const HANGER = 8
+export const SHEAVES = 6
+export const LINER_MM = 155
+export const BOGIE = 23
+export const MAX_POSTS = 32
+export const WHEEL_CM = 335
+export const WALK_CM = 236
+export const SKATE_CM = 252
+export const BOARD_M = 12
+export const OFF_M = 6
+export const CHAIR_CM = 374
+export const CABIN_CM = 302
 export const JUMP = 1
 export const BACK = 2
 export const FRONT = 4
 export const SPIN_LEFT = 8
 export const SPIN_RIGHT = 16
 export const GRAB = 32
+export const STOP = 64
 export const MAX_FRAMES = 90000
 export const GREAT_M = 1200
 export const TICK = 10000
 export const LOCK = 127
 export const UNI = 904
 export const DRAWS = 448
-export const LAYERS = 11
-export const SOUNDS = 77
+export const LAYERS = 14
+export const SOUNDS = 80
 export const CUE = 6
 export const KOTO = 0
 export const CHIRP = 1
@@ -30,6 +54,7 @@ export const THUMP = 3
 export const BELL = 2
 export const YIP = 5
 export const HISS = 4
+export const SNAP = 6
 export const PICTURE = 288
 export const BODY_TEXELS = 1024
 export const INST = 8
@@ -70,11 +95,19 @@ export const U = {
   patch: 68,
   hole: 72,
   misc: 76,
+  deck: 80,
+  dye: 96,
+  bounce: 100,
+  slope: 104,
+  lamp: 108,
+  sources: 120,
   fox: 284,
   strips: 448,
+  impact: 512,
   hud: 520,
   events: 560,
   shade: 608,
+  plates: 632,
   rider: 640,
 } as const
 
@@ -122,4 +155,94 @@ export const CAN = {
   look: 16,
   drop: 32,
   join: 64,
+} as const
+
+export const M = {
+  x: 0,
+  y: 1,
+  z: 2,
+  vx: 3,
+  vy: 4,
+  vz: 5,
+  nx: 6,
+  ny: 7,
+  nz: 8,
+  terrain: 9,
+  heading: 10,
+  lean: 11,
+  tilt: 12,
+  speed: 13,
+  slip: 14,
+  push: 15,
+  spin_rate: 16,
+  flip_rate: 17,
+  squat: 18,
+  wear: 19,
+  air: 20,
+  firm: 21,
+  kinetic: 22,
+  potential: 23,
+  nose: 24,
+  front: 25,
+  rear: 26,
+  tail: 27,
+  pitch: 28,
+  bend: 29,
+  normal: 30,
+  boot_front: 31,
+  boot_rear: 32,
+  centre: 33,
+  load_nose: 34,
+  load_front: 35,
+  load_rear: 36,
+  load_tail: 37,
+  rise_nose: 38,
+  rise_front: 39,
+  rise_rear: 40,
+  rise_tail: 41,
+  roll: 42,
+  drift: 43,
+  demand: 44,
+  grip: 45,
+  cut: 46,
+  lateral: 47,
+  compression: 48,
+  stored: 49,
+  damper: 50,
+  wind: 51,
+  snow: 52,
+  brake: 53,
+  impact: 54,
+  work: 55,
+  tumble: 56,
+  grind: 57,
+  brush: 58,
+  knees: 59,
+  spin_i: 60,
+  flip_i: 61,
+  yaw_l: 62,
+  pitch_l: 63,
+  tuck: 64,
+  predicted: 65,
+  twist: 66,
+  pop: 67,
+  com_x: 68,
+  com_y: 69,
+  com_z: 70,
+  deck_x: 71,
+  deck_y: 72,
+  deck_z: 73,
+  held: 74,
+  grab: 75,
+  grip_kind: 76,
+  fore: 77,
+  flex_nose: 78,
+  flex_tail: 79,
+  fold: 80,
+  rise: 81,
+  coiled: 82,
+  rebound: 83,
+  waist: 84,
+  sweep: 85,
+  rise_work: 86,
 } as const

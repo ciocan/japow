@@ -2,12 +2,24 @@
 
 import { Database } from 'bun:sqlite'
 import { afterEach, expect, setDefaultTimeout, spyOn, test } from 'bun:test'
-import { ordinal, placeOn, standing, type Boards } from '../src/engine/board'
-import { OVER, RIDING, RUN } from '../src/engine/module'
+import { SEASON, TOP, ordinal, placeOn, standing, type Boards, type Score } from '../src/engine/board'
+import { POWDER_BOARD, RANKED } from '../src/engine/mode'
+import { FORWARD_STANCE, OVER, RAIL_LINE, RIDING, RIGHT_FOOT, RUN, TRAINING } from '../src/engine/module'
 import { nickname } from '../src/engine/nickname'
 import { pack, Recorder } from '../src/engine/recording'
 import { dailySeed } from '../src/engine/records'
-import { begin, boards, finish, isDay, name, type Run, type Server, type Statement } from '../src/server/board'
+import {
+  archive,
+  begin,
+  boards,
+  finish,
+  isDay,
+  name,
+  pastList,
+  type Run,
+  type Server,
+  type Statement,
+} from '../src/server/board'
 import { KEEPS, makeKey, read } from '../src/server/tickets'
 import { clamp, loadGame, start } from './ride'
 
@@ -43,7 +55,7 @@ async function setUp() {
     game: judge,
     replay: (seed, moves) => {
       replays++
-      return judge.replay(seed, RIDING + RUN, moves)
+      return judge.replay(seed, RANKED, moves)
     },
     now: () => clock.now,
   }
@@ -54,7 +66,7 @@ type Set = Awaited<ReturnType<typeof setUp>>
 /** Ride a mountain for a while, and then fall. */
 function ride(seed: number, secs: number) {
   const recorder = new Recorder(page)
-  start(page, seed, RIDING + RUN)
+  start(page, seed, RANKED)
   for (let t = 0; t < 60 * 200; t++) {
     const h = page.hud
     let s = clamp(page.aim(h.speed * 0.75, false) * 2.6, -0.6, 0.6)
@@ -92,6 +104,62 @@ async function honest({ server, clock }: Set, secs = 8, day: string | null = nul
 const warn = spyOn(console, 'warn').mockImplementation(() => {})
 afterEach(() => void warn.mockClear())
 
+test('starting the season leaves old runs in place and out of both lists', async () => {
+  const { db, server } = await setUp()
+  db.run(
+    "INSERT INTO runs (id, at, season, build, seed, device, secs, shown, score, name, day) VALUES ('before', 1, 1, 'then', 1, 'desktop', 9, 90000, 90000, 'First', '2026-12-26')",
+  )
+  expect(await boards(server, '2026-12-26')).toMatchObject({ today: [], ever: [] })
+  expect(db.query('SELECT score FROM runs WHERE season=1').get()).toEqual({ score: 90000 })
+})
+
+test('the archive shows only published scores and dates, with the original order and limit', async () => {
+  const { db, server, replays } = await setUp()
+  const insert = db.query(`INSERT INTO runs (id, at, season, build, seed, device, secs, shown, score, name, day, hidden)
+    VALUES (?, ?, ?, 'then', 1, 'mobile', 9, 99999, ?, ?, ?, ?)`)
+  const first = '2026-12-26',
+    last = '2026-12-28'
+  insert.run('new', 0, SEASON, 999, 'Current', last, 0)
+  insert.run('hidden', 0, 1, 999, 'Hidden', '2026-12-27', 1)
+  insert.run('private', 0, 1, 999, null, '2026-12-29', 0)
+  insert.run('later', 9, 1, 100, 'Later', first, 0)
+  insert.run('early', 2, 1, 100, 'Early', first, 0)
+  insert.run('daily', 5, 1, 20, 'Daily', last, 0)
+  for (let i = 0; i < TOP; i++) insert.run(String(i), i, 1, 90 - i, 'Powder', null, 0)
+  const whole = await archive(server.db, pastList(1, null))
+  const tied: Score[] = [
+    { name: 'Early', score: 100, device: 'mobile' },
+    { name: 'Later', score: 100, device: 'mobile' },
+  ]
+  expect(whole.days).toEqual([last, first])
+  expect(whole.scores).toHaveLength(TOP)
+  expect(whole.scores.slice(0, 2)).toEqual(tied)
+  expect(whole.scores.at(-1)?.score).toBe(90 - (TOP - 3))
+  expect((await archive(server.db, pastList(1, first))).scores).toEqual(tied)
+  expect((await archive(server.db, pastList(1, last))).scores).toEqual([{ name: 'Daily', score: 20, device: 'mobile' }])
+  expect((await archive(server.db, pastList(1, '2026-12-27'))).scores).toEqual([])
+  db.run("UPDATE runs SET hidden = 1 WHERE id = 'daily'")
+  expect((await archive(server.db, pastList(1, null))).days).toEqual([first])
+  expect((await boards(server, last)).ever.map((e) => e.name)).toEqual(['Current'])
+  expect(replays()).toBe(0)
+})
+
+test('the archive takes only a finished season and a real date or the whole season', () => {
+  for (const season of [undefined, '1', null, 0, -1, 1.5, SEASON, SEASON + 1, NaN, Infinity])
+    expect(() => pastList(season, null)).toThrow('bad request')
+  for (const day of [undefined, false, 1, '', '2026-2-2', '2026-02-29', '2026-13-01', '2026-12-26T00:00:00Z'])
+    expect(() => pastList(1, day)).toThrow('bad request')
+})
+
+test('a nickname form left open at the end of a season cannot change the final standings', async () => {
+  const all = await setUp(),
+    { run } = await honest(all)
+  expect((await finish(all.server, run)).place?.ever).toBe(1)
+  all.db.run('UPDATE runs SET season = 1')
+  expect(await name(all.server, run.ticket, 'Last')).toEqual({ ok: false, why: 'late' })
+  expect(all.db.query('SELECT name FROM runs').get()).toEqual({ name: null })
+})
+
 test('an honest run is checked, named and listed', async () => {
   const all = await setUp(),
     { server, kept, db } = all,
@@ -109,7 +177,7 @@ test('an honest run is checked, named and listed', async () => {
   expect((await boards(server, '2026-12-26')).ever).toEqual([])
 })
 
-test('a run on a new mountain counts for all time only', async () => {
+test('a run on a new mountain counts for the season only', async () => {
   const all = await setUp(),
     { run } = await honest(all)
   expect(await finish(all.server, run)).toEqual({ place: { today: null, ever: 1 } })
@@ -121,6 +189,46 @@ test('a made-up score is worth what the moves earn', async () => {
   expect(await finish(all.server, { ...run, shown: 9_999_999 })).toEqual({ place: { today: null, ever: 1 } })
   await name(all.server, run.ticket, 'Cheat')
   expect((await boards(all.server, '')).ever[0].score).toBe(shown)
+  expect(warn).toHaveBeenCalledTimes(1)
+})
+
+test('copying the thumbs from practice can earn only the ordinary daily score', async () => {
+  const { server, clock } = await setUp()
+  const day = '2026-12-26',
+    seed = dailySeed(page, day)
+  const { next } = await begin(server, null)
+  const { stamped } = await begin(server, next)
+  // Start on the practice rail and ride straight to the end of the pipe.
+  // Independently copy what the thumbs did. The page has no recording to send.
+  const tape = new Recorder(page),
+    thumbs = new Recorder(page)
+  const mode = RIDING + RUN + TRAINING + RAIL_LINE + RIGHT_FOOT + FORWARD_STANCE + POWDER_BOARD
+  start(page, seed, mode)
+  let steel = false
+  for (let i = 0; i < 600; i++) {
+    const turn = i > 260 ? 1 : 0
+    thumbs.take(1 / 60, turn, 0, 0)
+    page.prepare()
+    page.frame(1 / 60, turn, 0, 0, 0.46, 300, 1, tape.at)
+    if (page.hud.grind > 0) steel = true
+  }
+  expect(steel).toBe(true)
+  expect(page.hud.mode).toBe(OVER)
+  expect(tape.moves).toBeNull()
+  const shown = Math.floor(page.hud.score)
+  const moves = thumbs.moves!
+  expect(judge.replay(seed, mode, moves)).toMatchObject({ ended: false, score: 0, frames: 0 })
+  const ranked = judge.replay(seed, RANKED, moves)
+  expect(ranked.ended).toBe(true)
+  expect(Math.floor(ranked.score)).not.toBe(shown)
+  clock.now += 10500
+  const run: Run = { ticket: stamped!, day, shown, device: 'mobile', build: 'now', packed: await pack(page, moves) }
+  expect(await finish(server, run)).toEqual({ place: { today: 1, ever: 1 } })
+  await name(server, run.ticket, 'Birch')
+  const lists = await boards(server, day)
+  for (const list of [lists.today, lists.ever]) {
+    expect(list.map((e) => e.score)).toEqual([Math.floor(ranked.score)])
+  }
   expect(warn).toHaveBeenCalledTimes(1)
 })
 
@@ -183,7 +291,7 @@ test('only runs that could place are replayed, and every run is kept', async () 
     { server, db, kept } = all
   for (let i = 0; i < 10; i++)
     db.run(
-      `INSERT INTO runs (id, at, season, build, seed, device, secs, shown, score, name) VALUES ('${i}', ${i}, 1, 'now', 1, 'desktop', 9, 9, ${90000 + i}, 'Bot ${i}')`,
+      `INSERT INTO runs (id, at, season, build, seed, device, secs, shown, score, name) VALUES ('${i}', ${i}, ${SEASON}, 'now', 1, 'desktop', 9, 9, ${90000 + i}, 'Bot ${i}')`,
     )
   const { run } = await honest(all)
   expect(await finish(server, run)).toEqual({ place: { today: null, ever: null } })
@@ -248,8 +356,8 @@ test('places go to whoever got there first', () => {
   const full = Array.from({ length: 10 }, (_, i) => ({ score: 100 - i }))
   expect([91, 92, 200].map((s) => placeOn(full, s))).toEqual([null, 10, 1])
   expect([1, 2, 3, 4, 10, 11, 12, 13, 21].map(ordinal).join(' ')).toBe('1st 2nd 3rd 4th 10th 11th 12th 13th 21st')
-  expect(standing({ today: 3, ever: 9 })).toBe('3rd today, 9th of all time')
-  expect(standing({ today: null, ever: 1 })).toBe('1st of all time')
+  expect(standing({ today: 3, ever: 9 })).toBe(`3rd today, 9th in Season ${SEASON}`)
+  expect(standing({ today: null, ever: 1 })).toBe(`1st in Season ${SEASON}`)
   const none: Boards = { day: '', today: [], ever: [] }
   expect(placeOn(none.ever, 5)).toBe(1)
 })

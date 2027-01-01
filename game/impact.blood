@@ -1,0 +1,109 @@
+namespace japow
+
+// A missed flip can put the head or the end of the board well below
+// the boots. Score on the ride's clock, show the burst at first contact.
+@derive(Copy, Default)
+@repr(C)
+pub struct FallSnow {
+    first: u64
+    end: u64
+    origin: V3
+    weight: f32
+    lost: u32
+    landed: bool
+}
+
+// A burst spends its random numbers in the same step as the judge.
+// Keep its slots out of the wind and the picture until the rider lands.
+pub fn Game.hold_snow(mut g: Game, first: u64, origin: V3, weight: f32, lost: u32) {
+    g.fall_snow = FallSnow { first, end: g.nputs, origin, weight, lost, landed: false }
+    g.fall_snow.hide(mut g.active)
+}
+
+pub fn FallSnow.hide(f: FallSnow, mut a: Active) {
+    for i in f.first..f.end {
+        let slot = i % PUFFS
+        a.words[slot/64] = a.words[slot/64] ^ (1u64 << (slot%64))
+    }
+}
+
+pub fn FallSnow.release(f: FallSnow, mut a: Active, mut puffs: [Puff], next: u64, at: V3) {
+    let shift = at.sub(f.origin)
+    for i in f.first..f.end {
+        if next-i > PUFFS { continue }
+        let slot = i % PUFFS
+        puffs[slot].p = puffs[slot].p.add(shift)
+        a.mark(slot)
+    }
+}
+
+@derive(Copy)
+struct SnowHit { gap: f32, at: V3, radius: f32 }
+
+priv fn SnowHit.sample(mut h: SnowHit, g: Game, p: V3, thick: f32, radius: f32) {
+    let y = g.ground.height(g.seed,p.x,p.z)
+    let gap = p.y - thick - y
+    if gap < h.gap {
+        h.gap = gap
+        h.at = v3(p.x,y,p.z)
+        h.radius = radius
+    }
+}
+
+// Use the same joints that support the fall. The loose jacket and
+// fingertips touch the snow before a shoulder or wrist takes weight.
+priv fn Game.first_hit(g: Game, p: Pose) -> SnowHit {
+    let h = SnowHit { gap: 100.0, at: p.o, radius: 0.0 }
+    let at = points_of(p)
+    for i in 0..TOES {
+        let cloth: f32 = if i == SHO_A || i == SHO_B { 0.035 }
+            else if i == ELB_A || i == ELB_B { 0.013 }
+            else { 0.0 }
+        h.sample(g,at[i],THICK[i]+cloth,THICK[i]+0.12)
+    }
+    let (a,b) = g.board_ends(p)
+    let s = p.setup
+    for i in 0..2u64 {
+        h.sample(g,p.shoulder[i].mix(p.elbow[i].at,0.5),0.105,0.20)
+        let tips = p.wrist[i].madd(p.hand[i].y,0.14).madd(p.hand[i].z,0.044)
+        h.sample(g,tips,0.012,0.13)
+        // The running edge ends 23 cm before the tip. Test both sides
+        // of the curved shovel, including the flex beyond the binding.
+        let side: f32 = if i == 0 { 1.0 } else { -1.0 }
+        let hinge = STANCE*side + s.mid()
+        let seat = p.o.madd(p.m.x,hinge)
+        let end = if i == 0 { a } else { b }
+        h.sample(g,seat.madd(p.m.z,0.13),0.01,0.14)
+        h.sample(g,seat.madd(p.m.z,-0.13),0.01,0.14)
+        for j in 0..RIBS/2 {
+            let d = -rib_at(j)
+            if d < END_RUN { break }
+            let x = d*side
+            let model = x*s.front()
+            let half = max(s.half(model),0.0005)
+            let y = s.rise(model) - (if end.y.y > 0.0 { board_thickness(x) } else { 0.0 })
+            let v = v3(x-hinge,y,0.0)
+            let mid = seat.add(p.m.apply(v).mix(end.apply(v),board_hold(x).w[1]))
+            h.sample(g,mid.madd(p.m.z,half),0.0,0.14)
+            h.sample(g,mid.madd(p.m.z,-half),0.0,0.14)
+        }
+    }
+    h
+}
+
+pub fn Game.hit_snow(mut g: Game, p: Pose, mut px: [f32]) {
+    let h = g.first_hit(p)
+    if h.gap > 0.0 && g.r.tumble > 0.0 { return }
+    let f = g.fall_snow
+    f.release(mut g.active,mut g.puffs,g.nputs,h.at)
+    g.fall_snow.end = 0
+    g.fall_snow.landed = true
+    if f.weight > 0.12 {
+        let soft = 1.0 - g.r.groom
+        let r = h.radius + soft*0.18*f.weight
+        let deep = mix(0.010+0.020*f.weight,0.12+0.30*f.weight,soft)
+        g.trail.dent(mut px,h.at.x,h.at.z,r,deep)
+    }
+    g.cam.shake = 1.0
+    g.dust = 1.0
+}

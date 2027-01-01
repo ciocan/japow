@@ -1,0 +1,138 @@
+namespace japow
+
+// Four short sections of the running edge. Positive x is the nose even in switch.
+// Pressure is force divided by the combined mass, in m/s². Positions in metres.
+const END_RUN: f32 = 0.555
+priv fn stations(back: f32) -> [f32; 4] {
+    [END_RUN, STANCE - back, -STANCE - back, -END_RUN]
+}
+
+@derive(Copy)
+pub struct Contact {
+    x: [f32; 4]          // running ends and actual binding centres
+    high: [f32; 4]       // rise of the snow above the tangent under the board
+    normal: V3
+    path: V3
+    side: V3
+    pitch: f32
+    bend: f32             // second derivative of height along the board
+}
+
+@derive(Copy)
+@repr(C)
+pub struct Pressure {
+    at: [f32; 4]
+    front: f32
+    rear: f32
+    centre: f32
+}
+
+pub fn Contact.flat() -> Contact {
+    Contact { x: stations(0.0), high: [0.0f32;4], normal: UP, path: v3(0.0,0.0,-1.0), side: v3(1.0,0.0,0.0), pitch: 0.0, bend: 0.0 }
+}
+
+pub fn Pressure.none() -> Pressure {
+    Pressure { at: [0.0f32;4], front: 0.0, rear: 0.0, centre: 0.0 }
+}
+
+pub fn Ground.contact(snow: Ground, seed: i32, r: Rider, spot: Spot, roll: f32) -> Contact {
+    let n = v3(-spot.dx, 1.0, -spot.dz).norm()
+    let side = v3(sin(r.dir), 0.0, -cos(r.dir)).cross(n).norm()
+    let path = n.cross(side)
+    let along = rotate(path, n, -r.spin)
+    let edge = along.cross(n)
+    let low = sign(roll) * sign(path.dot(along)) * mark_out(roll, r.groom)
+    let centre = v3(r.p.x, spot.h, r.p.z).madd(edge, low)
+    let base = snow.height(seed, centre.x, centre.z)
+    let x = stations(r.setup.setback)
+    let high = [0.0f32; 4]
+    for i in 0..4u64 {
+        let q = centre.madd(along, x[i])
+        high[i] = (snow.height(seed, q.x, q.z) - base - (q.y - centre.y)) * n.y
+    }
+    let pitch = (high[0] - high[3]) / (2.0 * END_RUN)
+    let bend = (high[0] + high[3]) / (END_RUN * END_RUN)
+    Contact { x, high, normal: n, path, side, pitch, bend }
+}
+
+// Fit a straight board on four short springs. Heave and pitch must give both the
+// total load and the moment about the waist. Where the snow falls away, remove
+// the spring and solve again. Snow can push on a board but cannot pull it down.
+pub fn Contact.pressure(c: Contact, support: f32, centre: f32, firm: f32) -> Pressure {
+    if support <= 0.0 { return Pressure.none() }
+    let goal = clamp(centre, c.x[2], c.x[1])
+    // Powder carries more of the load away from the bindings and yields further.
+    let outer = mix(0.27, 0.14, firm)
+    let yield_at_rest = mix(0.16, 0.018, firm)
+    let deep = yield_at_rest * clamp(support / G, 0.25, 4.0)
+    let spring = [outer, 0.5 - outer, 0.5 - outer, outer]
+    let share = [0.0f32; 4]
+    for _ in 0..3u32 {
+        let a: f32 = 0.0
+        let b: f32 = 0.0
+        let d: f32 = 0.0
+        let load: f32 = 1.0
+        let moment = goal
+        for i in 0..4u64 {
+            let w = spring[i]
+            let x = c.x[i]
+            a += w
+            b += w*x
+            d += w*x*x
+            let f = w * c.high[i] / deep
+            load -= f
+            moment -= f*x
+        }
+        let det = a*d - b*b
+        let heave = (d*load - b*moment) / det
+        let pitch = (a*moment - b*load) / det
+        let least: u64 = 0
+        for i in 0..4u64 {
+            share[i] = spring[i] * (c.high[i]/deep + heave + pitch*c.x[i])
+            if share[i] < share[least] { least = i }
+        }
+        if share[least] >= 0.0 { break }
+        spring[least] = 0.0
+    }
+    let fore = support * sat((goal - c.x[2]) / (2.0 * STANCE))
+    for i in 0..4u64 { share[i] = max(share[i], 0.0) * support }
+    Pressure { at: share, front: fore, rear: support - fore, centre: goal }
+}
+
+// A long pull through the tail press can become a stop in a single
+// step. Keep lowering the raised tip while the hips come back.
+pub fn Rider.one_end(r: Rider) -> f32 {
+    if r.stopping { min(r.lowering, r.press) } else { r.press }
+}
+
+// Measure a press between the bindings, even when both sit aft.
+pub fn Pressure.over(p: Pressure, side: f32, amount: f32) -> bool {
+    let both = p.front + p.rear
+    both > 0.0 && side*(p.front-p.rear) >= amount*both
+}
+
+// The pivot is fixed to a physical binding even when the board is turning.
+const PRESS_BEND: f32 = 0.30
+
+pub fn Rider.loaded_end(r: Rider) -> f32 { if r.nose_load { 1.0 } else { -1.0 } }
+
+// Measure relief from the bent base. Beyond the loaded foot it lies
+// down on the snow. Only the stations toward the other end lift.
+pub fn Contact.pressed(c: Contact, r: Rider) -> Contact {
+    let patch = c
+    let pivot = if r.nose_load { c.x[1] } else { c.x[2] }
+    let rise = sin(r.one_end() * r.bend())
+    for i in 0..4u64 {
+        patch.high[i] -= max(0.0,r.loaded_end()*(pivot-c.x[i]))*rise
+    }
+    patch
+}
+
+// Engage the front of the board as it rolls in. Settle back into the arc and
+// leave room for the nose to rise in powder. A press goes over one foot.
+priv fn balance_along(r: Rider) -> f32 {
+    let lead = cos(r.spin)
+    let into = clamp(r.lean_v * sign(r.lean) / 3.0, -1.0, 1.0)
+    let drift = (1.0 - r.groom) * sat(r.v.len() / 12.0)
+    mix((0.012 + 0.065 * into - 0.084 * drift) * lead, STANCE*r.loaded_end(), r.press) - r.setup.setback
+}

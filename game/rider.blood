@@ -50,6 +50,8 @@ const P_HEAD: u32 = 12
 const P_GLOVE: u32 = 13
 const P_BOOT: u32 = 14
 const P_BOARD: f32 = 5.0
+const P_SHOE: u32 = 16
+const P_FOLD: u32 = 17
 
 @inline
 priv fn fuse(a: f32, b: f32, k: f32) -> f32 {
@@ -59,18 +61,25 @@ priv fn fuse(a: f32, b: f32, k: f32) -> f32 {
 
 /// Folds that run round a limb: ridges `per_m` to the metre along it, bent and broken up so none repeats.
 priv fn rumple(p: V3, along: f32, per_m: f32, seed: f32) -> f32 {
-    let warp = 2.8 * noise(p.x * 6.0 + seed, p.z * 6.0 + 40.0) + 1.1 * noise(p.z * 15.0 + seed, p.x * 15.0 + 20.0)
+    let warp = 1.75 * noise(p.x * 4.0 + seed, p.z * 5.0 + 40.0) + 0.46 * noise(p.z * 9.0 + seed, p.x * 7.0 + 20.0)
     let ph = along * per_m + warp
     let t = abs(ph - floor(ph) - 0.5) * 2.0
     (t * t * (3.0 - 2.0 * t) - 0.5) * (0.25 + 0.75 * noise(along * 9.0 + seed, p.x * 9.0 + p.z * 6.0 + 60.0))
 }
 
+// A lip of cloth above a tight crease. Give the hanging side
+// more room than the underside where the cloth doubles back.
+priv fn pleat(at: f32, wide: f32) -> f32 {
+    let v = at / wide
+    ramp(-1.5, -0.34, v) * ramp(0.18, -0.34, v) - 0.63 * ramp(-0.15, 0.29, v) * ramp(1.0, 0.29, v)
+}
+
 /// Half width, half depth and middle of the jacket at a height.
 priv fn girth(y: f32) -> V3 {
-    let at: [f32; 9] = [0.720, 0.780, 0.860, 0.960, 1.060, 1.180, 1.280, 1.340, 1.395]
-    let w: [f32; 9] = [0.206, 0.208, 0.200, 0.187, 0.183, 0.192, 0.188, 0.150, 0.096]
-    let d: [f32; 9] = [0.166, 0.166, 0.158, 0.145, 0.139, 0.142, 0.133, 0.112, 0.090]
-    let z: [f32; 9] = [-0.004, -0.004, -0.002, 0.004, 0.008, 0.009, 0.002, -0.006, -0.010]
+    let at: [f32; 9] = [0.720, 0.786, 0.855, 0.960, 1.060, 1.180, 1.280, 1.340, 1.395]
+    let w: [f32; 9] = [0.220, 0.224, 0.231, 0.227, 0.226, 0.226, 0.211, 0.173, 0.106]
+    let d: [f32; 9] = [0.176, 0.185, 0.191, 0.172, 0.165, 0.162, 0.147, 0.121, 0.092]
+    let z: [f32; 9] = [-0.018, -0.021, -0.017, -0.006, -0.003, 0.002, 0.002, -0.006, -0.010]
     let i: u64 = 0
     while i < 7 && y > at[i + 1] { i += 1 }
     let t = ramp(at[i], at[i + 1], y)
@@ -79,7 +88,6 @@ priv fn girth(y: f32) -> V3 {
 
 priv fn jacket_field(p: V3) -> f32 {
     let q = v3(abs(p.x), p.y, p.z)
-    // A boxy trunk, a little fuller than an ellipse.
     let g = girth(p.y)
     let a = p.x / g.x
     let b = (p.z - g.z) / g.y
@@ -87,75 +95,134 @@ priv fn jacket_field(p: V3) -> f32 {
     let b2 = b * b
     let round = sqrt(a2 + b2)
     let square = sqrt(sqrt(a2 * a2 + b2 * b2))
-    let d = (mix(round, square, 0.45) - 1.0) * g.y
+    let d = (mix(round, square, 0.53) - 1.0) * g.y
     d = max(d, p.y - 1.41)
     if d < 0.05 {
-        // It hangs loose: deep folds above the hem, and almost none across the chest.
-        let deep = 0.004 + 0.013 * ramp(1.14, 0.98, p.y) * ramp(0.72, 0.86, p.y) + 0.005 * ramp(0.86, 0.74, p.y)
-        d += deep * rumple(p, p.y + 0.25 * abs(p.x), 15.0, 3.0)
+        // The middle hangs straight. The side seams gather above
+        // the drawcord and the back of the jacket falls lower.
+        let side = ramp(0.065, 0.205, q.x)
+        let bend = 0.3 * p.z - 0.20 * q.x + 0.048 * p.x
+        d -= 0.012 * pleat(0.813 + bend - p.y, 0.046) * (0.32 + 0.68 * side)
+        d -= 0.011 * pleat(0.903 - 0.36 * p.z - p.y, 0.065) * side
+        let drop = p.x + 0.17 * p.z + 0.14 * (1.13 - p.y)
+        d += 0.015 * rumple(p, drop, 6.5, 3.0) * ramp(1.31, 0.89, p.y)
     }
-    d = fuse(d, capsule(q, v3(0.060, 1.318, -0.004), SHOULDER, 0.074, 0.082), 0.075)
-    // Sleeves.
-    if q.x > 0.10 && p.y > 0.86 {
+    // A dropped shoulder. The sleeve hangs below the elbow
+    // and collects above the strap around the wrist.
+    let seam = v3(0.232, 1.290, -0.010)
+    d = fuse(d, capsule(q, v3(0.062, 1.308, -0.004), seam, 0.089, 0.104), 0.058)
+    if q.x > 0.10 && p.y > 0.83 {
         let up = ELBOW.sub(SHOULDER).norm()
         let low = WRIST.sub(ELBOW).norm()
-        let s0 = capsule(q, SHOULDER, ELBOW, 0.081, 0.071)
-        let s1 = capsule(q, ELBOW, ELBOW.madd(low, 0.225), 0.071, 0.054)
-        if min(s0, s1) < 0.05 {
-            let u = q.sub(SHOULDER).dot(up)
-            let v = q.sub(ELBOW).dot(low)
-            s0 += (0.006 + 0.010 * ramp(0.12, 0.30, u)) * rumple(p, u, 17.0, 11.0)
-            s1 += (0.013 - 0.008 * ramp(0.16, 0.24, v)) * rumple(p, v, 21.0, 17.0)
-            // The cuff closes over the glove.
+        let u = q.sub(SHOULDER).dot(up)
+        let v = q.sub(ELBOW).dot(low)
+        let end = ELBOW.add(v3(-0.005, -0.015, -0.005))
+        let s0 = capsule(q, seam, end, 0.110, 0.102)
+        let s1 = capsule(q, end, ELBOW.madd(low, 0.223), 0.105, 0.089)
+        if min(s0, s1) < 0.045 {
+            let slant = (p.z - 0.016) * 0.33
+            let under = (q.x - 0.401) * 0.694 + (p.y - 1.131) * 0.720
+            let gather = ramp(0.062, -0.084, under)
+            s0 -= 0.018 * pleat(u - 0.235 - slant, 0.049) * gather
+            s0 -= 0.011 * pleat(u - 0.180 + 0.16 * p.z, 0.044) * ramp(0.069, -0.058, p.z)
+            s0 += 0.017 * rumple(p, u - 0.51 * p.z, 7.5, 11.0)
+            s1 -= 0.016 * pleat(v + slant - 0.123, 0.046) * gather
+            s1 -= 0.015 * pleat(v - 0.172 + 0.30 * under, 0.041)
+            s1 += 0.015 * rumple(p, v + 0.4 * p.z, 9.0, 17.0)
+            s1 += 0.026 * ramp(0.17, 0.213, v)
             s1 = max(s1, v - 0.236)
         }
-        d = fuse(d, s0, 0.045)
-        d = fuse(d, s1, 0.020)
+        // The pad holds the inside of the sleeve against the arm
+        // where it passes a knee. Leave the outside loose.
+        let inner = (ELBOW.x + v * low.x - q.x) * 1.155
+        s1 = -fuse(-s1, 0.048 - 0.017 * ramp(0.048, 0.154, v) - inner, 0.040)
+        s1 = -fuse(-s1, 0.061 + inner, 0.040)
+        let back = 0.030 * ramp(0.153, 0.301, u) * ramp(0.023, -0.040, p.z)
+        s0 += back
+        s1 += back
+        s0 += 0.036 * ramp(0.273, 0.146, u) * ramp(0.004, 0.080, p.z)
+        s0 += 0.060 * ramp(1.243, 1.130, p.y) * ramp(0.384, 0.258, q.x)
+        d = fuse(d, s0, 0.032)
+        d = fuse(d, s1, 0.030)
     }
-    if p.y > 1.24 {
-        // A stiff collar, open at the top, and a hood that has fallen back.
+    if p.y > 1.20 {
         let nz = p.z + 0.004
-        let neck = sqrt(q.x * q.x * 1.10 + nz * nz) - 0.094
-        let collar = max(max(neck, -(neck + 0.020)), max(p.y - (1.462 + 0.10 * p.z), 1.34 - p.y))
+        let neck = sqrt(q.x * q.x * 1.10 + nz * nz) - 0.102
+        let collar = max(max(neck, -(neck + 0.022)), max(p.y - (1.462 + 0.10 * p.z), 1.34 - p.y))
         d = fuse(d, collar, 0.018)
-        let hood = ellipsoid(p, v3(0.0, 1.362, -0.122), v3(0.142, 0.092, 0.078))
-        hood += 0.012 * rumple(p, p.y + 0.6 * p.z, 16.0, 29.0)
-        hood = max(hood, -ellipsoid(p, v3(0.0, 1.435, -0.098), v3(0.095, 0.062, 0.050)))
-        d = fuse(d, hood, 0.022)
+        let hood = ellipsoid(p, v3(0.0, 1.326, -0.145), v3(0.18, 0.104, 0.090))
+        hood -= 0.018 * pleat(p.y - 1.335 - 0.28 * q.x, 0.048)
+        hood += 0.014 * rumple(p, p.y + 0.71 * p.z, 6.0, 29.0)
+        hood = max(hood, -ellipsoid(p, v3(0.0, 1.409, -0.143), v3(0.133, 0.091, 0.069)))
+        d = fuse(d, hood, 0.020)
     }
-    // Hollow under the hem.
-    d = max(d, 0.732 - p.y)
-    max(d, -max((round - 0.86) * g.y, p.y - 0.800))
+    let hem = 0.729 + 0.140 * p.z + 0.083 * q.x
+    d = max(d, hem - p.y)
+    max(d, -max((round - 0.86) * g.y, p.y - 0.815))
 }
 
 priv fn pants_field(p: V3) -> f32 {
     let q = v3(abs(p.x), p.y, p.z)
-    let d = ellipsoid(p, v3(0.0, 0.862, -0.012), v3(0.172, 0.132, 0.146))
-    d = fuse(d, ellipsoid(q, v3(0.072, 0.815, -0.062), v3(0.092, 0.095, 0.092)), 0.05)
+    let d = ellipsoid(p, v3(0.0, 0.831, -0.021), v3(0.189, 0.159, 0.159))
+    d = fuse(d, ellipsoid(q, v3(0.063, 0.795, -0.060), v3(0.112, 0.131, 0.102)), 0.048)
     let up = KNEE.sub(HIP).norm()
     let low = ANKLE.sub(KNEE).norm()
-    let s0 = capsule(q, v3(0.098, 0.815, 0.004), KNEE, 0.110, 0.089)
-    let s1 = capsule(q, KNEE, ANKLE.madd(low, -0.010), 0.089, 0.100)
-    if min(s0, s1) < 0.06 {
-        let u = q.sub(HIP).dot(up)
-        let v = q.sub(KNEE).dot(low)
-        s0 += (0.006 + 0.010 * ramp(0.26, 0.40, u) + 0.006 * ramp(0.16, 0.05, u)) * rumple(p, u, 13.0, 47.0)
-        // The legs stack up over the boots.
-        s1 += (0.009 + 0.012 * ramp(0.18, 0.32, v)) * rumple(p, v, 19.0, 53.0)
+    let u = q.sub(HIP).dot(up)
+    let v = q.sub(KNEE).dot(low)
+    let side = sign(p.x)
+    // Run the outside of the trouser leg straight down. Keep the
+    // inside of the knee clear of the other boot in a low turn.
+    let s0 = capsule(q, v3(0.112, 0.791, -0.014), KNEE, 0.128, 0.119)
+    let s1 = capsule(q, KNEE, ANKLE.madd(low, -0.009), 0.119, 0.132)
+    if min(s0, s1) < 0.048 {
+        let front = p.z - 0.157 + 0.45 * v
+        let outer = q.x - 0.242
+        let lean = outer * side
+        s0 += 0.012 * rumple(p, q.x + 0.31 * p.z, 7.0, 47.0)
+        s0 -= 0.012 * pleat(u - 0.343 - 0.48 * p.z, 0.062) * ramp(0.22, 0.05, p.z)
+        // Each fold dies out before it reaches the opposite seam.
+        let back = ramp(0.045, -0.095, front)
+        let outside = ramp(-0.069, 0.109, outer)
+        let ridge = 0.024 * pleat(v - 0.103 + 0.35 * lean - 0.14 * front, 0.060)
+        s1 -= ridge * back
+        s1 -= 0.018 * pleat(v - 0.192 + 0.40 * front - 0.26 * lean, 0.065) * outside
+        s1 -= 0.013 * pleat(v - 0.126 - 0.60 * lean, 0.047) * ramp(0.001, 0.086, front)
+        s1 -= 0.021 * pleat(v - 0.257 + 0.61 * lean + 0.11 * front, 0.046) * (1.0 - back)
+        s1 -= 0.026 * pleat(p.y - 0.180 + 0.22 * lean - 0.18 * p.z, 0.041) * max(back, outside)
+        // Vertical tucks continue into the stack at the heel.
+        s1 += 0.027 * rumple(p, outer - 0.37 * p.z + v * 0.21, 6.5, 53.0)
+        s1 += 0.023 * ramp(0.146, 0.103, p.y)
     }
+    // The knee panel lies flat over the pad and the top of
+    // the boot. Let the folds gather either side of the shin.
+    let knee = ramp(0.586, 0.460, p.y) * ramp(0.108, 0.228, p.y)
+    let guard = ramp(0.026, 0.094, p.z - 0.157 + v * 0.45)
+    // The inside of the shin skims the snow on a low switch turn.
+    let inside = ramp(0.237, 0.140, q.x) * ramp(0.452, 0.296, p.y)
+    let pad = (0.023 + 0.007 * inside) * knee * guard
+    s0 += pad
+    s1 += pad
     d = fuse(d, s0, 0.055)
-    d = fuse(d, s1, 0.030)
-    // A cargo pocket on the outside of each thigh.
-    let c = q.sub(HIP.madd(KNEE.sub(HIP), 0.62).add(v3(0.074, 0.010, 0.006)))
-    let along = c.dot(up)
-    let out = c.dot(v3(0.880, 0.385, 0.279))
-    let over = c.dot(v3(-0.300, 0.0, 0.954))
-    let box = max(max(abs(along) - 0.078, abs(over) - 0.062), abs(out) - 0.020)
-    d = fuse(d, box, 0.012)
+    d = fuse(d, s1, 0.028)
+    // The top flap overhangs the pleat. A gusset holds the
+    // bottom out from the thigh even when the knee comes up.
+    let across = v3(0.904, 0.417, 0.080)
+    let along = u - 0.290
+    let out = q.sub(HIP).dot(across)
+    let over = q.sub(HIP).dot(up.cross(across))
+    let flap = ramp(-0.028, -0.050, along)
+    let depth = 0.135 + 0.017 * flap + 0.011 * ramp(-0.008, 0.081, along) - 1.65 * over * over
+    let pleated = 0.012 * ramp(0.023, 0.002, abs(over)) * (1.0 - flap)
+    let edge = max(abs(along) - 0.086, abs(over) - 0.075)
+    let box = max(edge, abs(out - depth + pleated + 0.023) - 0.023) - 0.011
+    d = fuse(d, box, 0.010)
+    // Gather just the top of the leg under the jacket.
+    let hip = 0.188 + 0.270 * ramp(0.814, 0.593, p.y)
+    d = -fuse(-d, hip - q.x, 0.035)
     d = max(d, p.y - 0.955)
-    d = max(d, 0.082 - p.y)
+    d = max(d, 0.084 + 0.062 * p.z - 0.025 * (q.x - 0.26) - p.y)
     let shin = sqrt((q.x - 0.260) * (q.x - 0.260) + (p.z + 0.010) * (p.z + 0.010))
-    max(d, -max(shin - 0.084, p.y - 0.108))
+    max(d, -max(shin - 0.089, p.y - 0.112))
 }
 
 /// Helmet, goggles and a neck tube pulled up over the nose.
@@ -169,20 +236,32 @@ priv fn head_field(p: V3) -> f32 {
     if shell > -0.03 && p.y > 1.655 {
         for i in 0..3u64 {
             let x = 0.022 + 0.030 * i.to_f32()
-            let slot = capsule(v3(q.x, (p.y - 1.70) * 0.4, p.z), v3(x, 0.0, 0.040 - 0.018 * i.to_f32()), v3(x * 1.05, 0.0, -0.075 + 0.012 * i.to_f32()), 0.0058, 0.0058)
-            helm = max(helm, -max(slot, -shell - 0.010))
+            let slot = capsule(v3(q.x, (p.y - 1.70) * 0.4, p.z), v3(x, 0.0, 0.040 - 0.018 * i.to_f32()), v3(x * 1.05, 0.0, -0.075 + 0.012 * i.to_f32()), 0.0065, 0.0065)
+            helm = max(helm, -max(slot, -shell - 0.006))
         }
     }
     let d = helm
     d = fuse(d, max(ellipsoid(p, v3(0.0, 1.630, 0.092), v3(0.082, 0.011, 0.042)), 0.05 - p.z), 0.010)
     d = min(d, ellipsoid(q, v3(0.086, 1.530, -0.002), v3(0.027, 0.046, 0.048)))
-    // Goggles. The strap goes round the outside of the helmet.
-    let frame = max(ellipsoid(p, v3(0.0, 1.573, 0.034), v3(0.103, 0.054, 0.094)), 0.022 - p.z)
-    let nose = capsule(p, v3(0.0, 1.508, 0.10), v3(0.0, 1.536, 0.14), 0.020, 0.014)
-    frame = max(frame, -nose)
-    d = min(d, frame)
-    d = min(d, max(max(ellipsoid(p, v3(0.0, 1.575, 0.040), v3(0.093, 0.045, 0.095)), 0.062 - p.z), -(nose + 0.004)))
-    d = min(d, max(max(shell - 0.0055, abs(p.y - 1.580 + 0.10 * p.z) - 0.020), p.z - 0.055))
+    // The visor wraps in both directions. Its lower edge arches over the nose.
+    // The frame and the glass paint follow this outline in rider.frag.glsl.
+    let x = p.x * p.x
+    let y = p.y - 1.573 + 0.94 * x
+    let u = x / (0.102 * 0.102)
+    let v = y * y / (0.049 * 0.049)
+    let border = (sqrt(sqrt(u * u + v * v)) - 1.0) * 0.055
+    let bridge = 1.523 + 0.025 * ramp(0.034, 0.0, q.x)
+    let outline = max(border, bridge - p.y)
+    let bow = p.z - 0.136 + x * (5.45 + 145.0 * x) + 6.0 * y * y
+    let foam = max(outline, 0.024 - p.z)
+    d = min(d, max(foam, bow + 0.005 * ramp(-0.009, -0.003, outline)))
+    let strap = abs(p.y - 1.580 + 0.10 * p.z)
+    d = fuse(d, max(max(shell - 0.005, strap - 0.020), p.z - 0.055), 0.004)
+    // The retainer is moulded into the back of the helmet.
+    if p.z < -0.10 {
+        let clip = max(max(shell - 0.009, q.x - 0.010), abs(p.y - 1.605) - 0.030)
+        d = min(d, clip - 0.002)
+    }
     // Face and neck, all covered.
     let face = ellipsoid(p, v3(0.0, 1.560, 0.0), v3(0.076, 0.100, 0.092))
     face = fuse(face, ellipsoid(p, v3(0.0, 1.504, 0.030), v3(0.071, 0.060, 0.080)), 0.03)
@@ -202,8 +281,8 @@ priv fn glove_field(p: V3) -> f32 {
         let length: [f32; 4] = [0.94, 1.0, 0.95, 0.80]
         let long = length[i]
         let base = v3(0.0315 - 0.0215 * k, 0.080, 0.0)
-        let mid = v3(0.0345 - 0.0232 * k, 0.080 + 0.040 * long, 0.007)
-        let tip = v3(0.0355 - 0.0240 * k, 0.080 + 0.068 * long, 0.027)
+        let mid = v3(0.0345 - 0.0232 * k, 0.080 + 0.039 * long, 0.009)
+        let tip = v3(0.0355 - 0.0240 * k, 0.080 + 0.060 * long, 0.044)
         d = fuse(d, min(capsule(p, base, mid, 0.0128, 0.0122), capsule(p, mid, tip, 0.0122, 0.0110)), 0.007)
     }
     let thumb = min(
@@ -214,28 +293,50 @@ priv fn glove_field(p: V3) -> f32 {
 }
 
 /// A boot in its binding, about the middle of the footbed: z toward the toes.
-priv fn boot_field(p: V3) -> f32 {
+priv fn boot_field(p: V3, free: bool = false) -> f32 {
     let q = v3(abs(p.x), p.y, p.z)
     // The sole, a rounded plank a little wider at the ball of the foot.
-    let t = sat((p.z + 0.092) / 0.196)
-    let plan = v3(p.x, 0.0, p.z - mix(-0.092, 0.104, t)).len() - mix(0.043, 0.051, t)
-    let sole = max(plan, abs(p.y - 0.031) - 0.014)
+    let t = sat((p.z + 0.092) / 0.188)
+    let plan = v3(p.x, 0.0, p.z - mix(-0.092, 0.096, t)).len() - mix(0.043, 0.051, t)
+    // Lift the last 4 cm of rubber clear of a fully loaded edge.
+    let kick = ramp(0.107, 0.148, p.z)
+    let sole = max(plan, abs(p.y - 0.031 - 0.016 * kick) - 0.013)
     let foot = capsule(p, v3(0.0, 0.074, -0.074), v3(0.0, 0.062, 0.096), 0.050, 0.043)
     foot = fuse(foot, capsule(p, v3(0.0, 0.140, -0.044), v3(0.0, 0.076, 0.062), 0.052, 0.045), 0.03)
     foot = fuse(foot, capsule(p, v3(0.0, 0.130, -0.046), v3(0.0, 0.290, -0.024), 0.058, 0.066), 0.03)
-    foot = max(max(foot, 0.030 - p.y), p.y - 0.250)
+    foot = max(max(foot, 0.030 - p.y), p.y - 0.224)
     let d = fuse(sole, foot, 0.006)
+    if free { return d }
     // Straps over the instep and the toe cap, each running down to the baseplate.
-    let s0 = max(foot - 0.0085, abs(p.sub(v3(0.0, 0.110, 0.004)).dot(v3(0.0, -0.526, 0.850))) - 0.022)
-    let s1 = max(min(foot, max(plan, p.y - 0.060)) - 0.0080, abs(p.sub(v3(0.0, 0.060, 0.098)).dot(v3(0.0, -0.25, 0.968))) - 0.014)
+    let s0 = max(foot - 0.0105, abs(p.sub(v3(0.0, 0.110, 0.004)).dot(v3(0.0, -0.526, 0.850))) - 0.022)
+    let rim = p.z + 6.0 * p.x * p.x - 0.123 - 0.46 * (p.y - 0.063)
+    let s1 = max(min(foot, max(plan, p.y - 0.056)) - 0.0085, abs(rim) - 0.018)
     d = min(d, max(min(s0, s1), 0.014 - p.y))
     // Baseplate and heel hoop, then a highback leaning forward behind the calf.
-    let plate = max(max(q.x - 0.060, abs(p.z + 0.004) - 0.122), abs(p.y - 0.009) - 0.009)
-    d = min(d, plate - 0.002)
+    let end = v3(p.x, 0.0, max(abs(p.z + 0.002) - 0.088, 0.0)).len()
+    let plate = max(max(end - 0.061, abs(p.z + 0.002) - 0.121), abs(p.y - 0.011) - 0.008)
+    d = min(d, plate - 0.001)
+    // An angled ladder buckle and its smaller partner beside the toe.
+    let ratchet = max(max(abs(p.x - 0.060) - 0.009, abs(p.y - 0.081) - 0.016), abs(p.z - 0.55 * p.y + 0.057) - 0.021)
+    let clasp = max(max(abs(p.x - 0.054) - 0.009, abs(p.y - 0.059) - 0.012), abs(rim) - 0.012)
+    d = fuse(d, min(ratchet, clasp), 0.005)
     let ax = p.z + 0.046 - 0.10 * p.y
     let ring = abs(sqrt(p.x * p.x + ax * ax) - 0.076) - 0.0068
     let back = max(max(ring, ax + 0.026), max(0.020 - p.y, p.y - (0.235 - 9.0 * p.x * p.x)))
     min(d, back)
+}
+
+// The straps hang either side of the footbed. Fold the highback
+// down from the heel. Its hinge still sticks out above the plate.
+priv fn folded_field(p: V3) -> f32 {
+    let rim = v3(p.x, 0.0, max(abs(p.z + 0.002) - 0.088, 0.0)).len()
+    let plate = max(max(rim - 0.062, abs(p.z + 0.002) - 0.121), abs(p.y - 0.012) - 0.009)
+    let side = v3(abs(p.x), p.y, p.z)
+    let hoop = max(abs(v3(p.x, 0.0, p.z + 0.047).len() - 0.067) - 0.008, max(p.z + 0.047, abs(p.y - 0.038) - 0.031))
+    let cover = max(max(abs(p.x) - 0.051, abs(p.z) - 0.092), abs(p.y - 0.046 - 0.11 * p.z - 5.0 * p.x * p.x) - 0.008)
+    let hub = capsule(side, v3(0.060, 0.023, -0.084), v3(0.062, 0.066, -0.070), 0.013, 0.016)
+    let strap = capsule(side, v3(0.062, 0.023, 0.004), v3(0.070, 0.037, 0.095), 0.014, 0.010)
+    min(min(plate, min(hoop, cover)), min(hub, strap))
 }
 
 /// Every piece at once, for how much sky a point can see. Gloves and boots have their own.
@@ -252,67 +353,67 @@ priv fn whole_field(p: V3) -> f32 {
 @derive(Copy)
 struct Hold { bone: [f32; 3], w: [f32; 3] }
 
-@derive(Copy)
-struct Grip { d: [f32; 8], bone: [f32; 8], n: u64 }
-
-priv fn Grip.new() -> Grip { Grip { d: [9.0; 8], bone: [0.0; 8], n: 0 } }
-
-priv fn Grip.offer(mut g: Grip, d: f32, bone: f32) {
-    g.d[g.n] = d
-    g.bone[g.n] = bone
-    g.n += 1
-}
-
-/// The three nearest bones, sharing a point over `soft` metres.
-priv fn Grip.settle(g: Grip, soft: f32) -> Hold {
-    let h = Hold { bone: [0.0; 3], w: [0.0; 3] }
-    let taken = [false; 8]
-    let best: f32 = 9.0
-    for i in 0..g.n { best = min(best, g.d[i]) }
-    let third: f32 = 0.0
-    for k in 0..3u64 {
-        let pick: u64 = 99
-        for i in 0..g.n { if !taken[i] && (pick == 99 || g.d[i] < g.d[pick]) { pick = i } }
-        if pick == 99 { break }
-        taken[pick] = true
-        let near = max(1.0 - (g.d[pick] - best) / soft, 0.0)
-        h.bone[k] = g.bone[pick]
-        h.w[k] = near * near * (3.0 - 2.0 * near)
-        third += h.w[k]
-    }
-    for k in 0..3u64 { h.w[k] /= third }
-    h
-}
-
 priv fn only(bone: f32) -> Hold { Hold { bone: [bone, bone, bone], w: [1.0, 0.0, 0.0] } }
 
 priv fn hold(piece: u32, p: V3) -> Hold {
     let q = v3(abs(p.x), p.y, p.z)
     let back: f32 = if p.x >= 0.0 { 0.0 } else { 1.0 }
-    let g = Grip.new()
     if piece == P_HEAD {
         let t = ramp(1.400, 1.485, p.y)
         return Hold { bone: [B_HEAD, B_CHEST, B_CHEST], w: [t, 1.0 - t, 0.0] }
     }
     if piece == P_JACKET {
-        if p.y > 1.33 && q.x < 0.15 { return only(B_CHEST) }
-        g.offer(capsule(p, v3(0.0, 0.870, 0.0), v3(0.0, 0.900, 0.0), 0.15, 0.15), B_PELVIS)
-        g.offer(capsule(p, v3(0.0, 0.985, 0.0), v3(0.0, 1.030, 0.0), 0.15, 0.15), B_BELLY)
-        g.offer(capsule(p, v3(0.0, 1.140, 0.0), v3(0.0, 1.300, 0.0), 0.16, 0.13), B_CHEST)
-        g.offer(capsule(p, v3(0.0, 0.700, 0.0), v3(0.0, 0.760, 0.0), 0.16, 0.16), B_HEM)
-        g.offer(capsule(q, v3(0.110, 1.330, 0.0), v3(0.165, 1.335, 0.0), 0.070, 0.075), B_CLAV + back)
-        g.offer(capsule(q, SHOULDER.madd(ELBOW.sub(SHOULDER), 0.28), ELBOW.madd(SHOULDER.sub(ELBOW), 0.10), 0.080, 0.070), B_ARM + back * 2.0)
-        g.offer(capsule(q, ELBOW.madd(WRIST.sub(ELBOW), 0.12), WRIST, 0.070, 0.055), B_ARM + 1.0 + back * 2.0)
-        // The front of the skirt rides up on the thighs.
-        if p.y < 0.86 && p.z > 0.0 { g.offer(capsule(q, HIP.madd(KNEE.sub(HIP), 0.20), KNEE, 0.105, 0.09), B_LEG + back * 2.0) }
-        return g.settle(0.085)
+        // The back panel rests on the seat, even in a gust.
+        let seat = 0.55 * ramp(0.0, -0.11, p.z)
+        // A raised thigh carries part of the hem with it. Share the centre between both legs.
+        if p.y < 0.816 {
+            let side = 0.56 * ramp(0.127, 0.223, q.x)
+            let leg = 0.68 * ramp(0.816, 0.730, p.y) * max(side, ramp(0.0, 0.148, p.z))
+            if p.z < 0.0 {
+                let lift = leg * (1.0 - seat)
+                return Hold { bone: [B_HEM, B_PELVIS, B_LEG + 2.0 * back], w: [1.0 - seat - lift, seat, lift] }
+            }
+            let front = leg * ramp(-0.105, 0.105, p.x)
+            return Hold { bone: [B_HEM, B_LEG, B_LEG + 2.0], w: [1.0 - leg, front, leg - front] }
+        }
+        // Follow the shoulder first, then the sleeve. Do not bind a point on the ribs to a nearby elbow.
+        let arm = B_ARM + 2.0 * back
+        if q.x > 0.271 {
+            let at = q.sub(ELBOW).dot(WRIST.sub(SHOULDER).norm())
+            let bent = ramp(-0.096, 0.094, at)
+            return Hold { bone: [arm, arm + 1.0, arm], w: [1.0 - bent, bent, 0.0] }
+        }
+        if p.y > 0.980 {
+            // The sleeve joins the shoulder above a deep underarm.
+            // Carry the weight up the side as well as across the top.
+            let over = ramp(0.982, 1.206, p.y)
+            let lift = ramp(0.079, 0.270, q.x) * mix(over, 1.0, ramp(0.238, 0.271, q.x))
+            let sleeve = lift * ramp(0.106, 0.270, q.x)
+            if p.y < 1.096 {
+                let chest = (1.0 - sleeve) * ramp(0.991, 1.096, p.y)
+                return Hold { bone: [B_BELLY, B_CHEST, arm], w: [1.0 - sleeve - chest, chest, sleeve] }
+            }
+            let clav = (lift - sleeve) * ramp(1.096, 1.213, p.y)
+            return Hold { bone: [B_CHEST, B_CLAV + back, arm], w: [1.0 - sleeve - clav, clav, sleeve] }
+        }
+        if p.y < 0.899 {
+            let waist = mix(seat, 1.0, ramp(0.816, 0.899, p.y))
+            return Hold { bone: [B_HEM, B_PELVIS, B_HEM], w: [1.0 - waist, waist, 0.0] }
+        }
+        let ribs = ramp(0.899, 0.980, p.y)
+        return Hold { bone: [B_PELVIS, B_BELLY, B_BELLY], w: [1.0 - ribs, ribs, 0.0] }
     }
-    g.offer(capsule(p, v3(0.0, 0.860, 0.0), v3(0.0, 0.960, 0.0), 0.14, 0.15), B_PELVIS)
-    g.offer(capsule(q, HIP.madd(KNEE.sub(HIP), 0.26), KNEE.madd(HIP.sub(KNEE), 0.08), 0.100, 0.085), B_LEG + back * 2.0)
-    g.offer(capsule(q, KNEE.madd(ANKLE.sub(KNEE), 0.10), ANKLE, 0.085, 0.09), B_LEG + 1.0 + back * 2.0)
-    // The bottoms sit on the boots.
-    if p.y < 0.22 { g.offer(capsule(q, v3(0.260, 0.0, -0.01), v3(0.260, 0.060, -0.01), 0.09, 0.09), B_FOOT + back) }
-    g.settle(0.090)
+    if p.y > 0.575 {
+        // Blend across the seat so bending the legs cannot split the crotch down the middle.
+        let thigh = ramp(0.889, 0.575 + 0.072 * ramp(0.146, 0.292, q.x), p.y)
+        let span = 0.111 * ramp(0.47, 0.80, p.y) + 0.058
+        let front = thigh * ramp(-span, span, p.x)
+        return Hold { bone: [B_PELVIS, B_LEG, B_LEG + 2.0], w: [1.0 - thigh, front, thigh - front] }
+    }
+    let knee = ramp(0.575, 0.390, p.y)
+    let boot = ramp(0.217, 0.085, p.y)
+    let leg = B_LEG + 2.0 * back
+    Hold { bone: [leg, leg + 1.0, B_FOOT + back], w: [1.0 - knee, knee - boot, boot] }
 }
 
 // ── Putting it together ──────────────────────────────────────────────────────
@@ -329,7 +430,7 @@ priv fn open_sky(piece: u32, p: V3, n: V3) -> f32 {
     for i in 1..5u32 {
         let step = 0.013 * i.to_f32() * i.to_f32()
         let q = p.madd(n, step)
-        let d = if piece == P_GLOVE { glove_field(q) } else if piece == P_BOOT { boot_field(q) } else { whole_field(q) }
+        let d = if piece == P_GLOVE { glove_field(q) } else if piece >= P_BOOT { field(piece, q).d } else { whole_field(q) }
         shut += part * max(step - max(d, 0.0), 0.0) / step
         part *= 0.62
     }
@@ -352,7 +453,7 @@ priv fn boot_seat(back: bool) -> M3 {
 }
 
 /// Polygonise one piece and add it. `seats` holds where it goes, and boots and gloves go in two places.
-priv fn Skin.carve_piece(mut s: Skin, piece: u32, lo: V3, nx: u64, ny: u64, nz: u64, h: f32) {
+priv fn Skin.carve_piece(mut s: Skin, piece: u32, lo: V3, nx: u64, ny: u64, nz: u64, h: f32, first: u64 = 0) {
     let net = shell(piece, lo, nx, ny, nz, h)
     let kind = (piece - P_JACKET).to_f32()
     let twice: u64 = if piece == P_GLOVE || piece == P_BOOT { 2 } else { 1 }
@@ -365,17 +466,35 @@ priv fn Skin.carve_piece(mut s: Skin, piece: u32, lo: V3, nx: u64, ny: u64, nz: 
             field(piece, v3(p.x, p.y + e, p.z)).d - field(piece, v3(p.x, p.y - e, p.z)).d,
             field(piece, v3(p.x, p.y, p.z + e)).d - field(piece, v3(p.x, p.y, p.z - e)).d,
         ).norm()
+        if piece == P_HEAD {
+            // Recover the smooth curve where the frame shares a triangle with the glass.
+            let x = p.x * p.x
+            let y = p.y - 1.573 + 0.94 * x
+            if p.z > 0.065 && abs(y) < 0.053 && p.z > 0.118 - x * (5.45 + 145.0 * x) - 6.0 * y * y {
+                let lens = v3(p.x * (10.90 + 580.0 * x + 22.56 * y), 12.0 * y, 1.0).norm()
+                n = lens
+            } else if p.y > 1.52 && (p.z < 0.030 || p.y > 1.64) {
+                let shell = v3(p.x / (0.109 * 0.109), (p.y - 1.598) / (0.118 * 0.118), (p.z + 0.012) / (0.136 * 0.136)).norm()
+                let band = abs(p.y - 1.580 + 0.10 * p.z)
+                if band < 0.040 && p.z < 0.02 && (abs(p.x) > 0.018 || p.z > -0.10) {
+                    n = shell
+                } else {
+                    n = n.mix(shell, ramp(0.70, 0.91, n.dot(shell))).norm()
+                }
+            }
+        }
         out.push(n)
         sky.push(open_sky(piece, p, n))
     }
-    for t in 0..twice {
+    for index in 0..twice {
+        let t = if index == 0 { first } else { 1 - first }
         let base = (s.v.len() / RIDER_FLOATS).to_u32()
         let seat = Seat { m: M3 { x: v3(1.0, 0.0, 0.0), y: UP, z: v3(0.0, 0.0, 1.0) }, at: V3.default(), flip: 1.0 }
         if piece == P_GLOVE {
             // The field is a back hand. The front hand is its mirror image.
             seat = Seat { m: hand_seat(t == 1), at: v3(if t == 1 { -WRIST.x } else { WRIST.x }, WRIST.y, WRIST.z), flip: if t == 1 { 1.0 } else { -1.0 } }
-        } else if piece == P_BOOT {
-            seat = Seat { m: boot_seat(t == 1), at: v3(if t == 1 { -STANCE } else { STANCE }, 0.0, 0.0), flip: 1.0 }
+        } else if piece >= P_BOOT {
+            seat = Seat { m: boot_seat(t == 1), at: v3(if t == 1 { -STANCE } else { STANCE }, 0.0, 0.0), flip: if t == 0 { 1.0 } else { -1.0 } }
         }
         for i in 0..net.p.len() {
             let p = net.p[i]
@@ -383,7 +502,26 @@ priv fn Skin.carve_piece(mut s: Skin, piece: u32, lo: V3, nx: u64, ny: u64, nz: 
             let at = seat.at.add(seat.m.apply(v3(p.x * seat.flip, p.y, p.z)))
             let to = seat.m.apply(v3(n.x * seat.flip, n.y, n.z))
             // Gloves and boots are painted from their own coordinates, which `room` cannot hold, so they keep them in place.
-            let grip = if piece == P_GLOVE { only(B_HAND + t.to_f32()) } else if piece == P_BOOT { only(B_FOOT + t.to_f32()) } else { hold(piece, p) }
+            let grip = if piece == P_GLOVE {
+                // The gauntlet tucks under the sleeve. The palm and fingers turn with the wrist.
+                let wrist = B_HAND + t.to_f32()
+                let fore = B_ARM + 1.0 + 2.0 * t.to_f32()
+                let turn = ramp(-0.056, -0.006, p.y)
+                Hold { bone: [wrist, fore, fore], w: [turn, 1.0 - turn, 0.0] }
+            } else if piece == P_SHOE {
+                Hold { bone: [B_FOOT + t.to_f32(); 3], w: [1.0, 0.0, 0.0] }
+            } else if piece == P_FOLD {
+                at.y = max(at.y, board_rise(at.x))
+                board_hold(at.x)
+            } else if piece == P_BOOT {
+                // A flat plate cuts through the camber. Seat the pad on the top
+                // sheet and let the soft rubber follow the bend under the boot.
+                let pad = 1.0 - ramp(0.005, 0.032, p.y)
+                at.y = max(at.y, board_rise(at.x))
+                let deck = board_hold(at.x)
+                let hinge = pad * deck.w[1]
+                Hold { bone: [B_FOOT + t.to_f32(), deck.bone[1], B_BOARD], w: [1.0 - hinge, hinge, 0.0] }
+            } else { hold(piece, p) }
             let loose: f32 = if piece == P_JACKET {
                 if abs(p.x) > 0.23 && p.y > 0.90 { 0.45 } else { 0.10 + 0.90 * ramp(1.05, 0.74, p.y) }
             } else if piece == P_PANTS { 0.25 + 0.60 * ramp(0.62, 0.20, p.y) } else { 0.0 }
@@ -401,7 +539,8 @@ priv fn Skin.carve_piece(mut s: Skin, piece: u32, lo: V3, nx: u64, ny: u64, nz: 
 
 pub const BOARD_LONG: f32 = 0.785      // half its length
 const RIBS: u32 = 57             // cross-sections of the board, and points across each
-const ACROSS: u32 = 9
+// A cross section is flat. Only the two edges and the centre need a vertex.
+const ACROSS: u32 = 3
 
 /// Half the width of the board at `x`: a waist of 25 cm that widens to 30 at the feet of its round ends.
 priv fn board_half(x: f32) -> f32 {
@@ -418,6 +557,8 @@ priv fn board_rise(x: f32) -> f32 {
     0.004 * (1.0 - min(a / 0.555, 1.0)) + (if x > 0.0 { 1.35 } else { 1.05 }) * up * up
 }
 
+priv fn board_thickness(x: f32) -> f32 { mix(0.0115, 0.0050, ramp(0.40, 0.76, abs(x))) }
+
 /// The middle of the board, sharing with the nose or the tail toward its ends.
 priv fn board_hold(x: f32) -> Hold {
     let t = ramp(0.22, 0.74, abs(x))
@@ -431,16 +572,18 @@ priv fn Skin.snowboard(mut s: Skin) {
         let first = (s.v.len() / RIDER_FLOATS).to_u32()
         for i in 0..RIBS {
             // Closer together toward the ends, where it curves.
-            let t = i.to_f32() / (RIBS - 1).to_f32() * 2.0 - 1.0
-            let x = BOARD_LONG * (t * 1.35 - t * t * t * 0.35)
+            let x = rib_at(i)
             let half = max(board_half(x), 0.0005)
             let y = board_rise(x)
+            let run = (board_half(min(x + 0.004, BOARD_LONG)) - board_half(max(x - 0.004, -BOARD_LONG))) / 0.008
             let slope = (board_rise(x + 0.005) - board_rise(x - 0.005)) / 0.010
-            let thick = mix(0.0115, 0.0050, ramp(0.40, 0.76, abs(x)))
+            let thick = board_thickness(x)
             for j in 0..ACROSS {
-                let w = j.to_f32() / 4.0 - 1.0
+                let w = j.to_f32() - 1.0
                 let n = if top { v3(-slope, 1.0, 0.0) } else { v3(slope, -1.0, 0.0) }
-                s.rider_vertex(v3(x, y - (if top { 0.0 } else { thick }), w * half), n.norm(), P_BOARD, 1.0, 0.0, if top { 1.0 } else { 0.0 }, board_hold(x))
+                // The board needs no flutter. Its place holds metres in from the steel.
+                let inside = (half - abs(w * half)) / sqrt(1.0 + run * run)
+                s.rider_vertex(v3(x, y - (if top { 0.0 } else { thick }), w * half), n.norm(), P_BOARD, 1.0, inside, if top { 1.0 } else { 0.0 }, board_hold(x))
             }
         }
         for i in 0..RIBS - 1 {
@@ -451,15 +594,15 @@ priv fn Skin.snowboard(mut s: Skin) {
         }
     }
     // Sidewalls, with the steel edge along the bottom.
+    let wall = (s.v.len() / RIDER_FLOATS).to_u32()
     for side in 0..2u32 {
         let out: f32 = if side == 0 { 1.0 } else { -1.0 }
         let first = (s.v.len() / RIDER_FLOATS).to_u32()
         for i in 0..RIBS {
-            let t = i.to_f32() / (RIBS - 1).to_f32() * 2.0 - 1.0
-            let x = BOARD_LONG * (t * 1.35 - t * t * t * 0.35)
+            let x = rib_at(i)
             let half = max(board_half(x), 0.0005)
             let y = board_rise(x)
-            let thick = mix(0.0115, 0.0050, ramp(0.40, 0.76, abs(x)))
+            let thick = board_thickness(x)
             let run = (board_half(min(x + 0.004, BOARD_LONG)) - board_half(max(x - 0.004, -BOARD_LONG))) / 0.008
             let n = v3(-run, 0.12, out).norm()
             for j in 0..2u32 {
@@ -471,16 +614,109 @@ priv fn Skin.snowboard(mut s: Skin) {
             if side == 0 { s.quad(a, a + 1, a + 3, a + 2) } else { s.quad(a, a + 2, a + 3, a + 1) }
         }
     }
+    // Close the last millimetre where the two sides meet.
+    let far = wall + RIBS * 2
+    let tip = (RIBS - 1) * 2
+    s.quad(wall, far, far + 1, wall + 1)
+    s.quad(wall + tip, wall + tip + 1, far + tip + 1, far + tip)
+}
+
+// The ride follows the nose. In the model +x always points toward
+// the left foot and +z toward the toes. A switch turn changes neither.
+pub fn Setup.front(s: Setup) -> f32 { if s.right { -1.0 } else { 1.0 } }
+
+// Midpoint of the bindings in the rider's frame.
+pub fn Setup.mid(s: Setup) -> f32 { -s.front() * s.setback }
+
+pub fn Setup.feet(s: Setup, m: M3) -> M3 {
+    if s.right { M3 { x: m.x.mul(-1.0), y: m.y, z: m.z.mul(-1.0) } } else { m }
+}
+
+/// The angles of the two bindings. In the forward stance the front foot
+/// opens to 27 degrees and the other points nine degrees toward the nose.
+pub fn Setup.angle(s: Setup, side: f32) -> f32 {
+    if !s.forward { return DUCK * side }
+    (if side == s.front() { 27.0 } else { 9.0 }) * s.front() * (PI / 180.0)
+}
+
+pub fn Setup.ankle(s: Setup, o: V3, m: M3, side: f32) -> V3 {
+    let foot = twist(m, s.angle(side))
+    o.madd(m.x, STANCE * side + s.mid()).add(foot.apply(v3(0.0, ANKLE.y, ANKLE.z)))
+}
+
+// The last two pieces of the model are the boots and the board. Work
+// from the stock mesh on each change. Never turn a boot twice.
+@export("jp_fit_gear")
+pub fn fit_gear(mode: u32, mut v: [f32]) -> u32 {
+    let setup = setup_for(mode)
+    let change = [
+        twist(STILL, setup.angle(1.0) - DUCK),
+        twist(STILL, setup.angle(-1.0) + DUCK),
+    ]
+    let i = v.len()
+    while i >= RIDER_FLOATS {
+        let j = i - RIDER_FLOATS
+        if v[j + 6] < 4.0 { break }
+        i = j
+        if v[j + 6] == P_BOARD && setup.shaped(v[j]) {
+            setup.shape(mut v,j)
+        }
+        if setup.right && v[j + 6] == P_BOARD {
+            // Rotate the stock board within the rider. Exchange the end
+            // bones and tell the shader which way to read its four faces.
+            v[j] = -v[j]
+            v[j + 2] = -v[j + 2]
+            v[j + 3] = -v[j + 3]
+            v[j + 5] = -v[j + 5]
+            v[j + 9] += 4.0
+            v[j + 11] = board_hold(v[j]).bone[1]
+        }
+        if v[j + 6] != 4.0 || (!setup.forward && setup.setback == 0.0) { continue }
+        let back = v[j] < 0.0
+        let side: f32 = if back { -1.0 } else { 1.0 }
+        let seat = STANCE * side
+        let m = change[if back { 1 } else { 0 }]
+        let p = m.apply(v3(v[j] - seat, v[j + 1], v[j + 2]))
+        let n = m.apply(v3(v[j + 3], v[j + 4], v[j + 5]))
+        // The soft pad still bends on the camber under its new position.
+        let x = p.x + seat + setup.mid()
+        let flat = p.y <= board_rise(v[j]) + 0.00001
+        let pad = (1.0 - ramp(0.005, 0.032, p.y)) * board_hold(x).w[1]
+        v[j] = x
+        v[j + 1] = if flat { board_rise(x) } else { max(p.y, board_rise(x)) }
+        v[j + 2] = p.z
+        v[j + 3] = n.x
+        v[j + 4] = n.y
+        v[j + 5] = n.z
+        v[j + 8] = setup.angle(side) - DUCK * side
+        v[j + 9] += setup.mid()
+        v[j + 13] = 1.0 - pad
+        v[j + 14] = pad
+    }
+    i.to_u32()
 }
 
 /// The whole rider with their board.
-pub fn sculpt_rider() -> Skin {
+pub fn sculpt_rider(lift: bool = false) -> Skin {
     let s = Skin { v: [], ix: [] }
-    s.carve_piece(P_JACKET, v3(-0.620, 0.688, -0.300), 80, 56, 40, 0.0155)
-    s.carve_piece(P_PANTS, v3(-0.403, 0.045, -0.300), 52, 60, 40, 0.0155)
+    // On the real maps put the two strapped boots first. A single
+    // span of triangles then draws any of the three ways to travel.
+    let boot = v3(-0.106, -0.022, -0.174)
+    if lift { s.carve_piece(P_BOOT, boot, 24, 40, 40, 0.0092, 1) }
+    s.carve_piece(P_JACKET, v3(-0.648, 0.655, -0.303), 80, 56, 40, 0.0162)
+    // The leg folds are broader than the cuffs. Two centimetres
+    // also matches the first change in detail for other riders.
+    s.carve_piece(P_PANTS, v3(-0.46, 0.028, -0.294), 46, 48, 32, 0.02)
     s.carve_piece(P_HEAD, v3(-0.147, 1.328, -0.166), 32, 44, 36, 0.0095)
     s.carve_piece(P_GLOVE, v3(-0.092, -0.136, -0.063), 24, 40, 20, 0.0080)
-    s.carve_piece(P_BOOT, v3(-0.106, -0.022, -0.174), 24, 40, 40, 0.0092)
+    if !lift { s.carve_piece(P_BOOT, boot, 24, 40, 40, 0.0092) }
     s.snowboard()
+    if lift {
+        // Leave out one strapped boot for each free one at the end.
+        for i in 0..2u64 {
+            s.carve_piece(P_SHOE, v3(-0.118, -0.020, -0.170), 20, 24, 28, 0.0124, 1 - i)
+            s.carve_piece(P_FOLD, v3(-0.115, -0.024, -0.167), 16, 12, 24, 0.0145, 1 - i)
+        }
+    }
     s
 }

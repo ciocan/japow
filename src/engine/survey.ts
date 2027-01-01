@@ -1,7 +1,8 @@
 // Lay out the survey once. The browser keeps views of the same layers for WebGL and the ride.
-import { BUCKET, INST, SMALL, QUADS, RINGS, RAYS, SECTORS } from './layout.gen'
+import { BOARD_M, OFF_M, CHAIR_CM, CABIN_CM, BUCKET, INST, SMALL, QUADS, RINGS, RAYS, SECTORS } from './layout.gen'
+import { eaves } from './houses'
 import { Workspace } from './resort-module'
-import type { House, Resort } from './resort'
+import { CABIN, platform, type House, type Resort } from './resort'
 
 type Mountain = Pick<Resort, 'cols' | 'rows' | 'step' | 'x0' | 'z0' | 'light' | 'heights' | 'lean' | 'trees' | 'shade'>
 type MapData = Omit<Resort, 'sun' | 'trees'>
@@ -28,7 +29,7 @@ class Survey {
   readonly room: number
   readonly result: Float64Array
 
-  constructor(map: Mountain | Packed, full?: MapData) {
+  constructor(map: Mountain | Packed, full?: MapData, roofBytes = 0) {
     const { cols, rows, step, trees } = map,
       n = cols * rows,
       count = 'wood' in trees ? trees.wood[3].length : trees.x.length,
@@ -62,7 +63,7 @@ class Survey {
     const sector = (RAYS / SECTORS + 1) * RINGS * 7 + (RAYS / SECTORS) * (RINGS - 1) * 6
     const room = full
       ? Math.max(
-          'wood' in trees ? Math.max(full.sky.length, trees.count.length + 3 * count) : 0,
+          'wood' in trees ? Math.max(full.sky.length, trees.count.length + 3 * count + 8 + 64 * full.lifts.length) : 0,
           4 * (count + towers.length + houses.length),
           16 * tiles,
           16 * bins + 8 + 4 * count + BATCH * INST * 4,
@@ -71,7 +72,7 @@ class Survey {
           12 * cols * 32 + full.roads.reduce((n, r) => n + 8 * (3 + r.p.length), 0),
         )
       : 0
-    this.room = Math.ceil(room / 8) * 8
+    this.room = Math.ceil(Math.max(room, roofBytes) / 8) * 8
     this.at = this.work.reserve(bytes + this.room)
     this.scratch = this.at + bytes
     meta().set([cols, rows, step, map.x0, map.z0, ...(map.lean ?? [0, 0, 0]), ...map.light])
@@ -97,6 +98,51 @@ class Survey {
         packed = new Uint8Array(buffer, this.scratch, this.room)
       e.jp_stretch(this.heights.byteOffset, n, cols)
       e.jp_stretch(this.across.byteOffset, n, cols)
+      // Finish the snow at both ends of every line before asking
+      // how high a passing chair has to be. Nearby lifts share snow.
+      const fitted: Resort['lifts'] = []
+      for (const shape of [true, false]) {
+        for (const lift of full.lifts) {
+          const { line, sheds, seat, way, gauge, towers, door } = lift
+          if (shape && way === 'back') continue
+          const bytes = Math.ceil(line.byteLength / 8) * 8
+          if (bytes + 16 * towers.length > this.room) throw new Error('The map is damaged')
+          const rail = new Float32Array(buffer, this.scratch, line.length)
+          const posts = new Float64Array(buffer, this.scratch + bytes, 2 * towers.length)
+          rail.set(line)
+          if (!shape)
+            for (const [k, p] of towers.entries()) {
+              posts[2 * k] = p.x
+              posts[2 * k + 1] = p.z
+            }
+          const complete = e.jp_platforms(
+            this.at,
+            this.heights.byteOffset,
+            n,
+            this.scratch,
+            line.length,
+            sheds[0].floor,
+            sheds[1].floor,
+            gauge,
+            (seat === CABIN ? CABIN_CM : CHAIR_CM) / 100,
+            BOARD_M,
+            way === 'up' ? OFF_M : BOARD_M,
+            sheds[1].x,
+            sheds[1].z,
+            way === 'up' && door === 0 ? sheds[1].long : 0,
+            Number(shape),
+            posts.byteOffset,
+            posts.length,
+          )
+          if (shape || !complete) continue
+          fitted.push(lift)
+          line.set(rail)
+          for (const [k, p] of towers.entries()) {
+            p.ground = posts[2 * k]
+            p.top = posts[2 * k + 1]
+          }
+        }
+      }
       if (full.peak) {
         const heights = summit()
         heights.set(full.peak.heights)
@@ -107,6 +153,28 @@ class Survey {
       e.jp_expand(this.scratch, full.sky.length, cols, this.sky.byteOffset, n, trees.tight)
       packed.set(trees.count)
       for (let i = 0; i < 3; i++) packed.set(trees.wood[i], trees.count.length + i * count)
+      // Keep the walk up to the reader clear of branches. Give
+      // Blood the centre of each approach and its sideways axis.
+      const offset = this.scratch + Math.ceil((trees.count.length + 3 * count) / 8) * 8
+      const gates = new Float64Array(buffer, offset, 8 * full.lifts.length)
+      let used = 0
+      // Only a line with a working platform has a queue.
+      for (const lift of fitted) {
+        const { line, gauge } = lift,
+          p = platform(lift, 0),
+          side = Math.sign(gauge)
+        const dx = line.at(-3)! - line[0],
+          dz = line.at(-1)! - line[2],
+          d = Math.hypot(dx, dz)
+        const x = dx / d,
+          z = dz / d
+        const gate = (u: number, v: number, a: number, b: number) => {
+          gates.set([line[0] + x * v - z * u, line[2] + z * v + x * u, a, b], used)
+          used += 4
+        }
+        gate((p.reach + 2.25) * side, p.gate || 7.35, x, z)
+        if (!p.gate) gate(p.readers[0], p.rear - 2, -z, x)
+      }
       if (
         !e.jp_forest(
           this.at,
@@ -115,6 +183,8 @@ class Survey {
           trees.wide,
           this.forest.byteOffset,
           this.forest.length,
+          gates.byteOffset,
+          used,
         )
       )
         throw new Error('The map is damaged')
@@ -169,8 +239,9 @@ class Survey {
     board.set(p)
   }
 
-  light() {
+  light(roofs: number[]) {
     const { heights: h, forest: f, kind: k, shade, sun } = this
+    new Float64Array(this.work.buffer, this.scratch, roofs.length).set(roofs)
     this.work.e.jp_shadows(
       this.at,
       h.byteOffset,
@@ -181,6 +252,8 @@ class Survey {
       k.length,
       shade.byteOffset,
       shade.length,
+      this.scratch,
+      roofs.length,
       sun.byteOffset,
       sun.length,
     )
@@ -252,7 +325,8 @@ export function survey(map: Resort) {
 }
 
 export function assemble(map: Packed): Resort {
-  const s = new Survey(map, map),
+  const roofs = eaves(map.houses),
+    s = new Survey(map, map, roofs.length * 8),
     { heights, across, groom, shade, forest, kind } = s,
     n = kind.length
   const result = {
@@ -263,15 +337,16 @@ export function assemble(map: Packed): Resort {
     shade,
     sky: s.sky,
     peak: s.peak,
-    sun: s.light(),
+    sun: s.light(roofs),
     trees: { x: forest.subarray(0, n), z: forest.subarray(n, 2 * n), tall: forest.subarray(2 * n), kind },
   }
   surveys.set(result, s)
   return result
 }
 
-export function shadows(map: Mountain) {
-  return new Survey(map).light().slice()
+export function shadows(map: Mountain & { houses?: House[] }) {
+  const roofs = eaves(map.houses ?? [])
+  return new Survey(map, undefined, roofs.length * 8).light(roofs).slice()
 }
 
 const outline = new Workspace()
@@ -282,6 +357,35 @@ export function pointAt(r: Pick<Resort, 'heights' | 'lean' | 'cols' | 'step'>, o
 export function heightAt(map: Resort, x: number, z: number) {
   const s = survey(map)
   return s.work.e.jp_height(s.at, s.heights.byteOffset, s.heights.length, x, z)
+}
+
+// A 36 m square, with six metres to spare for camera travel on
+// each side of the visible twelve. Reuse the survey's staging area.
+export const WALL_SIZE = 192,
+  WALL_SPAN = 36
+
+export function footings(map: Resort, walls: number[], x: number, y: number, z: number) {
+  const { work, at, heights, scratch, room } = survey(map)
+  const length = WALL_SIZE * WALL_SIZE * 2
+  const offset = walls.length * 8
+  if (offset + length * 4 > room) throw Error('Too many walls')
+  new Float64Array(work.buffer, scratch, walls.length).set(walls)
+  const pixels = new Float32Array(work.buffer, scratch + offset, length)
+  const used = work.e.jp_footings(
+    at,
+    heights.byteOffset,
+    heights.length,
+    scratch,
+    walls.length,
+    x,
+    y,
+    z,
+    WALL_SPAN / WALL_SIZE,
+    WALL_SIZE,
+    pixels.byteOffset,
+    length,
+  )
+  return used ? pixels : null
 }
 
 export function pressedAt(map: Resort, x: number, z: number) {

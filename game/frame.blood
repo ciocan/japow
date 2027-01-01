@@ -20,11 +20,19 @@ const U_ORG: u64 = 64
 const U_PATCH: u64 = 68
 const U_HOLE: u64 = 72
 const U_MISC: u64 = 76
+const U_DECK: u64 = 80
+const U_DYE: u64 = 96
+const U_BOUNCE: u64 = 100
+const U_SLOPE: u64 = 104
+const U_LAMP: u64 = 108
+const U_SOURCES: u64 = 120
 const U_FOX: u64 = 284
 const U_STRIPS: u64 = 448
+const U_IMPACT: u64 = 512
 const U_HUD: u64 = 520
 const U_EVENTS: u64 = 560
 const U_SHADE: u64 = 608
+const U_PLATES: u64 = 632
 const U_RIDER: u64 = 640
 
 // Offsets into the draw list.
@@ -51,10 +59,21 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
     g.rng = seed | 1
     if (mode & RESORT) != 0 { g.seed = HILL_SEED }
     g.mode = mode & 7
+    g.contact = (mode & (TRAINING | CONTACT)) != 0
+    g.unranked = g.contact && mode != (RIDING | RUN | CONTACT)
+    g.judging = false
+    g.split_pose = false
+    if g.contact && g.run() && (mode & BANK_LINE) != 0 { g.seed = BANK_SEED }
+    if g.contact && g.run() && (mode & RAIL_LINE) != 0 { g.seed = RAIL_SEED }
+    g.dyn = Dynamics.default()
+    g.flight = Flight.default()
+    g.pressure = Pressure.none()
     g.time = 0.0
     g.clock = 0.0
     g.steer = 0.0
+    g.braking = false
     g.hold = 0.0
+    g.reach = false
     g.jump = 0.0
     g.flick = 0.0
     g.whirl = 0.0
@@ -73,7 +92,9 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
     g.sown = 0
     g.zone = 0
     g.spray = 0.0
+    g.cut = SnowCut.default()
     g.fan = 0.0
+    g.plough = 0.0
     g.crumbs = 0.0
     g.dust = 0.0
     g.combo = 0.0
@@ -81,7 +102,10 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
     g.park = 0.0
     g.piste = 0.0
     g.nputs = 0
+    g.fall_snow = FallSnow.default()
     g.nevents = 0
+    // The picture includes the whole row. Leave no events from the last run.
+    for i in 0..EVENTS * 4 { g.events[i] = 0.0 }
     for i in 0..BIRDS { g.birds[i] = Bird.default() }
     g.active.clear()
     g.others.clear()
@@ -96,12 +120,16 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
         g.start_on_hill()
         return
     }
-    g.ground.reset(g.seed, 0)
+    g.ground.reset(g.seed, 0, g.contact && g.run())
 
     let s = if g.course() { COURSE_S } else { 42.0 }
-    let x = valley(s) + flow(g.seed, s)
-    let y = row_at(g.seed, s).height(flow(g.seed, s)) - 0.15
-    g.r = Rider { p: v3(x, y, -s), v: v3(0.0, -2.5, -7.0), up: UP, squat: 0.4, safe: 2.0, pace: CRUISE, ..Rider.default() }
+    // Start ten centimetres outside the line. The approach bends to the left.
+    let lane = if g.seed == RAIL_SEED { 4.60 } else { flow(g.seed, s) }
+    let x = valley(s) + lane
+    let y = row_at(g.seed, s).height(lane) - 0.15
+    g.r = Rider { setup: setup_for(mode), p: v3(x, y, -s), v: v3(0.0, -2.5, -7.0), up: UP, squat: 0.4, safe: 2.0, pace: CRUISE, ..Rider.default() }
+    g.dyn.fore = -g.r.setup.setback
+    if g.contact { g.load_board() }
     g.start = s
     g.old = g.r.p
     g.body = Body.fresh(g.r)
@@ -117,9 +145,14 @@ priv fn Game.start_on_hill(mut g: Game) {
     let h = g.ground.hill
     g.ground.hill.ready = 0
     g.r = Rider { p: v3(h.at.x, 0.0, h.at.z), v: V3.default(), up: UP, dir: h.at.y, squat: 0.4, safe: 2.0, pace: CRUISE, ..Rider.default() }
-    g.start = -h.at.z
     g.lift.ride = -1.0
     g.lift.off = 0.0
+    g.lift.coasting = false
+    g.lift.queue = Queue.default()
+    g.lift.leaving = false
+    g.lift.touches = 0
+    g.start_by_lift()
+    g.start = -g.r.p.z
     g.old = g.r.p
     g.body = Body.fresh(g.r)
     g.cam = Camera { tall: 0.6, ..Camera.default() }
@@ -203,7 +236,7 @@ pub fn initial(mut g: Game, mut stage: [f32]) -> i32 {
 }
 
 /// Advance by `dt` seconds and describe the picture. `flags`: 1 jump, 2 backflip, 4 front flip.
-/// `hold`: 1 while a thumb is down, 2 while it is pulled back to press the tail.
+/// `hold`: 1 while a thumb is down, 2 while it is pulled back to press the tail, 3 to load the nose.
 /// `far` is the draw distance for props in metres and `detail` scales where models simplify.
 @export("jp_frame")
 pub fn frame(
@@ -212,9 +245,65 @@ pub fn frame(
 ) {
     if px.len() < (TRAIL_N * TRAIL_N * 2).to_u64() || uni.len() < UNI || inst.len() < INST_MAX * INST || puffs.len() < PUFFS * 12
         || patch.len() < PATCH_FLOATS || draws.len() < DRAWS { return }
-    if !std.f32.is_finite(dt) || !std.f32.is_finite(steer) || !std.f32.is_finite(aspect) || !std.f32.is_finite(hold) { return }
-    g.advance(mut px, dt, steer, hold, flags, aspect)
-    g.show(mut uni, mut inst, mut puffs, mut patch, mut draws, clamp(far, 60.0, 440.0), clamp(detail, 0.3, 2.0))
+    if !valid_move(dt, steer, hold, aspect) { return }
+    let pose = g.watch(mut px, dt, steer, hold, flags, aspect)
+    g.show(pose, mut uni, mut inst, mut puffs, mut patch, mut draws, clamp(far, 60.0, 440.0), clamp(detail, 0.3, 2.0))
+}
+
+/// Follow the ride from its readout, events and bones. This uses the
+/// same inputs and pose as a frame, without the lights or draw lists.
+/// Pass no texture for measurements that never need to see the tracks.
+@export("jp_observe")
+pub fn observe(
+    mut g: Game, mut px: [f32], dt: f32, steer: f32, hold: f32, flags: u32, aspect: f32, mut uni: [f32],
+) {
+    if (px.len() > 0 && px.len() < (TRAIL_N * TRAIL_N * 2).to_u64()) || uni.len() < UNI { return }
+    if !valid_move(dt, steer, hold, aspect) { return }
+    let pose = g.watch(mut px, dt, steer, hold, flags, aspect)
+    let org = g.corner()
+    g.describe(pose, mut uni, org, 1.0)
+    g.readout(mut uni)
+}
+
+// The camera and the rider in coordinates relative to the same corner.
+priv fn Game.describe(g: Game, pose: Pose, mut uni: [f32], org: V3, detail: f32) {
+    let c = g.cam
+    let r = g.r
+    put3(mut uni, U_EYE, c.p.sub(org), g.time)
+    put3(mut uni, U_BASIS, c.r, c.tall)
+    put3(mut uni, U_BASIS + 4, c.u, c.aspect)
+    put3(mut uni, U_BASIS + 8, c.f, detail)
+    put3(mut uni, U_ORG, org, -r.p.z)
+    put3(mut uni, U_MISC, v3(g.dust, sqrt(r.v.dot(r.v)), r.lean), if g.hill() { g.lift.clock } else { g.fox.trust })
+    // Sound and vibration wait for the same picture as the spray.
+    let f = g.fall_snow
+    uni[U_IMPACT] = if f.landed { 1.0 } else if f.end != 0 { -1.0 } else { 0.0 }
+    uni[U_IMPACT+1] = f.weight
+    uni[U_IMPACT+2] = f.lost.to_f32()
+    g.pose_rider(pose, mut uni, U_RIDER, org)
+}
+
+priv fn valid_move(dt: f32, steer: f32, hold: f32, aspect: f32) -> bool {
+    std.f32.is_finite(dt) && std.f32.is_finite(steer) && std.f32.is_finite(hold) && std.f32.is_finite(aspect)
+}
+
+priv fn Game.watch(mut g: Game, mut px: [f32], dt: f32, steer: f32, hold: f32, flags: u32, aspect: f32) -> Pose {
+    // Rotating the phone clears a paused canvas. Recorded steps are at least five ticks long.
+    let snap = g.cam.aspect == 0.0
+    let redraw = dt == 0.0 && !snap
+    if g.fall_snow.landed { g.fall_snow = FallSnow.default() }
+    if !redraw { g.advance(mut px, dt, steer, hold, flags) }
+    // One pose for the lens, the bones and the shade beneath them.
+    // The judge needs none of these.
+    let pose = g.figure(true)
+    if redraw { g.cam.aspect = clamp(aspect, 0.3, 4.0) }
+    else {
+        let time = clamp(dt, 0.0005, 0.05)
+        if g.fall_snow.end != 0 { g.hit_snow(pose,mut px) }
+        g.film(pose, time, clamp(aspect, 0.3, 4.0), snap)
+        g.wings(pose, time)
+    }
+    pose
 }
 
 /// Only recorded controls reach the ride. The judge reads the same controls back below.
@@ -223,7 +312,13 @@ pub fn step(
     mut g: Game, mut px: [f32], dt: f64, steer: f64, hold: u32, flags: u32, aspect: f32, far: f32, detail: f32,
     mut uni: [f32], mut inst: [f32], mut puffs: [f32], mut patch: [f32], mut draws: [i32], mut r: Recording,
 ) {
-    capture(mut r, dt, steer, hold, flags)
+    if g.unranked {
+        // Keep the same input rounding. No part of this run belongs on the leaderboard.
+        write_move(mut r.rounded, dt, steer, hold, flags)
+        r.frames = MAX_FRAMES + 1
+    } else {
+        capture(mut r, dt, steer, hold, flags)
+    }
     frame(mut g, mut px, r.rounded[1].to_f32(), r.rounded[2].to_f32(), hold.to_f32(), flags, aspect, far, detail,
         mut uni, mut inst, mut puffs, mut patch, mut draws)
 }
@@ -238,7 +333,15 @@ const MOVE: u64 = 4
 @export("jp_replay")
 pub fn replay(mut g: Game, mut px: [f32], mut stage: [f32], seed: u32, mode: u32, moves: [u8], mut out: [f32]) -> u32 {
     if px.len() < (TRAIL_N * TRAIL_N * 2).to_u64() || stage.len() < STRIP_FLOATS * 2 || out.len() < 5 { return 0 }
+    if ((mode & CONTACT) != 0 && mode != (RIDING | RUN | CONTACT)) ||
+        (mode & (TRAINING | BANK_LINE | RAIL_LINE | FORWARD_STANCE | RIGHT_FOOT | POWDER_NOSE | TAPERED_TAIL | SET_BACK | DIRECTIONAL_FLEX)) != 0 {
+        for i in 0..5u64 { out[i] = 0.0 }
+        return 0
+    }
     start(mut g, seed, mode)
+    // The wrist has to reach the board to score a grab. That test
+    // needs the same pose as the picture, even without the camera.
+    g.judging = true
     for _ in 0..4000u32 { if initial(mut g, mut stage) == -2 { break } }
     let n = moves.len() / MOVE
     let used: u32 = 0
@@ -249,10 +352,12 @@ pub fn replay(mut g: Game, mut px: [f32], mut stage: [f32], seed: u32, mode: u32
         let turn = turn_at(moves[o + 2])
         let keys = moves[o + 3].to_u32()
         let steer = turn.to_f32() / LOCK.to_f32()
-        g.advance(mut px, ticks.to_f32() / TICK.to_f32(), steer, (keys & 3).to_f32(), keys >> 2, 0.5)
+        // The forces use the ground and the board. Only a picture needs tracks.
+        g.advance(mut px[0..0], ticks.to_f32() / TICK.to_f32(), steer, (keys & 3).to_f32(), keys >> 2)
         used += 1
         if finished(g) { break }
     }
+    g.judging = false
     out[0] = if finished(g) { 1.0 } else { 0.0 }
     out[1] = g.score
     out[2] = -g.r.p.z - g.start
@@ -262,13 +367,15 @@ pub fn replay(mut g: Game, mut px: [f32], mut stage: [f32], seed: u32, mode: u32
 }
 
 /// Everything in a frame but the picture.
-priv fn Game.advance(mut g: Game, mut px: [f32], dt: f32, steer: f32, hold: f32, flags: u32, aspect: f32) {
+priv fn Game.advance(mut g: Game, mut px: [f32], dt: f32, steer: f32, hold: f32, flags: u32) {
     let time = clamp(dt, 0.0005, 0.05)
     g.nevents = 0
     g.time += time
     g.clock += time
-    // The greybox has no presses, and only the run has the air.
-    g.hold = if g.lab() && (!g.run() || hold > 1.5) { 0.0 } else { hold }
+    // Only the first season used the jump keys to steer in the air.
+    g.hold = if !g.contact && g.lab() && (!g.run() || hold > 1.5) { 0.0 } else { hold }
+    g.braking = g.contact && g.hold == 2.0 && (flags & GRAB) != 0
+    g.reach = g.contact && g.r.air > 0.0 && g.hold == 1.0 && (flags & GRAB) != 0
     g.steer = if g.live() { clamp(steer, -1.0, 1.0) } else if g.mode == TITLE { g.autopilot() } else { 0.0 }
     // A flick can come a moment before the board is off the snow, so it waits.
     g.fresh = max(g.fresh - time, 0.0)
@@ -276,23 +383,28 @@ priv fn Game.advance(mut g: Game, mut px: [f32], dt: f32, steer: f32, hold: f32,
         g.flick = 0.0
         g.whirl = 0.0
     }
-    if g.live() && (!g.lab() || g.run()) {
+    // Even a command on the last frame in the air belongs to that
+    // jump. It cannot supply an impulse on the landing.
+    let ready = if g.contact { g.r.air == 0.0 && g.r.since >= 0.0 } else { !g.lab() || g.run() }
+    if g.live() && ready {
         if (flags & 1) != 0 { g.jump = 0.12 }
         if (flags & 30) != 0 { g.fresh = 0.3 }
         if (flags & 2) != 0 { g.flick = 1.0 }
         if (flags & 4) != 0 { g.flick = -1.0 }
         if (flags & 8) != 0 { g.whirl = -1.0 }
         if (flags & 16) != 0 { g.whirl = 1.0 }
+        // Opposites cancel. A spin and a flip may still go together.
+        if g.contact && (flags & 6) == 6 { g.flick = 0.0 }
+        if g.contact && (flags & 24) == 24 { g.whirl = 0.0 }
     }
 
     g.trail.n = 0
     g.trail.follow(mut px, g.r.p.x, g.r.p.z)
-    let snap = g.cam.back.z == 0.0
     // Equal substeps, never longer than STEP, so motion is smooth at any refresh rate.
     let around = zone_at(g.seed, -g.r.p.z)
     g.park = around.park
     g.piste = around.piste
-    let n = std.f32.ceil(time / STEP - 0.01).to_u32()
+    let n = if g.contact { step_count(time, g.r.v.len()) } else { std.f32.ceil(time / STEP - 0.01).to_u32() }
     let h = time / n.to_f32()
     for _ in 0..n {
         g.ride(mut px, h)
@@ -304,7 +416,6 @@ priv fn Game.advance(mut g: Game, mut px: [f32], dt: f32, steer: f32, hold: f32,
     g.fly(time)
     g.follow_course()
     if !g.hill() { g.chase(mut px, time) }
-    g.film(time, clamp(aspect, 0.3, 4.0), snap)
     g.dust = max(g.dust - time * 0.8, 0.0)
     let span = span_at(g.seed, -g.r.p.z)
     if span.k != g.zone {
@@ -346,8 +457,75 @@ priv fn put_inst(mut out: [f32], n: u64, p: V3, scale: f32, yaw: f32, glow: f32,
     out[o + 7] = seed
 }
 
+// Integrate a disc of snow once per view. A single tap would change
+// the colour of the whole coat when a boot passed the end of a shadow.
+priv fn snow_light(mut f: [f32], patch: [f32], p: V3, sky: Sky, lamps: bool) {
+    // The grid has 32 columns. Its second half holds x and sunlight.
+    let z = clamp((f[U_PATCH+2] - p.z) / CELL, 4.0, 27.0)
+    let row = floor(z).to_u64()
+    let o = 4098 + row*128
+    let x = clamp((p.x - mix(patch[o],patch[o+128],z-row.to_f32())) / CELL, 4.0, 27.0)
+    let col = floor(x).to_u64()
+    let total: f32 = 0.0
+    let nx: f32 = 0.0
+    let nz: f32 = 0.0
+    let warm: f32 = 0.0
+    let flood: f32 = 0.0
+    let shade: f32 = 0.0
+    let open: f32 = 0.0
+    for j in row-3..row+5 {
+        let dz = j.to_f32() - z
+        for i in col-3..col+5 {
+            let dx = i.to_f32() - x
+            let k = max(0.0, 1.0 - (dx*dx + dz*dz) / 16.0)
+            let w = k*k
+            let a = (j*32+i)*4
+            nx += patch[a+1]*w
+            nz += patch[a+2]*w
+            open += patch[a+3]*w
+            // The maps use this channel for distance across a piste.
+            if lamps {
+                let glow = patch[a+4096]*w
+                warm += max(0.0,glow)
+                flood += max(0.0,-glow)
+            }
+            shade += patch[a+4097]*w
+            total += w
+        }
+    }
+    nx /= total
+    nz /= total
+    open = sat(open / total)
+    shade = sat(shade / total)
+    let n = v3(nx, sqrt(max(1.0-nx*nx-nz*nz,0.0)), nz).norm()
+    // Cosine average of the sky on a flat field, with more horizon on a bank.
+    let ambient = sky.zenith.mix(sky.horizon,0.135+0.12*(1.0-n.y))
+    let lit = max(n.dot(sky.dir),0.0) * shade
+    let light = ambient.mul(open).madd(sky.sun,lit)
+    if warm+flood > 0.0 {
+        // Match the pools on the snow, in linear light.
+        let w = (0.75+0.35*n.y)/total
+        light = light.madd(v3(1.0,0.36,0.08),w*warm*(0.03+0.48*sky.night))
+        light = light.madd(v3(1.0,0.93,0.82),w*flood*1.6*sky.night)
+    }
+    put3(mut f,U_BOUNCE,v3(light.x*0.85,light.y*0.88,light.z*0.91),open)
+    put3(mut f,U_SLOPE,n,shade)
+}
+
+// The cloud carries some of the horizon and the low sun into
+// the light from above. Snow and cloth see the same sky.
+priv fn cloud_light(sky: Sky) -> Sky {
+    let cover = sky.cloud * (1.0 - 0.57 * sky.snowfall)
+    let low = ramp(0.56, 0.14, sky.dir.y)
+    let edge = sky.horizon.mix(sky.zenith, 0.24).madd(sky.sun, 0.024 + 0.052 * low)
+    let lit = sky
+    lit.zenith = sky.zenith.mix(edge, 0.18 * cover)
+    lit.horizon = sky.horizon.madd(sky.sun, 0.046 * cover * low)
+    lit
+}
+
 priv fn Game.show(
-    mut g: Game, mut uni: [f32], mut inst: [f32], mut puffs: [f32], mut patch: [f32], mut draws: [i32], far: f32, detail: f32,
+    mut g: Game, pose: Pose, mut uni: [f32], mut inst: [f32], mut puffs: [f32], mut patch: [f32], mut draws: [i32], far: f32, detail: f32,
 ) {
     let r = g.r
     let c = g.cam
@@ -361,7 +539,8 @@ priv fn Game.show(
     let zb = -2.0 * zfar * near / (zfar - near)
     put_view(mut uni, U_VIEW, c.r, c.u, c.f, eye, 1.0 / (c.tall * c.aspect), 1.0 / c.tall, za, zb, true)
 
-    let sky = if g.hill() { g.ground.hill.sky() } else { sky_at(g.seed, s) }
+    let weather = if g.hill() { g.ground.hill.sky() } else { sky_at(g.seed, s) }
+    let sky = cloud_light(weather)
     let mid = if g.hill() { v3(r.p.x + c.f.x * 15.0, r.p.y - 4.0, r.p.z + c.f.z * 15.0) } else { v3(r.p.x + sin(r.dir * 0.6) * 15.0, r.p.y - 4.0, r.p.z - 15.0) }
     let lr = UP.cross(sky.dir).norm()
     let lu = sky.dir.cross(lr)
@@ -371,19 +550,17 @@ priv fn Game.show(
     let mx = floor(mid.dot(lr) / unit_m) * unit_m
     let my = floor(mid.dot(lu) / unit_m) * unit_m
     let mz = mid.dot(sky.dir)
-    let leye = lr.mul(mx).madd(lu, my).madd(sky.dir, mz + 60.0).sub(org)
-    put_view(mut uni, U_LIGHT, lr, lu, sky.dir.mul(-1.0), leye, 1.0 / half, 1.0 / half, 2.0 / 120.0, -1.0, false)
+    // A tower nearly 80 m tall casts over 150 m of shade at Rusutsu.
+    // Move the eye up the sunbeam. Keep the same width per texel.
+    let reach: f32 = if g.hill() { 218.0 } else { 60.0 }
+    let leye = lr.mul(mx).madd(lu, my).madd(sky.dir, mz + reach).sub(org)
+    put_view(mut uni, U_LIGHT, lr, lu, sky.dir.mul(-1.0), leye, 1.0 / half, 1.0 / half, 2.0 / (reach + 60.0), -1.0, false)
 
-    put3(mut uni, U_EYE, eye, g.time)
     put3(mut uni, U_SKY, sky.dir, sky.night)
     put3(mut uni, U_SKY + 4, sky.sun, sky.cloud)
     put3(mut uni, U_SKY + 8, sky.zenith, sky.snowfall)
     put3(mut uni, U_SKY + 12, sky.horizon, sky.fog)
-    put3(mut uni, U_BASIS, c.r, c.tall)
-    put3(mut uni, U_BASIS + 4, c.u, c.aspect)
-    put3(mut uni, U_BASIS + 8, c.f, 0.0)
-    put3(mut uni, U_ORG, org, s)
-    put3(mut uni, U_MISC, v3(g.dust, sqrt(r.v.dot(r.v)), r.lean), if g.hill() { g.lift.clock } else { g.fox.trust })
+    put3(mut uni, U_DYE, v3(c.entry.x - org.x, c.entry.z - org.z, c.across.x), c.across.z)
 
     if g.hill() { g.show_patch(mut uni, mut patch, org) } else {
     // The fine patch of snow around the board.
@@ -397,16 +574,31 @@ priv fn Game.show(
     g.ground.window(mut patch, i0, row0, org)
     }
 
-    g.pose_rider(mut uni, U_RIDER, org)
-    g.pose_shade(mut uni, U_SHADE, org)
+    snow_light(mut uni, patch, r.p.sub(org), sky, !g.hill())
+    if g.hill() {
+        uni[U_SOURCES] = 0.0
+        for i in 0..8u64 { uni[U_LAMP+i] = 0.0 }
+    } else {
+        coat_light(mut uni,g.grove,r.p.madd(UP,0.90))
+    }
+    g.describe(pose, mut uni, org, detail)
+    r.imprint(mut uni, g.lift.count>0 && g.lift.ride>=0.0, g.cut.weight)
+    pose.shade(mut uni, U_SHADE, org)
+    r.setup.plates(mut uni)
     let fox = g.fox.left > 0.0 && g.fox.lead < 29.9
-    if fox { g.pose_fox(mut uni, U_FOX, org) }
+    uni[U_LAMP+8] = 0.0
+    if fox {
+        g.pose_fox(mut uni, U_FOX, org)
+        uni[U_LAMP+8] = glow_on(g.grove,floor(g.fox.s/STRIP_M).to_i32(),g.fox.p)
+    }
     draws[D_FOX] = if fox { 1 } else { 0 }
 
     // Strips of mountain in front of the camera.
     let here = floor(s / STRIP_M).to_i32()
     let strips: u64 = 0
-    let first = max(floor((s - 8.0) * 10.0) * 0.1, 1.0)     // where the fine patch begins
+    // The trail fades outside the fine mesh. Keep its shader on
+    // both sides of a join until the last mark is gone in snow.glsl.
+    let trail = 15.5f32
     for k in max_i32(here - 1, 0)..here + AHEAD + 1 {
         if g.hill() || g.ground.next <= (k + 1) * CELLS { continue }
         let zs = k.to_f32() * STRIP_M
@@ -421,7 +613,7 @@ priv fn Game.show(
         let o = D_STRIPS + strips * 4
         draws[o] = ring(k).to_i32()
         draws[o + 1] = if abs(away) < 2.5 { 0 } else if away < 7.0 { 1 } else { 2 }
-        draws[o + 2] = if zs < first + PATCH_S && zs + STRIP_M > first { 1 } else { 0 }
+        draws[o + 2] = if zs < s + trail && zs + STRIP_M > s - trail { 1 } else { 0 }
         draws[o + 3] = k
         uni[U_STRIPS + strips * 2] = ys - org.y
         uni[U_STRIPS + strips * 2 + 1] = -zs - org.z
@@ -429,12 +621,17 @@ priv fn Game.show(
     }
     draws[0] = strips.to_i32()
 
-    g.place(mut inst, mut draws, org, far, detail, lr, lu, mid)
+    g.place(pose, mut inst, mut draws, org, far, detail, lr, lu, mid)
     g.place_puffs(mut puffs, mut draws, org)
 
     g.trail.list(mut draws)
 
-    // The page's readout.
+    g.readout(mut uni)
+}
+
+priv fn Game.readout(g: Game, mut uni: [f32]) {
+    let r = g.r
+    let s = -r.p.z
     let h = U_HUD
     uni[h] = g.mode.to_f32()
     uni[h + 1] = g.score
@@ -481,6 +678,62 @@ priv fn Game.show(
     for i in 0..EVENTS * 4 { uni[U_EVENTS + i] = g.events[i] }
 }
 
+// Centre and axis of each baseplate in the coordinates of the top
+// sheet. The paint turns with the board when the other foot leads.
+priv fn Setup.plates(s: Setup, mut f: [f32]) {
+    let front = s.front()
+    for i in 0..2u64 {
+        let o = U_PLATES + i * 4
+        let side = if i == 0 { front } else { -front }
+        let foot = twist(STILL, s.angle(side))
+        // In the boot mesh the plate sits 2 mm behind the origin.
+        f[o] = front * (s.mid() + STANCE * side - 0.002 * foot.z.x)
+        f[o+1] = -front * 0.002 * foot.z.z
+        f[o+2] = foot.x.x
+        f[o+3] = foot.x.z
+    }
+}
+
+// The springs push below the unmarked surface. Give the fine snow
+// mesh the three planes of the bent base so it can be pressed down
+// under the whole board, including ahead of the last track sample.
+// All heights are relative to the centre of the board.
+pub fn Rider.imprint(r: Rider, mut f: [f32], seated: bool, weight: f32 = 0.0) {
+    let c = bone_at(U_RIDER, B_BOARD)
+    let at = U_DECK
+    let up = f[c+5]
+    let soft = ramp(0.98,0.30,r.groom)
+    let press = mix(1.0, ramp(0.01,0.56,weight), soft) * ramp(0.44,0.74,up)
+    if seated || press<=0.0 || r.air>0.0 || r.tumble>0.0 || r.grind>0.0 {
+        // A new run can start before the board takes weight.
+        for k in 0..16u64 { f[at+k] = 0.0 }
+        return
+    }
+    // Inverse of the two board axes projected on the horizontal.
+    let inv = 1.0 / up
+    f[at] = f[c+10]*inv
+    f[at+1] = -f[c+2]*inv
+    f[at+2] = -f[c+8]*inv
+    f[at+3] = f[c]*inv
+    // Stop 9 mm below the top. Leave the steel in the snow.
+    for i in 0..3u64 {
+        let row = at + 4 + 4*i
+        let b = c + 12*i
+        let ny = max(f[b+5],0.30)
+        let x = -f[b+1] / ny
+        let z = -f[b+9] / ny
+        f[row] = x
+        f[row+1] = z
+        f[row+2] = f[b+7] - f[c+7] - x*(f[b+3]-f[c+3]) - z*(f[b+11]-f[c+11]) - 0.009/ny
+    }
+    // The advancing end pushes loose snow aside before the centre
+    // of the board reaches it. Let the powder fall back over the tail.
+    let speed = r.v.x*f[c] + r.v.y*f[c+4] + r.v.z*f[c+8]
+    f[at+7] = press
+    f[at+11] = soft
+    f[at+15] = clamp(speed*0.25,-1.0,1.0)
+}
+
 priv fn max_i32(a: i32, b: i32) -> i32 { if a > b { a } else { b } }
 
 /// Whether a bird is close enough to draw, and near enough to the rider to cast a shadow.
@@ -493,24 +746,27 @@ priv fn Game.spots(g: Game, b: Bird, mid: V3) -> (bool, bool) {
 /// Half the height of a prop and the radius of a ball about that point which holds it.
 priv fn bulk(p: Prop) -> (f32, f32) {
     match p.kind {
-        0 => (4.6 * p.scale, 5.15 * p.scale),
-        1 => (4.4 * p.scale, 4.93 * p.scale),
-        3 => (2.7 * p.scale, 4.8 * p.scale),
-        5 => (2.6, 6.0),
-        8 => (3.2 * p.scale, 3.9 * p.scale),
+        0 => (4.6 * p.scale, 5.45 * p.scale),
+        1 => (4.6 * p.scale, 5.90 * p.scale),
+        2 => (0.0, 1.28*p.scale),
+        3 => (2.6 * p.scale, 5.06 * p.scale),
+        4 => (0.76*p.scale, 1.48*p.scale),
+        5 => (1.55+p.tilt, 6.94),
+        6 => (1.0, 1.56),
+        8 => (3.2 * p.scale, 4.05 * p.scale),
         9 => (0.3, 9.6 * p.scale),
         10 => (0.3, 9.6 * p.scale),
         11 => (0.1, 1.3 * p.scale),
         12 => (4.5, 5.2),
-        13 => (1.5, 4.6),
-        14 => (1.0, 1.3),
-        15 => (0.5, 3.4),
+        13 => (0.0, 4.24),
+        14 => (0.78, 1.26),
+        15 => (0.01 - 1.5*p.tilt, 3.14 + 1.5*abs(p.tilt)),
         _ => (0.9, 1.2),
     }
 }
 
 /// Cull props against the view, sort them by model and level of detail, then list shadow casters.
-priv fn Game.place(mut g: Game, mut inst: [f32], mut draws: [i32], org: V3, far: f32, detail: f32, lr: V3, lu: V3, mid: V3) {
+priv fn Game.place(mut g: Game, pose: Pose, mut inst: [f32], mut draws: [i32], org: V3, far: f32, detail: f32, lr: V3, lu: V3, mid: V3) {
     let c = g.cam
     let tx = c.tall * c.aspect
     let kx = sqrt(1.0 + tx * tx)
@@ -523,13 +779,20 @@ priv fn Game.place(mut g: Game, mut inst: [f32], mut draws: [i32], org: V3, far:
         for i in 0..g.grove.n[slot].to_u64() {
             let o = slot * PER + i
             let p = g.grove.all[o]
+            if woody(p.kind) && p.tilt == -1.0 { continue }
             let (tall, rad) = bulk(p)
             let q = v3(p.p.x, p.p.y + tall, p.p.z)
             let d = q.sub(c.p)
             let z = d.dot(c.f)
             let tag: u32 = 0
             if z > -rad && z < far && abs(d.dot(c.r)) < z * tx + rad * kx && abs(d.dot(c.u)) < z * c.tall + rad * ky {
-                let lod: u32 = if z < 18.0 * detail { 0 } else if z < 80.0 * detail { 1 } else { 2 }
+                // Use the range to a tree's foot, as in the shader.
+                // Looking left or right cannot change its branches.
+                let lod: u32 = if woody(p.kind) {
+                    let foot = p.p.sub(c.p)
+                    let r2 = foot.dot(foot)
+                    if r2 < (18.0*detail)*(18.0*detail) { 0 } else if r2 < (80.0*detail)*(80.0*detail) { 1 } else { 2 }
+                } else if z < 18.0 * detail { 0 } else if z < 80.0 * detail { 1 } else { 2 }
                 tag = p.kind * 3 + lod + 1
                 counts[(tag - 1).to_u64()] += 1
             }
@@ -571,9 +834,24 @@ priv fn Game.place(mut g: Game, mut inst: [f32], mut draws: [i32], org: V3, far:
         let tag = g.lods[i]
         let p = g.grove.all[(tag >> 9).to_u64()]
         let q = p.p.sub(org)
-        let seed = p.yaw - floor(p.yaw)
+        if p.kind == HUT { q.y += p.tilt }
+        // Vary the wind and the light behind paper screens by place.
+        let phase = if p.kind == TORII || p.kind == FLAG || p.kind == HUT { p.s * 0.031 + p.p.x * 0.013 } else { p.yaw }
+        // The gate shades its own wood. A house has light behind the paper.
+        let seed = phase - floor(phase) + (if p.kind == TORII { 2.0 } else if p.kind == HUT { 3.0 } else { 0.0 })
+        if woody(p.kind) && p.tilt < -2.0 { seed = p.tilt }
         // Things laid along a slope send its tilt where trees send their shake.
-        let shake = if (p.kind >= RAIL && p.kind <= LIP) || p.kind == CAT || p.kind == FENCE { p.tilt } else { p.shake }
+        let shake = if (p.kind >= RAIL && p.kind <= LIP) || p.kind == FENCE {
+            p.tilt
+        } else if woody(p.kind) { p.shake } else { 0.0 }
+        if p.kind==CAT {
+            // The tracks need a rigid frame. Send both slopes in the two
+            // channels reserved for the wind and phase of a tree.
+            let slope = g.grove.parked[(tag>>9).to_u64()/PER]
+            shake = slope.z
+            seed = slope.x
+            q.y += slope.y
+        }
         if (tag & 255) != 0 {
             let b = ((tag & 255) - 1).to_u64()
             put_inst(mut inst, place[b], q, p.scale, p.yaw, p.glow, shake, seed)
@@ -581,31 +859,39 @@ priv fn Game.place(mut g: Game, mut inst: [f32], mut draws: [i32], org: V3, far:
         }
         if (tag & 256) != 0 {
             let b = BINS + p.kind.to_u64()
-            put_inst(mut inst, place[b], q, p.scale, p.yaw, p.glow, shake, seed)
+            // The shadow sees the round face of the cane from the sun.
+            let phase = if p.kind == FENCE { -1.0 } else { seed }
+            put_inst(mut inst, place[b], q, p.scale, p.yaw, p.glow, shake, phase)
             place[b] += 1
         }
     }
     for i in 0..BIRDS {
         let b = g.birds[i]
         let (seen, shaded) = g.spots(b, mid)
+        if !seen && !shaded { continue }
+        let size = c.bird_size(b, g.r.p)
+        let centre = c.fly_over(b, b.p.madd(c.r, b.curve), pose)
         let glow: f32 = if b.state == 1 { 0.35 } else { 0.0 }
         for t in 0..2u64 {
             if !(if t == 0 { seen } else { shaded }) { continue }
             let at_bin = if t == 0 { (BIRD * 3).to_u64() } else { BINS + BIRD.to_u64() }
-            put_inst(mut inst, place[at_bin], b.p.sub(org), if b.state == 1 { 1.5 } else { 1.0 }, -b.yaw, glow, 0.0, b.seed)
+            put_inst(mut inst, place[at_bin], centre.sub(org), size, -b.yaw, glow, 0.0, b.seed)
             place[at_bin] += 1
         }
     }
 }
 
 priv fn Game.place_puffs(mut g: Game, mut puffs: [f32], mut draws: [i32], org: V3) {
-    draws[D_PUFFS] = g.cam.place(g.puffs, g.active, mut puffs, org, g.r.v).to_i32()
+    draws[D_PUFFS] = g.cam.place(g.puffs, g.active, mut puffs, org).to_i32()
 }
 
 /// Write the snow that can reach the picture, in blending order. `v` is how fast the lens moves.
-pub fn Camera.place(c: Camera, from: [Puff], active: Active, mut puffs: [f32], org: V3, v: V3) -> u64 {
+pub fn Camera.place(c: Camera, from: [Puff], active: Active, mut puffs: [f32], org: V3) -> u64 {
     let n: u64 = 0
     let wide = c.tall * c.aspect
+    // Each sheet faces the lens. No point on screen can be farther
+    // along that sheet than the ray through the corner.
+    let corner_ray = sqrt(1.0 + c.tall*c.tall + wide*wide)
     for i in 0..active.words.len() {
         let bits = active.words[i]
         while bits != 0 {
@@ -613,8 +899,11 @@ pub fn Camera.place(c: Camera, from: [Puff], active: Active, mut puffs: [f32], o
             bits = std.u64.clear_lowest(bits)
             let d = p.p.sub(c.p)
             let depth = d.dot(c.f)
-            if depth < 0.15 { continue }
-            let past = p.v.sub(v)
+            // The distance fades in puff.frag.glsl start at 0.7, 0.91
+            // and 1.25 m. Leave a centimetre for rounding at the border.
+            let near: f32 = if p.kind == 1.0 { 0.69 } else if p.kind == 2.0 { 0.90 } else { 1.24 }
+            if depth < 0.15 || depth*corner_ray < near { continue }
+            let past = p.v.sub(c.speed)
             // puff.vert.glsl can turn a square of radius 1.35 times the size and stretch
             // it by up to 1.6 times the travel in 11 ms. Leave another centimetre for rounding.
             let pad = 2.0*p.size + 0.018*(abs(past.x)+abs(past.y)+abs(past.z)) + 0.01
@@ -629,7 +918,7 @@ pub fn Camera.place(c: Camera, from: [Puff], active: Active, mut puffs: [f32], o
             puffs[o + 4] = t
             puffs[o + 5] = p.seed
             puffs[o + 6] = p.kind
-            puffs[o + 7] = 0.0
+            puffs[o + 7] = p.density
             // How it moves past the lens, for the blur of the shutter.
             puffs[o + 8] = past.x
             puffs[o + 9] = past.y
@@ -653,12 +942,13 @@ pub fn Game.corner(g: Game) -> V3 { v3(floor(g.r.p.x / 32.0) * 32.0, floor(g.r.p
 
 // ── Models ───────────────────────────────────────────────────────────────────
 
-/// Copy a model out. `sizes` receives the vertex and index counts; if a buffer is too small nothing
-/// else is written.
+/// Copy a model out. The counts come first, then the length in floats
+/// of any second block. A short buffer only gets the counts.
 priv fn deliver(from_v: [f32], from_ix: [u32], floats: u64, mut v: [f32], mut ix: [u32], mut sizes: [u32]) {
     if sizes.len() < 2 { return }
     sizes[0] = (from_v.len() / floats).to_u32()
     sizes[1] = from_ix.len().to_u32()
+    if sizes.len() >= 3 { sizes[2] = 0 }
     if v.len() < from_v.len() || ix.len() < from_ix.len() { return }
     for i in 0..from_v.len() { v[i] = from_v[i] }
     for i in 0..from_ix.len() { ix[i] = from_ix[i] }
@@ -666,12 +956,30 @@ priv fn deliver(from_v: [f32], from_ix: [u32], floats: u64, mut v: [f32], mut ix
 
 @export("jp_prop")
 pub fn prop(kind: u32, lod: u32, mut v: [f32], mut ix: [u32], mut sizes: [u32]) {
-    let m = prop_mesh(kind, lod)
-    deliver(m.v, m.ix, FLOATS, mut v, mut ix, mut sizes)
+    if !woody(kind) || lod >= 2 || sizes.len() < 3 {
+        let m = prop_mesh(kind, lod)
+        deliver(m.v, m.ix, FLOATS, mut v, mut ix, mut sizes)
+        return
+    }
+    let tree = crown(kind, lod)
+    let n = tree.mesh.v.len()
+    deliver(tree.mesh.v, tree.mesh.ix, FLOATS, mut v, mut ix, mut sizes)
+    // The second block holds the position, range, normal and colour
+    // of each vertex when we reach the next tree. Upload both once.
+    sizes[2] = n.to_u32()
+    if v.len() < 2*n { return }
+    let far = prop_mesh(kind, lod+1)
+    for i in 0..tree.end.len() {
+        let q = tree.end[i].to_u64()*FLOATS
+        let p = n+i*FLOATS
+        for j in 0..3u64 { v[p+j] = far.v[q+j] }
+        v[p+3] = if lod == 0 { 18.0 } else { 80.0 }
+        for j in 3..9u64 { v[p+j+1] = far.v[q+j] }
+    }
 }
 
 @export("jp_body")
 pub fn body(who: u32, mut v: [f32], mut ix: [u32], mut sizes: [u32]) {
-    let m = if who == 0 { sculpt_rider() } else { sculpt_fox() }
-    deliver(m.v, m.ix, if who == 0 { RIDER_FLOATS } else { SKIN_FLOATS }, mut v, mut ix, mut sizes)
+    let m = if who == 1 { sculpt_fox() } else { sculpt_rider(who == 2) }
+    deliver(m.v, m.ix, if who == 1 { SKIN_FLOATS } else { RIDER_FLOATS }, mut v, mut ix, mut sizes)
 }

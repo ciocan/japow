@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { cloudflare } from '@cloudflare/vite-plugin'
 import tailwindcss from '@tailwindcss/vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
@@ -20,6 +21,17 @@ export default defineConfig({
   server: port,
   preview: port,
   plugins: [
+    {
+      name: 'japow-judge',
+      configureServer(server) {
+        // Refresh both __BUILD__ and the judge before the page starts the new ride.
+        const ride = resolve(server.config.root, 'src/engine/japow.wasm')
+        const rebuild = (file: string) => {
+          if (file === ride && !readFileSync(ride).equals(wasm)) void server.restart()
+        }
+        server.watcher.on('add', rebuild).on('change', rebuild)
+      },
+    },
     cloudflare({ viteEnvironment: { name: 'ssr' } }),
     tailwindcss(),
     // The pages are the same for everyone, so they are built once and served as files. With about/index.html in place

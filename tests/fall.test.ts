@@ -33,7 +33,7 @@ function crash(seed: number, metres: number, side: number, yank: boolean, mode: 
     const h = g.hud
     gone ||= h.metres > metres && h.loose > 0.4
     const steer = h.metres < metres ? clamp(g.aim(13, true) * 3.2) : gone && yank ? -side : side
-    g.frame(1 / 60, steer, 0, 0, 0.46, 330, 1)
+    g.observe(1 / 60, steer, 0, 0, 0.46, 'none')
     // How far the lens turns in this frame, in degrees. Practice then stands the rider up facing downhill, which is a cut.
     const facing = [...g.uni.subarray(U.basis + 8, U.basis + 11)]
     if (faced && g.hud.tumble > 0)

@@ -23,6 +23,24 @@ async (page) => {
   for (const [name, o] of Object.entries(sheets)) {
     const r = await page.evaluate(async (o) => (await import('/tools/browser/studio.js')).shoot(o), { w: 320, h: 330, zoom: 0.8, ...o })
     await page.screenshot({ path: `tools/shots/pose-${name}.png`, clip: { x: 0, y: 0, width: 1600, height: 990 } })
+    // An empty tile is transparent. A screenshot can show the game underneath and look complete.
+    const good = await page.evaluate(() => {
+      const sheet = document.getElementById('sheet')
+      if (!sheet || sheet.width !== 1600 || sheet.height !== 990) return false
+      const ctx = sheet.getContext('2d')
+      for (let y = 0; y < 3; y++) {
+        let last
+        for (let x = 0; x < 5; x++) {
+          // Leave out the time label. It can change even after the rider has frozen.
+          const { data } = ctx.getImageData(x * 320, y * 330 + 20, 320, 310)
+          if (!data.some((v, i) => v !== data[i % 4])) return false
+          if (last && !data.some((v, i) => v !== last[i])) return false
+          last = data
+        }
+      }
+      return true
+    })
+    if (!good) throw new Error('Blank, repeated or incomplete ' + name + ' sheet')
     notes.push(`${name}: ${r.shot} moments`)
   }
   return notes

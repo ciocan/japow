@@ -1,0 +1,33 @@
+namespace japow
+
+test "a fall can roll the whole board but cannot turn a boot through the leg" {
+    for frame in [STILL, nod(STILL, 1.4), nod(twist(STILL, 1.1), PI)] {
+        for j in 0..24u32 {
+            let toe = nod(frame, j.to_f32() * PI / 12.0)
+            for across in [-0.28f32, 0.0, 0.30] {
+                for high in [0.27f32, 0.52, 0.78] {
+                    let aim = frame.apply(v3(across, high, 0.0))
+                    let (board, legs, seat) = strapped(toe, aim, 0.0)
+                    assert board.x.dot(frame.x) > 0.999
+                    assert board.y.dot(legs.y) > 0.66
+                    assert board.y.cross(board.z).dot(frame.x) > 0.999
+                    assert seat.dot(board.y) > 0.29
+                    assert abs(seat.dot(frame.x)) < 0.191
+                }
+            }
+        }
+    }
+}
+
+test "the bindings stay over the same ankles on either edge" {
+    for side in [0u32, RIGHT_FOOT, FORWARD_STANCE, RIGHT_FOOT | FORWARD_STANCE] {
+        let setup = setup_for(TRAINING | RUN | RIDING | SET_BACK | side)
+        let feet = v3(6.7, -3.4, -51.0)
+        for j in 0..24u32 {
+            let board = nod(twist(STILL, 0.8), j.to_f32() * PI / 12.0)
+            let centre = board_origin(feet, board, setup)
+            let at = setup.ankle(centre, board, 1.0).mix(setup.ankle(centre, board, -1.0), 0.5)
+            assert at.sub(feet).len() < 0.00002
+        }
+    }
+}

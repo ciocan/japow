@@ -19,7 +19,7 @@ function* ride(mountain: number, seconds: number, steer: (h: Readout, t: number)
   for (let t = 0; t < seconds / DT; t++) {
     const [s, hold, flags] = steer(g.hud, t * DT)
     g.build(2)
-    g.frame(DT, s, hold, flags, 0.46, 300, 1)
+    g.observe(DT, s, hold, flags, 0.46, 'none')
     const h: Moment = { ...g.hud, p: boardAt(g), t: t * DT }
     if (h.mode === OVER) return
     if (was) yield [h, was]

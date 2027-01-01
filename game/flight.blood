@@ -1,0 +1,189 @@
+namespace japow
+
+// Two rotations about the rider's principal axes. Inertias and angular
+// momenta are divided by total mass. A tall body 1.7 m long has a pitch
+// inertia near 1.7²/12. Arms and board give less inertia about its long axis.
+const YAW_I: f32 = 0.110
+const PITCH_I: f32 = 0.240
+const YAW_GAIN: f32 = 0.52
+const PITCH_GAIN: f32 = 0.78
+
+// Leave a quarter second to unfold before the predicted landing.
+const OPEN_JAPAN: f32 = 0.25
+
+@derive(Copy, Default)
+@repr(C)
+pub struct Flight {
+    armed: bool
+    origin: V3
+    turn: f32
+    over: f32
+    carry: f32
+    length: f32
+    yaw: f32
+    pitch: f32
+    spin_i: f32
+    flip_i: f32
+    tuck: f32
+    legs: f32
+    legs_v: f32
+    swing: f32
+    swing_v: f32
+    brace: f32
+    waist: f32
+    sweep: f32
+}
+
+// Only input present while the board can push on something may supply a
+// net torque. The last loaded step is the one that matters on a natural lip.
+pub fn Game.wind_up(mut g: Game, r: Rider) {
+    if g.dyn.normal <= 0.0 && r.grind <= 0.0 { return }
+    g.flight = Flight {
+        armed: true,
+        turn: g.whirl, over: g.flick,
+        carry: if r.pressed > 0.0 { r.spin_v } else { 0.0 },
+        ..Flight.default()
+    }
+}
+
+// Predict a landing once. Let the actual terrain decide when it happens.
+// Starting below the surface in powder, first give the board time to rise.
+priv fn Game.hang_time(g: Game, r: Rider) -> f32 {
+    let dt: f32 = 1.0 / 30.0
+    let p = r.p
+    let v = r.v
+    let air: f32 = if g.hill() { HILL_WIND } else { WIND }
+    let h = p.y - g.ground.height(g.seed,p.x,p.z)
+    for i in 1..151u32 {
+        v = v.mul(1.0/(1.0+v.len()*air*dt))
+        p = p.madd(v,dt).madd(UP,-0.5*G*dt*dt)
+        v.y -= G*dt
+        let now = p.y - g.ground.height(g.seed,p.x,p.z)
+        if h >= 0.0 && now < 0.0 {
+            return dt * (i.to_f32()-1.0 + sat(h/max(h-now,0.00001)))
+        }
+        if i >= 6 && now < 0.0 && now < h { return dt*i.to_f32() }
+        h = now
+    }
+    5.0
+}
+
+// sin² has mean 1/2 over the planned tuck. Choose a launch impulse for
+// that profile. A short hop cannot fit a full flip inside the rate limit.
+pub fn Flight.launch(mut f: Flight, mut r: Rider, duration: f32) {
+    f.length = max(duration,STEP)
+    f.armed = false
+    r.eta = f.length
+    r.spin_to = r.facing*PI + f.turn*PI
+    r.flip_to = f.over*TAU
+    let yaw = (r.spin_to-r.spin) / (f.length*(1.0+0.5*YAW_GAIN))
+    if f.turn == 0.0 {
+        yaw = f.carry
+        let expected = r.spin + yaw*f.length*(1.0+0.5*YAW_GAIN)
+        r.spin_to = floor(expected/PI + 0.5)*PI
+    }
+    let pitch = (r.flip_to-r.flip) / (f.length*(1.0+0.5*PITCH_GAIN))
+    if f.over == 0.0 { pitch = 0.0 }
+    let peak = v3(yaw*(1.0+YAW_GAIN),pitch*(1.0+PITCH_GAIN),0.0).len()
+    let scale = TUCKED / max(TUCKED,peak)
+    f.yaw = yaw * YAW_I * scale
+    f.pitch = pitch * PITCH_I * scale
+    f.spin_i = YAW_I
+    f.flip_i = PITCH_I
+    f.tuck = 0.0
+}
+
+// A little momentum coming off a rail does not call for a full tuck.
+pub fn Flight.turning(f: Flight, r: Rider) -> bool {
+    if r.rail_metres > 0.0 && f.turn == 0.0 && f.over == 0.0 { return false }
+    f.pitch != 0.0 || f.yaw != 0.0
+}
+
+// Share the turn between the board, trunk and free arms. These are
+// shares of the open yaw inertia in square metres per kg of rider.
+// The boot centres are 26 cm out. The wrists can be 65 cm out.
+const LOWER_I: f32 = 0.039
+const ARM_I: f32 = 0.015
+
+priv fn Flight.counter(mut f: Flight, want: f32, held: f32, left: f32, dt: f32) -> f32 {
+    // The arms lead. Let the legs catch up, then draw both in for contact.
+    let to = want*ramp(0.18,0.38,left)
+    let (legs,v) = follow_angle(f.legs,f.legs_v,to,18.0,dt)
+    let (swing,w) = follow_angle(f.swing,f.swing_v,-to,25.0,dt)
+    f.legs = legs
+    f.legs_v = v
+    f.swing = swing
+    f.swing_v = w
+    let ready = ramp(0.03,0.20,left)
+    // A hand on the edge ties the shoulders to the board. The other
+    // arm can still move against both.
+    f.waist = 0.84*legs*ready*(1.0-f.brace)
+    let change = 4.0*f.brace*(1.0-f.brace)
+    f.sweep = 0.43*swing*ready*(1.0-0.82*change)
+    let arms = (2.0-held)*ARM_I
+    let trunk = -(LOWER_I*f.waist + arms*f.sweep)/YAW_I
+    trunk + f.waist
+}
+
+// With no external torque each axis keeps its angular momentum. Drawing
+// the limbs in changes inertia and angular speed. The legs can twist the
+// board under the shoulders without rotating the whole rider.
+pub fn Flight.turn_body(mut f: Flight, mut r: Rider, want: f32, held: bool, dt: f32, reach: bool = false) {
+    let phase = sat((r.air - 0.5*dt) / max(STEP,f.length))
+    let gather = 0.5 - 0.5*cos(TAU*phase)
+    let intent = if f.turning(r) { 1.0 } else { 0.35 }
+    f.tuck = max(gather*intent,r.grab)
+    f.spin_i = YAW_I / (1.0 + YAW_GAIN*f.tuck)
+    f.flip_i = PITCH_I / (1.0 + PITCH_GAIN*f.tuck)
+    r.spin_v = f.yaw/f.spin_i
+    r.flip_v = f.pitch/f.flip_i
+    r.eta = max(0.0,f.length-r.air)
+    r.flip += r.flip_v*dt
+    let grabbing = held && r.air > 0.12 && abs(r.flip_to-r.flip)<0.40
+    // An upward stroke starts as a hold. Let the first hand come off
+    // the edge before reaching round the front knee with the other.
+    let change = grabbing && reach && r.grab_kind != 5 && r.grab >= 0.12
+    if grabbing && r.grab < 0.12 {
+        let kind: u32 = if reach { 5 } else { pick_grab(r) }
+        if kind != r.grab_kind { r.held = 0.0 }
+        r.grab_kind = kind
+    }
+    // Prepare the shoulders before the hand travels. Changing hands
+    // must not wind the torso up a second time.
+    let brace: f32 = if grabbing { 1.0 } else { 0.0 }
+    f.brace += (brace-f.brace)*ease(if grabbing { 12.0 } else { 7.5 },dt)
+    if change { grabbing = false }
+    r.pivot(false,dt)
+    if r.grab_kind == 5 {
+        // The elbow needs time to go round the knee in both directions.
+        // Extend before the board touches down. An arm still reaching
+        // at contact costs balance even though the hand is clear.
+        let aim: f32 = if grabbing { max(0.40,ramp(0.02,OPEN_JAPAN,r.eta)) } else { 0.0 }
+        r.grab += clamp((aim-r.grab)*ease(19.0,dt),-5.0*dt,4.0*dt)
+    } else {
+        r.grab += ((if grabbing { 1.0 } else { 0.0 })-r.grab)*ease(if change { 21.0 } else { 11.0 },dt)
+    }
+    let previous = r.shift
+    let free = ramp(2.5,0.0,abs(r.spin_v)+abs(r.flip_v))
+    r.shift = f.counter(want*free,r.grab,r.eta,dt)
+    r.spin += r.spin_v*dt + r.shift-previous
+}
+
+pub fn Game.free_flight(mut g: Game, mut r: Rider, dt: f32) {
+    if r.air == 0.0 { g.leave(mut r) }
+    if g.flight.length <= 0.0 {
+        // A stale request cannot start spinning after contact has gone.
+        if !g.flight.armed { g.flight = Flight.default() }
+        let previous = g.figure()
+        g.flight.origin = previous.mass(r.p)
+        let duration = g.hang_time(r)
+        g.flight.launch(mut r,duration)
+    }
+    g.jump = 0.0
+    g.flick = 0.0
+    g.whirl = 0.0
+    g.fresh = 0.0
+    r.air += dt
+    r.off += dt
+    g.flight.turn_body(mut r,g.steer,g.hold==1.0,dt,g.reach)
+}

@@ -1,12 +1,14 @@
 // The view of a real mountain from above. The ride stands still while it is open, and Blood moves the camera above it.
 // Dragging turns the mountain, two fingers or the wheel zoom, and two fingers or the right button move across it. The
 // arrows, + and -, and W, A, S and D do the same. A click or a tap on a place or a name starts a ride there. With the
-// keyboard that is Enter, for the name that Tab has chosen or for the ring in the middle.
+// keyboard that is Enter, for the name chosen with Tab and the arrows or for the ring in the middle.
 
+import { find } from './hud'
+import { reserved } from './menu'
 import { survey } from './survey'
 import { Workspace } from './resort-module'
 import { type Game, U } from './module'
-import { heightAt, landing, pointAt, type Resort, type Start } from './resort'
+import { heightAt, landing, lineup, pointAt, type Resort, type Start } from './resort'
 
 /** A camera that looks at a point. Metres on the map, and `yaw` is the way it looks: 0 north, and more to the right. */
 export interface Orbit {
@@ -124,11 +126,13 @@ export class Overview {
   private readonly fingers = new Map<number, { x: number; y: number }>()
   private readonly labels: Label[]
   private readonly you: Label
+  private buttons: DOMRect[] | null = null
   private readonly ring: HTMLElement
   private readonly people: HTMLCanvasElement // everybody on the mountain
   private readonly ink: CanvasRenderingContext2D | null
   private others: number[][] = []
-  private chosen: Label | null = null // by Tab
+  private chosen: Label | null = null
+  private readonly place = find('place-name')
   private tap: { x: number; y: number } | null = null // where a finger came down, until it moves
   private sight: Omit<ReturnType<typeof aim>, 'view'> | null = null
   private aspect = 1
@@ -145,7 +149,9 @@ export class Overview {
     this.you = label('You', 0, 0, 0, PIN)
     this.labels = [
       this.you,
-      ...map.names.map((n) => label(n.text, n.x, heightAt(map, n.x, n.z) + (n.lift ? 14 : 4), n.z, LABEL, n.from)),
+      ...map.names.map((n) =>
+        label(n.text, n.x, heightAt(map, n.x, n.z) + (n.lift ? 14 : 4), n.z, LABEL, lineup(map, n)),
+      ),
     ]
     this.ring = document.createElement('div')
     this.ring.className = RING
@@ -215,16 +221,19 @@ export class Overview {
   }
 
   /** Go to the next name, or with -1 to the one before. */
-  next(by: number) {
+  next(by: number, fromEnd = false) {
     const names = this.labels.filter((l) => l.from),
-      i = this.chosen ? names.indexOf(this.chosen) : by > 0 ? -1 : 0
+      i = this.chosen && !fromEnd ? names.indexOf(this.chosen) : by > 0 ? -1 : 0
+    if (!names.length) return
     this.choose(names[(i + by + names.length) % names.length])
     const { x, y, z } = this.chosen!
     Object.assign(this.goal, { x, y, z, far: work.e.jp_focus(this.goal.far) })
   }
 
   private choose(l: Label | null) {
+    this.buttons = null
     this.chosen = l
+    this.place.textContent = l?.at.textContent ?? 'Ride here'
     this.ring.hidden = true
     this.light(l)
   }
@@ -257,7 +266,30 @@ export class Overview {
   }
 
   private listen(signal: AbortSignal) {
-    const { view, fingers } = this
+    const { view, fingers } = this,
+      places = find('places')
+    const moved = () => {
+      this.buttons = null
+    }
+    window.addEventListener('resize', moved, { signal })
+    places.addEventListener(
+      'focus',
+      () => {
+        moved()
+        if (!this.chosen && this.ring.hidden) this.next(1)
+        else this.light(this.chosen)
+      },
+      { signal },
+    )
+    places.addEventListener(
+      'blur',
+      () => {
+        moved()
+        this.light(null)
+      },
+      { signal },
+    )
+    places.addEventListener('click', () => this.go(this.picked()), { signal })
     view.style.cursor = 'crosshair'
     signal.addEventListener('abort', () => (view.style.cursor = ''), { once: true })
     view.addEventListener(
@@ -321,6 +353,15 @@ export class Overview {
     window.addEventListener(
       'keydown',
       (e) => {
+        if (reserved(e)) return
+        if (e.target === places) {
+          const key = e.key
+          if (key === 'ArrowUp' || key === 'ArrowDown' || key === 'Home' || key === 'End') {
+            e.preventDefault()
+            this.next(key === 'ArrowUp' || key === 'End' ? -1 : 1, key === 'Home' || key === 'End')
+            return
+          }
+        }
         const step = (this.view.clientHeight || innerHeight) * 0.08
         if (/^Key[WASD]$/.test(e.code)) {
           this.choose(null)
@@ -336,6 +377,8 @@ export class Overview {
         else if (e.code === 'KeyS') this.pan(0, -step)
         else if (e.code === 'KeyA') this.pan(step, 0)
         else if (e.code === 'KeyD') this.pan(-step, 0)
+        else return
+        e.preventDefault()
       },
       { signal },
     )
@@ -410,6 +453,10 @@ export class Overview {
     this.aspect = aspect
     f.set(a.view, U.view)
     f.set(a.eye, U.eye)
+    // Keep the haze down in the valley. Start with the same air each
+    // time so a longer look cannot make the sky clearer.
+    const climb = Math.max(0, eye[1] - kept[U.eye + 1])
+    f[U.sky + 15] = kept[U.sky + 15] / (1 + climb / 8300)
     f.set([...a.right, a.tan, ...a.up, aspect, ...a.ahead], U.basis)
     // The ground is whole here. While riding, the fine snow around the rider takes the place of some of it.
     f.set([1, 0, 1, 0], U.hole)
@@ -447,6 +494,21 @@ export class Overview {
     }
   }
 
+  // Read the controls once when the map opens, then only when their
+  // size or the focused name changes. A hidden label takes no taps.
+  private covered(x: number, y: number, half: number) {
+    this.buttons ??= Array.from(
+      document.querySelectorAll(
+        '#places:focus,#first header,#first a,#first p,#nick,#drop,#map-hint,#back,#full,#sound',
+      ),
+      (e) => e.getBoundingClientRect(),
+    ).filter((b) => b.height > 0)
+    for (const b of this.buttons) {
+      if (x - half < b.right + 12 && x + half > b.left - 12 && y - 26 < b.bottom + 12 && y > b.top - 12) return true
+    }
+    return false
+  }
+
   /** Put the names where their places are, and leave out any that would cover another. */
   private write(view: ArrayLike<number>, org: number[]) {
     const wide = this.view.clientWidth,
@@ -470,7 +532,8 @@ export class Overview {
         o = i * 4,
         x = data[o],
         y = data[o + 1],
-        half = ready ? data[o + 2] : 0
+        width = ready ? data[o + 2] : 0,
+        half = width && !this.covered(x, y, width) ? width : 0
       l.at.style.opacity = half ? '1' : '0'
       l.box = half ? [x - half, y - 26, x + half, y] : null
       if (half) l.at.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`

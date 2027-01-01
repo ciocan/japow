@@ -9,8 +9,19 @@ priv fn model_key(v: [f32], o: u64, size: f64) -> u64 {
     let index: u64 = if a >= b && a >= c { 0 } else if b >= c { 1 } else { 2 }
     let bone = v[o+10+index].to_u64()
     let part = std.f64.floor(v[o+6].to_f64()+0.5).to_u64()
-    let face: u64 = if part == 5 { std.num.min(std.f64.floor(v[o+9].to_f64()+0.5).to_u64(),2) }
+    let face: u64 = if part == 5 { std.f64.floor(v[o+9].to_f64()+0.5).to_u64() }
         else if v[o+9] > 0.0 { 1 } else { 0 }
+    // The top and base are closer than one cell. Keep a separate row for
+    // each lip with the same stations along it as its side of the board.
+    if part == 5 {
+        let x = v[o].to_f64()
+        // The last 5 cm curl round too quickly for the wider cells.
+        let rib = if std.f64.abs(x) > 0.735 {
+            128u64 + (std.f64.floor(x * 120.0) + 128.0).to_u64()
+        } else { (std.f64.floor(x/size+0.5)+64.0).to_u64() }
+        let across = if v[o+2] > 0.0 { 2u64 } else if v[o+2] < 0.0 { 0u64 } else { 1u64 }
+        return (((rib*3+across)*32+bone)*8+part)*4+face
+    }
     let key: u64 = 0
     for i in o..o+3 {
         let cell = std.f64.floor(v[i].to_f64()/size+0.5)+64.0
@@ -25,33 +36,85 @@ pub fn simplify(mut v: [f32], mut ix: [u16], stride: u32, size: f64, mut counts:
     let verts = v.len()/f
     let cells = Map.new<u64,u64>()
     let to = Vec.filled(verts,0u64)
-    let sums = Vec.filled(verts*6,0.0f64)
-    let n = Vec.filled(verts,0u64)
+    // Chain the sources of each point. No array of 22 weights per vertex.
+    let first = Vec.filled(verts,verts)
+    let next = Vec.filled(verts,verts)
     for i in 0..verts {
-        let o = i*f
-        let key = model_key(v,o,size)
+        let key = model_key(v,i*f,size)
         let at = cells.lookup(key).unwrap_or(cells.len())
-        if at == cells.len() {
-            cells.insert(key,at)
-            for k in 6u64..f { v[at*f+k] = v[o+k] }
-        }
+        if at == cells.len() { cells.insert(key,at) }
         to[i] = at
-        n[at] += 1
-        for k in 0..6u64 { sums[at*6+k] += v[o+k].to_f64() }
+        next[i] = first[at]
+        first[at] = i
     }
     for i in 0..cells.len() {
         let o = i*f
-        let length: f64 = 0.0
-        for k in 0..3u64 {
-            let p = sums[i*6+k].to_f32()
-            let normal = sums[i*6+k+3].to_f32()
-            v[o+k] = (p.to_f64()/n[i].to_f64()).to_f32()
-            v[o+k+3] = normal
-            length += normal.to_f64()*normal.to_f64()
+        let j = first[i]
+        let lead = j*f
+        if next[j] == verts {
+            for k in 0..f { v[o+k] = v[lead+k] }
+            continue
         }
-        if length == 0.0 { continue }
-        let l = std.f64.sqrt(length)
-        for k in 3u64..6 { v[o+k] = (v[o+k].to_f64()/l).to_f32() }
+        let sums = [0.0f64;9]
+        let same = true
+        let one: f64 = 0.0
+        let two: f64 = 0.0
+        let n: f64 = 0.0
+        while j != verts {
+            let at = j*f
+            for k in 0..9u64 { sums[k] += v[at+k].to_f64() }
+            if v[at+10] != v[lead+10] || v[at+11] != v[lead+11] || v[at+12] != v[lead+12] { same = false }
+            one += v[at+13].to_f64()
+            two += v[at+14].to_f64()
+            n += 1.0
+            j = next[j]
+        }
+        // Every source index is at least i, so we can write back in place.
+        for k in 0..9u64 { v[o+k] = (sums[k]/n).to_f32() }
+        v[o+9] = v[lead+9]
+        let length = std.f64.sqrt(sums[3]*sums[3]+sums[4]*sums[4]+sums[5]*sums[5])
+        if length > 0.0 {
+            for k in 3u64..6 { v[o+k] = (sums[k]/length).to_f32() }
+        }
+        if same {
+            for k in 10u64..13 { v[o+k] = v[lead+k] }
+            v[o+13] = (one/n).to_f32()
+            v[o+14] = (two/n).to_f32()
+            continue
+        }
+        // Only a cell that crosses a joint needs to collect a different set of bones.
+        let weights = [0.0f64;22]
+        j = first[i]
+        while j != verts {
+            let at = j*f
+            let a = v[at+13].to_f64()
+            let b = v[at+14].to_f64()
+            weights[v[at+10].to_u64()] += a
+            weights[v[at+11].to_u64()] += b
+            weights[v[at+12].to_u64()] += 1.0-a-b
+            j = next[j]
+        }
+        // Carry the three strongest influences at the new centre of the cell.
+        let top = [22u64;3]
+        let value = [0.0f64;3]
+        for bone in 0..22u64 {
+            let w = weights[bone]
+            if w <= value[2] { continue }
+            let k: u64 = 2
+            while k > 0 && value[k-1] < w {
+                value[k] = value[k-1]
+                top[k] = top[k-1]
+                k -= 1
+            }
+            top[k] = bone
+            value[k] = w
+        }
+        let total = value[0]+value[1]+value[2]
+        for k in 0..3u64 {
+            v[o+10+k] = (if top[k] == 22 { top[0] } else { top[k] }).to_f32()
+        }
+        v[o+13] = (value[0]/total).to_f32()
+        v[o+14] = (value[1]/total).to_f32()
     }
     let seen = Set.new<u64>()
     let used: u64 = 0

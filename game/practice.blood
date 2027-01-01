@@ -1,0 +1,312 @@
+namespace japow
+
+// A survey arrives after the rider has been placed. Load the springs
+// as soon as the ground exists, before deciding whether this is a jump.
+pub fn Game.load_board(mut g: Game) {
+    let spot = g.ground.spot(g.seed,g.r.p.x,g.r.p.z)
+    let n = v3(-spot.dx,1.0,-spot.dz).norm()
+    g.r.groom = spot.groom
+    g.r.up = n
+    g.r.v = g.r.v.madd(n,-g.r.v.dot(n))
+    let rest = g.r.yield_under(g.r.v.len(),0.0)
+    g.r.p.y = spot.h - rest
+    if g.hill() {
+        let patch = g.ground.contact(g.seed,g.r,spot,0.0)
+        g.r.p.y += patch.depth(0.0,spot.groom) / n.y
+    }
+    g.dyn.yield_at_rest = rest
+    g.dyn.stored = 0.5 * G * rest * n.y * n.y
+}
+
+// The legs have to start and stop the far end of the board. A first
+// order response would give the tip its full speed on the first frame.
+pub fn Rider.pivot(mut r: Rider, held: bool, dt: f32) {
+    if !held && r.press == 0.0 { return }
+    let (load,rate) = follow_angle(r.press,r.press_v,if held { 1.0 } else { 0.0 },15.0,dt)
+    r.press = if !held && load < 0.0001 { 0.0 } else { load }
+    r.press_v = if r.press == 0.0 { 0.0 } else { rate }
+}
+
+// Entering a rail, a chair or a fall ends the current contact.
+pub fn Game.drop_edge(mut g: Game) {
+    g.dyn.unload()
+    g.flight = Flight.default()
+    g.dyn.normal = 0.0
+    g.dyn.knees = 0.0
+    g.dyn.fore = -g.r.setup.setback
+    g.dyn.tip = 0.0
+    g.dyn.tail = 0.0
+    g.dyn.roll = 0.0
+    g.dyn.roll_v = 0.0
+    g.dyn.drift = 0.0
+    g.dyn.lateral = 0.0
+    g.dyn.grip = 0.0
+    g.dyn.demand = 0.0
+    g.dyn.radius = 0.0
+    g.pressure = Pressure.none()
+}
+
+// The ankles change edges before the body reaches the other side.
+priv fn Game.incline(mut g: Game, mut r: Rider, speed: f32, dt: f32) -> f32 {
+    let high = r.groom * sat((speed - 9.0) / 6.0)
+    let limit = min(mix(1.04, 1.30, high), std.f32.atan(speed*speed / (GRIP*G)))
+    // When the boot takes over as the pivot the thumb turns the board.
+    // Continuing to roll it around the direction of travel lifts the
+    // pivot off the surface halfway through a butter.
+    let edge = if !r.stopping { 1.0 - ramp(0.0,0.94,r.press) } else { 0.0 }
+    let deepest = limit * edge
+    let want = if r.air == 0.0 { g.steer*deepest } else { 0.0 }
+    let (lean, rate) = follow_angle(r.lean, r.lean_v, want, 10.0, dt)
+    r.lean = lean
+    r.lean_v = rate
+    let to = want * mix(1.18, 0.94, sat(abs(want)/1.25)) * (1.0 - 0.38*r.loose)
+    if r.stopping && r.air == 0.0 {
+        // First swing the board across the track, then lift the
+        // downhill edge. A switch stop uses the other end as the nose.
+        let across = sin(r.spin)*sign(cos(r.spin))
+        let skid = sign(across) * mix(0.39,0.51,r.groom) * ramp(0.08,0.87,abs(across))
+        // At rest keep some edge in the groove, toward the high
+        // side of the hill even after a traverse across the slope.
+        let side = v3(sin(r.dir),0.0,-cos(r.dir)).cross(r.up).norm()
+        let slope = rotate(side,r.up,-r.spin).y * sign(cos(r.spin))
+        let still = clamp(0.32*slope,-0.13,0.13)
+        to = mix(still,skid,ramp(0.23,3.8,speed)) * (r.press-r.one_end())
+    }
+    let (roll, spin) = follow_angle(g.dyn.roll, g.dyn.roll_v, to, 17.0, dt)
+    g.dyn.roll = roll
+    g.dyn.roll_v = spin
+    deepest
+}
+
+// With the controls released the rider can use the edge to follow the
+// valley. This still needs grip and cannot deflect a jump in the air.
+priv fn Game.guide(g: Game, r: Rider, spot: Spot, heading: f32, speed: f32) -> f32 {
+    let easy = 1.0 - sat(2.7 * abs(g.steer))
+    if g.hill() {
+        let steep = sat(sqrt(spot.dx * spot.dx + spot.dz * spot.dz) * 9.0 - 0.3)
+        let (home, pull) = g.lift.homing(r, way_down(spot.dx, spot.dz), steep)
+        return wrap_angle(home-heading) * 1.1 * pull * easy * speed * (1.0-r.press)
+    }
+    let home = std.f32.atan(valley_turn(-r.p.z))
+    let far = sat((abs(spot.u) - 26.0) / 7.0)
+    let inward = home - sign(spot.u) * 0.64 * far
+    wrap_angle(inward-heading) * mix(1.1*easy, 2.4, far) * speed
+}
+
+priv fn Game.rolling(mut g: Game, mut r: Rider, patch: Contact, spot: Spot, v: V3, dt: f32) -> V3 {
+    let n = patch.normal
+    let t = v.madd(n,-v.dot(n))
+    let speed = t.len()
+    let heading = if speed > 0.2 { std.f32.atan2(t.x,-t.z) } else { r.dir }
+    let guide = g.guide(r,spot,heading,speed)
+    let base = if r.one_end() > 0.001 { patch.pressed(r) } else { patch }
+    let centre = if r.stopping { STANCE*r.loaded_end()*r.one_end()-r.setup.setback } else { balance_along(r) }
+    let p = base.pressure(g.dyn.normal,centre,r.groom)
+    g.pressure = p
+    g.dyn.flex(p,dt,r.setup)
+    if !r.stopping { g.dyn.preload(p,r) }
+    g.dyn.arc(p,r,speed,guide,dt)
+    // At walking speed the rider can step the board around. The boot
+    // pushes across the slope, still limited by grip on the snow.
+    if g.hill() && speed < 5.8 && speed > 0.2 && !r.stopping {
+        let step = ramp(5.8,2.2,speed) * (1.0-r.press)
+        let across = G * t.cross(n).y/speed
+        let want = guide + 2.2 * g.steer*speed + across
+        let cap = g.dyn.grip
+        g.dyn.demand = mix(g.dyn.demand,want,step)
+        g.dyn.lateral = mix(g.dyn.lateral,clamp(want,-cap,cap),step)
+    }
+    let weight = g.dyn.normal
+    let trench = mix(0.0014 + 0.030 * min(g.dyn.compression,0.42),0.0040,r.groom)
+    let across = sin(r.spin) * sin(r.spin) * (1.0-r.press)
+    let skid = 0.48 * abs(sin(g.dyn.drift)) + 0.70 * r.loose + 0.42 * across
+    let plough = trench * speed * speed * sat(weight/G)
+    let drag = (0.03 + skid) * weight + plough + 0.045 * r.press * speed
+    let brake: f32 = 0.0
+    if g.braking {
+        // Work comes from shearing the snow at the uphill edge.
+        // As the rider settles into the groove, static friction
+        // supports the board without spending more energy.
+        let edge = rotate(patch.side,n,-r.spin).mul(sign(cos(r.spin)))
+        let slip = -t.dot(edge) * sign(g.dyn.roll) / max(speed,0.01)
+        let bite = ramp(0.02,0.40,abs(g.dyn.roll)) * sat(slip)
+        let hold = mix(1.0, bite, ramp(0.20,2.4,speed))
+        brake = BRAKE * hold * sat(r.press*1.4) * sat(weight/G)
+    }
+    let after = g.dyn.glide(v,n,drag,brake,dt)
+    let along = after.madd(n,-after.dot(n))
+    if along.len() > 0.2 {
+        // Undo the projection onto the tangent in Ground.contact. On a
+        // bank the horizontal bearing of the track is not the board yaw.
+        let track = rotate(along,n,-g.dyn.drift)
+        let flat = track.madd(n,-track.y/n.y)
+        let aim = std.f32.atan2(flat.x,-flat.z)
+        // The fall line can be across the exit. At walking speed
+        // the board turns towards the track a step at a time.
+        let turn = wrap_angle(aim - r.dir)
+        r.dir += if g.hill() && g.lift.off > 0.0 && (g.lift.leaving || speed < 1.0) { clamp(turn, -3.0 * dt, 3.0 * dt) } else { turn }
+    } else if g.hill() {
+        if g.lift.leaving && abs(g.steer) < 0.01 && !g.braking {
+            // After a stop against a rope, step the board around
+            // towards the exit before the next push.
+            let (aim, _) = g.lift.homing(r, r.dir, 0.0)
+            r.dir += clamp(wrap_angle(aim - r.dir), -1.0, 1.0) * 2.2 * dt
+        } else if !g.braking {
+            r.dir += g.steer * 2.2 * dt
+        }
+    }
+    // Step on a flat approach to a lift. A stopped board stays stopped
+    // under the brake. Count this as work against the snow.
+    if g.hill() && speed < 2.2 && brake == 0.0 && g.hold < 1.5 && weight > 0.0 {
+        let kick = 3.0 * (1.0 - speed / 2.2) * dt
+        g.dyn.work += kick * (after.dot(patch.path) + 0.5*kick)
+        after = after.madd(patch.path,kick)
+    }
+    after
+}
+
+// The boots tip the board before the hips cross over. Let both
+// come out of the carve before pushing off or starting a press.
+// At 30 degrees of roll one edge is already half a board width up.
+pub fn Game.on_edge(g: Game, r: Rider) -> bool {
+    abs(r.lean) > CARVE_LEAN || abs(g.dyn.roll) > PI / 6.0
+}
+
+pub fn Game.pop_blocked(g: Game, r: Rider) -> bool {
+    g.braking || r.stopping || r.tumble > 0.0 || r.skid > 0.0 || (r.grind <= 0.0 && g.on_edge(r))
+}
+
+// Drop the whole command, including a flick that arrived earlier.
+pub fn Game.cancel_pop(mut g: Game, mut r: Rider) {
+    r.kick = 0.0
+    g.dyn.spring_end = 0.0
+    g.jump = 0.0
+    g.fresh = 0.0
+    g.flick = 0.0
+    g.whirl = 0.0
+}
+
+// A tap starts an extension. Only a loaded board can finish it.
+priv fn Game.spring_up(mut g: Game, mut r: Rider, n: V3, dt: f32) {
+    if g.jump > 0.0 && r.kick <= 0.0 && r.since >= 0.0 && g.dyn.normal > 0.0 {
+        g.dyn.spring_end = if g.dyn.coiled > 0.0 && g.pressure.over(r.loaded_end(),0.85) { r.loaded_end() } else { 0.0 }
+        r.kick = KICK
+        r.crouch = r.squat
+        g.jump = 0.0
+        r.squat_v = min(r.squat_v,0.0)-5.0
+    }
+    if r.kick <= 0.0 { return }
+    r.kick = max(0.0,r.kick-dt)
+    if r.kick > 0.0 || g.dyn.normal <= 0.0 { return }
+    let vn = r.v.dot(n)
+    let speed = 2.3 + 0.5 * sat(r.crouch)
+    let impulse = max(0.0,speed - max(vn,0.0))
+    g.dyn.work += impulse * (vn + 0.5*impulse)
+    let before = g.dyn.rebound
+    if g.dyn.spring_end != 0.0 { impulse = g.dyn.unwind(g.pressure,vn+impulse) - vn }
+    r.v = r.v.madd(n,impulse)
+    r.off = 1.0
+    r.since = -0.12
+    r.squat_v -= 3.0
+    g.tell(POP,g.dyn.spring_end,g.dyn.rebound-before,0.0)
+    g.burst(r.p,v3(r.v.x*0.5,0.5,r.v.z*0.5),if r.groom > 0.5 { 4 } else { 9 },1.6,0.24)
+}
+
+pub fn Game.contact_step(mut g: Game, mut r: Rider, spot: Spot, dt: f32, mut px: [f32]) -> bool {
+    r.safe = max(r.safe-dt,0.0)
+    g.jump = max(g.jump-dt,0.0)
+    r.groom += (spot.groom-r.groom) * ease(9.0,dt)
+    let speed = r.v.len()
+    let deepest = g.incline(mut r,speed,dt)
+    let patch = g.ground.contact(g.seed,r,spot,g.dyn.roll)
+    let n = patch.normal
+    let depth = patch.depth(spot.h-r.p.y,r.groom)
+    let v = g.dyn.begin(r.v,if g.hill() { HILL_WIND } else { WIND },dt)
+    let vn = v.dot(n)
+    if depth < 0.0 || (r.since < 0.0 && vn > 0.0) {
+        g.dyn.unload()
+        g.pressure = Pressure.none()
+        r.kick = 0.0
+        g.dyn.flex(g.pressure,dt,r.setup)
+        g.free_flight(mut r,dt)
+        r.push += (0.0 - r.push) * ease(12.0,dt)
+        r.sink = 0.0
+        travel(mut r,v,v,dt)
+        return false
+    }
+    if r.air > 0.0 {
+        let previous = g.figure()
+        g.dyn.seat = previous.hips.sub(r.p)
+        g.dyn.foot = previous.o.sub(r.p)
+        g.dyn.settle = 1.0
+        g.land(mut r,max(0.0,-vn),rotate(patch.path,n,-r.spin),mut px)
+        if r.rail_metres > 0.0 { g.finish_rail(mut r) }
+        g.flight = Flight.default()
+        r.spin_v = 0.0
+        r.flip_v = 0.0
+        if r.tumble > 0.0 {
+            g.drop_edge()
+            return false
+        }
+    }
+    // A bank can load the legs as fast as a landing without ever letting
+    // the board leave the snow. Absorb the inward part on either approach.
+    let legs = g.dyn.absorb(vn)
+    r.off = 0.0
+    r.since += dt
+    let rest = r.yield_under(speed,g.dyn.roll)
+    let carried = g.dyn.climb(v,n,depth,rest,dt)
+    let j = g.dyn.support(depth,vn+legs,rest,dt)
+    // The impact arrests the board first. The knees take the load over
+    // a tenth of a second, whatever the number of steps in the frame.
+    g.dyn.knees += legs
+    let folded = g.dyn.knees * ease(10.0,dt)
+    g.dyn.knees -= folded
+    r.push += (g.dyn.normal + folded/dt - r.push) * ease(30.0,dt)
+    r.sink += (max(0.0,spot.h-r.p.y)-r.sink) * ease(25.0,dt)
+    if g.lab() && g.live() { g.wear_edge(mut r,g.steer,deepest,dt) }
+    if r.tumble > 0.0 {
+        g.drop_edge()
+        return false
+    }
+    let after = g.rolling(mut r,patch,spot,carried.madd(n,j+legs),dt)
+    travel(mut r,v,after,dt)
+    g.ground_body(mut r,g.steer,min(abs(r.lean),1.0),r.v.dot(patch.path),dt)
+    // Recheck on the last loaded step, even within a long frame.
+    if g.pop_blocked(r) { g.cancel_pop(mut r) }
+    g.wind_up(r)
+    g.spring_up(mut r,n,dt)
+    true
+}
+
+// Include the spin still to come as the snow brakes a released press.
+// The same crooked angle as a landing gives the rider a skid to save.
+pub fn Game.finish_butter(mut g: Game, mut r: Rider) {
+    if g.dyn.normal <= 0.0 || r.skid > 0.0 || r.tumble > 0.0 || r.press < 0.75 { return }
+    let finish = r.spin + r.spin_v/15.0
+    let facing = floor(finish/PI+0.5)
+    let from = floor((r.spin-r.twirl)/PI+0.5)
+    if abs(finish-facing*PI) > CROOKED {
+        if r.safe<=0.0 { g.lose_edge(mut r,sign(r.twirl)) }
+    } else if facing != from {
+        r.butter = facing-from
+        r.loaded_for = if r.nose_load { -r.pressed } else { r.pressed }
+    }
+}
+
+// A landing, another press or a loss of contact before both bindings
+// settle cancels the claim. Spinning close to 180 degrees is not enough.
+pub fn Game.check_butter(mut g: Game, mut r: Rider) {
+    if r.butter == 0.0 { return }
+    if r.since>0.8 || r.skid>0.0 || r.air>0.0 || r.tumble>0.0 || r.pressed>0.0 || g.dyn.normal<=0.0 || r.kick>0.0 {
+        r.butter = 0.0
+        return
+    }
+    let off = r.spin-floor(r.spin/PI+0.5)*PI
+    let feet = min(g.pressure.front,g.pressure.rear)
+    if abs(off)<0.14 && abs(r.spin_v)<0.90 && r.press<0.18 && feet>0.25*g.dyn.normal {
+        let got = g.earn(65.0*abs(r.butter) + min(abs(r.loaded_for),4.0)*45.0)
+        g.tell(BUTTER,r.butter,r.loaded_for,got)
+        r.butter = 0.0
+    }
+}

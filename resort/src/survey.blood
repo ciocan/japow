@@ -35,7 +35,9 @@ priv fn Survey.node(s: Survey, h: [u16], o: u64) -> f64 {
 }
 
 @export("jp_height")
-pub fn height(s: Survey, h: [u16], x: f64, z: f64) -> f64 {
+pub fn height(s: Survey, h: [u16], x: f64, z: f64) -> f64 { snow_height(s,h,x,z) }
+
+priv fn snow_height(s: Survey, h: [u16], x: f64, z: f64) -> f64 {
     let a = std.num.clamp((x-s.x)/s.step,1.0,s.cols-2.001)
     let b = std.num.clamp((z-s.z)/s.step,1.0,s.rows-2.001)
     let i = a.to_u64()
@@ -64,7 +66,7 @@ pub fn pressed(s: Survey, groom: [u8], x: f64, z: f64) -> f64 {
 
 // Recreate the shadows here so the map only has to carry the shade cast by the mountain.
 @export("jp_shadows")
-pub fn shadows(s: Survey, h: [u16], trees: [f32], kind: [u8], shade: [u8], mut sun: [u8]) {
+pub fn shadows(s: Survey, h: [u16], trees: [f32], kind: [u8], shade: [u8], edges: [f64], mut sun: [u8]) {
     let flat = std.f64.sqrt(s.light[0]*s.light[0]+s.light[2]*s.light[2])
     if flat == 0.0 { flat = 1.0 }
     let lx = -s.light[0]/flat
@@ -73,6 +75,7 @@ pub fn shadows(s: Survey, h: [u16], trees: [f32], kind: [u8], shade: [u8], mut s
     let step = s.step
     let count = kind.len()
     for o in 0..sun.len() { sun[o] = 255 }
+    if edges.len() > 0 { roofs(s,h,edges,mut sun) }
     for k in 0..count {
         let x = (trees[k].to_f64()-s.x)/step
         let z = (trees[k+count].to_f64()-s.z)/step

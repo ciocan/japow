@@ -8,10 +8,10 @@ test "column_near inverts column" {
 
 test "the grid agrees with the formula it was built from" {
     let g = Ground {
-        next: 0, probe: [0.0; 567], sun: [0.0; 189], ao: [0.0; 189], glow: [0.0; 189], groom: [0.0; 567],
+        grade: Grade.default(), rails: false, next: 0, probe: [0.0; 567], sun: [0.0; 189], ao: [0.0; 189], glow: [0.0; 189], groom: [0.0; 567],
         nodes: [Node.default(); 164864], hill: Hill.default(),
     }
-    let grove = Grove { n: [0; 32], key: [-99; 32], all: [Prop.default(); 3584] }
+    let grove = Grove { n: [0; 32], key: [-99; 32], all: [Prop.default(); 3584], parked: [V3.default(); 32] }
     let stage = Vec.filled(STRIP_FLOATS * 2, 0.0f32)
     for k in 0i32..8 { grove.sow(4, k) }
     g.reset(4, 0)
@@ -31,7 +31,7 @@ test "the grid agrees with the formula it was built from" {
 }
 
 test "a groove lowers the snow and the window forgets it" {
-    let t = Trail { cx: 0, cz: 0, ready: 0, n: 0, rects: [0; 192] }
+    let t = fresh_trail()
     let px = Vec.filled((TRAIL_N * TRAIL_N * 2).to_u64(), 0.0f32)
     t.follow(mut px, 3.0, -100.0)
     t.groove(mut px, v3(3.0, 0.0, -100.0), v3(3.2, 0.0, -101.0), 0.25, 0.3, 0.1, 0.1, 0.6)

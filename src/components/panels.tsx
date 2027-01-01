@@ -1,5 +1,9 @@
 import { Link } from '@tanstack/react-router'
 import { Fragment } from 'react'
+import { shortcut } from '../engine/menu'
+import type { Attempt } from '../engine/game'
+import { FALL } from '../engine/module'
+import { FALLS } from '../engine/records'
 import type { Result } from '../engine/hud'
 import { BigButton } from './big-button'
 import { SMALL } from './small-button'
@@ -49,51 +53,163 @@ export function Over({ result: r, onAgain }: { result: Result; onAgain: () => vo
   )
 }
 
+const ADVICE: Record<number, string> = {
+  [FALL.wash]: 'Ease off as the edge starts to chatter.',
+  [FALL.edge]: 'Let the board run flat before changing edges.',
+  [FALL.landing]: 'Start the trick on the snow. Let go before landing.',
+  [FALL.hit]: 'Look for the wider gap. Start the turn sooner.',
+}
+
+/** Give one way to ride the same spot on the next try. */
+export function PracticeEnd({ attempt: a, onAgain }: { attempt: Attempt; onAgain: () => void }) {
+  const advice =
+    a.rail && a.how === FALL.landing
+      ? 'Let go halfway along the rail. Land with the board straight.'
+      : a.rail && a.how === FALL.hit
+        ? 'Line up before the ramp. Ride straight onto the rail.'
+        : ADVICE[a.how]
+  return (
+    <section
+      id="practice-end"
+      className="panel animate-rise justify-end gap-2 pb-[calc(var(--bottom)+5vh)] text-center text-white short:pb-(--bottom)"
+    >
+      <p className="text-[17px] font-black text-yuzu ink-[4.5px]">
+        Practice · {a.metres} m · {a.kmh} km/h
+      </p>
+      <h2 className={HEADING}>{FALLS[a.how]?.name}</h2>
+      <p className="max-w-[360px] text-[19px] font-black text-balance ink-[5px]">{advice}</p>
+      {a.skids > 0 && (
+        <p className="ink-[4px] short:hidden">
+          Saved {a.saves} of {a.skids} {a.skids === 1 ? 'skid' : 'skids'}
+        </p>
+      )}
+      <div className="mt-8 short:mt-4">
+        <BigButton id="again" onClick={onAgain}>
+          Try again
+        </BigButton>
+      </div>
+    </section>
+  )
+}
+
+const CHOICE = `${SMALL} inline-flex min-h-11 items-center justify-center`
+
 const KEYS = [
-  ['Left, right', 'Steer, or look around on the lift'],
-  ['Down', 'Brake'],
-  ['Space', 'Jump'],
-  ['Arrows, Shift', 'Tricks and grabs in the air'],
-  ['Tab', 'Small map: closer, further, off'],
-  ['O', 'See the mountain from above, and ride from any place on it'],
-  ['Enter', 'Skip the rest of the lift'],
-  ['M', 'Sound'],
-  ['F', 'Full screen'],
-  ['P or Esc', 'Pause'],
-  ['H', 'All resorts, from this screen'],
+  ['Left, right', 'Look from the lift'],
+  ['Enter', 'Skip to the top'],
+  ['Tab', 'Resize the small map'],
+  ['O', 'View from above'],
 ]
 
-/** A real mountain also has a list of its keys, which phones leave out, and a way back to the other resorts. */
-export function Paused({ real, onResume, onHome }: { real: boolean; onResume: () => void; onHome: () => void }) {
+const MOVES = [
+  ['Slide left thumb', 'Left, right', 'Lean'],
+  ['Tap right thumb', 'Space', 'Jump'],
+  ['Flick across', 'J, L', 'Spin'],
+  ['Flick up, down', 'I, K', 'Flip'],
+  ['Hold right thumb', 'Shift', 'Grab'],
+  ['Swipe up in air', 'Shift then Up', 'Japan grab'],
+  ['Left thumb up, down', 'Up, down', 'Press nose, tail'],
+  ['Pull farther down', 'B', 'Brake'],
+]
+
+function Guide() {
   return (
-    <section id="paused" className="panel justify-center gap-10 bg-ai-deep/42">
-      <h2 className={HEADING}>Paused</h2>
-      {real && (
-        <dl
-          id="keys"
-          className="grid grid-cols-[auto_auto] gap-x-5 gap-y-1.5 text-[16px] text-white ink-[4.5px] group-data-touched/app:hidden pointer-coarse:hidden short:hidden"
-        >
-          {KEYS.map(([key, does]) => (
-            <Fragment key={key}>
-              <dt className="text-right text-yuzu">{key}</dt>
-              <dd>{does}</dd>
-            </Fragment>
-          ))}
-        </dl>
-      )}
-      <BigButton id="resume" onClick={onResume}>
-        Keep riding
-      </BigButton>
-      {real ? (
-        <Link id="leave" to="/resorts" aria-keyshortcuts="H" className={SMALL}>
-          All resorts
-        </Link>
-      ) : (
-        <button id="leave" type="button" aria-keyshortcuts="H" onClick={onHome} className={SMALL}>
-          Home
-          <span className="ml-2 opacity-60 group-data-touched/app:hidden pointer-coarse:hidden">H</span>
-        </button>
-      )}
+    <dl
+      id="guide"
+      className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1 text-[17px] font-black text-white ink-[4.5px] short:gap-y-0.5 short:text-[16px] short:leading-[1.24] max-[370px]:text-[15px]"
+    >
+      {MOVES.map(([touch, keys, does]) => (
+        <Fragment key={does}>
+          <dt className="text-right text-yuzu">
+            <span className="hidden group-data-touched/app:inline pointer-coarse:inline group-data-keys/app:hidden!">
+              {touch}
+            </span>
+            <span className="group-data-touched/app:hidden pointer-coarse:hidden group-data-keys/app:inline!">
+              {keys}
+            </span>
+          </dt>
+          <dd>{does}</dd>
+        </Fragment>
+      ))}
+    </dl>
+  )
+}
+
+/** A real mountain also has a list of its keys, which phones leave out, and a way back to the other resorts. */
+export function Paused({
+  real,
+  vibration,
+  onVibration,
+  onResume,
+  onHome,
+  onRetry,
+}: {
+  real: boolean
+  vibration: boolean | null
+  onVibration: () => void
+  onResume: () => void
+  onHome: () => void
+  onRetry?: () => void
+}) {
+  return (
+    <section
+      id="paused"
+      className="panel justify-center gap-8 bg-ai-deep/50 short:flex-row short:justify-evenly short:gap-2 short:pt-6"
+    >
+      <div className="flex flex-col items-center gap-6 short:gap-3">
+        <h2 className={HEADING}>Paused</h2>
+        <Guide />
+        {real && (
+          <dl
+            id="keys"
+            className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1 text-[16px] text-white ink-[4.5px] group-data-touched/app:hidden pointer-coarse:hidden group-data-keys/app:grid!"
+          >
+            {KEYS.map(([key, does]) => (
+              <Fragment key={key}>
+                <dt className="text-right text-yuzu">{key}</dt>
+                <dd>{does}</dd>
+              </Fragment>
+            ))}
+          </dl>
+        )}
+      </div>
+      <div className="flex flex-col items-center gap-7 short:gap-5">
+        <BigButton id="resume" onClick={onResume}>
+          Keep riding
+        </BigButton>
+        {vibration !== null && (
+          <button
+            id="vibration"
+            type="button"
+            {...shortcut('V')}
+            className={`${CHOICE} gap-3 py-2!`}
+            onClick={onVibration}
+            aria-label="Vibration"
+            aria-pressed={vibration}
+          >
+            Vibration
+            <span className={`w-12 rounded-lg py-1 text-[15px] ${vibration ? 'bg-yuzu' : 'bg-shade'}`}>
+              {vibration ? 'On' : 'Off'}
+            </span>
+          </button>
+        )}
+        {real ? (
+          <Link id="leave" to="/resorts" {...shortcut('H')} className={CHOICE}>
+            All resorts
+          </Link>
+        ) : (
+          <div className="flex gap-3">
+            {onRetry && (
+              <button id="retry" {...shortcut('R')} type="button" onClick={onRetry} className={CHOICE}>
+                Start over
+              </button>
+            )}
+            <button id="leave" type="button" {...shortcut('H')} onClick={onHome} className={CHOICE}>
+              Home
+            </button>
+          </div>
+        )}
+      </div>
     </section>
   )
 }

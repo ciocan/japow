@@ -1,8 +1,10 @@
 // Plays the voices Blood synthesises, over wind and snow that follow the ride, with a koto that
 // improvises in a scale chosen by the zone.
 
-import { KOTO, CHIRP, BELL, THUMP, HISS, YIP, LAYERS, SOUNDS, CUE, type Game } from './module'
+import { KOTO, CHIRP, BELL, THUMP, SNAP, HISS, YIP, LAYERS, SOUNDS, CUE, type Game } from './module'
 const BASE = 146.83
+// Leave room for the first attack before the compressor catches it.
+const LEVEL = 0.68
 
 interface Layer {
   f: AudioParam
@@ -31,7 +33,9 @@ class Studio {
   readonly chirp: AudioBuffer
   readonly bell: AudioBuffer
   readonly thump: AudioBuffer
+  readonly snap: AudioBuffer
   readonly yip: AudioBuffer
+  readonly mix: DynamicsCompressorNode
   readonly out: GainNode
   readonly room: ConvolverNode
   readonly wind: Layer
@@ -39,6 +43,7 @@ class Studio {
   readonly edge: Layer
   readonly steel: Layer
   readonly chatter: Layer
+  readonly scrub: Layer
   readonly teeth: AudioParam
   readonly layers: AudioParam[]
 
@@ -61,24 +66,26 @@ class Studio {
     this.chirp = voice(CHIRP, 3300, 0.3)
     this.bell = voice(BELL, 587.33, 2.6)
     this.thump = voice(THUMP, 100, 0.8)
+    this.snap = voice(SNAP, 100, 0.16)
     this.yip = voice(YIP, 620, 0.24)
     const hiss = voice(HISS, 100, 2.5)
 
     this.out = ctx.createGain()
-    this.out.gain.value = on ? 0.9 : 0
+    this.out.gain.value = on ? LEVEL : 0
     const limit = ctx.createDynamicsCompressor()
+    this.mix = limit
     limit.threshold.value = -12
     limit.ratio.value = 5
-    this.out.connect(limit).connect(ctx.destination)
+    limit.connect(this.out).connect(ctx.destination)
     // Valley reverb: the soft noise, decaying.
     const tail = g.reverb(hiss.getChannelData(0), rate)
     this.room = ctx.createConvolver()
     this.room.buffer = buffer(tail)
     const wet = ctx.createGain()
     wet.gain.value = 0.55
-    this.room.connect(wet).connect(this.out)
+    this.room.connect(wet).connect(limit)
 
-    const layer = (type: BiquadFilterType, hz: number, q: number, to: AudioNode = this.out): Layer => {
+    const layer = (type: BiquadFilterType, hz: number, q: number, to: AudioNode = limit): Layer => {
       const src = ctx.createBufferSource(),
         f = ctx.createBiquadFilter(),
         v = ctx.createGain()
@@ -94,8 +101,11 @@ class Studio {
     }
     this.wind = layer('bandpass', 420, 0.7)
     this.snow = layer('lowpass', 900, 0.4)
-    this.edge = layer('bandpass', 2600, 0.6)
-    this.steel = layer('bandpass', 3100, 9)
+    const side = ctx.createStereoPanner()
+    side.connect(limit)
+    this.edge = layer('bandpass', 2600, 0.6, side)
+    this.steel = layer('bandpass', 3100, 9, side)
+    this.scrub = layer('bandpass', 1600, 0.75, side)
     // The edge about to go: a scrape cut into bursts, faster as it gets worse.
     const cut = ctx.createGain(),
       beat = ctx.createOscillator(),
@@ -104,17 +114,19 @@ class Studio {
     beat.type = 'square'
     beat.connect(depth).connect(cut.gain)
     beat.start()
-    cut.connect(this.out)
+    cut.connect(side)
     this.chatter = layer('bandpass', 1500, 1.1, cut)
     this.teeth = beat.frequency
     this.layers = [this.wind, this.snow, this.edge, this.steel, this.chatter].flatMap((l) => [l.v, l.f])
-    this.layers.push(this.teeth)
+    this.layers.push(this.teeth, this.scrub.v, this.scrub.f, side.pan)
   }
 }
 
 export class Sound {
   private studio?: Studio
   private on = true
+  private paused = false
+  private requested = false
   private readonly music: number
   private readonly out: number
   private list: Float64Array
@@ -137,10 +149,19 @@ export class Sound {
 
   /** Browsers only allow sound after a tap, so this runs from the first one. */
   start() {
+    this.requested = true
+    this.paused = false
+    if (this.ctx?.state === 'closed') this.studio = undefined
     if (!this.studio) {
       const Ctx = window.AudioContext ?? window.webkitAudioContext
       if (!Ctx) return
-      const ctx = new Ctx({ latencyHint: 'interactive' })
+      let ctx: AudioContext
+      try {
+        ctx = new Ctx({ latencyHint: 'interactive' })
+      } catch {
+        // A busy device can refuse a context. The next tap can try again.
+        return
+      }
       ctx.addEventListener('statechange', () => this.claim())
       this.studio = new Studio(ctx, this.game, this.on)
       this.game.e.jp_listen(this.music, ctx.currentTime)
@@ -150,16 +171,15 @@ export class Sound {
   }
 
   resume() {
-    const ctx = this.ctx
-    // Leaving the mountain can close the context while the browser is still waking it up.
-    void ctx?.resume().catch((error) => {
-      if (ctx.state !== 'closed') throw error
-    })
+    this.paused = false
+    this.claim()
+    // A phone can refuse a wake during a call. Try again on the next tap.
+    void this.ctx?.resume().catch(() => {})
   }
 
   /** Bring the sound back if the phone stopped it, or never let it start. Call it from a tap. */
   wake() {
-    if (this.studio && this.studio.ctx.state !== 'running') this.start()
+    if (this.requested && !this.paused && this.on && this.ctx?.state !== 'running') this.start()
   }
 
   /**
@@ -167,24 +187,33 @@ export class Sound {
    * asked any earlier stayed quiet. Asking also stops other apps' music, so let go of it when the game is muted.
    */
   private claim() {
-    if (navigator.audioSession && this.studio?.ctx.state === 'running')
-      navigator.audioSession.type = this.on ? 'playback' : 'ambient'
+    if (this.ctx?.state !== 'running') return
+    try {
+      if (navigator.audioSession) navigator.audioSession.type = this.on && !this.paused ? 'playback' : 'ambient'
+    } catch {
+      // The session policy is optional. The graph can still play.
+    }
   }
 
   toggle(on: boolean) {
     this.on = on
     this.claim()
     const s = this.studio
-    s?.out.gain.setTargetAtTime(on ? 0.9 : 0, s.ctx.currentTime, 0.05)
+    s?.out.gain.setTargetAtTime(on ? LEVEL : 0, s.ctx.currentTime, 0.05)
   }
 
   pause() {
-    void this.studio?.ctx.suspend()
+    this.paused = true
+    this.claim()
+    void this.ctx?.suspend().catch(() => {})
   }
 
   /** Give the sound hardware back for good. */
   close() {
-    void this.studio?.ctx.close()
+    this.requested = false
+    this.paused = true
+    this.claim()
+    void this.ctx?.close().catch(() => {})
     this.studio = undefined
   }
 
@@ -199,7 +228,7 @@ export class Sound {
     v.gain.value = gain
     p.pan.value = pan
     const end = src.connect(v).connect(p)
-    end.connect(s.out)
+    end.connect(s.mix)
     if (room) {
       const send = ctx.createGain()
       send.gain.value = room
@@ -222,7 +251,16 @@ export class Sound {
         play.rate = rate / near.hz
         this.play(s, near.b, play)
       } else {
-        const sample = voice === CHIRP ? s.chirp : voice === BELL ? s.bell : voice === THUMP ? s.thump : s.yip
+        const sample =
+          voice === CHIRP
+            ? s.chirp
+            : voice === BELL
+              ? s.bell
+              : voice === THUMP
+                ? s.thump
+                : voice === SNAP
+                  ? s.snap
+                  : s.yip
         this.play(s, sample, play)
       }
     }
@@ -230,12 +268,13 @@ export class Sound {
 
   frame() {
     const s = this.studio
-    if (s?.ctx.state !== 'running') return
+    if (this.paused || s?.ctx.state !== 'running') return
     const time = s.ctx.currentTime,
-      { e, uni } = this.game,
+      { e } = this.game,
       { music, out, cues } = this,
-      count = e.jp_layers(music, uni.byteOffset, uni.length, time, out, SOUNDS)
-    for (let i = 0; i < LAYERS; i++) s.layers[i].setTargetAtTime(cues[i], time, 0.06)
+      count = this.game.mix(music, time, out)
+    // Let the edge clear the snow within a few frames of takeoff.
+    for (let i = 0; i < LAYERS; i++) s.layers[i].setTargetAtTime(cues[i], time, i < 2 ? 0.06 : 0.018)
     this.playList(s, count)
     while (e.jp_next_beat(music) < time + 0.18)
       this.playList(
@@ -246,7 +285,7 @@ export class Sound {
 
   event(code: number, a: number, b: number) {
     const s = this.studio
-    if (!s) return
+    if (!this.on || this.paused || s?.ctx.state !== 'running') return
     this.playList(
       s,
       this.game.e.jp_cues(this.music, code, a, b, s.ctx.currentTime, Math.random(), Math.random(), this.out, SOUNDS),

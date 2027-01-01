@@ -70,6 +70,7 @@ function known(sent: unknown): Event[] {
   if (!may?.where.includes(where) || !may.what.includes(what)) return []
   const clean: Event = { event: event as What, where, what }
   for (const name of NUMBERS) {
+    if (where === 'practice' && (name === 'score' || name === 'metres')) continue
     const n = rest[name]
     if (n === undefined) continue
     if (typeof n !== 'number' || !(n >= 0 && n < HIGHEST)) return []

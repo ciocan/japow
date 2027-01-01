@@ -1,0 +1,73 @@
+namespace japow
+
+test "the bamboo stays in place at every distance" {
+    assert simplifies(FENCE) == 0
+    let n: u64 = 0
+    for lod in 0..3u32 {
+        let m = prop_mesh(FENCE,lod)
+        if lod == 0 { n = m.ix.len() }
+        assert n == m.ix.len()
+        assert m.ix.len()/3 <= 48
+        for j in 0..9u32 {
+            let at = -(j.to_f32()+0.5)*FENCE_M/9.0
+            let top: f32 = 0.0
+            let foot: f32 = 0.0
+            for i in 0..m.count().to_u64() {
+                let v = i*FLOATS
+                if abs(m.v[v+2]-at) > 0.09 { continue }
+                top = max(top,m.v[v+1])
+                foot = min(foot,m.v[v+1])
+            }
+            assert top > FENCE_UP && top < FENCE_UP+0.15 && foot < -0.40
+        }
+        let ends = [0u32,0u32,0u32,0u32]
+        for i in 0..m.count().to_u64() {
+            let v = i*FLOATS
+            let z = m.v[v+2]
+            if z < -0.001 && z > -FENCE_M+0.001 { continue }
+            let side: u64 = if z < -0.01 { 2 } else { 0 }
+            let y = m.v[v+1]
+            if abs(y-0.22) < 0.073 { ends[side] += 1 }
+            if abs(y-FENCE_UP) < 0.114 { ends[side+1] += 1 }
+        }
+        for end in ends { assert end >= 2 }
+    }
+}
+test "the bamboo stays in snow on broken ground" {
+    let high: f32 = 0.0
+    let low: f32 = 0.0
+    let count: u32 = 0
+    for seed in [3i32,24,56,123,246,424,-1003,-1024,-1123,-1424,-2005,-2024,-2056,-2123,-2246,-2424] {
+        for k in 1..220i32 {
+            for gap in gaps_in(seed,k) {
+                if gap.scale <= 0.0 { continue }
+                let row = row_at(seed,gap.s)
+                for side in [-1.0f32,1.0] {
+                    let u = gap.u+side*(POST*gap.scale+0.25)
+                    while u*side < 38.5 {
+                        let y = row.height(u)
+                        let tilt = (y-row.height(u+side*FENCE_M))/FENCE_M
+                        let (h,r) = bulk(Prop { kind: FENCE, scale: 1.0, tilt, ..Prop.default() })
+                        for z in [0.0f32,-FENCE_M] {
+                            for a in [-0.68f32,0.73] {
+                                assert v3(0.14,a+z*tilt-h,z).len() < r
+                            }
+                        }
+                        for j in 0..9u32 {
+                            let s = (j.to_f32()+0.5)*FENCE_M/9.0
+                            let at = u + side*s
+                            let miss = y-tilt*s-row.height(at)
+                            high = max(high,miss)
+                            low = min(low,miss)
+                            count += 1
+                        }
+                        u += side*FENCE_M
+                    }
+                }
+            }
+        }
+    }
+    assert high < 0.68
+    assert low > -0.56
+    assert count > 500000
+}

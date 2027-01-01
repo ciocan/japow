@@ -1,0 +1,33 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+<style>
+  * {
+    padding: 0;
+    margin: 0;
+    border: none;
+  }
+  iframe {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+</style>
+<iframe title="Local game"></iframe>
+<script>
+  const f = document.querySelector('iframe')
+  const mode = new URLSearchParams(location.search).get('test')
+  if (['dual', 'native', 'portrait', 'landscape'].includes(mode) && location.origin === 'http://localhost:4173') {
+    f.addEventListener(
+      'load',
+      () => {
+        const d = f.contentDocument
+        const s = d.createElement('script')
+        s.src = '/ios-watch.js'
+        d.head.append(s)
+      },
+      { once: true },
+    )
+    f.src = '/?iosprobe=' + mode
+  }
+</script>

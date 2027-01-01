@@ -52,6 +52,64 @@ priv fn rods() -> [Rod; 38] {
     ]
 }
 
+// The last stage of posing can move a joint below the point that
+// stopped in the snow. Let the lowest part support the whole rider.
+pub fn Game.support_fall(g: Game, p: Pose) -> f32 {
+    let point = points_of(p)
+    let low: f32 = -3.0
+    // TOES only holds the boots facing forward. It lies beyond the edge.
+    for i in 0..TOES {
+        let v = point[i]
+        low = max(low,g.ground.height(g.seed,v.x,v.z)+THICK[i]-v.y)
+    }
+    for i in 0..4u32 {
+        let v = p.o.madd(p.m.x, if i<2 { 0.65 } else { -0.65 }).madd(p.m.z,if i%2==0 { 0.125 } else { -0.125 })
+        low = max(low,g.ground.height(g.seed,v.x,v.z)-v.y)
+    }
+    // At first the body can bounce. Before the rider can get up,
+    // a hand, the jacket or the board must take the weight.
+    let gap = low - mix(0.16,0.015,g.r.groom)
+    mix(gap,max(0.0,gap),ramp(0.0,0.35,g.r.tumble) * (1.0 - g.at_rest()))
+}
+
+// A stopped rider can only rest above the parts touching the slope.
+// Let the weight roll the whole pose, with the snow giving 4 cm
+// between the first contact and the last part to take the load.
+pub fn Pose.roll_to_rest(p: Pose, up: V3, dt: f32) -> M3 {
+    let mass = p.mass(p.o)
+    let at = points_of(p)
+    let low: f32 = 3.0
+    // Four corners and all fourteen points that touch the ground.
+    let arm = [V3.default(); 18]
+    let level = [0.0f32; 18]
+    for i in 0..18u64 {
+        let thick: f32 = 0.0
+        if i < TOES {
+            arm[i] = at[i].sub(p.o)
+            thick = THICK[i]
+        } else {
+            arm[i] = p.m.x.mul(if i < 16 { 0.65 } else { -0.65 }).madd(p.m.z, if i % 2 == 0 { 0.125 } else { -0.125 })
+        }
+        level[i] = up.dot(arm[i]) - thick
+        low = min(low, level[i])
+    }
+    let push = V3.default()
+    let load: f32 = 0.0
+    for i in 0..18u64 {
+        let w = max(0.0, low + 0.04 - level[i])
+        load += w
+        push = push.madd(arm[i].sub(mass), w)
+    }
+    let moment = push.cross(up)
+    let size = moment.len()
+    if size < 0.00001 { return p.m }
+    p.m.turned(moment.mul(1.0 / size), min(4.0, 7.0 * size / load) * dt)
+}
+
+pub fn Game.at_rest(g: Game) -> f32 {
+    if g.contact && g.mode == OVER && g.r.tumble > 0.0 { ramp(0.34, 0.87, g.clock) } else { 0.0 }
+}
+
 /// The pose as points.
 priv fn points_of(p: Pose) -> [V3; 15] {
     let mid = p.ankle[0].mix(p.ankle[1], 0.5)
@@ -65,6 +123,9 @@ priv fn points_of(p: Pose) -> [V3; 15] {
 pub fn Game.go_limp(mut g: Game, was: V3, how: u32) {
     let r = g.r
     let p = g.figure()
+    // The last balancing shift happens after the joint springs.
+    // Start the fall from the hips the player actually saw.
+    if g.contact && r.grind > 0.0 { g.body.limbs.held.hips = p.m.of(p.hips.sub(p.o)) }
     let at = points_of(p)
     let path = v3(sin(r.dir), 0.0, -cos(r.dir))
     let side = path.cross(r.up)
@@ -86,6 +147,11 @@ pub fn Game.go_limp(mut g: Game, was: V3, how: u32) {
             let over = p.m.z.mul(r.flip_v)
             let round = r.up.mul(-r.spin_v)
             v = was.mul(mix(0.45, 1.0, high)).add(over.add(round).cross(arm).mul(0.8)).madd(UP, 0.3)
+        } else if g.contact && r.grind > 0.0 {
+            // The feet run off the side with most of their speed.
+            // The upper body tips the other way over the pipe.
+            let toward = sign(r.p.sub(r.rail_a).dot(side))
+            v = was.mul(mix(0.82, 0.93, high)).madd(side, toward * mix(1.6, -0.5, high))
         } else {
             // Whatever it was stops the board and the front of the body first.
             v = was.mul(mix(0.10, 0.62, high)).madd(side, g.wild() * 1.6).madd(UP, 1.2 * (1.0 - high))
@@ -93,16 +159,18 @@ pub fn Game.go_limp(mut g: Game, was: V3, how: u32) {
         g.body.doll[i] = at[i]
         g.body.was[i] = at[i].madd(v, -STEP)
     }
+    if g.contact { g.dyn.last_fall_step = STEP }
     g.body.limp = 1.0
 }
 
-/// The board is longer than the feet are apart. Keep one corner of it on top of the snow, `a` metres toward the nose
+/// The board is longer than the feet are apart. Keep one corner of it on top of the snow, `along` metres toward the nose
 /// and `b` toward the toe edge, by moving the feet that hold it.
-priv fn Game.rest_corner(g: Game, mut y: Body, a: f32, b: f32) {
+priv fn Game.rest_corner(g: Game, mut y: Body, along: f32, b: f32) {
     let feet = y.doll[ANK_A].mix(y.doll[ANK_B], 0.5)
     let nose = y.doll[ANK_A].sub(y.doll[ANK_B]).norm()
     let toe = y.doll[TOES].sub(feet)
     toe = toe.madd(nose, -toe.dot(nose)).norm()
+    let a = along - g.r.setup.mid()
     let p = feet.madd(nose, a).madd(toe, b).madd(toe.cross(nose), -ANKLE.y)
     let deep = g.ground.height(g.seed, p.x, p.z) - mix(0.12, -0.022, g.r.groom) - p.y
     if deep <= 0.0 { return }
@@ -139,12 +207,126 @@ priv fn untwist(mut y: Body, a: u64, b: u64, most: f32) {
     }
 }
 
+// The point over the toes can swing right under the ankles in a fall.
+// Keep the line through both bindings. Take the other direction from
+// the legs, leaving the toes a say in how far each boot can flex.
+// Return the board, the frame of the legs and the seat above the ankles.
+priv fn strapped(m: M3, reach: V3, rest: f32) -> (M3, M3, V3) {
+    let across = reach.dot(m.x)
+    let up = reach.madd(m.x, -across)
+    let y = if up.len() > 0.05 { up.norm() } else { m.y }
+    let legs = M3 { x: m.x, y, z: m.x.cross(y) }
+
+    // Ease the knees open as the snow takes the weight. The boot
+    // leans another 21 degrees forward at the deepest bend.
+    let span = mix(max(0.44, up.len()), 0.67, 0.76 * rest)
+    let seat = m.x.mul(clamp(across, -0.19, 0.19)).madd(legs.y, span)
+    let bend = ramp(0.75, 0.42, span)
+    let aim = nod(legs, 0.14 + 0.37 * bend).y
+    // Keep an edge that is already inside the boot's range.
+    let free = ramp(0.82, 0.984, aim.dot(m.y))
+    let normal = aim.madd(m.y, 0.29).norm().mix(m.y, free).norm()
+    (M3 { x: m.x, y: normal, z: m.x.cross(normal) }, legs, seat)
+}
+
+priv fn board_origin(feet: V3, m: M3, setup: Setup) -> V3 {
+    // With both feet pointing forward, the midpoint between ankles
+    // moves a few millimetres toward the tail.
+    let a = setup.ankle(V3.default(), m, 1.0)
+    let b = setup.ankle(V3.default(), m, -1.0)
+    feet.sub(a.mix(b, 0.5))
+}
+
+priv fn fallen_board(d: [V3; 15], setup: Setup) -> (V3, M3) {
+    let feet = d[ANK_A].mix(d[ANK_B], 0.5)
+    let nose = d[ANK_A].sub(d[ANK_B]).norm()
+    let toe = d[TOES].sub(feet)
+    toe = toe.madd(nose, -toe.dot(nose)).norm()
+    let m = M3 { x: nose, y: toe.cross(nose), z: toe }
+    (feet.madd(m.x, -setup.mid()).madd(m.y, -ANKLE.y).madd(m.z, -ANKLE.z), m)
+}
+
+// Snow yields under the limbs. An arm meeting the wall of a
+// station bends instead. Keep its speed along the wall.
+const PADDING: [f32; 15] = [0.20, 0.20, 0.25, 0.19, 0.19, 0.205, 0.14, 0.14, 0.205, 0.205, 0.16, 0.16, 0.20, 0.20, 0.07]
+
+priv fn Body.meet_fence(mut y: Body, f: Fence, setup: Setup) {
+    for i in 0..POINTS {
+        let depth = PADDING[i] - f.gap(y.doll[i])
+        if depth <= 0.0 { continue }
+        y.doll[i] = y.doll[i].madd(f.normal, depth)
+        let into = min(0.0, y.doll[i].sub(y.was[i]).dot(f.normal))
+        y.was[i] = y.was[i].madd(f.normal, into)
+    }
+    let (o, m) = fallen_board(y.doll, setup)
+    let shift = f.deck(o, m)
+    if shift > 0.0 {
+        for i in ANK_A..POINTS {
+            y.doll[i] = y.doll[i].madd(f.normal, shift)
+            y.was[i] = y.was[i].madd(f.normal, shift)
+        }
+    }
+}
+
+// Blending from a fall or an airborne trick can reach beyond
+// the joint that hit the wall. Keep the final pose clear too.
+priv fn Fence.clearance(f: Fence, o: V3, m: M3, point: [V3; 15]) -> f32 {
+    let need = f.deck(o, m)
+    for i in 0..TOES { need = max(need, PADDING[i] - f.gap(point[i])) }
+    max(0.0, need)
+}
+
+pub fn Fence.contact(f: Fence, p: Pose) -> f32 {
+    f.clearance(p.o, p.m, points_of(p))
+}
+
+pub fn Body.barrier(y: Body) -> Fence {
+    let edge = if y.bamboo < 0.0 { y.bamboo } else { y.approach }
+    Fence { at: v3(0.0, 0.0, edge), normal: v3(0.0, 0.0, 1.0) }
+}
+
+// The nose and the outstretched hands can meet the bamboo before
+// the middle of the board reaches the gate. Follow the snow uphill.
+priv fn Game.along_snow(g: Game, o: V3, push: f32) -> V3 {
+    if push <= 0.0 { return V3.default() }
+    let rise = g.ground.height(g.seed, o.x, o.z + push) - g.ground.height(g.seed, o.x, o.z)
+    v3(0.0, rise, push)
+}
+
+pub fn Game.brace(g: Game, mut p: Pose) {
+    let push = g.body.barrier().contact(p)
+    p.translate(g.along_snow(p.o, push))
+}
+
+// Move every joint and its previous position by the same amount.
+// Correcting only the board can throw the upper body back uphill.
+pub fn Game.stop_at_bamboo(mut g: Game, edge: f32) {
+    g.body.bamboo = edge
+    let (o, m) = fallen_board(g.body.doll, g.r.setup)
+    let push = g.body.barrier().clearance(o, m, g.body.doll)
+    let step = g.along_snow(o, push)
+    for i in 0..POINTS {
+        g.body.doll[i] = g.body.doll[i].add(step)
+        g.body.was[i] = g.body.was[i].add(step)
+    }
+}
+
+// After the result, stop pulling the joints and the camera through
+// the fence. The recording still ends at the original point of impact.
+pub fn Body.stop_slide(y: Body, mut r: Rider) {
+    // Leave 42 cm for the hips and the legs folded against the board.
+    if y.bamboo < 0.0 && r.p.z < y.bamboo + 0.42 {
+        r.p.z = y.bamboo + 0.42
+        r.v.z = max(0.0, r.v.z)
+    }
+}
+
 /// Advance a fall.
 pub fn Game.tumble_on(mut g: Game, dt: f32) {
     let r = g.r
     if r.tumble <= 0.0 {
         // Back on the feet, or never off them.
-        g.body.limp = max(g.body.limp - dt * 2.8, 0.0)
+        g.body.limp = max(g.body.limp - dt * (if g.contact { 1.35 } else { 2.8 }), 0.0)
         if g.body.limp > 0.0 {
             for i in 0..POINTS {
                 let step = r.v.mul(dt)
@@ -156,6 +338,11 @@ pub fn Game.tumble_on(mut g: Game, dt: f32) {
     }
     if g.body.limp <= 0.0 { return }
     let y = g.body
+    y.stop_slide(mut r)
+    // Practice divides a frame by distance as well as time. Read the
+    // old displacement with the step which produced it, even on impact.
+    let was = if g.contact && g.dyn.last_fall_step > 0.0 { g.dyn.last_fall_step } else { dt }
+    if g.contact { g.dyn.last_fall_step = dt }
     // The body as a whole goes where the ride goes.
     let mid = V3.default()
     let going = V3.default()
@@ -163,7 +350,7 @@ pub fn Game.tumble_on(mut g: Game, dt: f32) {
     for i in 0..POINTS {
         let w = 1.0 / LIGHT[i]
         mid = mid.madd(y.doll[i], w)
-        going = going.madd(y.doll[i].sub(y.was[i]), w / dt)
+        going = going.madd(y.doll[i].sub(y.was[i]), w / was)
         sum += w
     }
     mid = mid.mul(1.0 / sum)
@@ -172,7 +359,7 @@ pub fn Game.tumble_on(mut g: Game, dt: f32) {
     let tow = v3(off.x, 0.0, off.z).mul(9.0).add(v3(r.v.x - going.x, 0.0, r.v.z - going.z).mul(5.0))
     let pace = sqrt(going.x * going.x + going.z * going.z)
     for i in 0..POINTS {
-        let v = y.doll[i].sub(y.was[i]).mul(1.0 / dt).mul(1.0 - 0.25 * dt)
+        let v = y.doll[i].sub(y.was[i]).mul(1.0 / was).mul(1.0 - 0.25 * dt)
         let a = tow.add(v3(0.0, -9.81, 0.0))
         // Muscles still try to hold the arms in and the legs together, a little.
         y.was[i] = y.doll[i]
@@ -207,6 +394,20 @@ pub fn Game.tumble_on(mut g: Game, dt: f32) {
             y.was[i] = v3(y.was[i].x + v.x * hold, y.was[i].y + min(v.y, 0.0) * 0.30, y.was[i].z + v.z * hold)
         }
         for c in 0..4u32 { g.rest_corner(mut y, if c < 2 { 0.66 } else { -0.66 }, if c % 2 == 0 { 0.125 } else { -0.125 }) }
+        if y.bamboo < 0.0 { y.meet_fence(y.barrier(), r.setup) }
+        if g.hill() {
+            for j in 0..g.lift.touches { y.meet_fence(g.lift.sides[j], r.setup) }
+        }
+        if g.contact && r.jib > 0 {
+            // A corner still on the steel can lift the whole body.
+            // Move the previous points too so no speed comes from it.
+            let (o, m) = fallen_board(y.doll, r.setup)
+            let push = r.off_steel(o, m).mul(0.6)
+            for i in 0..POINTS {
+                y.doll[i] = y.doll[i].add(push)
+                y.was[i] = y.was[i].add(push)
+            }
+        }
     }
     g.body = y
     // Snow flies from whatever hits the ground hard.
@@ -215,8 +416,9 @@ pub fn Game.tumble_on(mut g: Game, dt: f32) {
         let p = y.doll[i]
         if p.y - THICK[i] < g.ground.height(g.seed, p.x, p.z) + 0.05 {
             let v = r.v.mul(0.55).add(v3(g.wild() * 1.4, 0.8 + 1.8 * g.rand(), g.wild() * 1.4))
-            g.puff(p, v, 0.7 + 0.6 * g.rand(), 0.16 + 0.16 * g.rand(), 1.1, 0.0)
-            g.puff(p, v.mul(1.2), 0.6 + 0.5 * g.rand(), 0.014 + 0.024 * g.rand(), 0.0, 1.0)
+            let show: f32 = if g.fall_snow.end != 0 { 0.0 } else { 1.0 }
+            g.puff(p, v, 0.7 + 0.6 * g.rand(), 0.16 + 0.16 * g.rand(), 1.1, 0.0, show)
+            g.puff(p, v.mul(1.2), 0.6 + 0.5 * g.rand(), 0.014 + 0.024 * g.rand(), 0.0, 1.0, show)
         }
     }
 }
@@ -231,13 +433,32 @@ pub fn Game.flop(g: Game, mut p: Pose) {
     // The waist is so close to the hips that it wobbles, so the shoulders steady it.
     let pelvis = frame_x(d[WAIST].sub(seat).madd(top.sub(seat), 0.35), d[HIP_A].sub(d[HIP_B]))
     let chest = frame_x(top.sub(d[WAIST]), d[SHO_A].sub(d[SHO_B]))
-    let feet = d[ANK_A].mix(d[ANK_B], 0.5)
-    let nose = d[ANK_A].sub(d[ANK_B]).norm()
-    let toe = d[TOES].sub(feet)
-    toe = toe.madd(nose, -toe.dot(nose)).norm()
-    let m = M3 { x: nose, y: toe.cross(nose), z: toe }
+    let (o, m) = fallen_board(d, g.r.setup)
+    if g.contact {
+        // Keep the original impacts for the spray and the recording.
+        // Set the limits on the pose the joint springs follow.
+        let feet = d[ANK_A].mix(d[ANK_B], 0.5)
+        let rest = g.at_rest()
+        let (board, legs, lift) = strapped(m, seat.sub(feet), rest)
+        m = board
+        if g.r.tumble <= 0.0 {
+            o = board_origin(feet, g.body.limbs.held.m, g.r.setup)
+            // Moving the board alone asks the legs to reach through a
+            // boot. Bring the whole rider back onto the track together.
+            p.translate(o.sub(p.o).mul(t))
+            return
+        }
+        o = board_origin(feet, m, g.r.setup)
+        seat = feet.add(lift)
+        pelvis = nod(legs, 0.36).toward(pelvis, 0.74)
+        chest = nod(legs, 0.48).toward(chest, 1.10)
+        if rest > 0.0 {
+            pelvis = pelvis.blend(nod(legs, 0.20), 0.56 * rest)
+            chest = chest.blend(nod(legs, 0.32), 0.55 * rest)
+        }
+    }
+    p.o = p.o.mix(o, t)
     p.m = p.m.blend(m, t)
-    p.o = p.o.mix(feet.madd(m.y, -ANKLE.y).madd(m.z, -ANKLE.z), t)
     p.pelvis = p.pelvis.blend(pelvis, t)
     p.chest = p.chest.blend(chest, t)
     p.waist = p.pelvis.blend(p.chest, 0.45)
@@ -254,7 +475,10 @@ pub fn Game.flop(g: Game, mut p: Pose) {
         let ankle = d[ANK_A + i]
         p.hip[i] = p.hip[i].mix(hip, t)
         p.ankle[i] = p.ankle[i].mix(ankle, t)
-        let bent = joint(p.hip[i], p.ankle[i], THIGH, SHIN, knee.sub(hip.mix(ankle, 0.5)).madd(m.z, 0.06))
+        let pole = knee.sub(hip.mix(ankle, 0.5)).madd(m.z, 0.06)
+        // Bend each knee over its own toes.
+        if g.contact { pole = twist(m, p.setup.angle(sgn)).z.madd(pole, 0.52).madd(m.x, 0.08 * sgn) }
+        let bent = joint(p.hip[i], p.ankle[i], THIGH, SHIN, pole)
         p.knee[i] = Bend { at: p.knee[i].at.mix(bent.at, t), side: p.knee[i].side.mix(bent.side, t).norm() }
         let shoulder = d[SHO_A + i]
         p.clav[i] = p.clav[i].blend(chest, t)

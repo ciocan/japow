@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { shortcut } from '../engine/menu'
 
 /** The look of it, for links too. */
 export const BIG =
@@ -7,7 +8,7 @@ export const BIG =
 /** A torii-red button with a drift on top. Pressing it knocks the snow off. */
 export function BigButton({ id, onClick, children }: { id: string; onClick: () => void; children: ReactNode }) {
   return (
-    <button id={id} type="button" onClick={onClick} className={BIG}>
+    <button id={id} {...shortcut('Enter')} type="button" onClick={onClick} className={BIG}>
       {children}
     </button>
   )

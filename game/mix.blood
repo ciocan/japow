@@ -1,12 +1,11 @@
 namespace japow
 
-// Eleven continuous controls, then room for up to eleven sounds at the great gate.
+// Fourteen continuous controls, then room for up to eleven sounds at the great gate.
 // Each sound has a voice, rate (Hz for a string), gain, time, pan and send to the room.
-pub const LAYERS: u64 = 11
-pub const SOUNDS: u64 = 77
+pub const LAYERS: u64 = 14
+pub const SOUNDS: u64 = 80
 pub const CUE: u64 = 6
 
-@derive(Default)
 @repr(C)
 pub struct Music {
     next: f64
@@ -15,6 +14,13 @@ pub struct Music {
     zone: u64
     birds: i32
     lull: f64
+    side: f64
+    firm: f64
+    quiet: [f64;22]
+}
+
+pub fn Music.default() -> Music {
+    Music { next: 0.0, step: 0, note: 0, zone: 0, birds: 0, lull: 0.0, side: 0.0, firm: 0.0, quiet: [0.0f64;22] }
 }
 
 @export("jp_music_size")
@@ -50,37 +56,67 @@ priv fn string_note(m: Music, mut out: [f64], i: u64, degree: i32, gain: f64, at
     cue(mut out,i,KOTO,hz,gain,at,pan,0.5)
 }
 
+// The steel edge, the fan of snow and the warning all come from the
+// contact that made the track. Only the wind follows the board into the air.
+pub fn sliding(r: Rider, cut: SnowCut, right: V3, seated: bool, mut out: [f64]) {
+    let speed = r.v.len()
+    let go = min(speed/25.0,1.2)
+    let air = !seated && r.air > 0.0
+    let steel = !seated && !air && r.grind > 0.0
+    let down = !seated && !air && !steel
+    let firm = sat(r.groom)
+    let fall = down && r.tumble > 0.0
+    let support = if down && !fall { min(cut.weight,2.0) } else { 0.0 }
+    let pressure = ramp(0.0,0.72,support) * (0.65+0.35*support)
+    let moving = ramp(0.08,1.65,speed)
+    let load = moving * pressure
+    let edge = ramp(0.04,1.16,abs(cut.roll))
+    let deep = (1.0-firm)*ramp(0.08,0.52,r.sink)
+    let slip = ramp(0.35,6.8,abs(cut.slip))
+    let fan = slip*load
+    let cut_in = edge*load*(1.0-0.8*slip)
+    let wear = sat(r.wear)
+    let loose = sat(r.loose)
+
+    let wind = go.to_f64()
+    out[0] = 0.05+0.30*wind*wind+if air { 0.10 } else { 0.0 }
+    out[1] = (300.0+620.0*go+if air { 260.0 } else { 0.0 }).to_f64()
+    // Low rush of powder under the base. A fallen rider is still sliding.
+    let push = if fall { moving*1.35 } else { load }
+    out[2] = (push*(1.0-0.52*firm+0.58*deep)).to_f64()*(0.05+0.32*wind)
+    out[3] = (380.0+go*(720.0+490.0*firm)-185.0*deep).to_f64()
+    // A ribbon of high hiss in a clean turn. More speed raises its pitch.
+    out[4] = (cut_in*(0.10+0.32*go)*(0.40+0.60*firm)).to_f64()
+    out[5] = (1150.0 + 1750.0*go + 870.0*firm).to_f64()
+    out[6] = (if steel { moving*(0.30+0.32*go) } else { firm*go*cut_in*0.12 }).to_f64()
+    out[7] = (if steel { 1450.0+1050.0*go } else { 4200.0 }).to_f64()
+    // A failing edge chatters. A deliberate stop makes a continuous scrape.
+    out[8] = (load*max(wear*wear*0.85,loose*1.12)).to_f64()
+    out[9] = (1700.0-900.0*loose).to_f64()
+    out[10] = (13.0+15.0*wear).to_f64()
+    out[11] = (fan*(0.26+0.35*firm+0.12*edge)).to_f64()
+    out[12] = (580.0+1280.0*firm+570.0*slip-210.0*deep).to_f64()
+    // Follow the loaded side in the camera, including a turn in switch.
+    let side = 0.28*sign(cut.slip)*fan - 0.22*sign(cut.roll)*cut_in
+    out[13] = clamp(side*cut.across.dot(right),-0.35,0.35).to_f64()
+}
+
 @export("jp_layers")
-pub fn layers(mut m: Music, f: [f32], time: f64, mut out: [f64]) -> u32 {
-    let riding = f[U_HUD] == 1.0
-    let flock = f[U_HUD+2].to_i32()
-    let go = std.num.min(f[U_HUD+4].to_f64()/25.0, 1.2)
-    let air = f[U_HUD+7] > 0.0
-    let edge = std.num.min(std.f64.abs(f[U_HUD+8].to_f64()),1.0)
-    let steel = f[U_HUD+21] > 0.0
-    let firm = f[U_HUD+24].to_f64()
-    let wear = f[U_HUD+30].to_f64()
-    let loose = f[U_HUD+31].to_f64()
-    let on: f64 = if air || steel { 0.0 } else { 1.0 }
-    out[0] = 0.05 + 0.3*go*go + if air { 0.1 } else { 0.0 }
-    out[1] = 300.0 + 620.0*go + if air { 260.0 } else { 0.0 }
-    out[2] = on*(0.05+0.32*go)*(1.0-0.45*firm)*if f[U_HUD+9] > 0.0 { 1.6 } else { 1.0 }
-    out[3] = 380.0 + 900.0*go + 900.0*edge
-    out[4] = on*go*edge*edge*(0.26+0.12*firm)
-    out[5] = 1900.0 + 1500.0*go
-    // Pressed snow is quiet under a flat board and rasps under an edge.
-    out[6] = if steel { 0.55 } else { on*firm*go*edge*edge*0.1 }
-    out[7] = if steel { 1500.0+900.0*go } else { 4200.0 }
-    out[8] = on*std.num.max(wear*wear*0.75,loose*1.1)
-    out[9] = 1700.0-900.0*loose
-    out[10] = 13.0+15.0*wear
+pub fn layers(mut m: Music, g: Game, zone: u32, time: f64, mut out: [f64]) -> u32 {
+    sliding(g.r,g.cut,g.cam.r,g.lift.count>0 && g.lift.ride>=0.0,mut out)
+    m.firm = sat(g.r.groom).to_f64()
+    m.side = out[13]
+    leaving_birds(mut m,g.mode==RIDING,g.flock.to_i32(),zone,time,mut out)
+}
+
+pub fn leaving_birds(mut m: Music, riding: bool, flock: i32, zone: u32, time: f64, mut out: [f64]) -> u32 {
     let leaving = if riding { std.num.clamp(m.birds-flock,0,4) } else { 0 }
     for i in 0..leaving.to_u64() {
         let j = i.to_f64()
         cue(mut out,i,CHIRP,0.8-j*0.05,0.2,time+0.06+j*0.09,j*0.4-0.6,0.2)
     }
     m.birds = flock
-    m.zone = f[U_HUD+5].to_u64()
+    m.zone = zone.to_u64()
     m.lull = if riding { 0.75 + std.num.min(flock,12).to_f64()*0.03 } else { 0.5 }
     if time > m.next+1.0 { m.next = time+0.05 }
     leaving.to_u32()
@@ -120,13 +156,25 @@ pub fn beat(mut m: Music, mut out: [f64], play: f64, leap: f64, gain: f64, offse
 }
 
 @export("jp_cues")
-pub fn cues(m: Music, code: f32, a: f64, b: f64, time: f64, pitch: f64, pan: f64, mut out: [f64]) -> u32 {
+pub fn cues(mut m: Music, code: f32, a: f64, b: f64, time: f64, pitch: f64, pan: f64, mut out: [f64]) -> u32 {
+    if code == LAND && a <= 0.05 { return 0 }
+    // Several contacts with one obstacle can fall in the same picture.
+    // Play a single attack. An impact must never mask a different event.
+    if code == LAND || code == POP || code == SKID || code == SAVE || code == CRASH || code == BRUSH {
+        let i = code.to_u64()
+        if m.quiet[i] > time { return 0 }
+        m.quiet[i] = time + 0.04
+    }
     let r = 0.94 + pitch*0.12
     if code == POP {
-        cue(mut out,0,THUMP,1.9*r,0.25,0.0,0.0,0.2)
+        cue(mut out,0,THUMP,1.9*r,0.19,0.0,m.side,0.15)
+        cue(mut out,1,SNAP,1.25*r,0.20+0.12*m.firm,0.0,m.side,0.12)
+        return 2
     } else if code == LAND {
-        if a <= 0.05 { return 0 }
-        cue(mut out,0,THUMP,1.15-0.4*a,0.25+0.75*a,0.0,0.0,0.2)
+        let hit = std.num.min(1.0,a)
+        cue(mut out,0,THUMP,1.15-0.4*hit,0.20+0.66*hit,0.0,m.side,0.2)
+        cue(mut out,1,SNAP,(0.68+0.27*m.firm)*r,(0.08+0.35*hit)*m.firm,0.0,m.side,0.12)
+        return 2
     } else if code == TRICK {
         for i in 0..5u64 {
             string_note(m,mut out,i,7+i.to_i32()*2,0.26,time+i.to_f64()*0.055,0.2-i.to_f64()*0.1)
@@ -177,11 +225,12 @@ pub fn cues(m: Music, code: f32, a: f64, b: f64, time: f64, pitch: f64, pan: f64
         }
         return 3
     } else if code == SKID {
-        cue(mut out,0,THUMP,1.3*r,0.4,0.0,0.0,0.2)
+        cue(mut out,0,THUMP,1.3*r,0.4,0.0,m.side,0.2)
     } else if code == SAVE {
         string_note(m,mut out,0,7,0.32,time,-0.2)
         string_note(m,mut out,1,12,0.32,time+0.09,0.2)
-        return 2
+        cue(mut out,2,SNAP,1.04*r,0.17+0.10*m.firm,0.0,m.side,0.12)
+        return 3
     } else if code == GREAT {
         for i in 0..3u64 {
             let j = i.to_f64()

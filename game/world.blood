@@ -303,6 +303,7 @@ pub struct Row {
     calm: f32       // 1 on the smoothed run-in to a gate
     chunk: Chunk    // the chunk of the greybox run, for its drops
     drops: bool
+    ramp: Ramp
 }
 
 /// Rough snow is raked smooth on the way to a gate, so nothing throws the rider at the last moment.
@@ -327,7 +328,7 @@ pub fn row_at(seed: i32, s: f32) -> Row {
         seed, s, cx: valley(s), turn: valley_turn(s),
         base: -0.38 * s + 4.5 * sin(s * 0.0196) + 1.4 * sin(s * 0.063 + 1.0)
             + zone.roll * 0.8 * swell * sin(s * 0.2) - steeper(seed, s),
-        zone, kicks: kicks_at(seed, s), gully: gully_line(s), pipe: park_line(s), calm, chunk, drops: chunk.kind == DROP,
+        zone, kicks: kicks_at(seed, s), gully: gully_line(s), pipe: park_line(s), calm, chunk, drops: chunk.kind == DROP, ramp: Ramp.default(),
     }
 }
 
@@ -362,7 +363,14 @@ priv fn cornice(x: f32, s: f32) -> f32 {
 }
 
 /// How firmly the snow is pressed at `u`: 1 on corduroy, 0 in powder.
-pub fn Row.groom(r: Row, u: f32) -> f32 { r.zone.groom * (1.0 - ramp(r.zone.wide - 2.5, r.zone.wide + 0.5, abs(u))) }
+pub fn Row.groom(r: Row, u: f32) -> f32 {
+    let pressed = r.zone.groom * (1.0 - ramp(r.zone.wide - 2.5, r.zone.wide + 0.5, abs(u)))
+    if r.ramp.groom > 0.0 { return max(pressed, r.ramp.groom * r.ramp.width(u)) }
+    if r.seed != BANK_SEED { return pressed }
+    // Leave the upper part of the bank soft. Both the tracks and the
+    // running surface follow this boundary.
+    pressed * (1.0 - ramp(1.7, 3.9, r.chunk.bank(r.s, u)))
+}
 
 pub fn Row.height(r: Row, u: f32) -> f32 {
     let x = r.cx + u
@@ -378,13 +386,21 @@ pub fn Row.height(r: Row, u: f32) -> f32 {
     if z.pipe > 0.001 { y += z.pipe * 4.2 * ramp(4.5, 10.5, abs(u - r.pipe)) }
     if z.step > 0.001 { y += z.step * 2.7 * mix(cornice(x, r.s), 0.5, r.calm) }
     if r.drops { y += r.chunk.lift(r.s, u) }
+    if r.seed == BANK_SEED { y += r.chunk.bank(r.s, u) }
+    if r.ramp.shape > 0.0 {
+        let p = r.ramp
+        y = mix(y, p.y + p.across * (u-p.u), p.shape * p.width(u))
+    }
     for k in r.kicks {
         let tail: f32 = if k.jib > 0 { 0.6 } else { 1.8 }
         if k.h > 0.0 && r.s > k.s - k.len && r.s < k.s + tail {
             let side = 1.0 - ramp(k.wide * 0.8, k.wide * 1.5, abs(u - k.u))
             if side > 0.0 {
                 let t = min((r.s - k.s + k.len) / k.len, 1.0)
-                y += k.h * t * t * side * (1.0 - ramp(0.0, tail, r.s - k.s))
+                // Round the lip on the first practice rail. A quadratic
+                // ramp alone drives the nose through the end cap.
+                let rise = if r.seed == RAIL_SEED && k.jib > 0 { k.h * mix(t * t, ramp(0.0, 1.0, t), 0.86) } else { k.h * t * t }
+                y += rise * side * (1.0 - ramp(0.0, tail, r.s - k.s))
             }
         }
     }
@@ -515,7 +531,7 @@ pub struct Prop {
     radius: f32     // solid core, metres; 0 is ride-through
     glow: f32       // lantern light falling on it
     shake: f32      // 1 just after being brushed
-    tilt: f32       // slope of a rail, box, lip or piste basher
+    tilt: f32       // slope, rise of a house or clearance for a tree beside it
     kind: u32
     met: u32        // 1 once the rider has passed or hit it
 }
@@ -530,6 +546,7 @@ pub struct Grove {
     n: [u32; 32]
     key: [i32; 32]
     all: [Prop; 3584]
+    parked: [V3; 32]    // one piste basher at most in any strip
 }
 
 priv fn ring(k: i32) -> u64 { wrap_cell(k, 32).to_u64() }
@@ -541,6 +558,11 @@ priv fn plant(mut g: Grove, k: i32, seed: i32, kind: u32, u: f32, s: f32, scale:
     let row = row_at(seed, s)
     g.all[slot * PER + n] = Prop {
         p: v3(row.cx + u, row.height(u), -s), s, scale, yaw, radius, kind, ..Prop.default()
+    }
+    if kind == HUT {
+        let o = slot*PER+n
+        let rise = at_door(g.all[o],seed)
+        g.all[o].tilt = rise
     }
     g.n[slot] += 1
 }
@@ -609,8 +631,8 @@ pub fn Grove.sow(mut g: Grove, seed: i32, k: i32) {
             let side: f32 = if span.k % 2 == 0 { 1.0 } else { -1.0 }
             let u = side * (mid.wide - 4.0)
             plant(mut g, k, seed, CAT, u, cat_s, 1.0, side * 0.5, 2.3)
-            let drop = row_at(seed, cat_s - 2.0).height(u) - row_at(seed, cat_s + 2.0).height(u)
-            g.all[slot * PER + g.n[slot].to_u64() - 1].tilt = drop / 4.0
+            let last = g.all[slot*PER+g.n[slot].to_u64()-1]
+            if last.kind==CAT { g.parked[slot] = at_tracks(last,seed) }
         }
     }
     // A strip can straddle two 60 m segments.
@@ -622,7 +644,9 @@ pub fn Grove.sow(mut g: Grove, seed: i32, k: i32) {
         if b.jib > 0 {
             let (p, q) = rail_line(seed, b)
             let flat = sqrt((q.x - p.x) * (q.x - p.x) + (q.z - p.z) * (q.z - p.z))
-            lay(mut g, k, if b.jib == 1 { RAIL } else { BOX }, p.madd(UP, -RAIL_UP), flat / RAIL_M,
+            // The curve stretches the whole model. Keep the top on the contact line.
+            let scale = flat / RAIL_M
+            lay(mut g, k, if b.jib == 1 { RAIL } else { BOX }, p.madd(UP, -RAIL_UP * scale), scale,
                 std.f32.atan2(p.x - q.x, p.z - q.z), (p.y - q.y) / flat)
         } else {
             if mid.park > 0.4 || on_run(seed) {
@@ -635,6 +659,7 @@ pub fn Grove.sow(mut g: Grove, seed: i32, k: i32) {
         }
     }
 
+    let planted = g.n[slot].to_u64()
     for j in 0i32..4 {
         for i in -43i32..43 {
             let gy = k * 4 + j
@@ -657,6 +682,10 @@ pub fn Grove.sow(mut g: Grove, seed: i32, k: i32) {
                 plant(mut g, k, seed, ROCK, u, s, 0.7 + 0.6 * at(i, gy, 36), roll * 900.0, 0.75)
             }
         }
+    }
+    for i in 0..planted {
+        let p = g.all[slot*PER+i]
+        if p.kind==HUT { trim_at(mut g,k,p) }
     }
 }
 

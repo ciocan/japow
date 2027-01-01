@@ -1,11 +1,11 @@
 // A rider's pose has to survive the way through the live server, and whatever other pages send must not break the picture.
 
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { RIDER_FLOATS, U, type Game } from '../src/engine/module'
+import { PRACTICE, RIDER_FLOATS, RUN, U, type Game } from '../src/engine/module'
 import { BONES, crown, mix, pack, PARTS, POSE_BYTES, real, stand, unpack } from '../src/engine/pose'
 import { heightAt } from '../src/engine/resort'
 import { mountain, rusutsu, toward, type Mountain } from './hill'
-import { dice, quantile } from './ride'
+import { dice, loadGame, quantile, start } from './ride'
 
 setDefaultTimeout(60_000)
 
@@ -28,6 +28,43 @@ function carried(p: number[], b: ArrayLike<number>, o: number) {
     }, 0),
   )
 }
+
+// Rotate an entire real pose a quarter turn around a horizontal axis through the board.
+// During a flip both ankles stay inside their boots between live samples.
+test('a midair rotation carries the whole rider round the board', async () => {
+  const g = await loadGame()
+  start(g, 4242, RUN + PRACTICE)
+  g.frame(1 / 60, 0, 0, 0, 1.6, 330, 1)
+  const local = g.uni.slice(U.rider, U.rider + BONES)
+  const startPose = unpack(pack(local), new Float32Array(PARTS))
+  // Quarter turn about world X. Keep the centre of the board at zero.
+  const spun = local.slice()
+  for (let o = 0; o < BONES; o += 12) {
+    for (let i = 0; i < 4; i++) {
+      const y = local[o + 4 + i],
+        z = local[o + 8 + i]
+      spun[o + 4 + i] = -z
+      spun[o + 8 + i] = y
+    }
+  }
+  const endPose = unpack(pack(spun), new Float32Array(PARTS))
+  const pose = new Float32Array(PARTS)
+  const b = new Float32Array(BONES),
+    a = new Float32Array(BONES)
+  stand(startPose, 0, 0, 0, a)
+  const points = skin(g)
+  for (const k of [0, 0.25, 0.5, 0.75, 1]) {
+    stand(mix(startPose, endPose, k, pose), 0, 0, 0, b)
+    // Any rigid rotation preserves the distance to the centre, even with easing.
+    let worst = 0
+    for (const point of points) {
+      const from = Math.hypot(...carried(point, a, 0))
+      const to = Math.hypot(...carried(point, b, 0))
+      worst = Math.max(worst, Math.abs(to - from))
+    }
+    expect(worst).toBeLessThan(0.006)
+  }
+})
 
 /** Ride about at random, with jumps, flips and trees in the way, and then take a lift. */
 function day({ ride, resort, put, go }: Mountain, lift: number, each: () => void) {

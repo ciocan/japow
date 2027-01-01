@@ -1,0 +1,128 @@
+namespace japow
+
+// A hard cut at a corner would throw the lens from one end of the
+// street to the other. Start drawing it in as the line of sight
+// brushes a wall. Measure along the line in metres, from the rider.
+@derive(Copy)
+struct Sight {
+    at: V3
+    ray: V3
+    reach: f32
+    limit: f32
+}
+
+priv fn Sight.edge(mut s: Sight, x: f32, z: f32, ux: f32, uz: f32, long: f32) {
+    let a = (s.at.x - x)*ux + (s.at.z - z)*uz
+    let b = (s.at.z - z)*ux - (s.at.x - x)*uz
+    let da = s.ray.x*ux + s.ray.z*uz
+    let db = s.ray.z*ux - s.ray.x*uz
+    // Look ahead with a broad margin. Use a narrower one to
+    // catch a fast turn before the lens reaches the wall.
+    s.reach = min(s.reach, sight_line(a, b, da, db, long, 1.5, 0.82, s.reach))
+    s.limit = min(s.limit, sight_line(a, b, da, db, long, 7.0, 0.49, s.limit))
+}
+
+priv fn sight_line(a: f32, b: f32, da: f32, db: f32, long: f32, k: f32, pad: f32, far: f32) -> f32 {
+    // Minimise t + k * gap². The best point against a flat wall
+    // is just short of the crossing. Past an end, use that corner.
+    let lo: f32 = 0.32
+    let hi = far + pad
+    let t = clamp((-b*db - 0.5/k) / max(0.000001, db*db), lo, hi)
+    let along = a + t*da
+    if along < 0.0 || along > long {
+        t = clamp((clamp(along,0.0,long)-a)*da - b*db - 0.5/k, lo, hi)
+    }
+    let off = a + t*da
+    let end = off - clamp(off,0.0,long)
+    let gap = b + t*db
+    // Leave room for the eaves and for the near plane.
+    t + k*(end*end + gap*gap) - pad
+}
+
+priv fn Sight.station(mut s: Sight, p: Platform) {
+    if p.half <= 0.0 || s.at.y > p.room.y + 1.0 { return }
+    let d = p.room.sub(s.at)
+    let side = p.across()
+    if abs(d.dot(side)) > p.half + s.limit + 3.0 || abs(d.dot(p.on)) > p.length + s.limit + 3.0 { return }
+    for k in [-1.0f32, 1.0] {
+        let q = p.room.madd(side, k*p.half).madd(p.on, -p.length)
+        s.edge(q.x, q.z, p.on.x, p.on.z, p.length*2.0)
+        let r = p.room.madd(p.on, k*p.length).madd(side, -p.half)
+        s.edge(r.x, r.z, side.x, side.z, p.half*2.0)
+    }
+}
+
+// The boarding lane has a view of its own. On open snow the lens
+// must stay on the rider's side of any wall, even when looking away.
+pub fn Game.by_walls(g: Game, mut c: Camera, dt: f32, aspect: f32, cut: bool) {
+    let at = g.r.p
+    let back = v3(c.p.x - at.x, 0.0, c.p.z - at.z)
+    let far = max(0.1, back.len())
+    let s = Sight { at, ray: back.mul(1.0 / far), reach: far, limit: far }
+    // A passenger can enter a hall. The staff huts are solid
+    // even on the way through the neighbouring queue.
+    let free = g.lift.free()
+    for k in 0..g.lift.count {
+        if free || g.lift.all[k].base.hut != 0.0 { s.station(g.lift.all[k].base) }
+        if free || g.lift.all[k].summit.hut != 0.0 { s.station(g.lift.all[k].summit) }
+    }
+    if free {
+        let west = min(at.x, c.p.x) - 2.1
+        let east = max(at.x, c.p.x) + 2.1
+        let north = min(at.z, c.p.z) - 2.1
+        let south = max(at.z, c.p.z) + 2.1
+        for k in 0..(g.town.n+7)/8 {
+            let b = g.town.blocks[k]
+            if b.west > east || b.east < west || b.north > south || b.south < north { continue }
+            for i in k*8..min_u64(k*8+8,g.town.n) {
+                let w = g.town.all[i]
+                // The eave is 1.4 m above the surveyed wall.
+                // A gable can add another five metres.
+                if w.top + 6.4 > at.y { s.edge(w.x,w.z,w.ux,w.uz,w.long) }
+            }
+        }
+    }
+
+    // Return gently to the moving spring. The correction never
+    // becomes part of the spring's speed or the next turn.
+    let need = max(0.0, far - max(0.12, s.reach))
+    let limit = max(0.0, far - max(0.12, s.limit))
+    let pull = need - c.draw_in
+    c.draw_in += if cut { pull } else if pull > 0.0 { pull * ease(16.0,dt) } else { max(pull, -(1.2+2.2*c.draw_in)*dt) }
+    c.draw_in = max(limit, c.draw_in)
+    if c.draw_in <= 0.0 { return }
+    c.free = c.p
+    c.gaze = c.f
+    let near = max(0.12, far - c.draw_in)
+    let part = sat(c.draw_in/far)
+    c.p = at.madd(s.ray,near)
+    // Trade lost distance for height. Leave the tips and a little
+    // of the way out in view, even at arm's length from the wall.
+    c.p.y = max(mix(c.free.y,at.y+3.99,part*(2.0-part)),g.ground.height(g.seed,c.p.x,c.p.z)+0.75)
+    let ahead = mix(0.23, 0.38, ramp(1.36,1.04,aspect)) + 0.08*near
+    let goal = at.madd(UP,0.68).madd(s.ray,-ahead)
+    c.f = c.f.mix(goal.sub(c.p).norm(),ramp(0.0,0.68,part)).norm()
+}
+
+test "the camera clears a wall and both its ends as the view turns" {
+    // Compare the closest approach to steps of one centimetre.
+    for a in [-0.4f32, 1.5, 3.2] {
+        for j in 0..48u32 {
+            let angle = j.to_f32() * PI / 24.0
+            let da = cos(angle)
+            let db = sin(angle)
+            for k in [1.5f32, 7.0] {
+                let found = sight_line(a, 2.0, da, db, 3.0, k, 0.5, 5.0)
+                let best: f32 = 1.0e6
+                for i in 32..551u32 {
+                    let t = i.to_f32() * 0.01
+                    let x = a + t*da
+                    let dx = x - clamp(x, 0.0, 3.0)
+                    let dz = 2.0 + t*db
+                    best = min(best, t + k*(dx*dx + dz*dz) - 0.5)
+                }
+                assert abs(found - best) < 0.0003
+            }
+        }
+    }
+}

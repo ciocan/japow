@@ -1,0 +1,248 @@
+namespace japow
+
+// A mass estimate at the actual posed joints. Work relative to the board
+// to keep millimetres near the bottom of a long run. The deck and boots
+// have the remaining six percent at the centre of the board.
+pub fn Pose.mass(p: Pose, origin: V3) -> V3 {
+    let c = p.hips.sub(p.o).mul(0.20).madd(p.ribs.sub(p.o),0.28)
+    c = c.madd(p.neck.sub(p.o).madd(p.head.y,0.11),0.08)
+    for i in 0..2u64 {
+        c = c.madd(p.hip[i].sub(p.o),0.045)
+        c = c.madd(p.knee[i].at.sub(p.o),0.070)
+        c = c.madd(p.ankle[i].sub(p.o),0.025)
+        c = c.madd(p.shoulder[i].sub(p.o),0.0135)
+        c = c.madd(p.elbow[i].at.sub(p.o),0.025)
+        c = c.madd(p.wrist[i].sub(p.o),0.0115)
+    }
+    c.add(p.o.sub(origin))
+}
+
+priv fn Pose.upper(mut p: Pose, delta: V3) {
+    p.belly = p.belly.add(delta)
+    p.ribs = p.ribs.add(delta)
+    p.neck = p.neck.add(delta)
+    for i in 0..2u64 {
+        p.shoulder[i] = p.shoulder[i].add(delta)
+        p.elbow[i].at = p.elbow[i].at.add(delta)
+        p.wrist[i] = p.wrist[i].add(delta)
+    }
+}
+
+// The boots and hips fix a circle on which each knee can move. Move
+// along that circle until the trousers clear the snow. Out is to each
+// side of the duck stance. Keep the extra motion out of recorded falls.
+@derive(Copy)
+@repr(C)
+pub struct Clearance {
+    stretch: V3
+    turn: [f32;2]
+}
+
+pub fn Clearance.none() -> Clearance {
+    Clearance { stretch: V3.default(), turn: [0.0f32;2] }
+}
+
+priv fn Game.open_knee(g: Game, hip: V3, bent: Bend, axis: V3, out: f32) -> f32 {
+    let r = g.r
+    let at = bent.at
+    if at.sub(r.p).dot(r.up)>0.26 { return 0.0 }
+    let snow = g.ground.height(g.seed,at.x,at.z)
+    // 11 cm over the joint, with room for the boot to flex in a deep turn.
+    let room = 0.111 + (0.040-0.018*r.groom)*ramp(0.68,0.96,abs(r.lean)) - (1.0-r.groom)*min(0.13,r.sink)
+    let low = room - (at.y-snow)*r.up.y
+    if low<=0.0 { return 0.0 }
+    let outward = axis.cross(r.up)
+    let lift = outward.len()
+    let radius = at.sub(hip).dot(bent.side)
+    if lift*radius < 0.001 { return 0.0 }
+    let along = outward.mul(1.0/lift)
+    let up = along.cross(axis)
+    let rise = clamp(bent.side.dot(up) + low/(lift*radius),-1.0,1.0)
+    let side = up.mul(rise).madd(along,out*sqrt(1.0-rise*rise))
+    std.f32.atan2(bent.side.cross(side).dot(axis),bent.side.dot(side))
+}
+
+// Reach a little further across the hill on the toe edge to avoid a
+// sharp bend at the ankle. Carry the motion through changes of edge.
+pub fn Game.clear_legs(g: Game, mut p: Pose, mut c: Clearance, dt: f32, draw: bool = false) {
+    let r = g.r
+    let on = dt>0.0 && r.tumble<=0.0 && r.air<=0.0 && r.grind<=0.0 && abs(r.lean)>0.2
+    let want = V3.default()
+    let toe = false
+    if on {
+        let path = v3(sin(r.dir),0.0,-cos(r.dir))
+        let inn = path.cross(r.up).mul(sign(r.lean))
+        toe = p.m.z.dot(inn)>0.0
+        if toe {
+            let edge = if g.contact { min(abs(r.lean),abs(g.dyn.roll)) } else { abs(r.lean) }
+            let far = (0.12 + 0.034*r.laid) * ramp(0.65,1.05,edge)*r.groom
+            want = p.m.of(inn.mul(far))
+        }
+    }
+    if dt>0.0 { c.stretch = go_toward(c.stretch,want,2.4*dt) }
+    if c.stretch.len()>0.00001 {
+        let reach = p.m.apply(c.stretch)
+        // About 27 degrees of flex left in the knee. Reduce the
+        // extra reach of both legs together as the first one nears it.
+        let limit = 0.789
+        let amount = 1.0
+        for i in 0..2u64 {
+            let from = p.hip[i].sub(p.ankle[i])
+            let after = from.add(reach)
+            if after.dot(after) > limit*limit {
+                let before = from.len()
+                amount = min(amount,sat((limit-before)/max(0.001,after.len()-before)))
+            }
+        }
+        p.reach(reach.mul(amount))
+    }
+    for i in 0..2u64 {
+        if !toe && c.turn[i]==0.0 { continue }
+        let axis = p.ankle[i].sub(p.hip[i]).norm()
+        if dt>0.0 {
+            let sgn = if i==0 { 1.0 } else { -1.0 }
+            let turn = if toe { g.open_knee(p.hip[i],p.knee[i],axis,sgn) } else { 0.0 }
+            // Get clear of the snow quickly. Fold back more slowly on either foot.
+            let step = (if abs(turn)>abs(c.turn[i]) { 11.0 } else { 5.8 }) * dt
+            c.turn[i] += clamp(turn-c.turn[i],-step,step)
+        }
+        if c.turn[i]!=0.0 {
+            let side = rotate(p.knee[i].side,axis,c.turn[i])
+            p.knee[i] = joint(p.hip[i],p.ankle[i],THIGH,SHIN,side)
+        }
+    }
+    if g.contact && p.carve && r.air <= 0.0 && r.grind <= 0.0 && r.press <= 0.0 && r.tumble <= 0.0 && r.loose <= 0.0 && r.groom > 0.0 {
+        // Keep the rear boot from folding when the board rolls
+        // through flat before the shoulders have come round. Wait
+        // for the trousers to clear the snow before measuring the
+        // 20 cm rise from the boot. Otherwise the head bobs up.
+        p.clear_boots(0.204, 0.037, r.groom)
+    }
+    // A sliding board can fold the ankle even before a wash. Carry
+    // this limit into the fall without moving its recorded starting point.
+    if draw && g.contact && (r.loose > 0.0 || g.body.limp > 0.0) {
+        p.clear_boots(0.18, 0.085, 1.0)
+    }
+}
+
+priv fn Pose.clear_boots(mut p: Pose, height: f32, travel: f32, weight: f32) {
+    let low = min(p.knee[0].at.sub(p.ankle[0]).dot(p.m.y), p.knee[1].at.sub(p.ankle[1]).dot(p.m.y))
+    let need = clamp(height - low, 0.0, travel) * weight
+    if need > 0.0 { p.reach(p.m.y.mul(1.14 * need).madd(p.m.z, -0.65 * need)) }
+}
+
+pub fn Pose.translate(mut p: Pose, delta: V3) {
+    p.o = p.o.add(delta)
+    p.hips = p.hips.add(delta)
+    p.upper(delta)
+    for i in 0..2u64 {
+        p.hip[i] = p.hip[i].add(delta)
+        p.knee[i].at = p.knee[i].at.add(delta)
+        p.ankle[i] = p.ankle[i].add(delta)
+    }
+}
+
+// As the board comes down, let the legs reach for contact. Keep each
+// ankle in its binding and the upper body over the same moving centre.
+priv fn Pose.reach(mut p: Pose, delta: V3) {
+    let hips = p.hips
+    p.hips = p.hips.add(delta)
+    p.stand()
+    p.upper(p.hips.sub(hips))
+    for i in 0..2u64 {
+        p.knee[i] = joint(p.hip[i],p.ankle[i],THIGH,SHIN,p.knee[i].side)
+    }
+}
+
+priv fn Pose.clear_wall(mut p: Pose, wall: Fence) {
+    let depth = wall.contact(p)
+    if depth > 0.0 { p.translate(wall.normal.mul(depth)) }
+}
+
+priv fn Game.clear_fence(g: Game, mut p: Pose) {
+    if g.body.bamboo < 0.0 { p.clear_wall(g.body.barrier()) }
+    if !g.hill() { return }
+    for j in 0..g.lift.touches { p.clear_wall(g.lift.sides[j]) }
+}
+
+pub fn Game.balance_pose(g: Game, mut p: Pose) {
+    let r = g.r
+    if g.body.limp > 0.0 && r.tumble <= 0.0 {
+        g.clear_fence(mut p)
+        // A bump under a fallen rider is not a jump. Let the body
+        // finish getting up before reaching for a landing.
+        p.translate(UP.mul(g.support_fall(p) * ramp(0.0,0.12,g.body.limp)))
+        return
+    }
+    let leaving = r.rail_metres > 0.0 && r.air > 0.0
+    if r.grind > 0.0 || leaving {
+        // Keep the mass over the rail by moving the hips between the
+        // planted boots. There is only 11 cm of steel under the base.
+        // On the last airborne step the board can be behind the mass.
+        // Let it catch up along the top without moving through the steel.
+        let along = r.rail_b.sub(r.rail_a).norm()
+        let side = along.cross(UP).norm()
+        let t = if leaving { 0.0 } else { ramp(0.19, 0.0, r.grind) }
+        if t > 0.0 {
+            let foot = g.dyn.foot.sub(p.o.sub(r.p))
+            p.translate(along.mul(t * foot.dot(along)))
+            p.reach(g.dyn.seat.sub(p.hips.sub(r.p)).mul(t))
+        }
+        let offset = p.mass(r.rail_a).dot(side)
+        let balance = if leaving { ramp(0.20, 0.0, r.air) } else { ramp(0.0, 0.16, r.grind) }
+        p.reach(side.mul(clamp(-1.22 * offset, -0.115, 0.115) * balance))
+    }
+    if r.air > 0.0 && g.flight.length > 0.0 {
+        let c = g.flight.origin
+        let extend = ramp(0.38,0.07,r.eta) * ramp(0.90,0.18,r.grab)
+        if extend > 0.0 { p.reach(c.sub(p.mass(r.p)).mul(1.23*extend)) }
+        p.translate(c.sub(p.mass(r.p)))
+        if r.clear > 0.0 && !leaving && r.tumble <= 0.0 {
+            // Let the legs fold as the edge skims off the side. The
+            // board can still touch after the mass has started to drop.
+            let delta = r.off_steel(p.o, p.m)
+            if delta.dot(delta) > 0.0 {
+                p.reach(delta.mul(-1.23))
+                p.translate(c.sub(p.mass(r.p)))
+            }
+        }
+        if leaving {
+            // The mass can start to fall before the last 60 cm clear
+            // the end. Fold the legs to keep the running base above it.
+            let end = p.o.sub(r.rail_b)
+            let along = end.dot(r.rail_b.sub(r.rail_a).norm())
+            if along > -0.1 && along < 0.79 {
+                let gap = end.dot(p.m.y)
+                let need = clamp(0.012 - gap, 0.0, 0.05) * ramp(0.79, 0.53, along)
+                if need > 0.0 {
+                    p.reach(p.m.y.mul(-1.23 * need))
+                    p.translate(c.sub(p.mass(r.p)))
+                }
+            }
+        }
+    } else if g.dyn.settle > 0.001 {
+        // Ease into the recovery. Starting the exponential at its full
+        // speed snapped the knee after a press on a single foot.
+        let t = ramp(0.0,1.0,g.dyn.settle)
+        let shift = g.dyn.foot.sub(p.o.sub(r.p)).mul(t)
+        p.translate(shift)
+        p.reach(g.dyn.seat.sub(p.hips.sub(r.p)).mul(t))
+    }
+    if g.body.limp > 0.0 {
+        // The feet roll with the joints, even while the target board
+        // is already tipping off the pipe. Keep both boots over it.
+        let feet = g.body.doll[ANK_A].mix(g.body.doll[ANK_B], 0.5)
+        p.translate(feet.sub(p.ankle[0].mix(p.ankle[1], 0.5)))
+    }
+    let rest = g.at_rest()
+    if rest > 0.0 {
+        // Roll about the seat instead of swinging the rider around the boots.
+        let delta = g.body.doll[HIP_A].mix(g.body.doll[HIP_B], 0.5).sub(p.hips)
+        p.translate(v3(delta.x, 0.0, delta.z).mul(rest))
+    }
+    g.clear_fence(mut p)
+    if g.body.limp > 0.0 {
+        p.translate(UP.mul(g.support_fall(p)))
+        if r.jib > 0 { p.translate(r.off_steel(p.o, p.m)) }
+    }
+}

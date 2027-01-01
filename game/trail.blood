@@ -7,6 +7,57 @@ pub const TRAIL_N: i32 = 1024
 pub const TEXEL: f32 = 0.03125
 pub const RECTS: u64 = 48
 
+// In each row and column, remember the first texel a track could
+// have reached and the first one beyond it. Both zero means clean.
+@derive(Copy, Default)
+@repr(C)
+pub struct Touched { lo: u16, hi: u16 }
+
+priv fn remember(mut lines: [Touched], first: i32, end: i32, lo: i32, hi: i32) {
+    let a = lo & (TRAIL_N - 1)
+    let b = a + (hi - lo)
+    // A cut across the join can touch both ends of a line.
+    if b > TRAIL_N { a = 0; b = TRAIL_N }
+    for i in first..end {
+        let k = (i & (TRAIL_N - 1)).to_u64()
+        if lines[k].hi == 0 || lines[k].lo.to_i32() > a { lines[k].lo = a.to_u16() }
+        if lines[k].hi.to_i32() < b { lines[k].hi = b.to_u16() }
+    }
+}
+
+// The lines leaving the window will come back as clean snow.
+// The crossing lines can still have tracks, so leave their bounds alone.
+priv fn leaving(mut lines: [Touched], first: i32, end: i32) -> (i32, i32) {
+    let lo = TRAIL_N
+    let hi: i32 = 0
+    for i in first..end {
+        let k = (i & (TRAIL_N - 1)).to_u64()
+        if lines[k].hi == 0 { continue }
+        lo = std.num.min(lo, lines[k].lo.to_i32())
+        hi = std.num.max(hi, lines[k].hi.to_i32())
+        lines[k] = Touched.default()
+    }
+    (lo, hi)
+}
+
+// The same snow often rises on several steps of one turn.
+// Only reuse the clumps at the exact same world texel.
+@derive(Copy, Default)
+@repr(C)
+pub struct Clump { x: i32, z: i32, value: f32 }
+
+@inline
+priv fn Trail.clump(mut t: Trail, i: i32, j: i32) -> f32 {
+    let k = ((j & 63) * 64 + (i & 63)).to_u64()
+    let c = t.clumps[k]
+    if c.x == i && c.z == j && c.value != 0.0 { return c.value }
+    let x = i.to_f32()
+    let z = j.to_f32()
+    let value = noise(0.108*x + 0.051*z, 0.108*z - 0.051*x)
+    t.clumps[k] = Clump { x: i, z: j, value: value }
+    value
+}
+
 /// Which texels changed this frame, as (x, y, w, h).
 @repr(C)
 pub struct Trail {
@@ -15,6 +66,17 @@ pub struct Trail {
     ready: u32
     n: u32
     rects: [i32; 192]
+    clumps: [Clump; 4096]
+    rows: [Touched; 1024]
+    columns: [Touched; 1024]
+}
+
+priv fn fresh_trail() -> Trail {
+    Trail {
+        cx: 0, cz: 0, ready: 0, n: 0, rects: [0; 192],
+        clumps: [Clump.default(); 4096],
+        rows: [Touched.default(); 1024], columns: [Touched.default(); 1024],
+    }
 }
 
 priv fn Trail.mark(mut t: Trail, x: i32, y: i32, w: i32, h: i32) {
@@ -78,8 +140,21 @@ priv fn Trail.wipe(mut t: Trail, mut px: [f32], x0: i32, z0: i32, x1: i32, z1: i
     if west < east { t.mark_span(west,north,east,south) }
 }
 
+test "the trail reuses clumps only on the same patch of snow" {
+    let trail = fresh_trail()
+    for i in [0i32, -640, 64, 0, 987654, -64] {
+        for j in [0i32, 64, -64, 0, -1234567] {
+            let x = i.to_f32()
+            let z = j.to_f32()
+            let q = noise(0.108*x + 0.051*z, 0.108*z - 0.051*x)
+            assert trail.clump(i, j) == q
+            assert trail.clump(i, j) == q
+        }
+    }
+}
+
 test "only tracks leaving the window need a texture update" {
-    let t = Trail { cx: 0, cz: 0, ready: 1, n: 0, rects: [0i32;192] }
+    let t = fresh_trail()
     let px = [0.0f32;32]
     t.wipe(mut px,0,0,16,1)
     assert t.n == 0
@@ -92,6 +167,9 @@ test "only tracks leaving the window need a texture update" {
 
 /// Move the window to follow the rider, wiping the snow that scrolls in.
 pub fn Trail.follow(mut t: Trail, mut px: [f32], x: f32, z: f32) {
+    // The judge and some measurements ask for no texture.
+    // The next picture must then start with a clean surface.
+    if px.len() == 0 { t.ready = 0; return }
     let cx = floor(x / TEXEL).to_i32()
     let cz = floor(z / TEXEL).to_i32()
     let mx = cx - t.cx
@@ -99,6 +177,9 @@ pub fn Trail.follow(mut t: Trail, mut px: [f32], x: f32, z: f32) {
     let far = mx > 400 || mx < -400 || mz > 400 || mz < -400
     if t.ready == 0 || far {
         for p in mut px { p = 0.0 }
+        t.clumps = [Clump.default(); 4096]
+        t.rows = [Touched.default(); 1024]
+        t.columns = [Touched.default(); 1024]
         t.ready = 1
         t.cx = cx
         t.cz = cz
@@ -110,12 +191,14 @@ pub fn Trail.follow(mut t: Trail, mut px: [f32], x: f32, z: f32) {
     if mx != 0 {
         let from = if mx > 0 { t.cx + half } else { cx - half }
         let to = if mx > 0 { cx + half } else { t.cx - half }
-        t.wipe(mut px,from,0,to,TRAIL_N)
+        let (lo, hi) = leaving(mut t.columns, from, to)
+        if lo < hi { t.wipe(mut px,from,lo,to,hi) }
     }
     if mz != 0 {
         let from = if mz > 0 { t.cz + half } else { cz - half }
         let to = if mz > 0 { cz + half } else { t.cz - half }
-        t.wipe(mut px,0,from,TRAIL_N,to)
+        let (lo, hi) = leaving(mut t.rows, from, to)
+        if lo < hi { t.wipe(mut px,lo,from,hi,to) }
     }
     t.cx = cx
     t.cz = cz
@@ -123,13 +206,23 @@ pub fn Trail.follow(mut t: Trail, mut px: [f32], x: f32, z: f32) {
 
 /// Cut a trench along a segment. `left` and `right` are the heights of the snow thrown up beside it, over
 /// `spread` metres. `firm` is how much of the way to its depth one pass goes.
-pub fn Trail.groove(mut t: Trail, mut px: [f32], a: V3, b: V3, half: f32, deep: f32, left: f32, right: f32, spread: f32, firm: f32 = 0.8) {
+pub fn Trail.groove(mut t: Trail, mut px: [f32], a: V3, b: V3, half: f32, deep: f32, left: f32, right: f32, spread: f32, firm: f32 = 0.8, churn: f32 = 1.0) {
+    if px.len() == 0 { return }
+    let deep_snow = ramp(0.07, 0.28, deep) * ramp(0.14, 0.50, spread)
     let reach = half + spread + 0.02
     let x0 = floor((min(a.x, b.x) - reach) / TEXEL).to_i32()
     let x1 = floor((max(a.x, b.x) + reach) / TEXEL).to_i32() + 1
     let z0 = floor((min(a.z, b.z) - reach) / TEXEL).to_i32()
     let z1 = floor((max(a.z, b.z) + reach) / TEXEL).to_i32() + 1
     if x1 - x0 > 320 || z1 - z0 > 320 { return }
+    // A landing just inside the window can throw snow beyond it.
+    // Clip in world space before wrapping into the texture.
+    let radius = TRAIL_N / 2
+    x0 = std.num.max(x0,t.cx-radius)
+    x1 = std.num.min(x1,t.cx+radius)
+    z0 = std.num.max(z0,t.cz-radius)
+    z1 = std.num.min(z1,t.cz+radius)
+    if x0 >= x1 || z0 >= z1 { return }
     let dx = b.x - a.x
     let dz = b.z - a.z
     let l2 = dx * dx + dz * dz
@@ -146,46 +239,94 @@ pub fn Trail.groove(mut t: Trail, mut px: [f32], a: V3, b: V3, half: f32, deep: 
             let grain = 0.75 + 0.5 * at(i, j, 3)
             let o = texel(i, j)
             if d < half {
-                let cut = -deep * (1.0 - ramp(0.55, 1.05, d / half) * 0.9)
+                let rise = ramp(0.55 - 0.21*deep_snow, 1.05 - 0.05*deep_snow, d / half)
+                let cut = -deep * (1.0 - rise * (0.9 + 0.1*deep_snow))
                 if cut < px[o] { px[o] = mix(px[o], cut, firm) }
-                px[o + 1] = max(px[o + 1], 0.55 + 0.4 * grain * ramp(0.3, 1.0, d / half))
+                px[o + 1] = max(px[o + 1], (0.55 + 0.4 * grain * ramp(0.3, 1.0, d / half)) * churn)
             } else if firm < 1.0 || (k > 0.0 && k < 1.0) {
                 // A long piece throws nothing up at its ends, where that would fill the piece before it.
                 let side = if (dx * rz - dz * rx) / l > 0.0 { right } else { left }
+                if deep_snow > 0.0 && l2 > 0.00001 && (k == 0.0 || k == 1.0) {
+                    // A moving edge pushes to either side. A round
+                    // stamp here also builds a dam across its own path.
+                    let along = (rx*dx + rz*dz) / l
+                    let end = max(-along,along-l)
+                    side *= 1.0 - deep_snow * ramp(0.0,0.22,end)
+                    if side <= 0.0 { continue }
+                }
                 let t1 = (d - half) / spread
-                let lump = side * sin(sat(t1) * PI) * grain
-                if px[o] > -0.03 { px[o] = max(px[o], lump) }
+                // A short step can put its lip inside the cut of
+                // the step before it, even on hard snow.
+                if px[o] >= 0.0 {
+                    let crown = sin(sat(t1) * PI)
+                    let lump = side * crown * grain
+                    if side > 0.035 {
+                        // Grow clumps over several samples of the 10 cm mesh.
+                        // Keep the finer grain for the broken surface.
+                        let q = t.clump(i, j)
+                        let bank = side * crown * (0.82 + 0.36*q) * mix(1.0, crown, 0.7*deep_snow)
+                        lump = mix(lump,bank,ramp(0.035,0.07,side))
+                    }
+                    px[o] = max(px[o], lump)
+                }
                 px[o + 1] = max(px[o + 1], (1.0 - sat(t1)) * sat(side * 9.0) * grain * 0.8)
             }
         }
     }
+    remember(mut t.rows, z0, z1, x0, x1)
+    remember(mut t.columns, x0, x1, z0, z1)
     t.mark_span(x0, z0, x1, z1)
 }
 
 /// What a board leaves on the way from `a` to `b`. `press` is the weight on its tail, which turns it across its way by
 /// `spin`, and `loose` how far a skid has swung it out.
-pub fn Trail.board(mut t: Trail, mut px: [f32], a: V3, b: V3, lean: f32, groom: f32, sink: f32, press: f32, spin: f32, loose: f32, firm: f32 = 0.8) {
+pub fn Trail.board(mut t: Trail, mut px: [f32], a: V3, b: V3, lean: f32, groom: f32, sink: f32, press: f32, spin: f32, loose: f32, firm: f32 = 0.8, weight: f32 = 1.0, slip: f32 = 0.0) {
+    if weight <= 0.0 { return }
     let edge = min(abs(lean), 1.0)
-    if groom > 0.5 {
-        // On corduroy a clean edge leaves a pencil line, and a flat board barely marks it.
-        let cut = ramp(0.25, 0.7, edge) * (1.0 - press)
-        let lump = 0.006 + 0.018 * cut
-        let left = if lean > 0.0 { lump } else { 0.004 }
-        let right = if lean > 0.0 { 0.004 } else { lump }
-        t.groove(mut px, a, b, mix(0.11, 0.045, cut) + 0.45 * press * abs(sin(spin)) + 0.10 * loose, mix(0.012, 0.060, cut), left, right, 0.13, firm)
-    } else {
-        let deep = clamp(sink, 0.05, 0.5)
-        let lump = 0.045 + 0.17 * edge
-        let left = if lean > 0.0 { lump } else { 0.03 }
-        let right = if lean > 0.0 { 0.03 } else { lump }
-        t.groove(mut px, a, b, 0.19 + 0.17 * edge, deep, left, right, 0.6, firm)
+    let skid = max(loose, ramp(0.25,4.0,abs(slip)))
+    let load = sqrt(min(1.75,weight))
+    let settle = sat(load)
+    let wash = mix(sat(0.5 - 0.25*slip), if lean > 0.0 { 1.0 } else { 0.0 }, ramp(0.0,0.16,edge))
+    // On corduroy a clean edge leaves a pencil line, and a flat
+    // board barely marks it. A skid scuffs a wider strip.
+    let cut = ramp(0.25, 0.7, edge) * (1.0 - press)
+    let lump = (0.004 + 0.015 * cut + 0.012 * skid) * load
+    let half = mix(0.11, 0.040, cut) + 0.45 * press * abs(sin(spin)) + 0.16 * skid
+    let deep = (mix(0.008, 0.046, cut) + 0.006 * skid) * load
+    let churn = sat((0.27 + 0.73*cut + 0.8*skid) * load)
+    let quiet = 0.002*load
+    let soft = ramp(0.84,0.22,groom)
+    if soft > 0.0 {
+        // Displace a fraction of the cut into a bank on the outside
+        // of the turn. The rest packs down or leaves with the spray.
+        let depth = clamp(sink, 0.05, 0.5) * settle
+        let width = 0.19 + 0.14 * edge + 0.12 * skid + 0.09 * ramp(0.22,0.56,sink)
+        let bank = min(0.25, depth * width * (1.3 + edge + skid) * load)
+        half = mix(half,width,soft)
+        deep = mix(deep,depth,soft)
+        lump = mix(lump,bank,soft)
+        quiet = mix(quiet,min(bank, 0.035*load),soft)
+        churn = mix(churn,settle,soft)
     }
+    t.groove(mut px,a,b,half,deep,mix(quiet,lump,wash),mix(lump,quiet,wash),mix(0.13,0.60,soft),firm,churn)
 }
 
 /// How far the edge that marks the snow is from the middle of a board that leans this far.
 pub fn mark_out(lean: f32, groom: f32) -> f32 { EDGE * groom * ramp(0.05, 0.5, min(abs(lean), 1.0)) }
 
-/// A round dent: a landing, a fall, or a paw.
+// The flat base packs a strip between the running ends. The curved
+// ends of the groove reach just beyond them. The lips stay at the
+// sides so the nose does not build a ridge across its own path.
+pub fn Trail.landing(mut t: Trail, mut px: [f32], centre: V3, nose: V3, groom: f32, weight: f32) {
+    let soft = ramp(0.84,0.22,groom)
+    let half = mix(0.126,0.18 + 0.085*weight,soft)
+    let reach = END_RUN - half*0.5
+    let deep = mix(0.009 + 0.017*weight,0.12 + 0.26*weight,soft)
+    let lip = deep * mix(0.18,0.32,soft)
+    t.groove(mut px,centre.madd(nose,-reach),centre.madd(nose,reach),half,deep,lip,lip,mix(0.12,0.44,soft),1.0,0.4+0.6*weight)
+}
+
+/// A round dent for a fall or a paw.
 pub fn Trail.dent(mut t: Trail, mut px: [f32], x: f32, z: f32, r: f32, deep: f32) {
     let p = v3(x, 0.0, z)
     t.groove(mut px, p, p, r, deep, deep * 0.3, deep * 0.3, 0.6)

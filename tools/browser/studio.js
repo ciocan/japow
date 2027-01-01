@@ -14,7 +14,7 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
 /** Point the frame's camera from `eye` at `to`. Mirrors put_view in game/frame.blood. */
-function aim(game, U, eye, to, tall, aspect) {
+export function aim(game, U, eye, to, tall, aspect) {
   const u = game.uni,
     f = unit(to.map((v, i) => v - eye[i])),
     r = unit(cross(f, [0, 1, 0])),
@@ -33,6 +33,103 @@ function aim(game, U, eye, to, tall, aspect) {
   u.set([...r, tall], U.basis)
   u.set([...up, aspect], U.basis + 4)
   u.set(f, U.basis + 8)
+}
+
+// A second view for recorded jumps. Track the point under the hips
+// along the original heading. Turning with the deck would hide the spin.
+// From behind, each step around the rider is 22.5 degrees.
+export function grabView(g, U, M, aspect, kind, right, heading) {
+  // Indy, Mute, Stalefish, melon and Japan, in grip order.
+  const turn = right ? [0, -1.5, -1.5, 1.5, -6.5, 0.15] : [0, 1.5, -5, 7, 6.5, -0.15]
+  const angle = (turn[kind] * Math.PI) / 8 - heading
+  const u = g.uni,
+    m = g.motion()
+  const x = m[M.x] - u[U.org],
+    y = m[M.y] - u[U.org + 1],
+    z = m[M.z] - u[U.org + 2]
+  const near = 4.2
+  const eye = [x + near * Math.sin(angle), y + 0.24, z + near * Math.cos(angle)]
+  aim(g, U, eye, [x, y + 0.84, z], Math.max(0.254, (kind === 5 ? 0.324 : 0.278) / aspect), aspect)
+}
+
+// Draw IDs through the same depth samples as the game. Keep them out
+// of the exposure curve. A normal draw discards depth after the resolve.
+export function masks(r) {
+  const { gl, film, canvas } = r
+  const { width: w, height: h } = canvas
+  film.release = () => {}
+  const ids = gl.createFramebuffer(), colour = gl.createRenderbuffer()
+  gl.bindFramebuffer(gl.FRAMEBUFFER, ids)
+  gl.bindRenderbuffer(gl.RENDERBUFFER, colour)
+  gl.renderbufferStorageMultisample(gl.RENDERBUFFER, film.samples, gl.RGB8, w, h)
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, colour)
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, film.depth)
+  if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw Error('missing depth samples')
+  gl.bindRenderbuffer(gl.RENDERBUFFER, null)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+  return {
+    begin() {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, ids)
+      gl.clear(gl.COLOR_BUFFER_BIT)
+    },
+    end() {
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null)
+      gl.blitFramebuffer(0,0,w,h,0,0,w,h,gl.COLOR_BUFFER_BIT,gl.NEAREST)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      if (gl.getError()) throw Error('lost mask')
+    },
+  }
+}
+
+// The last triangles in the rider are the deck. Read its silhouette
+// before and after the patch of fine snow covers the submerged part.
+// Neither pass moves the board or changes its bend.
+export function readDeck(r, stride) {
+  const { gl, canvas, body }=r
+  const start=body.ix.findIndex(i=>body.v[i*stride+6]===5)
+  if(start<=0||start%3!==0||body.ix.slice(start).some(i=>body.v[i*stride+6]!==5))throw Error('deck missing')
+  const w=canvas.width,h=canvas.height
+  const {film}=r
+  const fixed=film.format===gl.SRGB8_ALPHA8
+  const bytes=()=>fixed ? new Uint8Array(4*w*h) : new Float32Array(4*w*h)
+  const mask=bytes(),snow=bytes()
+  const read=(to)=>{
+    film.resolve()
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER,film.image)
+    gl.readPixels(0,0,w,h,gl.RGBA,fixed ? gl.UNSIGNED_BYTE : gl.FLOAT,to)
+    gl.bindFramebuffer(gl.FRAMEBUFFER,film.target)
+  }
+  const normal=r.elements
+  let board=false,over=false
+  function measure(count,first,n){
+    if(count===body.indices){
+      normal.call(this,count-start,2*start)
+      if(gl.getParameter(gl.FRAMEBUFFER_BINDING)===film.target){
+        read(mask)
+        board=true
+      }
+      return
+    }
+    normal.call(this,count,first,n)
+    if(count===r.patchCount&&board){
+      read(snow)
+      over=true
+    }
+  }
+  // An edge pixel can get brighter when unfilled samples turn white.
+  // Leave one pixel out all along the outline.
+  const clear=j=>mask[j]+mask[j+1]+mask[j+2]===0
+  return (draw,pixel)=>{
+    board=over=false
+    r.elements=measure
+    try {draw()} finally {r.elements=normal}
+    if(!over||gl.getError())throw Error('snow pass missing')
+    for(let j=0;j<mask.length;j+=4){
+      if(clear(j)||clear(j+4)||clear(j-4)||clear(j+4*w)||clear(j-4*w)) continue
+      const seen=mask[j]===snow[j]&&mask[j+1]===snow[j+1]&&mask[j+2]===snow[j+2]
+      pixel(j/4,seen)
+    }
+  }
 }
 
 /**
@@ -173,4 +270,43 @@ export async function shoot(o) {
     shot++
   }
   return { shot, log, size: [sheet.width, sheet.height], tris: renderer.tris, calls: renderer.calls, D: !!D }
+}
+
+// The difference between two draws with the shadows and snow held still.
+export function riderPixels(g, r) {
+  const { gl, canvas } = r
+  const w = canvas.width,
+    h = canvas.height
+  function pixels() {
+    r.draw(g, 0)
+    const data = new Uint8Array(w * h * 4)
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data)
+    return data
+  }
+
+  r.freshTrail = r.freshEye = true
+  const shown = pixels(),
+    draw = r.drawRider
+  let bare
+  try {
+    r.drawRider = (pass, game) => {
+      if (pass !== 'rider') draw.call(r, pass, game)
+    }
+    bare = pixels()
+  } finally {
+    r.drawRider = draw
+  }
+  r.draw(g, 0)
+  const body = []
+  for (let j = 0; j < shown.length; j += 4) {
+    if (
+      Math.abs(shown[j] - bare[j]) + Math.abs(shown[j + 1] - bare[j + 1]) + Math.abs(shown[j + 2] - bare[j + 2]) <=
+      12
+    )
+      continue
+    const k = j / 4
+    body.push([(((k % w) + 0.5) * innerWidth) / w, ((h - 0.5 - Math.floor(k / w)) * innerHeight) / h])
+  }
+  if (body.length < 100) throw Error('no rider')
+  return body
 }

@@ -56,6 +56,8 @@ async (page) => {
       if (bad.length) problems.push(stage + ' at ' + width + 'x' + height + ' ' + bad.join(', '))
     }
     const check = async (name) => {
+      // The resort labels appear while the snow is still fading in.
+      await page.waitForFunction(() => getComputedStyle(document.getElementById('white')).opacity === '0')
       await layout(name)
       const bad = await page.evaluate(() => {
         const { renderer: r, game } = window.japow
@@ -130,7 +132,8 @@ async (page) => {
         input.take = () => {
           const h = game.hud
           const a = Math.atan2(x + Math.sin(dir) * 24 - h.x, h.z - z + Math.cos(dir) * 24) - h.dir
-          return {steer: Math.max(-1, Math.min(1, Math.atan2(Math.sin(a), Math.cos(a)) * 2)), hold: h.speed > 2.5 ? 2 : 0, flags: 0}
+          const brake = h.speed > 2.5
+          return {steer: Math.max(-1, Math.min(1, Math.atan2(Math.sin(a), Math.cos(a)) * 2)), hold: brake ? 2 : 0, flags: brake ? 32 : 0}
         }
         try {
           for (let i = 0; i < 2400 && game.hud.chair < 0; i++) step(1 / 60)
@@ -148,6 +151,15 @@ async (page) => {
           return skip.height > 0 && speed.height > 0 && (skip.bottom <= speed.top || speed.bottom <= skip.top)
         })
         if (!clear) problems.push('lift button covers speed at ' + name + ' ' + width)
+        const thumb = await page.evaluate(() => {
+          const box = document.querySelector('#skip').getBoundingClientRect()
+          if (box.height < 44 || box.bottom > innerHeight || box.left < 0 || box.right > innerWidth) return false
+          return [...document.querySelectorAll('#pads>div')].every((pad) => {
+            const b = pad.getBoundingClientRect()
+            return !b.width || box.right <= b.left || box.left >= b.right || box.bottom <= b.top || box.top >= b.bottom
+          })
+        })
+        if (!thumb) problems.push('lift button too small or on a thumb at ' + name + ' ' + width)
         await check(name + '-chair')
         await page.click('#skip')
         await page.evaluate(() => {

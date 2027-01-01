@@ -1,0 +1,207 @@
+namespace japow
+
+// Sample the four corners under the tracks in the machine's axes.
+// The intercept and the two slopes only change the picture.
+priv fn at_tracks(p: Prop, seed: i32) -> V3 {
+    let c = cos(p.yaw)
+    let d = sin(p.yaw)
+    let fit = V3.default()
+    for x in [-1.76f32,1.76] {
+        for z in [-1.70f32,1.70] {
+            let at = p.p.x+c*x+d*z
+            let row = row_at(seed,p.s-c*z+d*x)
+            let h = row.height(at-row.cx)-p.p.y
+            fit = fit.add(v3(h/x,h,h/z))
+        }
+    }
+    fit.mul(0.25)
+}
+
+// The parked machine has a rigid frame. All its materials, including
+// the snow on the cab, take both slopes in prop.vert.glsl.
+const TREAD: f32 = 31.0
+const WHEELS: f32 = 32.0
+const CAB: f32 = 33.0
+const WINDSCREEN: f32 = 34.0
+const PLOUGH: f32 = 35.0
+const TILLER: f32 = 36.0
+const FITTINGS: f32 = 37.0
+const BEACON: f32 = 38.0
+const CAB_SNOW: f32 = 39.0
+
+priv fn belt_point(i: u32) -> V3 {
+    let a = (i%7).to_f32() * PI/6.0
+    let end = if i<7 { 1.0f32 } else { -1.0f32 }
+    v3(0.0,0.392 + 0.448*end*cos(a),end*(1.68+0.448*sin(a)))
+}
+
+// A continuous track around the two end wheels. The smaller road
+// wheels and the grousers share the same pitch on both sides.
+priv fn caterpillar(mut m: Mesh, side: f32) {
+    let l = v3(side*1.35-0.675,0.0,0.0)
+    let r = v3(side*1.35+0.675,0.0,0.0)
+    let hub = v3(0.0,0.392,0.0)
+    let right = v3(1.0,0.0,0.0)
+    let a = m.vert(l.add(hub),right.mul(-1.0),INK,WHEELS)
+    let b = m.vert(r.add(hub),right,INK,WHEELS)
+    let start = m.count()
+    for i in 0..14u32 {
+        let q = belt_point(i)
+        m.vert(l.add(q),right.mul(-1.0),INK,WHEELS)
+        m.vert(r.add(q),right,INK,WHEELS)
+    }
+    for i in 0..14u32 {
+        let j = (i+1)%14
+        let v = start+2*i
+        let w = start+2*j
+        m.tri(a,w,v)
+        m.tri(b,v+1,w+1)
+        let x = belt_point(i)
+        let y = belt_point(j)
+        m.panel(l.add(x),l.add(y),r.add(y),r.add(x),INK,TREAD)
+    }
+}
+
+priv fn cab_ring(y: f32, w: f32, front: f32, back: f32, bevel: f32) -> [V3;8] {
+    [
+        v3(w-bevel,y,front),v3(bevel-w,y,front),v3(-w,y,front+bevel),v3(-w,y,back-bevel),
+        v3(bevel-w,y,back),v3(w-bevel,y,back),v3(w,y,back-bevel),v3(w,y,front+bevel),
+    ]
+}
+
+priv fn cab_wall(mut m: Mesh, a: [V3;8], b: [V3;8], col: V3, mat: f32) {
+    for i in 0..8u64 {
+        let j = (i+1)%8
+        let first = m.count().to_u64()
+        m.panel(a[i],a[j],b[j],b[i],col,mat)
+        if mat!=WINDSCREEN { continue }
+        // Each pane has its own frame. Keep the corner pillars solid.
+        for u in 0..4u64 {
+            let at = (first+u)*FLOATS
+            m.v[at+6] = if u==1 || u==2 { 1.0 } else { 0.0 }
+            m.v[at+7] = if u>1 { 1.0 } else { 0.0 }
+            m.v[at+8] = i.to_f32()
+        }
+    }
+}
+
+priv fn cab(mut m: Mesh) {
+    let sill = cab_ring(0.872,0.94,-1.96,0.12,0.19)
+    let belt = cab_ring(1.325,1.052,-2.015,0.20,0.21)
+    let roof = cab_ring(2.561,0.925,-1.635,0.076,0.14)
+    let trim = cab_ring(2.678,0.987,-1.759,0.146,0.14)
+    let lip = cab_ring(2.749,0.994,-1.736,0.158,0.16)
+    let cap = cab_ring(2.793,0.892,-1.650,0.094,0.16)
+    cab_wall(mut m,sill,belt,SHU,CAB)
+    cab_wall(mut m,belt,roof,INK,WINDSCREEN)
+    cab_wall(mut m,roof,trim,INK,FITTINGS)
+    cab_wall(mut m,trim,lip,WHITE,CAB_SNOW)
+    cab_wall(mut m,lip,cap,WHITE,CAB_SNOW)
+    for i in 1..7u32 {
+        let o = m.count()
+        for j in [0u32,i,i+1] {
+            m.vert(cap[j.to_u64()],UP,WHITE,CAB_SNOW)
+            m.vert(sill[j.to_u64()],UP.mul(-1.0),INK,FITTINGS)
+        }
+        m.tri(o,o+2,o+4)
+        m.tri(o+1,o+5,o+3)
+    }
+    let post = v3(0.651,2.77,-0.87)
+    m.tube([post,post.madd(UP,0.057)],[0.114,0.11],6,INK,FITTINGS,false)
+    m.ball(post.madd(UP,0.117),v3(0.087,0.115,0.087),6,2,-0.89,v3(1.0,0.263,0.016),BEACON)
+}
+
+priv fn plough_point(i: u64, j: u64) -> V3 {
+    let x = [-2.156f32,-1.55,0.0,1.55,2.156]
+    let y = [-0.079f32,0.098,0.54,0.927,1.09]
+    let z = [-3.16f32,-3.104,-2.98,-3.067,-3.145]
+    let wing = if i==0 || i==4 { 1.0f32 } else { 0.0f32 }
+    v3(x[i],y[j]*(1.0-0.09*wing),z[j]-0.264*wing)
+}
+
+// Curl the blade towards the snow, with the two wings folded in.
+priv fn plough(mut m: Mesh) {
+    let plate = v3(0.0,0.0,0.086)
+    let paint = v3(0.88,0.46,0.034)
+    for i in 0..4u64 {
+        for j in 0..4u64 {
+            let a = plough_point(i,j)
+            let b = plough_point(i+1,j)
+            let c = plough_point(i+1,j+1)
+            let d = plough_point(i,j+1)
+            m.panel(b,a,d,c,paint,PLOUGH)
+            m.panel(a.add(plate),b.add(plate),c.add(plate),d.add(plate),paint,PLOUGH)
+            if j==3 { m.panel(d,d.add(plate),c.add(plate),c,paint,PLOUGH) }
+            if j==0 { m.panel(a,b,b.add(plate),a.add(plate),INK,FITTINGS) }
+            if i==0 { m.panel(a,a.add(plate),d.add(plate),d,paint,PLOUGH) }
+            if i==3 { m.panel(b.add(plate),b,c,c.add(plate),paint,PLOUGH) }
+        }
+    }
+}
+
+priv fn tiller(mut m: Mesh) {
+    let v = [v3(0.0,0.045,2.59),v3(0.0,0.51,2.68),v3(0.0,0.598,2.90),
+        v3(0.0,0.47,3.126),v3(0.0,0.18,3.19),v3(0.0,0.117,3.39),
+        v3(0.0,-0.076,3.45),v3(0.0,-0.076,3.04),v3(0.0,-0.071,2.77)]
+    let right = v3(2.063,0.0,0.0)
+    let axle = v3(0.0,0.16,2.96)
+    let a = m.vert(axle.sub(right),v3(-1.0,0.0,0.0),INK,FITTINGS)
+    let b = m.vert(axle.add(right),v3(1.0,0.0,0.0),INK,FITTINGS)
+    let start = m.count()
+    for p in v {
+        m.vert(p.sub(right),v3(-1.0,0.0,0.0),INK,FITTINGS)
+        m.vert(p.add(right),v3(1.0,0.0,0.0),INK,FITTINGS)
+    }
+    for i in 0..9u32 {
+        let j = (i+1)%9
+        m.tri(a,start+2*j,start+2*i)
+        m.tri(b,start+2*i+1,start+2*j+1)
+        let u = v[i.to_u64()]
+        let w = v[j.to_u64()]
+        m.panel(u.sub(right),w.sub(right),w.add(right),u.add(right),SHU,TILLER)
+    }
+}
+
+// The last drift has settled above the engine. Let it droop over
+// the edge. Leave enough room to see the rear lights.
+priv fn deck_snow(mut m: Mesh) {
+    let edge = cab_ring(1.240,0.948,0.096,2.104,0.066)
+    let top = cab_ring(1.387,0.873,0.145,2.037,0.221)
+    let peak = m.vert(v3(0.116,1.465,0.719),UP,WHITE,CAB_SNOW)
+    let start = m.count()
+    for i in 0..8u64 {
+        let q = edge[i]
+        let normal = v3(q.x,0.0,q.z-1.10).norm()
+        let shift = sin(q.x*4.29+q.z*3.93)*0.024
+        m.vert(q.madd(UP,shift),normal.madd(UP,0.13).norm(),WHITE,CAB_SNOW)
+        m.vert(top[i].madd(UP,shift),UP.madd(normal,0.44).norm(),WHITE,CAB_SNOW)
+    }
+    for i in 0..8u32 {
+        let a = start+2*i
+        let b = start+2*((i+1)%8)
+        m.tri(a,b,b+1)
+        m.tri(a,b+1,a+1)
+        m.tri(peak,a+1,b+1)
+    }
+}
+
+/// A compact piste basher, parked with the blade pointing downhill.
+priv fn snowcat() -> Mesh {
+    let m = Mesh.new()
+    let iron = v3(0.071,0.082,0.097)
+    m.slab(v3(0.0,0.729,0.04),v3(0.933,0.251,1.867),iron,FITTINGS)
+    m.slab(v3(0.0,1.098,1.067),v3(0.933,0.19,1.015),SHU,CAB)
+    deck_snow(mut m)
+    cab(mut m)
+    plough(mut m)
+    tiller(mut m)
+    for side in [-1.0f32,1.0] {
+        caterpillar(mut m,side)
+        let x = side*0.594
+        m.tube([v3(x,0.64,-1.74),v3(1.31*x,0.418,-2.962)],[0.113,0.107],6,iron,FITTINGS,false)
+        m.tube([v3(x,0.69,1.85),v3(1.42*x,0.271,2.79)],[0.093,0.082],6,iron,FITTINGS,false)
+        m.slab(v3(side*1.07,2.273,-1.316),v3(0.152,0.128,0.051),INK,FITTINGS)
+        m.slab(v3(side*0.608,2.61,-1.708),v3(0.18,0.058,0.074),INK,FITTINGS)
+    }
+    m
+}

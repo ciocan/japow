@@ -5,11 +5,13 @@ import {
   NOWHERE,
   placed,
   placeOn,
+  SEASON,
   TOP,
   type Boards,
   type Device,
   type Entry,
   type Finished,
+  type Score,
   type Signed,
 } from '../engine/board'
 import type { Game, Replayed } from '../engine/module'
@@ -17,9 +19,6 @@ import { nickname } from '../engine/nickname'
 import { unpack } from '../engine/recording'
 import { dailySeed } from '../engine/records'
 import { issue, read, sign } from './tickets'
-
-/** Goes up when a change to the ride or the points makes old scores unfair. Both lists then start again. */
-export const SEASON = 1
 
 /** The largest recording taken, in bytes. The longest run that ranks is about a quarter of it. */
 export const MOST = 400_000
@@ -52,7 +51,8 @@ export interface Server {
   now: () => number
 }
 
-const LIST = 'SELECT id, name, score, device FROM runs WHERE season = ? AND name IS NOT NULL AND hidden = 0'
+const VISIBLE = 'FROM runs WHERE season = ? AND name IS NOT NULL AND hidden = 0'
+const LIST = `SELECT id, name, score, device ${VISIBLE}`
 const BEST = `ORDER BY score DESC, at LIMIT ${TOP}`
 
 /** The lists for one date. */
@@ -62,6 +62,32 @@ export async function boards({ db }: Pick<Server, 'db'>, day: string): Promise<B
     db.prepare(`${LIST} ${BEST}`).bind(SEASON).all(),
   ])
   return { day, today: today.results as Entry[], ever: ever.results as Entry[] }
+}
+
+/** Past dates are for reading only. A new run still has to pass isDay. */
+export function pastList(season: unknown, day: unknown) {
+  if (typeof season !== 'number' || !Number.isInteger(season) || season < 1 || season >= SEASON)
+    throw new Error('bad request')
+  if (day !== null) {
+    if (typeof day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(day)) throw new Error('bad request')
+    const time = Date.parse(day)
+    if (!Number.isFinite(time) || new Date(time).toISOString().slice(0, 10) !== day) throw new Error('bad request')
+  }
+  return { season, day }
+}
+
+/** Only the final standings need the list of dates. Skip days with no public scores. */
+export async function archive(db: Db, { season, day }: ReturnType<typeof pastList>) {
+  const list = `SELECT name, score, device ${VISIBLE}`
+  if (day !== null) {
+    const { results } = await db.prepare(`${list} AND day = ? ${BEST}`).bind(season, day).all()
+    return { scores: results as Score[], days: null }
+  }
+  const [scores, dates] = await Promise.all([
+    db.prepare(`${list} ${BEST}`).bind(season).all(),
+    db.prepare(`SELECT DISTINCT day ${VISIBLE} AND day IS NOT NULL ORDER BY day DESC`).bind(season).all(),
+  ])
+  return { scores: scores.results as Score[], days: (dates.results as { day: string }[]).map((row) => row.day) }
 }
 
 /** Whether it is this date anywhere on Earth, or was while a run that has just ended was going on. */
@@ -149,8 +175,8 @@ export async function name(s: Server, signed: string, typed: string): Promise<Si
   if (!ticket) return { ok: false, why: 'bad' }
   if (nick.name === undefined) return { ok: false, why: 'name' }
   const done = await s.db
-    .prepare('UPDATE runs SET name = ? WHERE id = ? AND name IS NULL AND score > 0 AND at > ?')
-    .bind(nick.name, ticket.id, now - SIGN_WITHIN)
+    .prepare('UPDATE runs SET name = ? WHERE id = ? AND season = ? AND name IS NULL AND score > 0 AND at > ?')
+    .bind(nick.name, ticket.id, SEASON, now - SIGN_WITHIN)
     .run()
   return done.meta.changes ? { ok: true } : { ok: false, why: 'late' }
 }

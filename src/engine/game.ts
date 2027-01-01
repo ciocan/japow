@@ -2,29 +2,47 @@
 // which screen to show.
 
 import { Sound } from './audio'
+import { Vibration } from './vibration'
 import { NOWHERE, placed, type Boards, type Place } from './board'
 import { counter } from './counter'
 import { EdgeLog, type Fall } from './edge'
+import { FrameMeter, type FrameReport } from './frame-meter'
 import { find, Hud, type Result } from './hud'
-import { Input, typing } from './input'
+import { Input } from './input'
 import wasmUrl from './japow.wasm?url'
 import { drawLogo } from './logo'
+import { reserved } from './menu'
 import type { Minimap, Size } from './minimap'
-import { RULES, type Mode } from './mode'
-import { CAN, SCREEN, D, FALL, type Game, load, RIDING, TITLE, U, type Readout } from './module'
+import { equipment, OPENINGS, RULES, type Setup, type Mode } from './mode'
+import { CAN, SCREEN, D, E, FALL, type Game, load, RIDING, TITLE, U, type Readout } from './module'
 import { Online } from './online'
 import type { Overview } from './overview'
 import type { Start } from './resort'
 import { Pads } from './pads'
 import { pass } from './pass'
 import { Recorder } from './recording'
-import { dailySeed, readRecords, settle, today, writeRecords, type Ending, type Records } from './records'
+import { dailySeed, NOTHING, readRecords, settle, today, writeRecords, type Ending, type Records } from './records'
 import type { Note } from './live'
 import { Renderer } from './render'
 import { RunHud } from './run-hud'
 import type { Together } from './together'
 
 export type Screen = keyof typeof SCREEN
+
+/** The same start after a fall or a pause, even on another day. */
+const PRACTICE_SEED = 4242
+
+export interface Attempt {
+  practice: true
+  rail: boolean
+  metres: number
+  how: number
+  kmh: number
+  saves: number
+  skids: number
+}
+
+export type Outcome = Result | Fall | Ending | Attempt
 
 /** Where the last run stands on the leaderboard, and what to say instead when it cannot go there. */
 export interface Rank {
@@ -39,11 +57,13 @@ export interface Host {
   logo: HTMLCanvasElement
   cover: HTMLElement
   onScreen: (screen: Screen) => void
-  onResult: (result: Result | Fall | Ending) => void
+  onResult: (result: Outcome) => void
   onRecords: (records: Records) => void
   onRank: (rank: Rank) => void
   onBoards: (boards: Boards) => void
   onSound: (on: boolean) => void
+  onVibration: (on: boolean | null) => void
+  onFps: (on: boolean) => void
   onMinimap: (size: Size) => void
   /** How much of a real mountain has arrived, from 0 to 1. */
   onPart: (share: number) => void
@@ -56,12 +76,18 @@ export interface Host {
 export interface Controls {
   /** Ride again: the same daily mountain if that was the last one, or a new mountain. */
   ride: () => void
+  /** Change the first line in practice. */
+  opening: (index: number) => void
+  fit: (setup: Setup) => void
   /** Change between the daily mountain and new ones, and ride. */
   choose: (daily: boolean) => void
   /** Leave the run and go back to the title. */
   home: () => void
   pause: (on: boolean) => void
+  toggleFps: () => void
+  report: () => FrameReport | null
   toggleSound: () => void
+  toggleVibration: () => void
   /** Leave out the rest of a ride on a chairlift. */
   skipLift: () => void
   /** See a real mountain from above, or fly back to the ride. */
@@ -104,8 +130,7 @@ class Governor {
     if (this.fixed) return
     const level = this.game.e.jp_level(this.timing, ms, this.r.level)
     if (level === this.r.level) return
-    if (level < 0) this.fixed = true
-    this.r.level = Math.max(0, level)
+    this.r.level = level
     this.r.resize()
   }
 }
@@ -128,14 +153,15 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   const [game] = await Promise.all([fetchGame(), document.fonts.load('40px "Mochiy Pop One"').catch(() => [])])
   if (signal.aborted) return null
   const { view } = host,
-    test = mode === 'play' || mode === 'old' || mode === 'resort' ? null : new EdgeLog(game, mode)
-  const renderer = new Renderer(view, game)
+    practice = mode === 'practice',
+    test = practice || mode === 'play' || mode === 'old' || mode === 'resort' ? null : new EdgeLog(game, mode)
+  const renderer = new Renderer(view, game, mode === 'resort')
   let overview: Overview | null = null,
     minimap: Minimap | null = null,
     together: Together | null = null
   if (mode === 'resort') {
     // Only this mode needs the map and what draws it, so nobody else downloads them.
-    const [{ Hill }, { fetchResort }, { Overview }, { Minimap }, { Together }] = await Promise.all([
+    const [{ Hill }, { fetchResort, liftData }, { Overview }, { Minimap }, { Together }] = await Promise.all([
       import('./hill'),
       import('./resort'),
       import('./overview'),
@@ -144,7 +170,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     ])
     const map = await fetchResort(resort, signal, host.onPart)
     if (signal.aborted) return null
-    game.loadHill(map)
+    game.loadHill(map, liftData)
     renderer.hill = new Hill(renderer, map, game)
     overview = new Overview(view, game, map, find('names'), (from) => (from ? drop(from) : above(false)))
     minimap = new Minimap(find('minimap') as HTMLCanvasElement, map)
@@ -157,6 +183,10 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     hud = (old ?? now)!,
     pads = new Pads(),
     sound = new Sound(game),
+    motor = new Vibration(
+      typeof navigator.vibrate === 'function' ? (p) => navigator.vibrate(p) : undefined,
+      host.onVibration,
+    ),
     governor = new Governor(renderer, game),
     timing = governor.timing,
     online = mode === 'play' ? new Online(game, host.onBoards) : null,
@@ -164,7 +194,10 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     recorder = new Recorder(game)
   drawLogo(host.logo)
 
-  let actions = 0,
+  let startFlag = 0,
+    kit = 0,
+    rail = false,
+    actions = 0,
     screen: Screen = 'loading',
     last = 0,
     paused = false,
@@ -173,15 +206,29 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     audible = true,
     hints = 0,
     runs = 0,
-    records = readRecords(),
+    records = practice ? NOTHING : readRecords(),
     day: string | null = null // the daily mountain being ridden
   host.onRecords(records)
   host.onMinimap(minimap?.size ?? null)
+
+  let meter: FrameMeter | undefined
+
+  function toggleFps() {
+    if (!practice) return
+    meter = meter ? undefined : new FrameMeter()
+    host.onFps(!!meter)
+  }
+  if (practice && new URLSearchParams(location.search).has('dev')) toggleFps()
 
   const onChair = () => !!hill && game.canSkip()
 
   function show(next: Screen) {
     screen = next
+    input.active = next === 'riding'
+    if (!input.active) input.clear()
+    // Leave Space and Enter to the new screen.
+    if ((input.active || next === 'above') && document.activeElement instanceof HTMLElement)
+      document.activeElement.blur()
     actions = game.e.jp_actions(SCREEN[next], Number(!!hill))
     host.onScreen(next)
     if (next === 'riding') counter.start(hill ? '' : day ? 'daily' : 'new')
@@ -194,12 +241,18 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
 
   /** Start a fresh mountain. */
   function begin(how: number, seed = Math.floor(Math.random() * 1e9)) {
+    if (meter) meter = new FrameMeter()
     recorder.reset()
+    // A retry can leave the old airborne picture on screen for a frame.
+    input.air = false
+    rail = false
     if (hill) {
       game.startHill()
       hill.scenery.reset()
     } else {
-      game.start(seed, how + RULES[mode].flag)
+      const flags = how + RULES[mode].flag + startFlag + kit
+      game.start(practice ? PRACTICE_SEED : seed, flags)
+      if (practice) renderer.equip(flags)
       for (;;) {
         const k = game.prepare(true)
         if (k === -2) break
@@ -213,8 +266,9 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
 
   /** Clear the readout for a new run. */
   function fresh() {
+    motor.stop()
     runs = game.e.jp_fresh(session)
-    records = readRecords(records)
+    if (!practice) records = readRecords(records)
     old?.reset()
     now?.reset(
       records.far,
@@ -245,15 +299,18 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   function ride() {
     // The buttons take a moment to fade, and a second tap on one is not a second run.
     if (!(actions & CAN.ride)) return
+    // Starting over from pause ends this attempt. Resuming keeps counting the same one.
+    if (practice && screen === 'paused') counter.quit()
     sound.start()
     input.clear()
     // The name of the place gets in the way when runs last seconds, so later runs start without it.
     const go = () => {
       show('riding')
+      restartFrames()
       test?.reset()
       if (old && hints & 2) old.place(game.hud.zone)
     }
-    if (actions & CAN.join && !day && game.dropIn()) {
+    if (actions & CAN.join && !day && !practice && game.dropIn()) {
       fresh()
       go()
     } else
@@ -266,10 +323,33 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
       })
   }
 
+  function opening(index: number) {
+    if (!practice || screen !== 'title') return
+    const next = OPENINGS[index]
+    if (!next || next.flag === startFlag) return
+    startFlag = next.flag
+    whiteout(() => begin(TITLE))
+  }
+
+  function fit(setup: Setup) {
+    if (!practice || screen !== 'title') return
+    const flags = equipment(setup)
+    if (kit === flags) return
+    kit = flags
+    whiteout(() => begin(TITLE))
+  }
+
   function choose(daily: boolean) {
     if (!(actions & CAN.ride)) return
-    day = daily ? today() : null
+    day = daily && !practice ? today() : null
     ride()
+  }
+
+  function restartFrames() {
+    if (!paused) return
+    paused = false
+    last = 0
+    requestAnimationFrame(frame)
   }
 
   /** Leave a run that is paused or over, and show the title with a new mountain behind it. */
@@ -282,15 +362,16 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
       input.clear()
       begin(TITLE)
       show('title')
-      if (!paused) return
-      paused = false
-      last = 0
-      requestAnimationFrame(frame)
+      restartFrames()
     })
   }
 
   /** What the end screen says about the run, and keep its records. */
-  function finish(h: Readout): Result | Fall | Ending {
+  function finish(h: Readout): Outcome {
+    if (practice) {
+      const { metres, how, saves, skids } = h
+      return { practice: true, rail, metres: Math.floor(metres), how, kmh: game.e.jp_kmh(h.fell), saves, skids }
+    }
     if (old) return old.result(h)
     if (test) return test.end(h)
     const run = settle(game, readRecords(records), {
@@ -324,11 +405,13 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   function pause(on: boolean) {
     if (on === paused || !(actions & (on ? CAN.pause : CAN.resume))) return
     paused = on
-    input.clear()
     show(on ? 'paused' : 'riding')
     together?.rest(on)
-    if (on) sound.pause()
-    else {
+    if (on) {
+      meter?.pause()
+      motor.stop()
+      sound.pause()
+    } else {
       sound.start()
       last = 0
       requestAnimationFrame(frame)
@@ -343,7 +426,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
       return
     }
     paused = true
-    input.clear()
+    motor.stop()
     sound.pause()
     show('above')
     together?.rest(true)
@@ -414,8 +497,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     audible = !audible
     host.onSound(audible)
     sound.toggle(audible)
-    sound.start()
-    if (paused) sound.pause()
+    if (!paused) sound.start()
   }
 
   /** `real` is the time that passed, which is more than `dt` in slow motion. */
@@ -431,29 +513,35 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
       const k = game.prepare()
       if (k >= 0) renderer.strip(k, game.stage)
     }
-    input.air = game.air > 0
     const c = input.take(dt),
       l = renderer.quality
     game.frame(dt, c.steer, c.hold, c.flags, renderer.aspect, l.far, l.detail, recorder.at)
     const h = game.hud
+    // Events between pictures need the contact just drawn.
+    input.air = h.air > 0
+    // Keep the last support through takeoff and a missed landing.
+    if (practice && h.mode === RIDING && !input.air) rail = h.grind > 0
+    // Give each sound the snow and pan under the board at impact.
+    sound.frame()
+    const impact = game.uni[U.impact]
     for (const e of game.events) {
       const [code, a, b] = e
       hud.event(e)
       test?.event(e)
-      sound.event(code, a, b)
-      const pulse = game.e.jp_feedback(timing, code, a, Number(!!old))
-      if (pulse && 'vibrate' in navigator)
-        navigator.vibrate(pulse === -1 ? [40, 30, 70] : pulse === -2 ? [20, 60, 20, 60, 60] : pulse)
+      if (!impact || (code !== E.land && code !== E.crash)) sound.event(code, a, b)
     }
-    const buzz = game.e.jp_buzz(timing, dt, h.wear, h.mode)
-    if (buzz && 'vibrate' in navigator) navigator.vibrate(buzz)
+    if (impact > 0) {
+      sound.event(E.land, game.uni[U.impact + 1], 0)
+      sound.event(E.crash, game.uni[U.impact + 2], 0)
+    }
+    const pulse = game.e.jp_feedback(timing, game.uni.byteOffset, game.uni.length, real, Number(!!old))
+    if (pulse && screen === 'riding' && !document.hidden) motor.play(pulse)
     if (hill) host.app.toggleAttribute('data-chair', onChair())
     together?.after(real * 1000, screen === 'riding', h)
     if (together) minimap?.frame(h.x, h.z, h.dir, together.others.all)
     hud.frame(h, dt)
     pads.frame(input)
     if (h.mode === RIDING) test?.frame(h, dt)
-    sound.frame()
     const outcome = game.outcome(session, performance.now())
     if (outcome === 1) {
       const what = Object.entries(FALL).find(([, how]) => how === h.how)?.[0] ?? ''
@@ -462,6 +550,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
       show('over')
     }
     if (outcome === 2 && screen === 'title' && !wiping) whiteout(() => begin(TITLE))
+    return h
   }
 
   function frame(now: number) {
@@ -470,23 +559,56 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     const ms = last ? now - last : 16.7
     last = now
     if (ms <= 0) return
-    const dt = game.e.jp_elapsed(timing, ms)
-    step(dt, game.e.jp_real_time(timing))
-    renderer.draw(game, dt)
+    const activeMeter = screen === 'riding' && !wiping ? meter : undefined
+    const start = activeMeter ? performance.now() : 0
+    // A resize clears the canvas. Draw the new size before returning to the browser.
     governor.frame(ms)
     if (screen === 'riding') counter.frame(ms, renderer.level)
+    const dt = game.e.jp_elapsed(timing, ms)
+    const h = step(dt, game.e.jp_real_time(timing))
+    const drawn = activeMeter ? performance.now() : 0
+    renderer.draw(game, dt)
+    if (activeMeter) {
+      const reading = activeMeter.frame(now, drawn - start, performance.now() - drawn, renderer, h)
+      if (reading) {
+        const label = document.getElementById('fps')
+        if (label && label.textContent !== reading) label.textContent = reading
+      }
+    }
   }
 
   // One touch anywhere and you are riding again. The short wait saves you from a thumb that was still jumping.
   const held = () => host.app.hasAttribute('data-held'),
-    again = () => screen === 'over' && !!game.e.jp_again(session, performance.now()) && !held()
+    again = () =>
+      screen === 'over' &&
+      !!game.e.jp_again(session, performance.now()) &&
+      !held() &&
+      !!document.getElementById('again')
+  let touch = false
+  function pointer() {
+    host.app.removeAttribute('data-keys')
+    host.app.toggleAttribute('data-touched', touch)
+  }
   window.addEventListener(
     'pointerdown',
     (e) => {
-      if (e.pointerType === 'touch') host.app.toggleAttribute('data-touched', true)
-      if (again() && !(e.target as Element).closest('button')) ride()
+      touch = e.pointerType === 'touch'
+      // The guide changes height. Keep the button under the pointer until the click.
+      if ((e.target as Element).closest('button, a')) return
+      pointer()
+      if (again()) ride()
     },
     { signal },
+  )
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return
+      if (!paused && e.key.toLowerCase() !== 'm') sound.wake()
+      host.app.removeAttribute('data-touched')
+      host.app.toggleAttribute('data-keys', true)
+    },
+    { signal, capture: true },
   )
   // Somebody who does nothing for a while leaves the others alone.
   for (const type of ['pointerdown', 'pointermove', 'keydown'] as const)
@@ -496,50 +618,68 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   window.addEventListener(
     'keydown',
     (e) => {
-      if (e.repeat || typing(e)) return
+      if (e.repeat || reserved(e)) return
+      const control = e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement
+      if (control && (e.key === ' ' || e.key === 'Enter')) return
       const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
       if (key === 'm') toggleSound()
+      else if (practice && key === 'g' && !e.shiftKey && screen !== 'title') toggleFps()
       // The way out is a button in the game, and a link on a real mountain.
       else if (key === 'h' && (screen === 'paused' || screen === 'over'))
         document.querySelector<HTMLElement>('#leave')?.click()
       else if (overview && screen === 'above') {
         if (key === 'o' || key === 'Escape') above(false)
-        else if (key === 'Tab') {
+        else if (key === 'Tab' && !control) {
           e.preventDefault()
           overview.next(e.shiftKey ? -1 : 1)
+          find('places').focus()
         } else if (key === 'Enter') {
           const at = overview.picked()
           if (at) drop(at)
           else above(false)
         }
       } else if (overview && screen === 'riding' && key === 'o') above(true)
-      else if (minimap && screen === 'riding' && key === 'Tab') {
-        // On the other screens Tab still goes from button to button.
+      else if (minimap && screen === 'riding' && key === 'Tab' && !control && !e.shiftKey) {
+        // The first Tab changes the small map. The next one moves on.
         e.preventDefault()
         resizeMinimap()
+        find('map').focus()
       } else if (key === 'Escape' || key === 'p') pause(!paused)
       else if (key === 'Enter' && screen === 'riding') skipLift()
-      else if ((key === 'Enter' || key === ' ') && !(e.target instanceof HTMLButtonElement)) {
+      else if (key === 'Enter' || key === ' ') {
         if ((screen === 'title' && !held()) || again()) ride()
         else if (screen === 'paused') pause(false)
       }
     },
     { signal },
   )
-  // A button that was clicked keeps the keyboard, and then the next jump would press it again.
+  // After a pointer click, Space should jump. Keyboard users keep their place.
   window.addEventListener(
     'click',
     (e) => {
+      if (!e.detail) return
+      pointer()
       if (screen === 'riding' || screen === 'above') (e.target as Element).closest('button')?.blur()
     },
     { signal },
   )
-  window.addEventListener('resize', () => renderer.resize(), { signal })
+  window.addEventListener(
+    'resize',
+    () => {
+      renderer.resize()
+      if (screen !== 'paused' || renderer.gl.isContextLost()) return
+      const { far, detail } = renderer.quality
+      game.frame(0, 0, 0, 0, renderer.aspect, far, detail)
+      renderer.draw(game, 0)
+    },
+    { signal },
+  )
   document.addEventListener(
     'visibilitychange',
     () => {
       if (document.hidden) {
         pause(true)
+        motor.stop()
         sound.pause()
       } else {
         last = 0
@@ -554,6 +694,8 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     (e) => {
       e.preventDefault()
       paused = true
+      motor.stop()
+      sound.pause()
       host.onTrouble('The graphics were reset. Reload the page to keep riding.')
     },
     { signal },
@@ -563,6 +705,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     () => {
       overview?.dispose()
       if (window.japow?.game === game) delete window.japow
+      motor.stop()
       sound.close()
       together?.stop()
       // Give the graphics back at once when the page has gone. A hot reload keeps the canvas, and needs them still.
@@ -583,9 +726,14 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   return {
     ride,
     choose,
+    opening,
+    fit,
     home,
     pause,
     toggleSound,
+    toggleFps,
+    report: () => meter?.report() ?? null,
+    toggleVibration: () => motor.toggle(),
     skipLift,
     above,
     rename: () => together?.rename(),

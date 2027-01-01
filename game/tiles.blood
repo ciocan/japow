@@ -62,7 +62,7 @@ pub fn patch_mesh(mut v: [f32], mut ix: [u16]) -> u32 {
 
 @export("jp_simplifies")
 pub fn simplifies(kind: u32) -> u32 {
-    if kind == FIR || kind == BIRCH || kind == TORII || kind == GHOST || kind == FENCE { 1 } else { 0 }
+    if woody(kind) { 1 } else { 0 }
 }
 
 test "all three densities close both ends of a strip" {

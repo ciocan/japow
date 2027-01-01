@@ -25,8 +25,8 @@ export const RunHudView = memo(function RunHudView() {
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 font-pop text-white opacity-0 transition-opacity duration-300 ink-[4.8px] group-data-lab/app:group-data-[screen=riding]/app:opacity-100"
     >
-      <div className="group-data-bare/app:hidden">
-        <div className="group/way absolute top-[calc(var(--top)+7px)] right-[calc(var(--side)+104px)] left-(--side) flex items-center">
+      <div className="absolute top-[calc(var(--top)+5px)] right-[calc(var(--side)+104px)] left-(--side) flex items-center justify-end gap-3 landscape:not-group-data-bare/app:max-w-[min(31vw,390px)]">
+        <div className="group/way flex flex-1 items-center group-data-bare/app:hidden">
           <Way>
             <div id="run-way" className="h-full min-w-3 rounded-full bg-yuzu" />
             <i
@@ -35,27 +35,29 @@ export const RunHudView = memo(function RunHudView() {
             />
           </Way>
         </div>
-        <div className="absolute inset-x-0 top-[calc(var(--top)+46px)] text-center short:top-[calc(var(--top)+30px)]">
-          <div
-            id="run-score"
-            className="text-[clamp(44px,14.5vmin,76px)] leading-[1.05] tabular-nums ink-[.2em] data-on:animate-gate short:text-[40px]"
-          />
-          <div className="mt-1 flex h-[30px] justify-center">
-            <div id="run-flock" className="relative flex items-center">
-              <b id="run-times" className="relative ml-[15px] text-[21px] font-normal" />
-            </div>
-          </div>
+        <div className="text-[clamp(19px,5.6vmin,27px)] leading-none whitespace-nowrap tabular-nums">
+          <span id="run-speed" className="inline-block min-w-[2.4em] text-right" />
+          <small className="ml-1 text-[13px] ink-[3.6px]">km/h</small>
         </div>
       </div>
-      <div id="run-calls" className="absolute inset-x-0 top-[27%] text-center short:top-[34%]" />
+      <div className="absolute top-[calc(var(--top)+clamp(47px,9vmin,60px))] left-(--side) group-data-bare/app:hidden">
+        <div
+          id="run-score"
+          className="text-[min(clamp(32px,10vmin,64px),var(--fit,64px))] leading-[1.15] tabular-nums ink-[.2em] data-on:animate-earned short:text-[min(30px,var(--fit,30px))]"
+        />
+        <div id="run-flock" className="mt-[max(12px,1.6vmin)] flex items-center text-[clamp(14px,4vmin,21px)]">
+          <b id="run-times" className="relative ml-[1em] font-normal" />
+        </div>
+      </div>
+      <div
+        id="run-calls"
+        className="absolute top-[calc(var(--top)+clamp(56px,10vmin,70px))] right-(--side) w-[43%] text-right landscape:w-[31%]"
+      />
       <p
         id="run-tip"
-        className="absolute inset-x-0 top-[37%] px-7 text-center font-text text-[clamp(18px,5vmin,24px)] leading-[1.25] font-black text-balance opacity-0 ink-[5px] data-on:animate-lesson short:top-[52%]"
+        onAnimationEnd={(event) => event.currentTarget.removeAttribute('data-on')}
+        className="absolute inset-x-(--side) bottom-(--bottom) text-center font-text text-[clamp(16px,4.6vmin,24px)] leading-[1.25] font-black text-balance opacity-0 ink-[5px] data-on:animate-lesson"
       />
-      <div className="absolute inset-x-0 bottom-[calc(var(--bottom)+92px)] text-center text-[27px] leading-none tabular-nums short:bottom-(--bottom)">
-        <span id="run-speed" />
-        <small className="mt-1 block text-[13px] ink-[3.6px]">km/h</small>
-      </div>
     </div>
   )
 })

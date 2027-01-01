@@ -25,7 +25,7 @@ export const LESSONS: Lesson[] = [
   {
     id: 'flip',
     touch: 'Flick your right thumb off the lip',
-    keys: 'Space off the lip, then an arrow to flip',
+    keys: 'Press I or K at the lip to flip',
   },
   {
     id: 'grab',

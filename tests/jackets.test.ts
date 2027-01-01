@@ -3,6 +3,7 @@
 import { expect, test } from 'bun:test'
 import { JACKETS, ownJacket, type Colour } from '../src/engine/jackets'
 import { load } from '../src/engine/module'
+import { Workspace } from '../src/engine/resort-module'
 import { simplify } from '../src/engine/simple'
 
 /** What eyes without one kind of cone make of linear light. From Machado, Oliveira and Fernandes, 2009. */
@@ -64,12 +65,18 @@ const box = (m: Float32Array) => [0, 1, 2].flatMap((a) => [Math.min(...values(m,
 test('the simpler models are small, and keep every bone and every piece', async () => {
   const g = await load(await Bun.file(new URL('../src/engine/japow.wasm', import.meta.url)).arrayBuffer()),
     { v, ix } = g.body(0)
+  const work = new Workspace()
   for (const [cell, most] of [
     [0.02, 24_000],
     [0.04, 8000],
     [0.06, 4000],
   ]) {
     const s = simplify(v, ix, cell)
+    const shared = simplify(v, ix, cell, work)
+    expect(shared.v.buffer).toBe(work.buffer)
+    expect(shared.ix.buffer).toBe(work.buffer)
+    expect(shared.v).toEqual(s.v)
+    expect(shared.ix).toEqual(s.ix)
     expect(s.ix.length / 3).toBeLessThan(most)
     expect(Math.max(...s.ix)).toBeLessThan(s.v.length / 15)
     expect(new Set(values(s.v, 6))).toEqual(new Set(values(v, 6)))

@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { shortcut } from '../engine/menu'
 import { answer, type Fall, type Tally } from '../engine/edge'
 import { RULES } from '../engine/mode'
 import { FALL } from '../engine/module'
@@ -75,11 +76,12 @@ export function Fell({ fall, onAgain }: { fall: Fall; onAgain: () => void }) {
       </h2>
       {asking ? (
         <div className="mt-4 mb-6 grid w-[min(100%,320px)] gap-2.5">
-          {GUESSES.map(({ said, text }) => (
+          {GUESSES.map(({ said, text }, index) => (
             <button
               key={said}
               type="button"
               data-said={said}
+              {...shortcut(String(index + 1))}
               onClick={() => say(said)}
               className="focus-ring pointer-events-auto cursor-pointer touch-manipulation rounded-2xl bg-white px-4 py-3.5 text-[18px] font-black text-ai"
             >

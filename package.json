@@ -18,7 +18,8 @@
     "db:live": "cf d1 migrations apply $D1_DATABASE_ID",
     "board": "bun tools/board.ts",
     "stats": "bun tools/stats.ts",
-    "verify": "bun check && bun lint --max-warnings=0 && bun fmt --check && bun test --parallel"
+    "test:all": "sh tools/check.sh",
+    "verify": "bun check && bun lint --max-warnings=0 && bun fmt --check && bun test --parallel --timings=tools/test-times.json"
   },
   "dependencies": {
     "@tanstack/react-router": "^1.172.1",

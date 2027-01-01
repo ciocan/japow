@@ -14,6 +14,53 @@ pub const LAB: u32 = 8
 pub const COURSE: u32 = 16
 /// And for step 3, the whole run: eight chunks in waves, with jumps.
 pub const RUN: u32 = 32
+/// Two ends of the board share the load. The judge and page use this for every new run.
+pub const CONTACT: u32 = 65536
+/// Local practice. RIDING still has fences and falls. PRACTICE can collect long traces.
+pub const TRAINING: u32 = 128
+/// An opening for riding a side bank. Only changes a practice run.
+pub const BANK_LINE: u32 = 256
+/// Start practice above the first rail.
+pub const RAIL_LINE: u32 = 512
+/// Both bindings point down the board. Only in practice.
+pub const FORWARD_STANCE: u32 = 1024
+/// Ride right foot first on the same board.
+pub const RIGHT_FOOT: u32 = 2048
+/// A wider and higher nose beyond the front contact point.
+pub const POWDER_NOSE: u32 = 4096
+/// A narrower tail with a lower kick.
+pub const TAPERED_TAIL: u32 = 8192
+/// Move both bindings back on the same board.
+pub const SET_BACK: u32 = 16384
+/// A forgiving nose and a firmer tail.
+pub const DIRECTIONAL_FLEX: u32 = 32768
+
+@derive(Copy, Default)
+@repr(C)
+pub struct Setup {
+    forward: bool
+    right: bool
+    wide: bool
+    tapered: bool
+    directional: bool
+    setback: f32 // metres toward the tail
+    shovel: f32  // change in projected area at the nose in square metres
+    kick: f32    // and at the tail
+}
+
+pub fn setup_for(mode: u32) -> Setup {
+    if (mode & TRAINING) == 0 || (mode & RUN) == 0 || (mode & RESORT) != 0 { return Setup.default() }
+    let s = Setup.default()
+    s.forward = (mode & FORWARD_STANCE) != 0
+    s.right = (mode & RIGHT_FOOT) != 0
+    s.wide = (mode & POWDER_NOSE) != 0
+    s.tapered = (mode & TAPERED_TAIL) != 0
+    s.directional = (mode & DIRECTIONAL_FLEX) != 0
+    if (mode & SET_BACK) != 0 { s.setback = 0.018 }
+    if s.wide { s.shovel = s.projected(1.0) - Setup.default().projected(1.0) }
+    if s.tapered { s.kick = s.projected(-1.0) - Setup.default().projected(-1.0) }
+    s
+}
 
 // What ended a run.
 pub const WASHED: u32 = 1       // held a deep lean through a skid
@@ -30,6 +77,7 @@ pub const EVENTS: u64 = 12
 @derive(Copy, Default)
 @repr(C)
 pub struct Rider {
+    setup: Setup
     p: V3           // centre of the board's running surface
     v: V3
     up: V3          // smoothed snow normal
@@ -63,9 +111,15 @@ pub struct Rider {
     hand: f32       // how far a hand is into the snow
     groom: f32      // how pressed the snow underfoot is, smoothed
     laid: f32       // 0..1, body laid out along the snow in a carve
-    press: f32      // 0..1, weight over the tail
+    stopping: bool  // turn the board across the slope with both boots down
+    press: f32      // 0..1, weight over one binding or the stopping edge
+    lowering: f32   // how much of a press is left as both ends come down to brake
+    press_v: f32    // rate of lifting the free end
+    nose_load: bool // the nose stays the nose when riding switch
     pressed: f32    // seconds in this press
     twirl: f32      // radians turned during it
+    butter: f32     // half turns waiting for both feet to come down
+    loaded_for: f32 // duration of that press, negative for the nose
     facing: f32     // half turns the board already had when it left the snow
     grab_kind: u32  // 1 indy, 2 mute, 3 stalefish, 4 melon, 5 japan
     edge: f32       // side of the last clean carve, -1 or 1
@@ -78,6 +132,9 @@ pub struct Rider {
     jib: u32        // 1 rail, 2 box
     rail_a: V3
     rail_b: V3
+    rail_metres: f32  // a pending slide has to land before it can count
+    rail_across: f32  // furthest angle turned from the entry
+    rail_in: f32    // distance along the feature at first contact
     rail_spin: f32  // board angle it was caught at
     clear: f32      // seconds before another rail can catch
     wear: f32       // 0 a fresh edge, 1 one that lets go
@@ -92,6 +149,10 @@ pub struct Rider {
 @derive(Copy, Default)
 @repr(C)
 pub struct Bird {
+    curve: f32      // sideways flight past the rider in the picture
+    curve_v: f32
+    wing: i32       // side to pass on until the end of the turn
+    launch: V3      // speed still to lose when changing course
     p: V3
     v: V3
     yaw: f32
@@ -123,7 +184,8 @@ pub struct Puff {
     size: f32
     grow: f32
     seed: f32
-    kind: f32       // 0 smoke, 1 grain, 2 spark, 3 the fan of snow off the edge
+    density: f32    // fraction of a full cloud
+    kind: f32       // 0 mist, 1 grain, 2 spark, 3 sheet off the edge, 4 burst, 5 powder off the nose
 }
 
 @derive(Copy, Default)
@@ -141,13 +203,36 @@ pub struct Camera {
     shake: f32
     roll: f32
     orbit: f32
+    last: V3        // last eye position before the springs
+    speed: V3       // speed of the camera
+    free: V3        // where the spring would put the eye without a wall
+    gaze: V3
+    draw_in: f32    // metres closer to the rider to clear a wall
+    ridge: f32      // extra height to see the landing
+    entry: V3       // start of the steel ahead
+    across: V3      // zero where there is no rail
 }
 
-/// How the rider's body follows the ride. Nothing here changes it.
+// The wrist springs and all the joints that follow them.
+@derive(Copy)
+@repr(C)
+pub struct Limbs {
+    hand: [V3; 2]   // wrists, measured from the board
+    hand_v: [V3; 2]
+    held: Held      // where each joint was a step ago
+}
+
+pub fn Limbs.fresh() -> Limbs {
+    let o = V3.default()
+    Limbs { hand: [o, o], hand_v: [o, o], held: Held.none() }
+}
+
+/// How the rider's body follows the ride.
 @derive(Copy)
 @repr(C)
 pub struct Body {
     ready: u32      // 0 until the springs have somewhere to start from
+    scan: f32       // how far the gaze has followed the turn onto the toes
     look: f32       // where the eyes are turned, -1..1
     lead: f32       // how far the shoulders have gone into the next turn
     lead_v: f32
@@ -156,7 +241,10 @@ pub struct Body {
     down: f32       // 1 on the snow, 0 in the air
     fold: f32       // how far the legs are folded
     fold_v: f32
+    arc: f32        // seconds balanced on this edge
+    link: f32       // positive to pull the feet under, negative to rise
     wind: f32       // radians the shoulders run ahead of the board
+    clasp: f32      // how far the arms have followed a grab
     poke: f32       // how a grab turns, rolls and tips the board under the body
     roll: f32
     kick: f32
@@ -164,24 +252,25 @@ pub struct Body {
     jolt_v: f32
     v: V3           // the ride's velocity a step ago
     pull: V3        // its acceleration, smoothed
-    hand: [V3; 2]   // wrists, measured from the board
-    hand_v: [V3; 2]
+    limbs: Limbs
     hem: V3         // the way the skirt of the jacket hangs
     hem_v: V3
     limp: f32       // 1 while the body falls freely
+    approach: f32   // uphill face within reach of the board
+    bamboo: f32     // uphill face of the fence in a final fall, zero in open snow
     doll: [V3; 15]
     was: [V3; 15]
-    held: Held      // where each joint was a step ago
+    clear: Clearance
 }
 
 /// A body at rest on a rider who has just been set down.
 pub fn Body.fresh(r: Rider) -> Body {
     let o = V3.default()
     Body {
-        ready: 0, look: 0.0, lead: 0.0, lead_v: 0.0, hips: 0.0, hips_v: 0.0, down: 1.0, fold: r.squat, fold_v: 0.0,
-        wind: 0.0, poke: 0.0, roll: 0.0, kick: 0.0, jolt: 0.0, jolt_v: 0.0, v: r.v, pull: o,
-        hand: [o, o], hand_v: [o, o], hem: UP.mul(-1.0), hem_v: o, limp: 0.0, doll: [o; 15], was: [o; 15],
-        held: Held.none(),
+        ready: 0, scan: 0.0, look: 0.0, lead: 0.0, lead_v: 0.0, hips: 0.0, hips_v: 0.0, down: 1.0, fold: r.squat, fold_v: 0.0,
+        arc: 0.0, link: 0.0, wind: 0.0, clasp: 0.0, poke: 0.0, roll: 0.0, kick: 0.0, jolt: 0.0, jolt_v: 0.0, v: r.v, pull: o,
+        limbs: Limbs.fresh(), hem: UP.mul(-1.0), hem_v: o, limp: 0.0, approach: 0.0, bamboo: 0.0, doll: [o; 15], was: [o; 15],
+        clear: Clearance.none(),
     }
 }
 
@@ -190,10 +279,17 @@ pub struct Game {
     seed: i32
     rng: u32
     mode: u32
+    contact: bool       // load the two ends of the board separately
+    unranked: bool      // still round inputs, but leave no recording
+    dyn: Dynamics
+    flight: Flight
+    pressure: Pressure
     time: f32
     clock: f32          // seconds in this mode
     steer: f32          // -1..1 from the player
+    braking: bool
     hold: f32           // 1 while a finger or key is down
+    reach: bool         // upward reach in the air
     jump: f32           // seconds a jump request stays live
     flick: f32          // -1 or 1 while a flip is requested
     whirl: f32          // the same for a spin, 1 to the right
@@ -203,7 +299,7 @@ pub struct Game {
     fell: f32           // how fast the rider was going, m/s
     skids: u32
     saves: u32
-    chunk: i32          // the chunk the rider is in
+    chunk: i32          // the furthest chunk the rider has reached
     crossed: i32        // the last one whose fence they crossed
     caught: u32         // birds gathered in this chunk
     score: f32
@@ -214,6 +310,7 @@ pub struct Game {
     zone: i32
     spray: f32
     fan: f32
+    plough: f32       // fraction of the next sheet of displaced powder
     crumbs: f32
     dust: f32           // snow on the lens, 0..1
     combo: f32          // tricks strung together
@@ -222,10 +319,15 @@ pub struct Game {
     piste: f32          // 1 on the long carving run
     palm: V3            // where a hand last marked the snow
     nputs: u64
+    fall_snow: FallSnow
     nevents: u32
     r: Rider
+    cut: SnowCut        // contact in the last step
     old: V3             // where the board last touched the snow
     body: Body
+    judging: bool
+    split_pose: bool   // the drawn joints have left the pose that starts a recorded fall
+    impact: Limbs
     cam: Camera
     fox: Fox
     birds: [Bird; 64]
@@ -297,7 +399,7 @@ pub fn Game.run(g: Game) -> bool { on_run(g.seed) }
 
 /// Bank points, multiplied by the flock. Returns what was added.
 pub fn Game.earn(mut g: Game, base: f32) -> f32 {
-    if !g.live() { return 0.0 }
+    if !g.live() || g.hill() { return 0.0 }
     let got = floor(base * (1.0 + g.flock.to_f32()))
     g.score += got
     got
@@ -307,7 +409,9 @@ pub const COMBO_S: f32 = 4.0
 
 /// Bank a trick. Tricks landed close together build a combo, and the park pays double.
 pub fn Game.trick(mut g: Game, base: f32) -> f32 {
-    if !g.live() { return 0.0 }
+    if !g.live() || g.hill() { return 0.0 }
+    // Runs and practice both use the flock. Only the old mountain stacks combos.
+    if g.contact && g.run() { return g.earn(base) }
     g.combo += 1.0
     g.combo_t = COMBO_S
     g.earn(base * (1.0 + 0.25 * min(g.combo - 1.0, 8.0)) * (1.0 + g.park))

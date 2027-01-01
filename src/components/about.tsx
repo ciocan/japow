@@ -1,7 +1,8 @@
 import { Link } from '@tanstack/react-router'
 import { useReducer, useSyncExternalStore, type ReactNode } from 'react'
-import { TOP } from '../engine/board'
+import { SEASON, TOP } from '../engine/board'
 import { counter } from '../engine/counter'
+import { shortcut } from '../engine/menu'
 import { BIG } from './big-button'
 import { Away, Back, Game, LINK, PAGE } from './links'
 import { useVisit } from './use-visit'
@@ -20,10 +21,14 @@ function Part({ id, title, children }: { id: string; title: string; children: Re
 
 const MOVES = [
   ['Lean', 'Slide the left thumb', 'Left and right, or A and D'],
-  ['Jump', 'Touch with the right thumb', 'Space, up or W'],
-  ['Flip', 'Flick the right thumb up or down', 'Up or down in the air'],
-  ['Spin', 'Flick the right thumb left or right', 'Left or right in the air'],
-  ['Grab', 'Keep the right thumb down, let go to land', 'Hold shift, let go to land'],
+  ['Press', 'Slide the left thumb up for nose or down for tail', 'Up and down, or W and S'],
+  ['Butter', 'Slide sideways during a press', 'Lean during a press'],
+  ['Brake', 'Pull farther down on the left', 'Hold B'],
+  ['Jump', 'Tap with the right thumb', 'Space'],
+  ['Flip', 'Flick up or down on the right', 'I or K'],
+  ['Spin', 'Flick left or right on the right', 'J or L'],
+  ['Grab', 'Hold the right thumb in the air', 'Hold Shift'],
+  ['Japan grab', 'Swipe up on the right in the air', 'Hold Shift, then press Up'],
 ]
 
 const FALLS = [
@@ -36,7 +41,9 @@ const FALLS = [
 const POINTS = [
   ['Every metre', '1'],
   ['Clean carve', '25, or 40 for a very deep one'],
-  ['Whole spin', '100'],
+  ['Half spin', '25 for a 180, 100 for a 360'],
+  ['Press', '45 a second for up to four seconds'],
+  ['Butter', '65 per half turn plus the press'],
   ['Flip', '250'],
   ['Grab', '120 a second'],
 ]
@@ -109,6 +116,15 @@ export function About() {
         </header>
 
         <Part id="ride" title="How to ride">
+          <p>Every mode uses the same controls. Pause with P or Esc to see them while you ride.</p>
+          <p>
+            At the title, press Enter to drop in. P opens Practice, A opens About, R opens Real resorts, T shows the top
+            10 and D starts the daily mountain. Choose a resort with 1 or 2. Esc goes back or closes a dialog.
+          </p>
+          <p>
+            Tab and Shift+Tab move through a menu. Arrows change an option and Enter chooses it. In Practice, press O to
+            choose where to start or E for board setup. U saves the setup. Shortcuts stay off while you type a name.
+          </p>
           <table className="w-full border-t-2 border-ai/15 text-left align-top text-[16px] leading-normal">
             <thead className="sr-only">
               <tr>
@@ -123,8 +139,8 @@ export function About() {
                   <th scope="row" className="py-2.5 pr-4 font-black">
                     {move}
                   </th>
-                  <td className="w-1/2 py-2.5 pr-4">{touch}</td>
-                  <td className="w-2/5 py-2.5">{keys}</td>
+                  <td className="w-[45%] py-2.5 pr-4">{touch}</td>
+                  <td className="w-[32%] py-2.5">{keys}</td>
                 </tr>
               ))}
             </tbody>
@@ -135,7 +151,9 @@ export function About() {
             board skids, with a moment left to save it.
           </p>
           <p>
-            Clean carves make you faster. A hop on the flat is too short for a flip, so save those for a ramp or a drop.
+            Ease out of a carve before jumping or pressing. Let the board come flat, then tap or flick. A spin or flip
+            starts on the snow and includes the jump. One sideways flick or a press of J or L gives you a 180. A hop on
+            the flat is too short for a flip, so save it for a ramp or a drop. Let go of a grab before you land.
           </p>
         </Part>
 
@@ -167,18 +185,32 @@ export function About() {
         <Part id="real" title="Real resorts">
           <p>
             You can also ride a mountain that exists. The ground, the forest and the lifts of{' '}
-            <Link to="/resorts" className={LINK}>
+            <Link to="/resorts" {...shortcut('R')} className={LINK}>
               real resorts
             </Link>{' '}
             come from survey data. There are no points there and a fall ends nothing.
+          </p>
+          <p>
+            Press O to see the mountain from above. Press Tab, then Up or Down to pick a run or a lift. Enter takes you
+            there. To choose another spot, move the ring with W, A, S and D and press Enter. Esc goes back to your ride.
+          </p>
+          <p>
+            To catch a lift, pick its name or ride slowly into the queue facing the way the lift goes. Let the rider
+            free the back boot and skate to the line. For a gondola the rider takes the board off and walks in. Enter
+            skips the climb. At the top, wait for the rider to clear the ramp and strap in.
           </p>
         </Part>
 
         <Part id="leaderboard" title="The leaderboard">
           <p>
-            There are two lists of {TOP}. <b className="font-black">Today</b> ranks the daily mountain and starts empty
-            each day. <b className="font-black">All-time</b> ranks every run on any mountain. Make either one and you
-            can leave a nickname. Each score shows whether it was ridden on mobile or desktop.
+            <b className="font-black">Today</b> ranks the top {TOP} on the daily mountain.{' '}
+            <b className="font-black">Season {SEASON}</b> ranks the top {TOP} across all scored mountains this season.
+            Make either list and you can leave a nickname. Each score shows whether you rode on mobile or desktop.
+          </p>
+          <p>
+            A new season starts both lists and your personal bests from scratch. Open Top {TOP} and choose
+            {SEASON > 2 ? ' Past seasons' : ' Season 1'} to see the final standings. Pick a date for that day's top{' '}
+            {TOP}. Your own best appears if this browser still has it.
           </p>
           <p>
             Without a connection, or with Cloudflare Turnstile blocked, the game still plays but the run is not ranked.
@@ -187,15 +219,18 @@ export function About() {
 
         <Part id="kept" title="What is kept">
           <p>
-            When you finish a run, the server keeps a recording of your moves with the score, the time, the mountain and
-            whether you were on mobile or desktop. If you leave a nickname, it keeps that and shows it to everyone.
-            There are no accounts, and the game never asks for your email.
+            When you finish a ranked run, the server keeps a recording of your moves with the score, the time, the
+            mountain and whether you were on mobile or desktop. If you leave a nickname, it keeps that and shows it to
+            everyone. There are no accounts, and the game never asks for your email.
           </p>
           <p>
             On a resort the others there see where you are, how you move and your nickname. The server passes that on
             and saves none of it. It keeps no IP addresses.
           </p>
-          <p>Your own best scores and your nickname stay in your browser.</p>
+          <p>
+            Your personal bests stay in this browser, including those from earlier seasons. In Practice your score,
+            distance and moves stay on your device. The detailed frame report in Dev mode is yours to copy.
+          </p>
           <p>
             Cloudflare Turnstile checks in the background that your browser is a real one and not a script. Its{' '}
             <Away to="https://www.cloudflare.com/turnstile-privacy-policy/" className={LINK}>
@@ -228,9 +263,9 @@ export function About() {
               >
                 Blood
               </Away>{' '}
-              and compiled to a 400 KB WebAssembly file. Code makes the mountain, the rider, the birds and every sound,
-              so there are no models or recordings to download. WebGL2 draws it, and the page around it is TypeScript
-              and React on TanStack Start.
+              and compiled to WebAssembly. Code makes the mountain, the rider, the birds and every sound, so there are
+              no models or recordings to download. WebGL2 draws it, and the page around it is TypeScript and React on
+              TanStack Start.
             </p>
             <p>
               The same moves on the same mountain always give the same score. Before a run goes on the leaderboard, the

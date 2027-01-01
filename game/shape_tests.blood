@@ -1,0 +1,146 @@
+namespace japow
+
+test "only the leading end adds lift and only when moving in soft snow" {
+    let high = setup_for(TRAINING | RUN | RIDING | POWDER_NOSE)
+    assert high.shovel > 0.005 && high.shovel < 0.009
+    assert setup_for(RUN | RIDING | POWDER_NOSE).shovel == 0.0
+    assert setup_for(TRAINING | RESORT | RUN | POWDER_NOSE).shovel == 0.0
+    for side in [0u32, RIGHT_FOOT] {
+        let board = setup_for(TRAINING | RUN | RIDING | POWDER_NOSE | side)
+        assert board.shovel == high.shovel
+        for direction in [0.0f32, 0.5*PI, PI] {
+            for firm in [0.0f32, 0.5, 1.0] {
+                for roll in [0.0f32, 0.36, -0.75, 0.5*PI] {
+                    for speed in [0.0f32, 1.0, 5.0, 10.0, 20.0, 35.0, 60.0] {
+                        let r = Rider { setup: board, groom: firm, spin: direction, ..Rider.default() }
+                        let soft = travel_at_rest(firm, speed, roll)
+                        let depth = r.yield_under(speed,roll)
+                        assert depth > 0.0 && depth <= soft
+                        assert depth >= soft * 0.77999
+                        if speed == 0.0 || firm == 1.0 || direction >= 0.5*PI || roll == 0.5*PI {
+                            assert depth == soft
+                        } else { assert depth < soft }
+                        assert abs(depth - r.yield_under(speed,-roll)) < 0.00001
+                    }
+                }
+            }
+        }
+    }
+}
+
+test "tail stiffness opens a slow loaded turn without adding grip" {
+    let patch = Contact.flat()
+    let p = patch.pressure(G,0.0,1.0)
+    for sign in [1.0f32,-1.0] {
+        let r = Rider { lean: 1.22*sign, groom: 1.0, ..Rider.default() }
+        let plain = Dynamics { normal: G, roll: r.lean, ..Dynamics.default() }
+        let d = plain
+        let a = plain.arc(p,r,3.0,0.0,STEP)
+        r.setup = setup_for(TRAINING | RUN | DIRECTIONAL_FLEX)
+        let b = d.arc(p,r,3.0,0.0,STEP)
+        assert abs(b)<abs(a) && d.radius>plain.radius && d.radius<1.04*plain.radius
+        assert d.grip==plain.grip
+        assert d.arc(p,r,18.0,0.0,STEP)==d.demand
+    }
+}
+
+test "a softer nose bends further and a stiffer tail returns more from the same stroke" {
+    let both = TRAINING | RUN | SET_BACK | DIRECTIONAL_FLEX
+    assert !setup_for(RUN | DIRECTIONAL_FLEX).directional
+    assert !setup_for(both | RESORT).directional
+    for boot in [0u32,RIGHT_FOOT] {
+        let board = setup_for(both | boot)
+        let patch = Contact { x: stations(board.setback), ..Contact.flat() }
+        let even = patch.pressure(2.0*G,-board.setback,0.50)
+        let d = Dynamics { normal: 2.0*G, ..Dynamics.default() }
+        let plain = d
+        for _ in 0..120u32 {
+            d.flex(even,STEP,board)
+            plain.flex(even,STEP,setup_for(TRAINING | RUN | SET_BACK))
+        }
+        assert d.tip>plain.tip && d.tail<plain.tail
+        let ratio = d.tip * board.stiffness(1.0)
+        assert abs(ratio-plain.tip)<0.00001
+        assert abs(d.tail*board.stiffness(-1.0)-plain.tail)<0.00001
+        for load in [0.1f32,0.5,0.95,1.0] {
+            let from_nose: f32 = 0.0
+            for sign in [1.0f32,-1.0] {
+                let r = Rider { setup: board, press: load, pressed: 0.8, nose_load: sign>0.0, ..Rider.default() }
+                let p = patch.pressure(G, sign*STANCE-board.setback, 1.0)
+                let wind = Dynamics { normal: G, spring_end: sign, ..Dynamics.default() }
+                for _ in 0..60u32 { wind.preload(p,r) }
+                let max_work = 0.5*G*board.arm(sign)*sin(r.bend()*load)
+                assert wind.coiled > 0.0 && wind.coiled<=max_work
+                assert wind.coiled==wind.work
+                let speed = wind.unwind(p,2.4)
+                assert abs(0.5*(speed*speed-2.4*2.4)-wind.work)<0.00001
+                assert wind.unwind(p,speed)==speed
+                if sign>0.0 {
+                    assert r.bend()>PRESS_BEND
+                    from_nose = wind.rebound
+                } else {
+                    assert r.bend()<PRESS_BEND
+                    assert wind.rebound>from_nose
+                }
+            }
+        }
+    }
+}
+
+test "setback shifts the load without moving the snow at either end" {
+    let board = setup_for(TRAINING | RUN | SET_BACK)
+    assert board.setback == 0.018
+    assert setup_for(RUN | SET_BACK).setback == 0.0
+    assert setup_for(TRAINING | RUN | RESORT | SET_BACK).setback == 0.0
+    let x = stations(board.setback)
+    assert abs(x[1]-0.242) < 0.000001 && abs(x[2]+0.278) < 0.000001
+    assert abs(x[0]-x[1]-board.arm(1.0)) < 0.000001
+    assert abs(x[2]-x[3]-board.arm(-1.0)) < 0.000001
+    let c = Contact { x, ..Contact.flat() }
+    let flat = c.pressure(G,-board.setback,0.0)
+    assert flat.at[0]<flat.at[3] && abs(flat.front-flat.rear)<0.00001
+    assert board.trim(0.0,0.0)==0.0 && board.trim(0.20,1.0)==0.0
+    assert board.trim(0.12,0.0)>0.004 && board.trim(0.12,0.0)<0.008
+    let rise = [-0.32f32,-0.038,0.0,0.060,0.21]
+    for i in 0..625u64 {
+        c.high = [rise[i%5],rise[i/5%5],rise[i/25%5],rise[i/125]]
+        for seat in [-0.30f32,-0.23,-0.06,0.0,0.06,0.23,0.30] {
+            for force in [0.2f32,9.81,31.0] {
+                for firm in [0.0f32,1.0] {
+                    let p = c.pressure(force,seat-board.setback,firm)
+                    let moment: f32 = 0.0
+                    let total: f32 = 0.0
+                    for j in 0..4u64 {
+                        assert p.at[j] >= 0.0
+                        moment += p.at[j]*x[j]
+                        total += p.at[j]
+                    }
+                    assert abs(total-force)<0.001
+                    assert abs(moment-(clamp(seat,-STANCE,STANCE)-board.setback)*force)<0.001
+                    assert p.front >= 0.0 && p.rear >= 0.0
+                    assert abs(p.front*x[1]+p.rear*x[2]-moment)<0.001
+                    assert p.over(sign(seat),0.70)==(abs(seat)>=0.70*STANCE)
+                }
+            }
+        }
+    }
+}
+
+test "a smaller kick lowers the tail only when it leads the way" {
+    let both = setup_for(TRAINING | RUN | RIDING | POWDER_NOSE | TAPERED_TAIL)
+    assert both.kick < -0.001 && both.kick > -0.004
+    for direction in [0.0f32, 0.1, 0.49*PI, 0.5*PI, 0.51*PI, 0.9*PI, PI] {
+        for speed in [0.0f32, 1.0, 10.0, 20.0, 35.0, 60.0] {
+            for firm in [0.0f32,0.2,0.9,1.0] {
+                let r = Rider { setup: both, spin: direction, groom: firm, ..Rider.default() }
+                let down = r.yield_under(speed,0.0)
+                let old = travel_at_rest(firm,speed,0.0)
+                assert down >= 0.77999*old && down<=1.22001*old
+                if direction == 0.5*PI || firm==1.0 || speed==0.0 { assert down==old }
+                if direction>0.5*PI { assert down>=old } else { assert down<=old }
+                r.setup = setup_for(TRAINING | RUN | RIDING | POWDER_NOSE)
+                if direction<=0.5*PI { assert r.yield_under(speed,0.0) == down }
+            }
+        }
+    }
+}

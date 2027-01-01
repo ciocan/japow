@@ -9,13 +9,56 @@ interface Exports {
   __wasm_call_ctors?: () => void
   blood_alloc: (bytes: number, align: number) => number
   blood_free: (at: number, bytes: number) => void
+  jp_platforms: (
+    s: number,
+    h: number,
+    n: number,
+    line: number,
+    points: number,
+    bottom: number,
+    top: number,
+    gauge: number,
+    drop: number,
+    boarding: number,
+    off: number,
+    doorX: number,
+    doorZ: number,
+    length: number,
+    shape: number,
+    posts: number,
+    size: number,
+  ) => number
   jp_stretch: (a: number, n: number, cols: number) => void
   jp_expand: (a: number, n: number, cols: number, sky: number, size: number, tight: number) => void
-  jp_forest: (s: number, a: number, n: number, wide: number, trees: number, size: number) => number
+  jp_forest: (
+    s: number,
+    a: number,
+    n: number,
+    wide: number,
+    trees: number,
+    size: number,
+    gates: number,
+    g: number,
+  ) => number
   jp_tile_mesh: (v: number, n: number, ix: number, m: number) => void
   jp_cover: (s: number, ...layers: number[]) => void
+  jp_relief: (s: number, grid: number, data: number, n: number, side: number, out: number, bytes: number) => void
   jp_country: (s: number, ...layers: number[]) => void
   jp_summit: (c: number, grid: number, n: number, base: number, v: number, m: number, ix: number, k: number) => void
+  jp_footings: (
+    s: number,
+    grid: number,
+    n: number,
+    edges: number,
+    count: number,
+    x: number,
+    y: number,
+    z: number,
+    step: number,
+    size: number,
+    pixels: number,
+    room: number,
+  ) => number
   jp_height: (s: number, h: number, n: number, x: number, z: number) => number
   jp_pressed: (s: number, g: number, n: number, x: number, z: number) => number
   jp_point: (h: number, o: number, cols: number, step: number, up: number, east: number, south: number) => number
@@ -106,8 +149,18 @@ interface Exports {
   jp_moved: (s: number) => void
   jp_send: (s: number, now: number, lift: number, ride: number, every: number, air: number, tumble: number) => number
   jp_departed: (s: number) => number
+  jp_bogies: (
+    line: number,
+    n: number,
+    gap: number,
+    gauge: number,
+    speed: number,
+    day: number,
+    heads: number,
+    m: number,
+  ) => void
   jp_width: (seat: number) => number
-  jp_places: (width: number, own: number, out: number, n: number) => number
+  jp_places: (seat: number, own: number, out: number, n: number) => number
   jp_pack: (bones: number, n: number, bytes: number, room: number) => void
   jp_unpack: (bytes: number, n: number, pose: number, room: number) => void
   jp_real: (pose: number, n: number) => number
@@ -159,6 +212,17 @@ interface Exports {
     pose: number,
     room: number,
   ) => void
+  jp_pieces: (
+    v: number,
+    n: number,
+    ix: number,
+    count: number,
+    cuts: number,
+    sections: number,
+    model: number,
+    parts: number,
+    room: number,
+  ) => number
   jp_mesh: (plan: number, n: number, verts: number, m: number, indices: number, room: number) => number
   jp_roof: (points: number, n: number, at: number, room: number) => void
 }

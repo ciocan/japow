@@ -1,0 +1,85 @@
+namespace japow
+
+priv fn airborne(hz: i32, kind: f32, seed: f32, start: f32 = 1.0, s: f32 = 0.0) -> Puff {
+    let a = Active { words: [0u64;18] }
+    let p = [Puff { v: v3(0.0,1.0,0.0), life: 0.9, seed, kind, size: 0.04, grow: 0.8, ..Puff.default() };1]
+    a.words[0] = 1
+    let dt = 1.0/hz.to_f32()
+    for i in 0i32..(hz/2) { drift_all(mut p,mut a,dt,start+(i+1).to_f32()*dt,s) }
+    p[0]
+}
+
+test "the mist feels the wind first while chips fall close to the track" {
+    let mist = airborne(60,0.0,0.5)
+    let chip = airborne(60,1.0,0.5)
+    let sheet = airborne(60,3.0,0.5)
+    assert mist.p.x > chip.p.x*2.0 && chip.p.x > 0.0
+    assert sheet.p.y > chip.p.y+0.20 && mist.p.y > sheet.p.y+0.20
+    assert chip.v.y < -3.0 && mist.v.y > -0.6
+    let low = airborne(60,0.0,0.9)
+    assert low.p.y < mist.p.y-0.03 && low.p.x == mist.p.x
+    let lull = airborne(60,0.0,0.5,4.4)
+    let away = airborne(60,0.0,0.5,4.4,250.0)
+    assert mist.p.x > lull.p.x*1.6 && lull.p.x > away.p.x+0.04
+    assert airborne(60,2.0,0.5).p.x == 0.0
+}
+
+test "a half second of spray lands in the same place at different frame rates" {
+    for kind in [0.0f32,1.0,2.0,3.0,4.0,5.0] {
+        for time in [1.0f32,4.4,7.3] {
+            let fast = airborne(240,kind,0.34,time)
+            for hz in [20i32,30,60,90,120,144] {
+                let slow = airborne(hz,kind,0.34,time)
+                assert slow.p.sub(fast.p).len() < 0.002
+                assert slow.v.sub(fast.v).len() < 0.002
+                assert abs(slow.size-fast.size) < 0.0001
+            }
+        }
+    }
+}
+
+test "falling flakes catch gusts as time and position on the mountain change" {
+    let m = Drift { eye: [0.0f64;3], rush: [0.0f64;3], blow: [0.0f64;3],
+        lattice: Lattice { ready: 0, column: 0, row: 0, words: [0u64;4096] } }
+    let f = [0.0f32;904]
+    let out = [0.0f32;288]
+    f[U_EYE+3] = 1.0
+    snowfall(mut m,f,0.05,1,mut out)
+    let gust = m.blow[0]
+    f[U_EYE+3] = 4.4
+    snowfall(mut m,f,0.05,0,mut out)
+    assert gust > 1.6*(m.blow[0]-gust)
+    let lull = m.blow[0]-gust
+    let at = m.blow[0]
+    f[U_ORG+3] = 250.0
+    snowfall(mut m,f,0.05,0,mut out)
+    let away = m.blow[0]-at
+    assert away < lull-0.01
+    // A cut on pause clears the streak without moving the snow.
+    let still = m.blow
+    snowfall(mut m,f,0.0,1,mut out)
+    for i in 0..3u64 { assert m.blow[i] == still[i] && m.rush[i] == 0.0 }
+}
+
+test "a waiting burst wraps with the pool and leaves a newer puff alone" {
+    let a = Active { words: [0u64;18] }
+    let puffs = [Puff.default();1100]
+    let f = FallSnow { first: PUFFS-2, end: PUFFS+2, origin: v3(6.0,2.0,9.0), ..FallSnow.default() }
+    for i in f.first..f.end {
+        a.mark(i%PUFFS)
+        puffs[i%PUFFS].p = f.origin
+    }
+    a.mark(2)
+    f.hide(mut a)
+    assert a.words[0] == 4 && a.words[17] == 0
+    // Overwrite only the first slot before contact.
+    a.mark(PUFFS-2)
+    puffs[PUFFS-2].p = UP
+    f.release(mut a,mut puffs,f.first+PUFFS+1,v3(4.0,0.0,3.0))
+    assert a.words[0] == 7 && a.words[17] == (3u64 << ((PUFFS-2)%64))
+    assert puffs[PUFFS-2].p.y == 1.0 && puffs[2].p.x == 0.0
+    for i in f.first+1..f.end {
+        let v = puffs[i%PUFFS].p
+        assert v.x == 4.0 && v.y == 0.0 && v.z == 3.0
+    }
+}

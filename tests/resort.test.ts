@@ -577,6 +577,57 @@ test('the ground, the country and a peak each cover the last point of their grid
   expect(peak.v[22]).toBe(1348)
 })
 
+test('the view from above keeps the lakeshore between grid points and the shade behind the ridge', () => {
+  const cols = 19,
+    step = 120,
+    n = cols * cols,
+    at = (i: number, j: number) => i + j * cols
+  const heights = new Int16Array(n).fill(100)
+  const wood = new Uint8Array(n).fill(140)
+  // Two level cells are water. A single cell at that height on the
+  // slope is dry. Keep the samples separate even on the last row.
+  heights[at(2, 1)] = heights[at(3, 1)] = heights[at(0, 3)] = 84
+  heights[at(17, 18)] = heights[at(18, 18)] = 0
+  heights[at(9, 9)] = 650
+  wood[at(5, 6)] = 247
+  const far = { ...tiny.far, cols, step, heights, wood }
+  const map: Resort = { ...tiny, far, light: [0.8, 0.6, 0] }
+  const { relief, side } = country(map)
+  expect(side).toBe(cols)
+  expect(relief).toHaveLength(4 * n)
+  const sample = (x: number, z: number) => Array.from(relief.subarray(4 * at(x, z), 4 * at(x, z) + 4))
+  expect(sample(2, 1)[3]).toBe(255)
+  expect(sample(3, 1)[3]).toBe(255)
+  expect(sample(0, 3)[3]).toBe(0)
+  expect(sample(18, 18)[3]).toBe(255)
+  expect(sample(5, 6)[2]).toBe(247)
+  expect(sample(5, 7)[2]).toBe(140)
+  expect(sample(9, 9)[1]).toBeGreaterThan(sample(9, 10)[1])
+  expect(sample(6, 9)[0]).toBe(0)
+  expect(sample(12, 9)[0]).toBe(153)
+  const old = relief.slice()
+  const west: Resort = { ...map, light: [-0.8, 0.6, 0] }
+  const changed = country(west).relief
+  expect(changed[4 * at(6, 9)]).toBe(153)
+  expect(changed[4 * at(12, 9)]).toBe(0)
+  expect(country(map).relief).toEqual(old)
+})
+
+test('the wider survey reuses space for the skyline and keeps its middle square', () => {
+  const cols = 567
+  const heights = new Int16Array(cols * cols).fill(120)
+  const wood = new Uint8Array(cols * cols)
+  const first = Math.floor((cols - 256) / 2)
+  wood[cols * first + first] = 241
+  wood[cols * (first + 255) + first + 255] = 17
+  const map = { ...tiny, far: { ...tiny.far, cols, heights, wood } }
+  const { relief, side } = country(map)
+  expect(side).toBe(256)
+  expect(relief.byteLength).toBe(256 * 1024)
+  expect(relief[2]).toBe(241)
+  expect(relief.at(-2)).toBe(17)
+})
+
 test('the cover carries the survey and the asphalt in map order', () => {
   const r = { ...tiny, roads: [{ p: [-4, 10, 4, 10], wide: 2, clear: 0.5 }] }
   let cells = 0

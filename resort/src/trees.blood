@@ -100,7 +100,7 @@ pub fn trees(s: Scene, reach: f64, detail: f64, all: u32, first: [u32], heights:
                 let d = distance(s, t.x.to_f64(), t.y.to_f64(), t.z.to_f64())
                 if d > reach * reach { continue }
                 if all == 0 && s.planted && inside(t.x.to_f64() - s.x, t.z.to_f64() - s.z, NEAR) { continue }
-                // The larger of the two crowns in game/frame.blood fits inside 5.15 scales.
+                // Only the ride draws the full crown and shakes it on impact.
                 // Leave room for sway and for the tree to shrink towards its base at the far edge.
                 let scale = t.scale.to_f64()
                 if seen(s, t.x.to_f64()-s.ox, t.y.to_f64()+4.5*scale-s.oy, t.z.to_f64()-s.oz, 5.75*scale+0.1) == 0 { continue }

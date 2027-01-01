@@ -4,14 +4,15 @@ namespace resort
 @derive(Copy, Default)
 pub struct Point { x: f64, y: f64, z: f64 }
 priv fn point(p: [f64], i: u64) -> Point { Point { x: p[i], y: p[i + 1], z: p[i + 2] } }
-priv fn Point.less(p: Point, q: Point) -> Point { Point { x: p.x - q.x, y: p.y - q.y, z: p.z - q.z } }
-priv fn Point.along(p: Point, d: Point, k: f64) -> Point {
+pub fn Point.dot(a: Point, b: Point) -> f64 { a.x*b.x + a.y*b.y + a.z*b.z }
+pub fn Point.less(p: Point, q: Point) -> Point { Point { x: p.x - q.x, y: p.y - q.y, z: p.z - q.z } }
+pub fn Point.along(p: Point, d: Point, k: f64) -> Point {
     Point { x: p.x + d.x * k, y: p.y + d.y * k, z: p.z + d.z * k }
 }
-priv fn Point.cross(p: Point, q: Point) -> Point {
+pub fn Point.cross(p: Point, q: Point) -> Point {
     Point { x: p.y*q.z - p.z*q.y, y: p.z*q.x - p.x*q.z, z: p.x*q.y - p.y*q.x }
 }
-priv fn Point.unit(p: Point) -> Point {
+pub fn Point.unit(p: Point) -> Point {
     let n = std.f64.sqrt(p.x*p.x + p.y*p.y + p.z*p.z)
     if n == 0.0 { return Point.default() }
     Point { x: p.x / n, y: p.y / n, z: p.z / n }
@@ -60,16 +61,24 @@ priv fn Mesh.box(mut m: Mesh, p: Point, x: Point, y: Point, z: Point, top: f64) 
 priv fn around(i: u64, sides: u64) -> f64 { i.to_f64() / sides.to_f64() * 6.283185307179586 }
 
 priv fn Mesh.bar(mut m: Mesh, path: [f64], start: u64, n: u64, sides: u64, radius: f64) {
+    let axis = Point.default()
+    let x = Point.default()
     for i in 0..n {
         let p = point(path, start + i * 3)
         let a = if i == 0 { p } else { point(path, start + i * 3 - 3) }
         let b = if i + 1 == n { p } else { point(path, start + i * 3 + 3) }
-        let d = b.less(a)
-        let up = if std.f64.abs(d.unit().y) > 0.9 { Point { x: 1.0, y: 0.0, z: 0.0 } }
-            else { Point { x: 0.0, y: 1.0, z: 0.0 } }
-        let across = up.cross(d)
-        let x = across.unit()
-        let y = d.cross(across).unit()
+        let d = b.less(a).unit()
+        let turn = 1.0 + axis.dot(d)
+        if i == 0 || turn < 0.000001 {
+            let up = if std.f64.abs(d.y) > 0.9 { Point { x: 1.0, y: 0.0, z: 0.0 } }
+                else { Point { x: 0.0, y: 1.0, z: 0.0 } }
+            x = up.cross(d).unit()
+        } else {
+            // Carry the seam around the bend. Picking a new up axis can twist a tube inside out.
+            x = x.along(axis.along(d, 1.0), -x.dot(d) / turn).unit()
+        }
+        axis = d
+        let y = d.cross(x).unit()
         let first = m.v.len()
         for k in 0..sides {
             let t = around(k, sides)
@@ -80,6 +89,46 @@ priv fn Mesh.bar(mut m: Mesh, path: [f64], start: u64, n: u64, sides: u64, radiu
                 m.quad(first + k, j, j + sides, first + k + sides)
             }
         }
+    }
+}
+
+// A row follows a section. Join the ends of each row for a tube and add two flat caps for a solid.
+priv fn Mesh.loft(mut m: Mesh, p: [f64], start: u64, rows: u64, cols: u64, mode: u32) {
+    for j in 0..rows {
+        let first = m.v.len()
+        for i in 0..cols {
+            let at = start + (j*cols + i)*3
+            let here = point(p, at)
+            let left = if i > 0 { point(p, at - 3) } else if mode == 0 { here } else { point(p, at + (cols-1)*3) }
+            let right = if i+1 < cols { point(p, at + 3) } else if mode == 0 { here } else { point(p, at - (cols-1)*3) }
+            let before = if j > 0 { point(p, at - cols*3) } else { here }
+            let after = if j+1 < rows { point(p, at + cols*3) } else { here }
+            // Bisect the two directions even when a short bevel meets a long panel.
+            let across = here.less(left).unit().along(right.less(here).unit(), 1.0)
+            let along = here.less(before).unit().along(after.less(here).unit(), 1.0)
+            m.vertex(here, across.cross(along).unit())
+            if j+1 < rows && (mode != 0 || i+1 < cols) {
+                let b = first + (i+1) % cols
+                m.quad(first + i, b, b + cols, first + i + cols)
+            }
+        }
+    }
+    if mode != 2 { return }
+    for end in 0..2u64 {
+        let at = start + end*(rows-1)*cols*3
+        let first = m.v.len()
+        let a = point(p, at)
+        let normal = Point.default()
+        for k in 2..cols {
+            let b = point(p, at + (k-1)*3)
+            let c = point(p, at + k*3)
+            normal = normal.along(b.less(a).cross(c.less(a)), if end == 0 { -1.0 } else { 1.0 })
+            m.ix.push(first.to_u16())
+            m.ix.push((first + k - end).to_u16())
+            m.ix.push((first + k - 1 + end).to_u16())
+        }
+        let n = normal.unit()
+        for k in 0..cols { m.vertex(point(p, at + k*3), n) }
     }
 }
 
@@ -122,6 +171,12 @@ pub fn mesh(plan: [f64], mut v: [Vertex], mut ix: [u16]) -> u32 {
                 }
                 i += 7
             },
+            4 => {
+                let rows = plan[i].to_u64()
+                let cols = plan[i+1].to_u64()
+                m.loft(plan, i + 3, rows, cols, plan[i+2].to_u32())
+                i += 3 + rows*cols*3
+            },
             _ => { return 0 },
         }
     }
@@ -129,6 +184,47 @@ pub fn mesh(plan: [f64], mut v: [Vertex], mut ix: [u16]) -> u32 {
     for k in 0..m.v.len() { v[k] = m.v[k] }
     for k in 0..m.ix.len() { ix[k] = m.ix[k] }
     m.ix.len().to_u32()
+}
+
+// The same cut points serve the camera and the sun. Measure the
+// actual vertices, including overhanging snow, after rounding to f32.
+@export("jp_pieces")
+pub fn pieces(v: [Vertex], ix: [u16], cuts: [u32], model: u32, mut out: [f64]) -> u32 {
+    let next: u64 = 0
+    let at: u64 = 0
+    for i in 0..cuts.len() {
+        let start = cuts[i].to_u64()
+        let end = if i+1 == cuts.len() { v.len() } else { cuts[i+1].to_u64() }
+        if end > v.len() || end < start || at+7 > out.len() { break }
+        while next < ix.len() && ix[next].to_u64() < start { next += 1 }
+        let first = next
+        while next < ix.len() && ix[next].to_u64() < end { next += 1 }
+        if first == next { continue }
+        let a = v[start]
+        let b = a
+        for j in start+1..end {
+            let p = v[j]
+            a.x = std.num.min(a.x, p.x)
+            a.y = std.num.min(a.y, p.y)
+            a.z = std.num.min(a.z, p.z)
+            b.x = std.num.max(b.x, p.x)
+            b.y = std.num.max(b.y, p.y)
+            b.z = std.num.max(b.z, p.z)
+        }
+        let low = Point { x: a.x.to_f64(), y: a.y.to_f64(), z: a.z.to_f64() }
+        let high = Point { x: b.x.to_f64(), y: b.y.to_f64(), z: b.z.to_f64() }
+        let d = high.less(low)
+        let middle = low.along(d, 0.5)
+        out[at] = middle.x
+        out[at+1] = middle.y
+        out[at+2] = middle.z
+        out[at+3] = 0.5*std.f64.sqrt(d.dot(d))
+        out[at+4] = model.to_f64()
+        out[at+5] = first.to_f64()
+        out[at+6] = (next-first).to_f64()
+        at += 7
+    }
+    at.to_u32()
 }
 
 priv fn turn(p: [f64], a: u32, b: u32, c: u32) -> f64 {

@@ -1,0 +1,179 @@
+namespace japow
+
+// Compare cross sections of an isolated mark away from its two ends.
+priv fn section(groom: f32, weight: f32, slip: f32, edge: f32) -> (f32,f32,f32,f32) {
+    let t = fresh_trail()
+    let px = Vec.filled((TRAIL_N * TRAIL_N * 2).to_u64(), 0.0f32)
+    let a = v3(0.0, 0.0, 0.25)
+    let b = v3(0.0, 0.0, -0.25)
+    t.board(mut px,a,b,edge,groom,0.18,0.0,0.0,0.0,1.0,weight,slip)
+    let width: f32 = 0.0
+    let depth: f32 = 0.0
+    let left: f32 = 0.0
+    let right: f32 = 0.0
+    for i in -48i32..48 {
+        let v = px[texel(i,0)]
+        if v < -0.001 { width += TEXEL }
+        depth = max(depth,-v)
+        if i < 0 { left = max(left,v) } else { right = max(right,v) }
+    }
+    (width,depth,left,right)
+}
+
+test "a light board, a set edge and a skid leave different cuts" {
+    let (a,b,c,d) = section(1.0,0.0,3.0,0.8)
+    assert a+b+c+d==0.0
+    let (clean,deep,left,right) = section(1.0,1.0,0.0,0.8)
+    let (skid,_,_,_) = section(1.0,1.0,4.0,0.8)
+    assert clean<=0.10 && skid>clean*3.0
+    assert left>right*4.0
+    let (_,light,bank,_) = section(1.0,0.15,0.0,0.8)
+    assert light<deep*0.5 && bank<left*0.5
+    let (wide,sink,low,high) = section(0.0,1.0,0.0,-0.8)
+    assert wide>0.5 && sink>deep*3.0 && high>low*2.0
+    let (mid,_,_,_) = section(0.5,1.0,0.0,-0.8)
+    assert mid>clean && mid<wide
+}
+
+test "crossing the corner of the trail and then skipping a lift clears both channels" {
+    let t = fresh_trail()
+    let px = Vec.filled((TRAIL_N * TRAIL_N * 2).to_u64(), 0.0f32)
+    t.follow(mut px, 0.0,0.0)
+    t.n = 0
+    t.board(mut px,v3(-0.2,0.0,0.2),v3(0.2,0.0,-0.2),-0.8,0.0,0.18,0.0,0.0,0.0)
+    assert t.n == 4 && px[0] < -0.05 && px[1]>0.0
+    for i in [0i32,-1] {
+        for j in [0i32,-1] { assert px[texel(i,j)] < -0.05 }
+    }
+    t.follow(mut px, 0.0,-1536.0)
+    assert t.n == 1 && t.rects[2]==TRAIL_N && t.rects[3]==TRAIL_N
+    for v in px { assert v==0.0 }
+}
+
+test "a powder bank keeps its shape between samples of the snow mesh" {
+    let trail = fresh_trail()
+    let px = Vec.filled((TRAIL_N * TRAIL_N * 2).to_u64(), 0.0f32)
+    let a = v3(0.0, 0.0, 2.0)
+    let b = v3(0.0, 0.0, -2.0)
+    trail.board(mut px, a, b, -0.8, 0.0, 0.48, 0.0, 0.0, 0.0, 1.0, 1.5, 0.0)
+    // Check 60 cm out, on the lip. The mesh sees about one texel
+    // in three. Compare the ones between with the line they make.
+    let low: f32 = 1.0
+    let high: f32 = 0.0
+    let worst: f32 = 0.0
+    let total: f32 = 0.0
+    for j in -48i32..48 {
+        let v = px[texel(19,j)]
+        let either = 0.5 * (px[texel(19,j-2)] + px[texel(19,j+2)])
+        low = min(low,v)
+        high = max(high,v)
+        worst = max(worst,abs(v-either))
+        total += abs(v-either)
+    }
+    assert low > 0.16 && high-low > 0.025
+    assert worst < 0.028
+    assert total < 96.0*0.0075
+}
+
+test "a moving board throws powder sideways and leaves the next metre untouched" {
+    let trail = fresh_trail()
+    let px = Vec.filled((TRAIL_N * TRAIL_N * 2).to_u64(), 0.0f32)
+    let a = v3(0.0, 0.0, 0.25)
+    let b = v3(0.0, 0.0, -0.25)
+    trail.board(mut px, a, b, -0.8, 0.0, 0.48, 0.0, 0.0, 0.0, 0.8, 1.5, 0.0)
+    assert px[texel(21,0)] > 0.15
+    for j in -39i32..-22 {
+        let i = texel(0,j)
+        assert px[i] == 0.0 && px[i+1] == 0.0
+    }
+}
+
+test "landing and riding on leave one continuous board impression" {
+    let trail = fresh_trail()
+    let px = Vec.filled((TRAIL_N * TRAIL_N * 2).to_u64(), 0.0f32)
+    let p = v3(0.0,0.0,0.0)
+    let tip = v3(0.0,0.0,-1.0)
+    trail.landing(mut px,p,tip,1.0,0.45)
+    let a = p
+    for i in 1..7u32 {
+        let b = p.madd(tip,i.to_f32()*0.13)
+        trail.board(mut px,a,b,0.0,1.0,0.0,0.0,0.0,0.0)
+        a = b
+    }
+    // The thin lip around each new section must not close the
+    // old one or fill the impression under either binding.
+    for i in -23i32..15 { assert px[texel(0,i)] < -0.004 }
+    assert px[texel(9,0)] == 0.0
+}
+
+test "a harder landing packs more powder without filling either end" {
+    let trail = fresh_trail()
+    let px = Vec.filled((TRAIL_N * TRAIL_N * 2).to_u64(), 0.0f32)
+    let tip = v3(1.0,0.0,0.0)
+    let p = v3(0.0,0.0,0.0)
+    trail.landing(mut px,p,tip,0.0,0.25)
+    let light = px[texel(0,0)]
+    trail.landing(mut px,p,tip,0.0,1.0)
+    assert px[texel(0,0)] < light && light < -0.12
+    assert px[texel(0,13)] > 0.04
+    assert px[texel(13,0)] < -0.24
+    assert px[texel(27,0)] == 0.0 && px[texel(-28,0)] == 0.0
+}
+
+test "a landing at the edge cannot pile snow on the other side of the window" {
+    // A hard landing can reach past the limit for another rider's path.
+    // The texture repeats there, but the path must not.
+    let t = fresh_trail()
+    let px = Vec.filled((TRAIL_N * TRAIL_N * 2).to_u64(), 0.0f32)
+    for k in [0.0f32, 13.25, -40.75] {
+        t.follow(mut px, k, -k)
+        t.n = 0
+        for sign in [-1.0f32, 1.0] {
+            t.dent(mut px, k + 14.875*sign, -k, 0.72, 0.42)
+            t.dent(mut px, k, -k + 14.875*sign, 0.72, 0.42)
+            let near = (sign * 476.0).to_i32()
+            let far = (sign * 510.0).to_i32()
+            assert px[texel(t.cx + near,t.cz)] < -0.3
+            assert px[texel(t.cx + far,t.cz)] > 0.02
+            // Do the other direction on fresh snow.
+            let i = texel(t.cx - far,t.cz)
+            let j = texel(t.cx,t.cz - far)
+            assert px[i] == 0.0 && px[i+1] == 0.0
+            assert px[j] == 0.0 && px[j+1] == 0.0
+            t.follow(mut px, k + 48.0, -k)
+            t.follow(mut px, k, -k)
+            t.n = 0
+        }
+    }
+}
+
+// Force the reference to inspect every texel on the old strip.
+test "the trail skips only clean snow as it moves in both directions" {
+    let light = fresh_trail()
+    let full = fresh_trail()
+    let a = Vec.filled((TRAIL_N * TRAIL_N * 2).to_u64(), 0.0f32)
+    let b = Vec.filled((TRAIL_N * TRAIL_N * 2).to_u64(), 0.0f32)
+    let x: f32 = 0.0
+    let z: f32 = 0.0
+    for shift in [0.0f32, 0.125, -0.5, 0.375, -12.5, -12.5, -9.0, 0.5, 12.5, 12.5, 10.0, 124.0, -0.5] {
+        x += shift
+        z -= shift*0.75
+        light.n = 0
+        full.n = 0
+        for line in mut full.rows { line = Touched { lo: 0, hi: 1024 } }
+        for line in mut full.columns { line = Touched { lo: 0, hi: 1024 } }
+        light.follow(mut a,x,z)
+        full.follow(mut b,x,z)
+        assert light.n == full.n
+        for i in 0u64..(4*light.n.to_u64()) { assert light.rects[i] == full.rects[i] }
+        for i in 0u64..(TRAIL_N * TRAIL_N * 2).to_u64() { assert a[i] == b[i] }
+        // Keep a track across the join and others at each edge. Some
+        // strips overlap and some leave the trail a second time.
+        for dx in [-15.875f32, 0.0, 15.875] {
+            for dz in [-15.875f32, 0.0, 15.875] {
+                light.dent(mut a,x+dx,z+dz,0.22,0.18)
+                full.dent(mut b,x+dx,z+dz,0.22,0.18)
+            }
+        }
+    }
+}

@@ -67,7 +67,7 @@ async (page) => {
 
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('http://localhost:4173/')
-  await page.evaluate(() => ['japow-records', 'japow-coach'].forEach((k) => localStorage.removeItem(k)))
+  await page.evaluate(() => ['japow-records-2', 'japow-coach'].forEach((k) => localStorage.removeItem(k)))
   await page.reload()
   await page.waitForSelector('[data-screen=title]')
   await page.waitForTimeout(700)
@@ -157,7 +157,7 @@ async (page) => {
   const two = await start('#again')
   expect(one === two, `the daily mountain changed: ${one} | ${two}`)
   await crash()
-  out.records = await page.evaluate(() => JSON.parse(localStorage.getItem('japow-records')))
+  out.records = await page.evaluate(() => JSON.parse(localStorage.getItem('japow-records-2')))
   expect(out.records.runs === 3 && out.records.best > 0 && out.records.dayBest > 0, 'the records are wrong')
 
   // Sideways, and back to the title with the day's best on it.

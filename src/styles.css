@@ -33,6 +33,7 @@
 
   --animate-hop: hop 0.42s cubic-bezier(0.3, 1.8, 0.5, 1);
   --animate-gate: gate 0.34s cubic-bezier(0.2, 1.6, 0.4, 1);
+  --animate-earned: earned 0.34s ease;
   --animate-call: call 1.5s ease both;
   --animate-place: place 3.4s ease both;
   --animate-tip: tip 3.8s ease 0.4s both;
@@ -47,6 +48,11 @@
   @keyframes gate {
     from {
       transform: scale(1.5);
+      color: var(--color-yuzu);
+    }
+  }
+  @keyframes earned {
+    from {
       color: var(--color-yuzu);
     }
   }
@@ -154,6 +160,7 @@
 }
 
 @utility focus-ring {
+  scroll-margin-block: 24px;
   &:focus-visible {
     outline: 4px solid var(--color-yuzu);
     outline-offset: 3px;
@@ -171,22 +178,325 @@
   padding: var(--top) var(--side) calc(var(--bottom) + 8px);
 }
 
-/* With its tabs open, Safari can leave just 280 pixels for the game. */
-@media (orientation: landscape) and (max-height: 340px) {
-  #title > h1 {
-    width: min(35vw, 186px);
-    margin-top: 15px;
+/* Keep all ten places above the home bar when Safari has its tabs open. */
+@media (orientation: landscape) and (max-height: 360px) {
+  #board[open] {
+    display: grid;
+    grid-template-columns: 100%;
+    place-content: center;
+    justify-items: center;
+    padding-block: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-bottom));
+    gap: 6px;
   }
-  #title > h1,
-  #best {
-    margin-right: 44%;
+  #board :is([role='tablist'], #close) {
+    grid-area: 1 / 1;
+  }
+  #board #close {
+    justify-self: end;
+  }
+  #board #scores {
+    grid-area: 2 / 1;
+    min-height: 188px;
+  }
+  #board #best-runs li {
+    height: 28px;
+  }
+}
+
+/* A lesson takes the place of the captions for as long as it is visible. */
+#app:has(#run-tip[data-on]) #pads > div > span {
+  display: none;
+}
+
+/* Keys sit outside the words. A finger needs all the space for the label. */
+@layer base {
+  [data-key],
+  :has(> #nick) {
+    position: relative;
+  }
+}
+[data-key]::after,
+:has(> #opening, > #nick)::after {
+  content: attr(data-key) / '';
+  pointer-events: none;
+  position: absolute;
+  top: -5px;
+  right: -3px;
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 19px;
+  padding-inline: 4px;
+  border: 1px solid #fff9;
+  border-radius: 6px;
+  background: var(--color-ai);
+  color: white;
+  font: 900 13px/1 var(--font-text);
+  box-shadow: 0 2px 0 rgb(15 34 80 / 30%);
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+}
+label:has(> #opening)::after {
+  content: 'O' / '';
+}
+:has(> #nick)::after {
+  content: 'N' / '';
+  right: auto;
+  left: -4px;
+}
+:has(> #nick:focus)::after {
+  display: none;
+}
+:is(#practice-link, #about-link, #top, #sound, #full, :where([data-screen='over']) #leave)::after {
+  top: calc(50% + 13px);
+  right: 50%;
+  translate: 50% 0;
+}
+#cancel-setup::after {
+  top: -3px;
+  right: -9px;
+}
+:is(#play, #again, #drop, #go, #resume, #use-setup, [id^='ride-'])[data-key]::after {
+  top: 55%;
+  right: 8px;
+  padding-inline: 3px;
+  font-size: 12px;
+  translate: 0 -50%;
+  border-color: #fffc;
+  background: rgb(92 18 12 / 36%);
+  box-shadow: 0 1px 0 #fffa;
+}
+:is(#back, #about a:not(#play), #first > a, #app > a)[data-key]::after {
+  position: static;
+  display: inline-grid;
+  vertical-align: middle;
+  margin-left: 8px;
+}
+#app[data-held] #again::after,
+#app[data-screen='riding'] #sound::after {
+  display: none;
+}
+@media (max-height: 340px) and (orientation: landscape) {
+  #app #about-link::after {
+    top: 50%;
+    right: 100%;
+    translate: 0 -50%;
+  }
+}
+@media (max-height: 340px), (orientation: portrait) {
+  #app :is(#sound, #full)::after {
+    top: 0;
+    right: -5px;
+    translate: none;
+    min-width: 17px;
+    height: 17px;
+    padding-inline: 2px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 780px), (max-height: 520px) {
+  #go::after {
+    content: '↵' / '';
+    right: 7px;
+    font: bold 16px/1 sans-serif;
+  }
+}
+@media (pointer: coarse) {
+  body:not(:has(#app[data-keys], :is(#resorts, #about) :focus-visible))
+    :is([data-key], :has(> #opening, > #nick))::after {
+    display: none !important;
+  }
+}
+
+/* The title follows the view from the side. The rider passes to the
+   right of centre. On a phone, keep the hints to their left. */
+#title {
+  padding-top: calc(var(--top) + 46px);
+}
+#title ul {
+  flex: 1;
+  width: min(28vw, 150px);
+  flex-direction: column;
+  align-self: flex-start;
+  margin-block: 8px 26px;
+  gap: clamp(8px, 2.1vh, 28px);
+}
+@media (orientation: portrait) and (max-height: 730px) {
+  #title h1 {
+    width: min(81vw, 43vh);
+  }
+  #title ul {
+    margin-top: 5px;
+    gap: 1.3vh;
+  }
+  #title li svg {
+    width: clamp(24px, 17vh - 70px, 45px);
+    margin-bottom: 2px;
   }
   #title > div {
-    position: absolute;
-    bottom: var(--bottom);
-    inset-inline: var(--side);
-    width: auto;
+    gap: 16px;
   }
+  #go {
+    padding-block: 18px 14px;
+  }
+}
+@media (orientation: landscape) {
+  #title {
+    display: grid;
+    grid-template-columns: min(39%, 460px) 1fr;
+    grid-template-rows: 1fr auto auto auto auto 1fr;
+    justify-items: center;
+    padding-inline: max(var(--side), 4vw);
+    padding-top: calc(var(--top) + 50px);
+  }
+  #title h1 {
+    grid-area: 2/1;
+    width: min(100%, 42vh);
+  }
+  #title > p {
+    grid-area: 3/1;
+    font-size: clamp(14px, 2.1vw, 19px);
+    white-space: nowrap;
+  }
+  #title ul {
+    grid-area: 4/1;
+    flex-direction: row;
+    width: 100%;
+    margin: clamp(10px, 2.4vh, 24px) 0 0;
+    gap: min(1.6vw, 16px);
+  }
+  #title li {
+    font-size: clamp(13px, 1.75vw, 16px);
+  }
+  #title li svg {
+    width: clamp(30px, 10vh, 50px);
+  }
+  #title > div {
+    grid-area: 5/1;
+    width: 100%;
+    margin-top: clamp(28px, 6vh, 60px);
+  }
+  #go {
+    min-width: 0;
+    width: min(100%, 245px);
+    padding-inline: 6px;
+  }
+}
+
+/* In a short, wide window there is room on the other side instead. */
+@media (min-aspect-ratio: 8/5) and (max-height: 520px) {
+  #title {
+    grid-template-columns: min(38%, 370px) 1fr clamp(156px, 26vw, 280px);
+    padding-inline: var(--side);
+    grid-template-rows: 1fr auto auto auto 1fr;
+  }
+  #title h1 {
+    width: min(100%, 58vh);
+  }
+  #title > div {
+    grid-column: 3;
+    grid-row: 2/5;
+    margin-top: 0;
+  }
+}
+@media (orientation: landscape) and ((max-width: 939px) or (max-height:520px)) {
+  #title > div {
+    gap: clamp(13px, 4vh, 26px);
+  }
+  #title > div > div {
+    flex-direction: column;
+    width: 100%;
+    gap: clamp(8px, 2.5vh, 16px);
+  }
+  #title :is(#daily, #real, #opening, #setup) {
+    width: 100%;
+    min-width: 0;
+    font-size: clamp(15px, 2.2vw, 17px);
+  }
+  #title :is(#opening, #setup) {
+    height: clamp(46px, 15vh, 56px);
+  }
+  #title :is(#daily, #real) {
+    padding: clamp(7px, 2.2vh, 12px) 5px;
+  }
+  #go {
+    font-size: clamp(22px, 6.6vh, 27px);
+    padding-block: clamp(16px, 5vh, 24px) clamp(12px, 4vh, 20px);
+  }
+}
+
+/* The resort has four more keys. Make room for a phone with a keyboard. */
+@media (max-height: 780px) {
+  #paused {
+    gap: 20px;
+  }
+  #paused > div {
+    gap: 16px;
+  }
+}
+@media (orientation: portrait) and (max-height: 780px) {
+  #paused {
+    padding-block: calc(var(--top) + 52px) var(--bottom);
+  }
+}
+@media (max-height: 700px) {
+  #paused > div:first-child {
+    gap: 10px;
+  }
+  #paused dl {
+    font-size: 15px;
+    line-height: 1.18;
+    row-gap: 1px;
+  }
+  #paused h2 {
+    font-size: 32px;
+  }
+}
+@media (orientation: landscape) and (max-height: 360px) {
+  #paused {
+    padding-block: var(--top) var(--bottom);
+    gap: 8px;
+  }
+  #paused > div:last-child {
+    padding-top: 60px;
+  }
+}
+@media (max-height: 580px) {
+  #resume {
+    padding: 18px 34px 14px;
+    font-size: 23px;
+  }
+}
+@media (orientation: landscape) and (max-height: 360px) and (min-width: 710px) {
+  #app[data-keys] #paused:has(#keys) > div:first-child {
+    display: grid;
+    grid-template-columns: auto auto;
+    column-gap: 20px;
+  }
+  #paused h2 {
+    grid-column: 1 / -1;
+    text-align: center;
+  }
+}
+
+/* Leave a full braking pull below both rings on a short phone. */
+@media (orientation: portrait) and (max-height: 700px) {
+  #skip {
+    bottom: var(--bottom);
+  }
+  #pads > div {
+    bottom: calc(var(--bottom) + 54px);
+  }
+  #pads > div > svg {
+    scale: 0.8;
+  }
+  #pads > div > span {
+    top: 108px;
+  }
+}
+
+/* With its tabs open, Safari can leave just 280 pixels for the game. */
+@media (orientation: landscape) and (max-height: 340px) {
   #first header {
     top: calc(var(--top) + 32px);
   }
@@ -200,6 +510,16 @@
   #first div:has(> #drop) {
     gap: 6px;
   }
+  /* Leave the corners for the thumbs and the centre for the raised glove. */
+  #practice {
+    inset: calc(var(--top) + 8px) calc(var(--side) + 108px) auto auto;
+  }
+  #pads > div > svg {
+    scale: 0.8;
+  }
+  #pads > div > span {
+    top: 108px;
+  }
   #minimap {
     width: 90px;
     height: 90px;
@@ -209,5 +529,43 @@
   }
   #app:has(#minimap) #pads > div > span {
     display: none;
+  }
+}
+
+/* The readout stays in the space under the left thumb. */
+#fps {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 8px;
+  color: var(--color-yuzu);
+  background: rgb(15 34 80 / 90%);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+  text-shadow: none;
+  -webkit-text-stroke: 0;
+}
+#dev-open::after {
+  top: 2px;
+  right: -9px;
+}
+#dev {
+  padding-bottom: var(--bottom);
+  overflow: auto;
+  touch-action: pan-y;
+  justify-content: safe center;
+}
+#dev > button {
+  min-height: 44px;
+}
+@media (max-width: 370px) {
+  #fps {
+    font-size: 11px;
+  }
+}
+@media (max-height: 340px) and (orientation: landscape) {
+  #dev {
+    padding-block: 8px;
   }
 }

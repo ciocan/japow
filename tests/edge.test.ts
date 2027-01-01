@@ -27,13 +27,13 @@ interface Ride {
 function ride(mountain: number, seconds: number, steer: Rider): Ride {
   start(g, seedOf(mountain), RIDING + LAB)
   // The readout is the last ride's until the first frame.
-  g.frame(DT, 0, 0, 0, 0.46, 300, 1)
+  g.observe(DT, 0, 0, 0, 0.46, 'none')
   const m: Mind = { side: 1, at: 0 },
     out: Ride = { end: g.hud, secs: 0, speeds: [], events: [] }
   for (let t = 0; t < seconds; t += DT) {
     const s = steer(g.hud, t, m)
     g.build(2)
-    g.frame(DT, s, 0, 0, 0.46, 300, 1)
+    g.observe(DT, s, 0, 0, 0.46, 'none')
     out.end = g.hud
     out.secs = t
     out.speeds.push(out.end.speed)

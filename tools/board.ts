@@ -1,12 +1,11 @@
 // Look after the leaderboard: list it with the marks the server left, and take entries off or put them back.
 //
-//   bun run board                 how many games were played, and the lists on japow.run for today and for all time
+//   bun run board                 how many games were played, and the lists on japow.run for today and this season
 //   bun run board hide <id>       take an entry off both lists
 //   bun run board show <id>       put it back
 
-import { TOP } from '../src/engine/board'
+import { SEASON, TOP } from '../src/engine/board'
 import { today } from '../src/engine/records'
-import { SEASON } from '../src/server/board'
 
 interface Line {
   id: string
@@ -47,7 +46,7 @@ if (what === 'hide' || what === 'show') {
   )
   for (const [title, only] of [
     [`Today, ${today()}`, `AND day = '${today()}'`],
-    ['All time', ''],
+    [`Season ${SEASON}`, ''],
   ]) {
     // Hidden ones are listed too, so that they can be put back.
     // oxlint-disable-next-line no-await-in-loop

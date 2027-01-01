@@ -104,7 +104,13 @@ function run(mountain: number, how: 'side' | 'bank' | 'ramp', seen: Seen) {
       }
     }
     g.build(2)
-    g.frame(DT, h.grind > 0 ? 0 : steer, 1, 0, 0.46, 300, 1)
+    const input = h.grind > 0 ? 0 : steer
+    if (inPark) g.frame(DT, input, 1, 0, 0.46, 300, 1)
+    else {
+      g.observe(DT, input, 1, 0, 0.46, 'none')
+      // The first moment in the park needs the rails in view.
+      if (g.hud.zone === 5) g.frame(0, 0, 0, 0, 0.46, 300, 1)
+    }
     h = g.hud
     p = boardAt(g)
     if (h.mode === OVER) break

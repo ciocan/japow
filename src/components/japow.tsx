@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { NOWHERE, placed, type Boards } from '../engine/board'
 import { counter } from '../engine/counter'
-import { play, type Controls, type Rank, type Screen } from '../engine/game'
-import type { Fall } from '../engine/edge'
-import type { Result } from '../engine/hud'
+import { play, type Controls, type Outcome, type Rank, type Screen } from '../engine/game'
+import type { FrameReport } from '../engine/frame-meter'
+import { DevMode, DevButton } from './dev-mode'
 import type { Note } from '../engine/live'
 import type { Size } from '../engine/minimap'
 import { readMode, RULES, type Mode } from '../engine/mode'
-import { NOTHING, today, type Ending, type Records } from '../engine/records'
+import { NOTHING, today, type Records } from '../engine/records'
 import type { Trouble } from '../engine/stats'
 import { RUSUTSU, type Place } from '../resorts'
 import { BoardButton, BoardView } from './board'
@@ -17,7 +17,7 @@ import { FromIcon, immerse, useFullScreen } from './full-screen'
 import { HudView } from './hud'
 import { Arriving, Leave, Mountain } from './mountain'
 import { PadsView } from './pads'
-import { Over, Paused } from './panels'
+import { Over, Paused, PracticeEnd } from './panels'
 import { RunHudView } from './run-hud'
 import { SMALL } from './small-button'
 import { Title } from './title'
@@ -35,7 +35,7 @@ function explain(e: unknown): [Trouble, string] {
 const UNRANKED: Rank = { place: NOWHERE, note: '' }
 
 interface EndProps {
-  result: Result | Fall | Ending
+  result: Outcome
   rank: Rank
   onAgain: () => void
   onChoose: (daily: boolean) => void
@@ -44,6 +44,7 @@ interface EndProps {
 
 /** Each game has its own end screen. */
 function End({ result, rank, onAgain, onChoose, onSign }: EndProps) {
+  if ('practice' in result) return <PracticeEnd attempt={result} onAgain={onAgain} />
   if ('gates' in result) return <Over result={result} onAgain={onAgain} />
   if ('tally' in result) return <Fell fall={result} onAgain={onAgain} />
   const other = () => onChoose(result.day === null)
@@ -59,7 +60,7 @@ export function Japow({ real }: { real?: Place }) {
     cover = useRef<HTMLDivElement>(null)
   const controls = useRef<Controls>(null)
   const [screen, setScreen] = useState<Screen>('loading')
-  const [result, setResult] = useState<Result | Fall | Ending | null>(null)
+  const [result, setResult] = useState<Outcome | null>(null)
   const [records, setRecords] = useState<Records>(NOTHING)
   const [rank, setRank] = useState(UNRANKED)
   const [boards, setBoards] = useState<Boards | null>(null)
@@ -69,6 +70,9 @@ export function Japow({ real }: { real?: Place }) {
   const place = real ?? RUSUTSU // ?resort has no page of its own
   const [mode, setMode] = useState<Mode>(real ? 'resort' : 'play')
   const [sound, setSound] = useState(true)
+  const [fps, setFps] = useState(false)
+  const [report, setReport] = useState<FrameReport | null | undefined>(undefined)
+  const [vibration, setVibration] = useState<boolean | null>(null)
   const [minimap, setMinimap] = useState<Size>(null)
   const [note, setNote] = useState<Note>(null) // about the others on a real mountain
   const [trouble, setTrouble] = useState('')
@@ -99,6 +103,8 @@ export function Japow({ real }: { real?: Place }) {
         onRank: setRank,
         onBoards: setBoards,
         onSound: setSound,
+        onVibration: setVibration,
+        onFps: setFps,
         onMinimap: setMinimap,
         onPart: setShare,
         onNote: setNote,
@@ -130,17 +136,6 @@ export function Japow({ real }: { real?: Place }) {
     }
   }, [real, place])
 
-  useEffect(() => {
-    if (!reading && !telling) return undefined
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      setReading(false)
-      setTelling(false)
-    }
-    window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
-  }, [reading, telling])
-
   async function openBoard() {
     setReading(true)
     setLost(!(await controls.current?.refresh()))
@@ -168,11 +163,10 @@ export function Japow({ real }: { real?: Place }) {
       ref={app}
       id="app"
       data-screen={screen}
-      data-held={asking || reading || telling ? '' : undefined}
+      data-held={asking || reading || telling || report !== undefined ? '' : undefined}
       data-fills={fills ? '' : undefined}
       data-lab={mode === 'old' ? undefined : ''}
       data-bare={rules.score ? undefined : ''}
-      data-still={rules.jumps ? undefined : ''}
       className="group/app fixed inset-0 touch-none font-text text-base leading-[1.4] font-bold text-ai select-none"
     >
       <canvas
@@ -188,6 +182,20 @@ export function Japow({ real }: { real?: Place }) {
       />
       <HudView />
       <RunHudView />
+      {mode === 'practice' && screen === 'riding' && (
+        <span
+          id="practice"
+          className="pointer-events-none absolute bottom-(--bottom) left-(--side) text-[16px] font-black text-white ink-[4px]"
+        >
+          {fps ? (
+            <span id="fps" className="font-mono">
+              FPS
+            </span>
+          ) : (
+            'Practice'
+          )}
+        </span>
+      )}
       <PadsView />
       <Tools
         sound={sound}
@@ -218,6 +226,9 @@ export function Japow({ real }: { real?: Place }) {
         records={records}
         day={screen === 'loading' ? null : today()}
         onGo={ride}
+        onOpening={(i) => controls.current?.opening(i)}
+        onFit={(setup) => controls.current?.fit(setup)}
+        active={screen === 'title'}
         onDaily={() => choose(true)}
       />
       {mode === 'resort' && (
@@ -225,10 +236,12 @@ export function Japow({ real }: { real?: Place }) {
           id="skip"
           type="button"
           onClick={() => controls.current?.skipLift()}
-          className={`${SMALL} absolute bottom-[calc(var(--bottom)+24px)] left-1/2 hidden -translate-x-1/2 group-data-chair/app:group-data-[screen=riding]/app:block short:bottom-[calc(var(--bottom)+62px)]`}
+          className={`${SMALL} absolute bottom-[calc(var(--bottom)+12px)] left-1/2 hidden min-h-11 -translate-x-1/2 group-data-chair/app:group-data-[screen=riding]/app:block short:bottom-(--bottom) short:min-[740px]:left-[32%] short:min-[740px]:group-data-keys/app:left-[28%]`}
         >
           Skip to the top
-          <span className="ml-2 opacity-60 group-data-touched/app:hidden pointer-coarse:hidden">Enter</span>
+          <span className="ml-2 opacity-60 group-data-touched/app:hidden pointer-coarse:hidden group-data-keys/app:inline!">
+            Enter
+          </span>
         </button>
       )}
       {screen === 'over' && result && (
@@ -239,7 +252,25 @@ export function Japow({ real }: { real?: Place }) {
       {telling && <FromIcon onClose={() => setTelling(false)} />}
       {mode === 'resort' && screen === 'loading' && !trouble && <Arriving place={place} share={share} />}
       {screen === 'paused' && (
-        <Paused real={mode === 'resort'} onResume={() => controls.current?.pause(false)} onHome={home} />
+        <Paused
+          vibration={vibration}
+          onVibration={() => controls.current?.toggleVibration()}
+          real={mode === 'resort'}
+          onRetry={mode === 'practice' ? ride : undefined}
+          onResume={() => controls.current?.pause(false)}
+          onHome={home}
+        />
+      )}
+      {mode === 'practice' && (screen === 'paused' || screen === 'over') && (
+        <DevButton enabled={fps} onOpen={() => setReport(controls.current?.report() ?? null)} />
+      )}
+      {report !== undefined && (
+        <DevMode
+          enabled={fps}
+          report={report}
+          onToggle={() => controls.current?.toggleFps()}
+          onClose={() => setReport(undefined)}
+        />
       )}
       {mode === 'resort' && trouble && <Leave />}
       {trouble && (
