@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.0](https://github.com/ciocan/japow/compare/v0.3.0...v0.4.0) (2027-01-01)
+
+
+### Features
+
+* read game updates and open earlier scores from the title ([4d16759](https://github.com/ciocan/japow/commit/4d16759b71d02e64f688b883cc7bc95e4dddb35b))
+* start Season 2 with new turns, tricks, lifts and snow ([019e17d](https://github.com/ciocan/japow/commit/019e17d4ec53f534e98aa28985444111b9d379e5))
+
+
+### Documentation
+
+* include updates, ranked scores and stats in the release checks ([081b351](https://github.com/ciocan/japow/commit/081b351172e06373c097af71524e7bc0bc874de2))
+
 ## [0.3.0](https://github.com/ciocan/japow/compare/v0.2.1...v0.3.0) (2026-12-31)
 
 
