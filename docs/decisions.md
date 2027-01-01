@@ -521,3 +521,7 @@ Radu asked for an invisible check for scripts now, before anybody needs it.
 ## The first draw, 1 January 2027
 
 - **Compare the first use with a repeat.** Agreed. Draw the same frames twice in a private check. Keep loading separate from the first spray, fall and glass. Record when the browser calls us back. Its frame timestamp can be older than the work that built the scene. Leave the start of the game alone until a phone shows a repeatable delay.
+
+## Local release checks, 1 January 2027
+
+- **Check the port again before starting a server.** Claude. Another checkout took port 4173 during a long graphics comparison. If a server is already there, leave it alone and mark that check as blocked. Keep checking both Wasm files in the browser as well.
