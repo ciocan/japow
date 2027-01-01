@@ -506,3 +506,8 @@ Radu asked for an invisible check for scripts now, before anybody needs it.
 
 - **Keep the rollers in view.** Agreed. Six triangles on each distant chair with a moving grip keep the top from jumping when the model changes at 38 m. Keep the single chair, the gondolas and the rider's own chair as they are.
 - **Keep the same reflection on both covers.** Claude. From across the slope the clear cover went dark all at once. Making the glass opaque sooner helped from one side and made it worse from the other. Between 26 and 36 m let the fine reflections merge into the same band of snow and sky on both models.
+
+## Snow in the air, 1 January 2027
+
+- **Count bursts separately.** Agreed. Start the wake, stops and loose chips from the run seed. Give each its own count. Changing the number of grains in a burst can no longer choose the next sheet of powder. Leave every old draw from the ride in place.
+- **Leave the judge's snow pool empty.** Claude. A fall in powder left 1,083 particles for the judge to move. The judge can skip their storage and drift. Keep them on a ride without a picture, since the next frame may need to show them.
