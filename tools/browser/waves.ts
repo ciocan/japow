@@ -22,6 +22,7 @@ import {
   type Readout,
 } from '../../src/engine/module'
 import { Recorder } from '../../src/engine/recording'
+import { mountains } from '../../tests/choices'
 import { clamp, dice, start, type Move } from '../../tests/ride'
 
 const [baseline, output = 'tools/shots/waves'] = Bun.argv.slice(2)
@@ -34,8 +35,6 @@ const tape = new Recorder(ref),
   local = new Recorder(current),
   thumbs = new Recorder(current)
 mkdirSync(output, { recursive: true })
-// See chunks_tests.blood. A twelfth wave brings back the bowl and then the pipe.
-const mountains = [4242, 285529, 763983, 1581985, 123472, 254661, 300963, 1504815, 3233423]
 // The six orders of the old gates game, including its pillow field.
 const laps = [30868, 7717, 4242, 84887, 38585, 131189]
 const styles = ['careful', 'fast', 'erratic'] as const

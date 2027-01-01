@@ -268,7 +268,7 @@ def execute():
                 browser("ranking", "ranked")
             browser("controls", "keys", "shortcuts", "practice", "frames", "detail", "moves", "brake", "stops", "audio", "feel", "latency")
             browser("technique", "look", "stance", "carving", "outfit", "hands", "bindings", "deck", "contact", "setup", "rails", "banks")
-            browser("camera", "grasp", "sight", "clear", "approach", "steel", "welcome", "thumbs")
+            browser("camera", "grasp", "sight", "clear", "approach", "choices", "steel", "welcome", "thumbs")
             pictures = browser("snow", "footprint", "sun", "branches", "penumbra", "veil", "wake", "powder", "drift", "study", "lighting", "shafts", "cloth", "hardware", "shine", "crystals", "grooves", "shade", "linear", "grade", "horizon", "clouds")
             blender = os.environ.get("JAPOW_BLENDER")
             if blender and pictures and (pictures / "study.json").is_file():

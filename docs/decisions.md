@@ -496,3 +496,7 @@ Radu asked for an invisible check for scripts now, before anybody needs it.
 - **Count pages and buttons together.** Use the same visit and button counts for Updates, its links and the leaderboard tabs. Show pages opened in the stats report. Leave out the date chosen, nicknames and past scores.
 - **Fit the daily result above the home bar.** On a short phone turned sideways the message about an unchecked score left the next ride and the daily date below the screen. Put the distance beside the gate instead of below it. Test the screen with a place on the board and with the browser check blocked.
 - **Check Practice with visits both off and on.** Test all eight board setups with visits off. Require no server requests. With visits on, count opening and saving the setup without sending the board, lead foot or stance. Turn visits off for both local riders so the pair can ride without asking an outside service.
+
+## Choosing a line, 1 January 2027
+
+- **Check how long the rider can wait.** Agreed. Keep the safe approach the same. Read each opening separately from the picture. Once both are clear, remember the narrow one's centre and try the turn at five delays. Keep the misses as well as the clean passes. A hit on one recording cannot tell us whether a player could have made the turn.
