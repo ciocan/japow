@@ -43,7 +43,7 @@ async (page) => {
         async ({ label, picks, tape, seed, mode, checks }) => {
           const { D, U, M, MOVE, TICK, LOCK, INST, BINS } = await import('/src/engine/module.ts')
           const { game: g, renderer: r } = window.japow
-          const { canvas, gl } = r
+          const { markers } = await import('/tools/browser/markers.js')
           const steps = Uint8Array.from(atob(tape), (c) => c.charCodeAt(0)),
             m = new DataView(steps.buffer)
           r.level = 0
@@ -60,19 +60,6 @@ async (page) => {
             const kind = checks[k].chunk,
               s = 60 * (k + 1) + [24, 45, 41, 20, 27.7, 32, 27, 29.7][kind]
             for (const distance of [48, 42, 38]) events.push({ k, kind, s, distance })
-          }
-          const read = () => {
-            r.draw(g, 0)
-            const b = new Uint8Array(canvas.width * canvas.height * 4)
-            gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, b)
-            return b
-          }
-          const pixels = (a, b) => {
-            let n = 0
-            for (let j = 0; j < a.length; j += 4) {
-              if (Math.abs(a[j] - b[j]) + Math.abs(a[j + 1] - b[j + 1]) + Math.abs(a[j + 2] - b[j + 2]) > 12) n++
-            }
-            return n
           }
           const pics = []
           for (let i = 0; events.length && i < steps.length / MOVE; i++) {
@@ -115,39 +102,9 @@ async (page) => {
                   mark.push([t + 3, g.inst[t + 3]])
                 else if (gap > 1) front.push([t + 3, g.inst[t + 3]])
               }
-            const put = (list, on) => {
-              for (const [i, v] of list) g.inst[i] = on ? v : 0
-            }
-            r.freshTrail = r.freshEye = true
-            const full = read()
             const key = ['approach', label, k, atMark ? distance : 'f' + i, innerWidth + 'x' + innerHeight].join('-')
-            const png = atMark && distance === 42 ? canvas.toDataURL() : null
-            const rider = r.drawRider,
-              cloud = g.draws[D.puffs]
-            let visible, open, body, whole
-            try {
-              put(mark, false)
-              visible = pixels(full, read())
-              put(mark, true)
-              r.drawRider = (pass, game) => {
-                if (pass !== 'rider') rider.call(r, pass, game)
-              }
-              body = pixels(full, read())
-              put(front, false)
-              g.draws[D.puffs] = 0
-              const empty = read()
-              put(mark, false)
-              open = pixels(empty, read())
-              put(mark, true)
-              r.drawRider = rider
-              whole = pixels(empty, read())
-            } finally {
-              r.drawRider = rider
-              g.draws[D.puffs] = cloud
-              put(front, true)
-              put(mark, true)
-            }
-            if (gl.getError() || gl.isContextLost()) throw Error('bad WebGL')
+            const { marks: [{ pixels: visible, open }], body, whole, png } =
+              markers(g, r, [mark], front, atMark && distance === 42)
             pics.push({
               key,
               label,
