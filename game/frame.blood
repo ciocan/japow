@@ -95,6 +95,9 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
     g.cut = SnowCut.default()
     g.fan = 0.0
     g.plough = 0.0
+    g.wake_seeds = snow_series(seed, 61)
+    g.stop_seeds = snow_series(seed, 71)
+    g.chip_seeds = snow_series(seed, 33)
     g.crumbs = 0.0
     g.dust = 0.0
     g.combo = 0.0
@@ -412,7 +415,7 @@ priv fn Game.advance(mut g: Game, mut px: [f32], dt: f32, steer: f32, hold: f32,
         if g.course() && g.mode == RIDING { g.score += max(-g.r.v.z, 0.0) * h * (1.0 + g.flock.to_f32()) }
     }
     g.throw_snow(time)
-    g.drift(time)
+    if !g.judging { g.drift(time) }
     g.fly(time)
     g.follow_course()
     if !g.hill() { g.chase(mut px, time) }

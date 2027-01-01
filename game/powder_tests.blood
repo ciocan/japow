@@ -1,5 +1,23 @@
 namespace japow
 
+test "a wake keeps its next pair even when a stop throws more chips" {
+    let a = snow_series(4242, 61)
+    let b = snow_series(4242, 61)
+    let stop = snow_series(4242, 71)
+    let other = snow_series(4242 + 997, 61)
+    for i in 0i32..24 {
+        let pair = a.next()
+        let grains = stop.next()
+        assert pair != grains && pair != other.next()
+        assert at(pair, 0, 65) != at(pair, 1, 65)
+        // The picture can take any number of samples from either spray.
+        for j in 0i32..i {
+            assert at(grains, j, 77) >= 0.0 && at(pair, j, 66) <= 1.0
+        }
+        assert pair == b.next()
+    }
+}
+
 priv fn airborne(hz: i32, kind: f32, seed: f32, start: f32 = 1.0, s: f32 = 0.0) -> Puff {
     let a = Active { words: [0u64;18] }
     let p = [Puff { v: v3(0.0,1.0,0.0), life: 0.9, seed, kind, size: 0.04, grow: 0.8, ..Puff.default() };1]

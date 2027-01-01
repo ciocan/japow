@@ -1,10 +1,27 @@
 // A ride that measures the board must see the same inputs, bones
 // and events even when the page does not need a picture.
 import { expect, test } from 'bun:test'
-import { CONTACT, COURSE, LAB, PRACTICE, RIDING, RUN, TRAINING, RIDER_BONES, U, type Game } from '../src/engine/module'
+import { RANKED } from '../src/engine/mode'
+import {
+  CONTACT,
+  COURSE,
+  D,
+  LAB,
+  MOVE,
+  OVER,
+  PRACTICE,
+  RIDING,
+  RUN,
+  TRAINING,
+  RIDER_BONES,
+  U,
+  type Game,
+} from '../src/engine/module'
+import { Recorder } from '../src/engine/recording'
 import { liftData } from '../src/engine/resort'
 import { rusutsu } from './hill'
 import { loadGame, seedOf, start } from './ride'
+import { safeTurn } from './waves'
 
 const screen = await loadGame(),
   ride = await loadGame(),
@@ -89,6 +106,45 @@ test('the judge scores the recording without painting a snow texture', () => {
   const score = bare.replay(seedOf(3), RIDING + RUN + CONTACT, moves)
   expect(score.frames).toBe(120)
   if (bare.e.jp_observe) expect(bare.trail.every((v) => v === 3)).toBe(true)
+})
+
+test('the same spray, gates and fall score alike at both detail levels and without a picture', () => {
+  const seed = 46
+  for (const g of [screen, ride, bare]) start(g, seed, RANKED)
+  const tape = new Recorder(screen)
+  tape.reset()
+  let wake = false
+  for (let frame = 0; frame < 2400; frame++) {
+    // Take the safe line into the powder. Hold one turn until a fall.
+    const turn = screen.hud.metres > 330 ? 1 : frame ? safeTurn(screen) : 0
+    const { dt, steer } = tape.take(1 / 60, turn, 0, 0)
+    for (const g of [screen, ride, bare]) g.prepare()
+    screen.frame(dt, steer, 0, 0, 0.46, 330, 1)
+    ride.frame(dt, steer, 0, 0, 0.46, 90, 0.3)
+    bare.observe(dt, steer, 0, 0, 0.46, 'none')
+    for (let i = 0; i < screen.draws[D.puffs] * 12; i += 12) if (screen.puffs[i + 6] === 5) wake = true
+    expect(ride.events).toEqual(screen.events)
+    expect(bare.events).toEqual(screen.events)
+    if (screen.hud.mode === OVER) break
+  }
+  const h = screen.hud
+  expect(wake).toBe(true)
+  expect(h.gates).toBeGreaterThan(0)
+  expect(h.mode).toBe(OVER)
+  expect(ride.hud).toEqual(h)
+  expect(bare.hud).toEqual(h)
+  const moves = tape.moves!
+  expect(bare.replay(seed, RANKED, moves)).toEqual({
+    ended: false,
+    frames: moves.length / MOVE,
+    metres: h.metres,
+    score: h.score,
+    how: h.how,
+    flock: h.best,
+  })
+  // The judge needs no airborne snow. A first picture of the fall should find an empty pool.
+  bare.frame(0, 0, 0, 0, 0.46, 330, 1)
+  expect(bare.draws[D.puffs]).toBe(0)
 })
 
 for (const [name, mode] of [
