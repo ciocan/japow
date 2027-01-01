@@ -11,7 +11,7 @@ async (page) => {
   const seeds = await page.evaluate(async () => {
     const { Recorder } = await import('/src/engine/recording.ts')
     window.japow.tape = new Recorder(window.japow.game)
-    return (await import('/tests/choices.ts')).mountains
+    return (await import('/tests/waves.ts')).toGreatGate
   })
   for (const [width, height] of [[390, 844], [844, 390], [1440, 900]]) {
     await page.setViewportSize({ width, height })
@@ -19,7 +19,8 @@ async (page) => {
       const samples = await page.evaluate(async (seed) => {
         const { RANKED } = await import('/src/engine/mode.ts')
         const { D, U, BINS, INST, M, OVER, E } = await import('/src/engine/module.ts')
-        const { choose, openings, safeTurn } = await import('/tests/choices.ts')
+        const { choose, openings } = await import('/tests/choices.ts')
+        const { safeTurn } = await import('/tests/waves.ts')
         const { sightline } = await import('/tools/browser/sightline.ts')
         const { markers } = await import('/tools/browser/markers.js')
         const { game: g, renderer: r, tape } = window.japow
