@@ -506,6 +506,27 @@ test('no two rows share an index, because Cloudflare drops rows of an index that
   }
 })
 
+test('Updates counts visits and buttons without recording leaderboard rows or a selected date', async () => {
+  const counter = new Counter()
+  counter.visit('updates')
+  counter.ready()
+  counter.press('season-scores')
+  counter.press('2026-12-26')
+  counter.press('how-to-ride')
+  counter.leave()
+  await settle()
+  expect(events().map(({ where, event, what }) => [where, event, what])).toEqual([
+    ['updates', 'open', 'new'],
+    ['updates', 'press', 'season-scores'],
+    ['updates', 'press', 'how-to-ride'],
+  ])
+  for (const batch of sent) expect(check(batch).events).toEqual(batch.events)
+  expect(
+    check(batch({ event: 'press', where: 'updates', what: 'season-scores', name: 'Snow', day: '2026-12-26' })).events,
+  ).toEqual([{ event: 'press', where: 'updates', what: 'season-scores' }])
+  expect(check(batch({ event: 'start', where: 'updates', what: 'new' })).events).toHaveLength(0)
+})
+
 test('every mode that is counted gets through to the server', () => {
   for (const mode of Object.keys(RULES) as Mode[]) {
     if (mode === 'resort') continue // it sends the name of the resort
@@ -592,6 +613,21 @@ test('the report adds up', () => {
   expect(line('Windows, Edge 143')).toMatch(/20 +120 +0% +0\.0/)
   expect(line('webgl, Android, Chrome 143')).toMatch(/2$/)
   expect(line('graphics, iPhone, Safari 26.1')).toMatch(/1$/)
+})
+
+test('the report separates reading Updates from opening its scores', () => {
+  const text = report(
+    7,
+    [
+      row('open', 'updates', 'new', 1, 12),
+      row('open', 'updates', 'back', 2, 5),
+      row('press', 'updates', 'season-scores', 0, 8),
+    ],
+    [],
+    [],
+  )
+  expect(text).toMatch(/Pages opened\n +updates +17\n/)
+  expect(text).toMatch(/Buttons\n +season-scores +8\n/)
 })
 
 test('the report of an empty week does not divide by nothing', () => {

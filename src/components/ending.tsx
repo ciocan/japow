@@ -151,24 +151,26 @@ export function EndingView({ ending: e, rank, onAgain, onOther, onSign }: Props)
         )}
       </div>
       <div className="flex w-full flex-col items-center">
-        <div
-          className={`group/way flex w-[min(100%,330px)] items-center ${spare}`}
-          data-there={e.metres >= GREAT_M ? '' : undefined}
-        >
-          <Way>
-            <div className="h-full min-w-3 rounded-full bg-yuzu" style={{ width: along(e.metres) }} />
-            {e.far > 60 && e.far < GREAT_M && (
-              <i
-                className="absolute -top-1 h-5 w-[5px] -translate-x-1/2 rounded-full bg-white shadow-[0_0_0_2px_var(--color-ai)]"
-                style={{ left: along(e.far) }}
-              />
-            )}
-          </Way>
+        <div id="end-progress" className={`flex w-full flex-col items-center ${spare}`}>
+          <div
+            className="group/way flex w-[min(100%,330px)] items-center"
+            data-there={e.metres >= GREAT_M ? '' : undefined}
+          >
+            <Way>
+              <div className="h-full min-w-3 rounded-full bg-yuzu" style={{ width: along(e.metres) }} />
+              {e.far > 60 && e.far < GREAT_M && (
+                <i
+                  className="absolute -top-1 h-5 w-[5px] -translate-x-1/2 rounded-full bg-white shadow-[0_0_0_2px_var(--color-ai)]"
+                  style={{ left: along(e.far) }}
+                />
+              )}
+            </Way>
+          </div>
+          <p id="reach" className="mt-2 text-[17px] leading-tight ink-[5px]">
+            {reach(e.metres)}
+            {e.flock > 0 && `, ${e.flock} ${e.flock === 1 ? 'bird' : 'birds'} at most`}
+          </p>
         </div>
-        <p id="reach" className={`mt-2 text-[17px] leading-tight ink-[5px] ${spare}`}>
-          {reach(e.metres)}
-          {e.flock > 0 && `, ${e.flock} ${e.flock === 1 ? 'bird' : 'birds'} at most`}
-        </p>
         <div className={`mt-8 flex flex-col items-center gap-5 short:flex-row ${asking ? 'short:mt-2' : 'short:mt-5'}`}>
           <BigButton id="again" onClick={onAgain}>
             Ride again
@@ -181,7 +183,9 @@ export function EndingView({ ending: e, rank, onAgain, onOther, onSign }: Props)
           </div>
         </div>
         {e.day && (
-          <p className={`mt-3 text-[15px] leading-none ink-[4px] ${spare}`}>Daily mountain, {dayName(e.day)}</p>
+          <p id="end-day" className={`mt-3 text-[15px] leading-none ink-[4px] ${spare}`}>
+            Daily mountain, {dayName(e.day)}
+          </p>
         )}
       </div>
     </section>

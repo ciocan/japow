@@ -247,7 +247,7 @@ label:has(> #opening)::after {
 :has(> #nick:focus)::after {
   display: none;
 }
-:is(#practice-link, #about-link, #top, #sound, #full, :where([data-screen='over']) #leave)::after {
+:is(#practice-link, #about-link, #app #updates-link, #top, #sound, #full, :where([data-screen='over']) #leave)::after {
   top: calc(50% + 13px);
   right: 50%;
   translate: 50% 0;
@@ -266,7 +266,7 @@ label:has(> #opening)::after {
   background: rgb(92 18 12 / 36%);
   box-shadow: 0 1px 0 #fffa;
 }
-:is(#back, #about a:not(#play), #first > a, #app > a)[data-key]::after {
+:is(#back, #about a:not(#play), #updates nav a, #first > a, #app > a)[data-key]::after {
   position: static;
   display: inline-grid;
   vertical-align: middle;
@@ -277,7 +277,10 @@ label:has(> #opening)::after {
   display: none;
 }
 @media (max-height: 340px) and (orientation: landscape) {
-  #app #about-link::after {
+  #title nav {
+    gap: 24px;
+  }
+  #app :is(#about-link, #updates-link)::after {
     top: 50%;
     right: 100%;
     translate: 0 -50%;
@@ -295,14 +298,15 @@ label:has(> #opening)::after {
   }
 }
 @media (max-width: 780px), (max-height: 520px) {
-  #go::after {
+  #go::after,
+  #again[data-key]::after {
     content: '↵' / '';
     right: 7px;
     font: bold 16px/1 sans-serif;
   }
 }
 @media (pointer: coarse) {
-  body:not(:has(#app[data-keys], :is(#resorts, #about) :focus-visible))
+  body:not(:has(#app[data-keys], :is(#resorts, #about, #updates) :focus-visible))
     :is([data-key], :has(> #opening, > #nick))::after {
     display: none !important;
   }
@@ -422,6 +426,41 @@ label:has(> #opening)::after {
   #go {
     font-size: clamp(22px, 6.6vh, 27px);
     padding-block: clamp(16px, 5vh, 24px) clamp(12px, 4vh, 20px);
+  }
+}
+
+/* A warning about the score and the daily date can both be present above the home bar. */
+@media (orientation: landscape) and (max-height: 380px) {
+  #ending {
+    padding-bottom: var(--bottom);
+  }
+  #ending #final {
+    font-size: 40px;
+  }
+  #verdict {
+    font-size: 18px;
+  }
+  #verdict + p,
+  #ending #note {
+    margin-top: 4px;
+    font-size: 15px;
+  }
+  #end-progress {
+    flex-direction: row;
+    justify-content: center;
+    gap: 12px;
+  }
+  #end-progress > div {
+    width: 35%;
+    max-width: 240px;
+  }
+  #reach {
+    margin-top: 0;
+    font-size: 15px;
+  }
+  #again {
+    padding: 17px 36px 12px;
+    font-size: 23px;
   }
 }
 

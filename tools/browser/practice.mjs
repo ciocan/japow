@@ -81,7 +81,7 @@ async (page) => {
   const initial = await records()
   await page.waitForTimeout(470)
   expect((await page.locator('#setup').count()) === 0, 'equipment in ordinary run')
-  await sizes('in', 'practice-link about-link top sound go real daily best')
+  await sizes('in', 'practice-link updates-link about-link top sound go real daily best')
   await page.setViewportSize({ width: 390, height: 844 })
   let local = false
   page.on('request', (r) => {
@@ -104,7 +104,7 @@ async (page) => {
     await page.evaluate(() => document.querySelector('#opening option:checked').textContent === 'Side bank'),
     'choose bank',
   )
-  await sizes('top', 'practice-link about-link sound go opening setup unranked')
+  await sizes('top', 'practice-link updates-link about-link sound go opening setup unranked')
   await page.evaluate(() => {
     const { game } = window.japow
     window.starts = []

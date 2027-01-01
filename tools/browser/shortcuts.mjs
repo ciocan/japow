@@ -54,7 +54,7 @@ async (page) => {
   await touch(false)
   await page.goto('http://localhost:4173/')
   await title()
-  await hints('P T A Enter D R M F')
+  await hints('P T A U Enter D R M F')
   await page.evaluate(() => {
     for (const prop of ['ctrlKey', 'metaKey', 'altKey', 'shiftKey', 'isComposing', 'repeat']) {
       document.body.dispatchEvent(
@@ -72,7 +72,7 @@ async (page) => {
   await views('archive', true)
   await use('1', '#tab-today[aria-selected=true]')
   await views('board')
-  for (const k of ['p', 'a', 'd', 'r']) await press(k)
+  for (const k of ['p', 'a', 'u', 'd', 'r']) await press(k)
   await wait('#board[open]')
   await press('Escape')
   await page.waitForSelector('#board', { state: 'detached' })
@@ -80,7 +80,7 @@ async (page) => {
   await use('p', '#unranked')
   await title()
   await wait('#setup')
-  await hints('Escape A Enter E O')
+  await hints('Escape A U Enter E O')
   await views('practice', true)
   await use('e', '#equipment[open]')
   await press('p')
@@ -104,7 +104,7 @@ async (page) => {
   await wait('#real')
   await title()
   await use('a', '#about')
-  await hints('Escape R Enter')
+  await hints('Escape U R Enter')
   await views('about')
   await use('Escape', '#real')
   await title()

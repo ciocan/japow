@@ -102,7 +102,12 @@ export function About() {
   return (
     <main id="about" className={PAGE}>
       <div className="mx-auto max-w-[620px]">
-        <Back />
+        <nav className="flex items-center justify-between max-[365px]:text-[15px]">
+          <Back />
+          <Link id="updates-link" to="/updates" {...shortcut('U')} className={`${LINK} inline-flex h-11 items-center`}>
+            Updates
+          </Link>
+        </nav>
 
         <header className="mt-6">
           <h1 className="flex items-end gap-3 font-pop text-[clamp(50px,16vw,84px)] leading-none font-normal text-white ink-[.18em]">
@@ -118,8 +123,9 @@ export function About() {
         <Part id="ride" title="How to ride">
           <p>Every mode uses the same controls. Pause with P or Esc to see them while you ride.</p>
           <p>
-            At the title, press Enter to drop in. P opens Practice, A opens About, R opens Real resorts, T shows the top
-            10 and D starts the daily mountain. Choose a resort with 1 or 2. Esc goes back or closes a dialog.
+            At the title, press Enter to drop in. P opens Practice, A opens About, U opens Updates, R opens Real
+            resorts, T shows the top 10 and D starts the daily mountain. Choose a resort with 1 or 2. Esc goes back or
+            closes a dialog.
           </p>
           <p>
             Tab and Shift+Tab move through a menu. Arrows change an option and Enter chooses it. In Practice, press O to

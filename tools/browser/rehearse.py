@@ -263,7 +263,9 @@ def execute():
     db = job("local-db", "bun", "run", "db")
     with service("dev", ["bun", "dev"], "http://localhost:4173/@vite/client") as ready:
         if ready:
-            browser("development", "pose", "engine", "work", "run", "about", "long", "gpu", "compute")
+            browser("development", "pose", "engine", "work", "run", "about", "updates", "long", "gpu", "compute")
+            if db:
+                browser("ranking", "ranked")
             browser("controls", "keys", "shortcuts", "practice", "frames", "detail", "moves", "brake", "stops", "audio", "feel", "latency")
             browser("technique", "look", "stance", "carving", "outfit", "hands", "bindings", "deck", "contact", "setup", "rails", "banks")
             browser("camera", "grasp", "sight", "clear", "approach", "steel", "welcome", "thumbs")
@@ -305,7 +307,7 @@ def execute():
         with service("preview", [root / "node_modules/.bin/vite", "preview", "--host", "127.0.0.1"],
                      "http://127.0.0.1:4173/") as ready:
             if ready:
-                browser("production", "production", *(["board"] if db else []))
+                browser("production", "production", *(["board", "stats"] if db else []))
                 if not db:
                     record("board", "blocked", "Need local database")
         if ready and db:

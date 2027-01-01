@@ -42,6 +42,10 @@ _Avoid_: Marker, pin, blip
 The program in `live/` that passes on where the others are. Without it a resort is ridden alone.
 _Avoid_: Backend, game server, multiplayer server
 
+**Updates**:
+The page that tells players what changed and when. It also opens the last season's scores.
+_Avoid_: Changelog, release notes
+
 **Stats**:
 What the pages count about how the game is used. The About page says what is in them, and has the switch that turns them off.
 _Avoid_: Analytics, tracking, telemetry

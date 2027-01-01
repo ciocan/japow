@@ -1,7 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { Japow } from '../components/japow'
-import wasm from '../engine/japow.wasm?url'
-import { ABOUT, AUTHOR, CARD, PUBLISHED } from '../site'
+import { ABOUT, AUTHOR, CARD, PUBLISHED, START_GAME } from '../site'
 
 const TITLE = 'Japow, a free snowboarding game in your browser'
 
@@ -37,8 +36,7 @@ export const Route = createFileRoute('/')({
       { 'script:ld+json': GAME },
     ],
     links: [{ rel: 'canonical', href: 'https://japow.run/' }],
-    // Start on the game while the scripts are still loading. Safari does not reuse a preload link for this.
-    scripts: [{ children: `japowModule = fetch(${JSON.stringify(wasm)})` }],
+    scripts: START_GAME,
   }),
   component: Japow,
 })
