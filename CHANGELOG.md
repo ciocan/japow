@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.1](https://github.com/ciocan/japow/compare/v0.4.0...v0.4.1) (2027-01-01)
+
+
+### Bug fixes
+
+* keep sleeves round in turns and clear of the legs in grabs ([8628ac6](https://github.com/ciocan/japow/commit/8628ac651885022f023647446973f602610a0174))
+* keep the grip and reflection steady on distant chairs ([51088ad](https://github.com/ciocan/japow/commit/51088ad6219fb00604db3ef87f450254a71eca00))
+
+
+### Performance
+
+* give spray its own seeds and skip airborne snow in the judge ([4c2a14e](https://github.com/ciocan/japow/commit/4c2a14e57323d2ce0a58a129fb2061f44d711535))
+
 ## [0.4.0](https://github.com/ciocan/japow/compare/v0.3.0...v0.4.0) (2027-01-01)
 
 
