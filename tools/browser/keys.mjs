@@ -123,7 +123,7 @@ async (page) => {
   await touch(false)
   const sound = () => page.getAttribute('#sound', 'aria-pressed')
   await open('')
-  await inventory('#app', 'top about-link practice-link go daily real full sound')
+  await inventory('#app', 'top about-link updates-link practice-link go daily real full sound')
   await go('#go')
   await all('title')
   await active('#top')

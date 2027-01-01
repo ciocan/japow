@@ -31,7 +31,7 @@ const kinds = (stats: 'runs' | 'rides') =>
     (Object.keys(RULES) as Mode[]).filter((mode) => RULES[mode].stats === stats && mode !== 'resort'),
   RUNS = kinds('runs'),
   RIDES = [...RUNS, ...kinds('rides'), ...PLACES.map((p) => p.map)],
-  PAGES = [...RIDES, 'about', 'resorts']
+  PAGES = [...RIDES, 'about', 'resorts', 'updates']
 
 /** Where each event can happen, and what can be said about it. */
 const KNOWN = new Map<unknown, { where: readonly string[]; what: readonly string[] }>(

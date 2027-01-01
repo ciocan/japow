@@ -84,7 +84,7 @@ async (page) => {
             h = canvas.height
           const boxes = []
           for (const el of document.querySelectorAll(
-            '#logo,#title li,#unranked,#best,#go,#daily,#real,#setup,#opening,#practice-link,#about-link,#top,#sound,#full',
+            '#logo,#title li,#unranked,#best,#go,#daily,#real,#setup,#opening,#practice-link,#updates-link,#about-link,#top,#sound,#full',
           )) {
             const b = el.getBoundingClientRect()
             if (!b.width || !b.height) continue

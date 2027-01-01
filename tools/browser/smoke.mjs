@@ -9,8 +9,8 @@ import assert from 'node:assert/strict'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const tasks = process.argv.slice(2)
-const dev = ['grade', 'shafts', 'drift', 'transmission', 'branches', 'penumbra', 'clouds', 'cloth', 'hardware', 'shine', 'grooves', 'lens', 'sills', 'cushions', 'veil', 'detail', 'frames', 'latency', 'aerial', 'footprint', 'feel', 'thumbs', 'sun', 'audio', 'grasp', 'stops', 'moves', 'shortcuts', 'keys', 'pylon', 'terminal', 'boarding', 'carving', 'sparks', 'groomer', 'scatter', 'beams', 'masts', 'park', 'farm', 'pools', 'lantern', 'fence', 'torii', 'crest', 'pillows', 'grove', 'trees', 'birds', 'horizon', 'linear', 'shade', 'lighting', 'crystals', 'study', 'powder', 'wake', 'approach', 'welcome', 'clear', 'sight', 'steel', 'setup', 'contact', 'deck', 'bindings', 'rails', 'hands', 'banks', 'practice', 'brake', 'stance', 'crowd', 'outfit', 'gear', 'look', 'engine', 'pose', 'run', 'work', 'together', 'about', 'long', 'compute', 'gpu', 'play', 'edge', 'course', 'resort', 'tour']
-const preview = ['production', 'board']
+const dev = ['grade', 'shafts', 'drift', 'transmission', 'branches', 'penumbra', 'clouds', 'cloth', 'hardware', 'shine', 'grooves', 'lens', 'sills', 'cushions', 'veil', 'detail', 'frames', 'latency', 'aerial', 'footprint', 'feel', 'thumbs', 'sun', 'audio', 'grasp', 'stops', 'moves', 'shortcuts', 'keys', 'pylon', 'terminal', 'boarding', 'carving', 'sparks', 'groomer', 'scatter', 'beams', 'masts', 'park', 'farm', 'pools', 'lantern', 'fence', 'torii', 'crest', 'pillows', 'grove', 'trees', 'birds', 'horizon', 'linear', 'shade', 'lighting', 'crystals', 'study', 'powder', 'wake', 'approach', 'welcome', 'clear', 'sight', 'steel', 'setup', 'contact', 'deck', 'bindings', 'rails', 'hands', 'banks', 'practice', 'brake', 'stance', 'crowd', 'outfit', 'gear', 'look', 'engine', 'pose', 'run', 'ranked', 'work', 'together', 'about', 'updates', 'long', 'compute', 'gpu', 'play', 'edge', 'course', 'resort', 'tour']
+const preview = ['production', 'board', 'stats']
 const built = tasks.some((task) => preview.includes(task))
 const choices = built ? preview : dev
 if (!tasks.length || tasks.some((name) => !choices.includes(name)) || tasks.length !== new Set(tasks).size) {
@@ -59,9 +59,9 @@ async function matchBuild(name, url) {
   assert(served.ok, 'Missing ' + name + ' module')
   assert.equal(digest(new Uint8Array(await served.arrayBuffer())), wasm[name], 'Wrong ' + name + ' build')
 }
-// The built leaderboard checks the browser with Turnstile's test site. Keep the dev checks local.
+// Only the built checks and the explicit ranked ride use Turnstile's test site.
 const challenge = 'https://challenges.cloudflare.com'
-const hosts = 'MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1' + (built ? ', EXCLUDE ' + new URL(challenge).hostname : '')
+const hosts = 'MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1' + (built || tasks.includes('ranked') ? ', EXCLUDE ' + new URL(challenge).hostname : '')
 const browser = await chromium.launch({
   channel: 'chrome',
   args: ['--mute-audio', '--no-proxy-server', '--host-resolver-rules=' + hosts],
@@ -118,7 +118,8 @@ async function inspect(name, result) {
     return result
   }
   assert.deepEqual(result.problems, [], name + ' reported a problem')
-  const count = { grade: 9, shafts: 40, drift: 120, transmission: 36, branches: 60, penumbra: 16, clouds: 18, cloth: 15, hardware: 9, shine: 9, grooves: 6, lens: 21, sills: 90, cushions: 24, veil: 36, detail: 12, frames: 48, latency: 72, aerial: 10, footprint: 80, feel: 32, thumbs: 187, sun: 30, audio: 19, grasp: 2276, stops: 360, moves: 48, shortcuts: 42, keys: 43, pylon: 324, terminal: 486, boarding: 9715, carving: 192,  sparks: 189, groomer: 60, scatter: 33, beams: 30, masts: 30, park: 48, farm: 42, pools: 48, lantern: 36, fence: 102, torii: 66, crest: 309, pillows: 84, grove: 108, trees: 180, birds: 117, horizon: 18, linear: 18, shade: 75, lighting: 20, crystals: 15, study: 5, powder: 420, wake: 428, approach: 380, welcome: 448, clear: 230, sight: 440, steel: 36, setup: 16, contact: 27, deck: 12, bindings: 173, rails: 18, hands: 33, banks: 30, practice: 31, brake: 20, stance: 261, crowd: 54, outfit: 50, gear: 11, look: 18, engine: 45, together: 4, production: 9 }[name]
+  if (name === 'ranked') assert(result.signed, 'The local run did not make the leaderboard. Use a fresh local database.')
+  const count = { grade: 9, shafts: 40, drift: 120, transmission: 36, branches: 60, penumbra: 16, clouds: 18, cloth: 15, hardware: 9, shine: 9, grooves: 6, lens: 21, sills: 90, cushions: 24, veil: 36, detail: 12, frames: 48, latency: 72, aerial: 10, footprint: 80, feel: 32, thumbs: 187, sun: 30, audio: 19, grasp: 2276, stops: 360, moves: 48, shortcuts: 42, updates: 5, keys: 43, pylon: 324, terminal: 486, boarding: 9715, carving: 192,  sparks: 189, groomer: 60, scatter: 33, beams: 30, masts: 30, park: 48, farm: 42, pools: 48, lantern: 36, fence: 102, torii: 66, crest: 309, pillows: 84, grove: 108, trees: 180, birds: 117, horizon: 18, linear: 18, shade: 75, lighting: 20, crystals: 15, study: 5, powder: 420, wake: 428, approach: 380, welcome: 448, clear: 230, sight: 440, steel: 36, setup: 16, contact: 27, deck: 12, bindings: 173, rails: 18, hands: 33, banks: 30, practice: 31, brake: 20, stance: 261, crowd: 54, outfit: 50, gear: 11, look: 18, engine: 45, together: 4, production: 9 }[name]
   if (count) {
     assert.equal(result.checked.length, count)
     assert.equal(new Set(result.checked).size, count)
@@ -130,14 +131,15 @@ async function inspect(name, result) {
 
 try {
   for (const name of tasks) {
+    const checked = built || name === 'ranked'
     const context = await browser.newContext({ hasTouch: true, serviceWorkers: 'block' })
     try {
       await context.route('**/*', (route) => {
         const from = new URL(route.request().url()).origin
         // Model a missing widget offline. No pass is issued. An aborted script would add a network error to every view.
-        if (!built && from === challenge && route.request().resourceType() === 'script')
+        if (!checked && from === challenge && route.request().resourceType() === 'script')
           return route.fulfill({ contentType: 'text/javascript', body: '' })
-        return from === origin || (built && from === challenge) ? route.continue() : route.abort()
+        return from === origin || (checked && from === challenge) ? route.continue() : route.abort()
       })
       const modules = new Map()
       if (built) {
@@ -148,13 +150,14 @@ try {
         })
       }
       const page = await context.newPage()
-      const code = await readFile(new URL('./' + name + '.mjs', import.meta.url), 'utf8')
+      const script = name === 'ranked' ? 'run' : name
+      const code = await readFile(new URL('./' + script + '.mjs', import.meta.url), 'utf8')
       const run = (await import('data:text/javascript,' + encodeURIComponent('export default ' + code))).default
-      const result = await run(page)
+      const result = name === 'stats' ? await run(page, context) : await run(page)
       const metrics = await inspect(name, result)
       if (built) {
         await matchBuild('japow', modules.get('japow'))
-        if (name === 'production') await matchBuild('resort', modules.get('resort'))
+        if (name === 'production' || name === 'stats') await matchBuild('resort', modules.get('resort'))
       }
       checks[name] = { passed: true, ...metrics }
       console.log(name + ' passed')

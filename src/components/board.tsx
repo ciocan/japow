@@ -22,7 +22,7 @@ export function BoardButton({ onOpen }: { onOpen: () => void }) {
       <svg viewBox="0 0 24 24" aria-hidden="true" className={`size-[26px] line-[2.4] ${EDGE}`}>
         <path d="M7.5 4.5h9v5a4.5 4.5 0 0 1-9 0zM7.5 6H4.2c0 3 1.2 4.6 3.6 4.9M16.5 6h3.3c0 3-1.2 4.6-3.6 4.9M12 14v3.4M8.4 19.5h7.2" />
       </svg>
-      <span className="max-[365px]:sr-only">Top {TOP}</span>
+      <span className="max-[382px]:sr-only max-[444px]:group-data-fills/app:sr-only">Top {TOP}</span>
     </button>
   )
 }
@@ -69,8 +69,9 @@ export function BoardView({ boards, mine, lost, onClose }: Props) {
                   : key === 'End'
                     ? TABS.length - 1
                     : (i + (key === 'ArrowRight' ? 1 : -1) + TABS.length) % TABS.length
-              setTab(next)
-              document.getElementById(TABS[next])?.focus()
+              const button = document.getElementById(TABS[next])
+              button?.focus()
+              button?.click()
             }}
             onClick={() => setTab(i)}
             className="focus-ring h-11 cursor-pointer touch-manipulation rounded-xl px-3 text-[16px] leading-none font-black whitespace-nowrap aria-selected:bg-white aria-selected:text-ai max-[390px]:px-2.5"

@@ -99,7 +99,7 @@ async (page) => {
         { timeout: 2000 },
       )
       .catch(() => out.problems.push(what))
-  await everySize('title', ['logo', 'go', 'daily', 'sound', 'top', 'about-link'])
+  await everySize('title', ['logo', 'go', 'daily', 'sound', 'top', 'updates-link', 'about-link'])
   await page.locator('#top').click()
   await page.waitForSelector('#board')
   await page.waitForTimeout(700)
@@ -136,6 +136,7 @@ async (page) => {
     await page.locator('#nick').fill('Bot')
     await page.locator('#save').click()
     await page.waitForSelector('#board', { timeout: 20000 })
+    out.signed = true
     await page.locator('#close').click()
   }
   await everySize('end', ['final', 'verdict', 'reach', 'again', 'other', 'share', 'top'])
@@ -154,6 +155,8 @@ async (page) => {
   await shot('daily-end')
   out.seen.daily = await text('#ending')
   expect(/Daily mountain, \d+ \w+/.test(out.seen.daily), 'the daily end screen has no date')
+  if (!(await page.locator('#sign').count()))
+    await everySize('daily-end', ['final', 'verdict', 'reach', 'again', 'other', 'share', 'top', 'end-day'])
   const two = await start('#again')
   expect(one === two, `the daily mountain changed: ${one} | ${two}`)
   await crash()

@@ -14,7 +14,7 @@ import { drawLogo } from './logo'
 import { reserved } from './menu'
 import type { Minimap, Size } from './minimap'
 import { equipment, OPENINGS, RULES, type Setup, type Mode } from './mode'
-import { CAN, SCREEN, D, E, FALL, type Game, load, RIDING, TITLE, U, type Readout } from './module'
+import { CAN, SCREEN, D, E, FALL, type Game, open, RIDING, TITLE, U, type Readout } from './module'
 import { Online } from './online'
 import type { Overview } from './overview'
 import type { Start } from './resort'
@@ -135,24 +135,35 @@ class Governor {
   }
 }
 
-/** Load the module from the download that the page's head started, or from a new one. */
-async function fetchGame() {
+/** Share the compiled code between visits. Each ride still gets its own memory. */
+let compiled: Promise<WebAssembly.Module> | undefined
+async function download() {
   const early = window.japowModule
   window.japowModule = undefined
   try {
-    return await load(early ?? fetch(wasmUrl))
+    return await WebAssembly.compileStreaming(early ?? fetch(wasmUrl))
   } catch {
     // Streaming needs the right content type from the server. A whole file does not.
-    return load(await (await fetch(wasmUrl)).arrayBuffer())
+    return WebAssembly.compile(await (await fetch(wasmUrl)).arrayBuffer())
   }
 }
 
-/** Start the title ride. It runs until `signal` aborts. Returns null if that happened while it was loading. */
-/** `resort` names the map to ride in the mode of the same name. */
+async function fetchGame(signal: AbortSignal) {
+  if (!compiled) {
+    compiled = download()
+    // Let the next visit retry a failed download.
+    compiled.catch(() => (compiled = undefined))
+  }
+  const module = await compiled
+  return signal.aborted ? null : open(module)
+}
+
+/** Start the title ride. It runs until `signal` aborts. The resort names the map to ride. */
 export async function play(host: Host, mode: Mode, resort: string, signal: AbortSignal): Promise<Controls | null> {
-  const [game] = await Promise.all([fetchGame(), document.fonts.load('40px "Mochiy Pop One"').catch(() => [])])
-  if (signal.aborted) return null
-  const { view } = host,
+  const [opened] = await Promise.all([fetchGame(signal), document.fonts.load('40px "Mochiy Pop One"').catch(() => [])])
+  if (!opened || signal.aborted) return null
+  const game = opened,
+    { view } = host,
     practice = mode === 'practice',
     test = practice || mode === 'play' || mode === 'old' || mode === 'resort' ? null : new EdgeLog(game, mode)
   const renderer = new Renderer(view, game, mode === 'resort')

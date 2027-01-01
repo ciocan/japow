@@ -17,6 +17,7 @@ export const BUTTONS = [
   'drop',
   'full',
   'go',
+  'how-to-ride',
   'leave',
   'map',
   'other',
@@ -30,6 +31,7 @@ export const BUTTONS = [
   'retry',
   'retry-scores',
   'save',
+  'season-scores',
   'setup',
   'share',
   'skip',
@@ -37,6 +39,7 @@ export const BUTTONS = [
   ...BOARD_TABS,
   'toggle-fps',
   'top',
+  'updates-link',
   'use-setup',
   'vibration',
 ] as const

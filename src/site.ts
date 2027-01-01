@@ -1,6 +1,12 @@
 // What a link to Japow says about it, in chats, on social sites and in search.
 
 import card from './assets/card.jpg?url'
+import wasm from './engine/japow.wasm?url'
+
+// Start the first download while the document loads. On a trip back from a reading page the game already starts it.
+export const START_GAME = [
+  { children: `if(document.readyState==="loading")window.japowModule??=fetch(${JSON.stringify(wasm)})` },
+]
 
 export const ABOUT =
   'A snowboarding game about holding an edge. Lean harder to ride faster, ease off before the board lets go, and take the brave line for birds. One fall ends the run.'

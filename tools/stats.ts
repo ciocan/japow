@@ -109,6 +109,7 @@ export function report(days: number, rows: Row[], seen: Seen[], slow: Slow[], st
   if (browsers.length > LINES) lines.push(`  and ${browsers.length - LINES} more with fewer runs`)
   lines.push('  Detail is the step down from full detail, 0 to 4.')
   for (const [heading, found] of [
+    ['Pages opened', most(of('open'), (r) => r.where)],
     ['Buttons', most(of('press'), (r) => r.what)],
     ['Failures', most(of('trouble'), (r) => `${r.what}, ${onBrowser(r)}`)],
   ] as const) {

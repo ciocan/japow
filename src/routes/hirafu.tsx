@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { Japow } from '../components/japow'
-import wasm from '../engine/japow.wasm?url'
 import { HIRAFU } from '../resorts'
+import { START_GAME } from '../site'
 
 const TITLE = 'Ride Grand Hirafu in Japow',
   SUMMARY =
@@ -17,7 +17,7 @@ export const Route = createFileRoute('/hirafu')({
       { property: 'og:url', content: 'https://japow.run/hirafu' },
     ],
     links: [{ rel: 'canonical', href: 'https://japow.run/hirafu' }],
-    scripts: [{ children: `japowModule = fetch(${JSON.stringify(wasm)})` }],
+    scripts: START_GAME,
   }),
   component: () => <Japow real={HIRAFU} />,
 })

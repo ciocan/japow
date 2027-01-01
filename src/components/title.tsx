@@ -46,6 +46,9 @@ interface Props {
 const CHOICE = `${SMALL} min-w-[158px] text-center max-[350px]:min-w-0 max-[350px]:px-3.5 max-[350px]:text-[15px]`,
   UNDER = 'mt-1.5 block text-[14px] text-shu-deep max-[350px]:text-[13px]'
 
+const PAGE_LINK =
+  'focus-ring pointer-events-auto flex h-12 min-w-11 touch-manipulation items-center justify-center px-1.5 text-[17px] font-black text-white ink-[4.5px] max-[380px]:px-1 max-[380px]:text-[16px]'
+
 /** The day's mountain, the same one for everybody who shares the date. */
 function Daily({ records, day, onDaily }: Pick<Props, 'records' | 'day' | 'onDaily'>) {
   const ridden = records.day === day && records.dayBest > 0
@@ -78,19 +81,26 @@ export function Title({ logo, mode, records, day, onGo, onDaily, onOpening, onFi
           id="practice-link"
           {...shortcut(mode === 'play' ? 'P' : 'Escape')}
           href={mode === 'play' ? '/?practice' : '/'}
-          className={`focus-ring pointer-events-auto absolute top-[calc(var(--top)-4px)] flex h-12 touch-manipulation items-center px-1.5 text-[17px] font-black text-white ink-[4.5px] ${mode === 'play' ? 'left-[calc(var(--side)+88px)] max-[365px]:left-[calc(var(--side)+42px)]' : 'left-[calc(var(--side)-6px)]'}`}
+          className={`${PAGE_LINK} absolute top-[calc(var(--top)-4px)] ${mode === 'play' ? 'left-[calc(var(--side)+88px)] max-[382px]:left-[calc(var(--side)+42px)] max-[444px]:group-data-fills/app:left-[calc(var(--side)+42px)]' : 'left-[calc(var(--side)-6px)]'}`}
         >
           {mode === 'play' ? 'Practice' : 'Back to Japow'}
         </a>
       )}
-      <Link
-        id="about-link"
-        {...shortcut('A')}
-        to="/about"
-        className="focus-ring pointer-events-auto absolute top-[calc(var(--top)-4px)] right-[calc(var(--side)+42px)] group-data-fills/app:right-[calc(var(--side)+90px)] flex h-12 touch-manipulation items-center px-1.5 text-[17px] font-black text-white ink-[4.5px]"
-      >
-        About
-      </Link>
+      <nav className="absolute top-[calc(var(--top)-4px)] right-[calc(var(--side)+42px)] flex min-[480px]:gap-3 group-data-fills/app:right-[calc(var(--side)+90px)]">
+        <Link id="updates-link" {...shortcut('U')} to="/updates" className={PAGE_LINK}>
+          <span className="max-[354px]:sr-only">Updates</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true" className={`size-6 line-[2.4] min-[354px]:hidden ${GLOW}`}>
+            <path d="M5 5h14v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9h2m2-4v12M10 9h6m-6 4h6m-6 4h3" />
+          </svg>
+        </Link>
+        <Link id="about-link" {...shortcut('A')} to="/about" className={PAGE_LINK}>
+          <span className="max-[382px]:sr-only">About</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true" className={`size-6 line-[2.4] min-[382px]:hidden ${GLOW}`}>
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 11v5m0-9v.1" />
+          </svg>
+        </Link>
+      </nav>
       <h1 aria-label="Japow" className="w-[min(86vw,49vh,540px)]">
         <canvas id="logo" ref={logo} className="w-full" />
       </h1>

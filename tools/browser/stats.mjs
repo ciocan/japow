@@ -2,11 +2,11 @@
 // and falls, quits, rides on a resort, and turns the stats off and on again on the About page. Only Turnstile's key
 // for tests leaves this machine. It cannot see what a page sends while it closes, because Playwright lets go of the page first. Put a proxy
 // that logs in front of the server for that.
-async (page) => {
+async (page, fresh) => {
   const origin = 'http://127.0.0.1:' + Number(globalThis.JAPOW_PORT ?? 4173)
   const out = { problems: [], seen: {} }
   const expect = (ok, what) => ok || out.problems.push(what)
-  const context = await page.context().browser().newContext({ viewport: { width: 390, height: 844 } })
+  const context = fresh ?? await page.context().browser().newContext({ serviceWorkers: 'block' })
   await context.routeWebSocket(/.*/, (socket) => socket.close())
   await context.route('**/*', (route) =>
     [origin, 'https://challenges.cloudflare.com'].includes(new URL(route.request().url()).origin) ? route.continue() : route.abort())
@@ -26,6 +26,7 @@ async (page) => {
   const names = () => sent.flatMap((s) => s.names)
 
   const p = await context.newPage()
+  await p.setViewportSize({ width: 390, height: 844 })
   p.on('pageerror', (e) => out.problems.push('pageerror ' + e.message))
   const title = () => p.waitForSelector('[data-screen=title]')
   /** The first events of a page wait for its pass. */
@@ -84,9 +85,11 @@ async (page) => {
   expect(ids.size === 1, `one browser had ${ids.size} IDs`)
 
   // Practice counts starts and falls. No scores, distances, moves or detailed frame reports leave the page.
+  sent.length = 0
   await p.goto(origin + '/?practice&dev')
   await title()
-  await first(8)
+  await first()
+  expect(names().join() === 'open', 'Practice visit')
   sent.length = 0
   await p.locator('#go').click()
   await p.waitForSelector('[data-screen=riding]')
@@ -100,8 +103,22 @@ async (page) => {
     expect(!/"(?:score|metres|moves|packed|report)"/.test(body), 'Practice result left the device')
   }
 
+  // Open the archive through Updates. Only page and control names belong in the counts.
+  sent.length = 0
+  await p.goto(origin + '/updates')
+  await p.waitForSelector('#season-scores')
+  await first()
+  expect(names().join() === 'open', 'Updates visit')
+  await p.keyboard.press('t')
+  await p.waitForSelector('#past-scores')
+  await p.keyboard.press('a')
+  await p.waitForSelector('#about')
+  await first(4)
+  const updates = sent.map(s => s.request.postData()).join(' ')
+  expect(updates.includes('"updates"') && updates.includes('"season-scores"') && updates.includes('"how-to-ride"'), 'missing Updates controls')
+  expect(!/"(?:day|name|score|metres)"|\d{4}-\d\d-\d\d/.test(updates), 'archive data in stats')
+
   // The switch.
-  await p.goto(origin + '/about')
   const box = p.locator('#count-me')
   await box.scrollIntoViewIfNeeded()
   expect(await box.isChecked(), 'the switch does not start on')
@@ -123,6 +140,10 @@ async (page) => {
   await p.reload()
   await p.waitForTimeout(500)
   expect(!(await box.isChecked()), 'a reload turned it on again')
+  await p.keyboard.press('u')
+  await p.waitForSelector('#updates')
+  await p.locator('#season-scores').click()
+  await p.waitForSelector('#past-scores')
   await p.locator('#play').click()
   await title()
   await p.locator('#go').click()
@@ -142,6 +163,6 @@ async (page) => {
 
   out.seen.statuses = [...new Set(statuses)]
   expect(statuses.length > 0 && statuses.every((s) => s === 200), `the server answered ${out.seen.statuses}`)
-  await context.close()
+  if (!fresh) await context.close()
   return out
 }
