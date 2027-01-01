@@ -511,3 +511,8 @@ Radu asked for an invisible check for scripts now, before anybody needs it.
 
 - **Count bursts separately.** Agreed. Start the wake, stops and loose chips from the run seed. Give each its own count. Changing the number of grains in a burst can no longer choose the next sheet of powder. Leave every old draw from the ride in place.
 - **Leave the judge's snow pool empty.** Claude. A fall in powder left 1,083 particles for the judge to move. The judge can skip their storage and drift. Keep them on a ride without a picture, since the next frame may need to show them.
+
+## The fold of a sleeve, 1 January 2027
+
+- **Keep the elbow round in a turn.** Agreed. Mixing the two arm positions took up to a third of the area out of the sleeve where the bones share the weight equally. Use a dual quaternion there on the rider and the shadow. Leave the knees, the hands and the other riders alone.
+- **Leave room for the thigh.** Claude. On the way out of a spinning Mute the fuller sleeve came within 90 mm of the leg axis. Let it fold between 15 and 10 cm from the middle of the thigh. That leaves 105 mm in the same grab. Measure the drawn sleeve when checking a grab or the first touch of snow in a fall.

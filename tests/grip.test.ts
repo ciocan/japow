@@ -20,6 +20,7 @@ import {
   U,
 } from '../src/engine/module'
 import { Recorder } from '../src/engine/recording'
+import { skin as position } from '../tools/browser/skin'
 import { clamp, loadGame, start } from './ride'
 
 const game = await loadGame()
@@ -222,18 +223,11 @@ function room(hand: number) {
   const elbow = joint(4 + shift, side * 0.401, 1.131, 0.015),
     wrist = joint(14 + hand, side * 0.532, 0.974, 0.178)
   let near = 2
+  const bones = u.subarray(U.rider)
   for (const i of sleeves[hand]) {
-    let x = 0,
-      y = 0,
-      z = 0
-    for (let l = 0; l < 3; l++) {
-      const f = l === 2 ? 1 - v[i + 13] - v[i + 14] : v[i + 13 + l]
-      if (!f) continue
-      const n = U.rider + 12 * v[i + 10 + l]
-      x += (v[i] * u[n] + v[i + 1] * u[n + 1] + v[i + 2] * u[n + 2] + u[n + 3]) * f
-      y += (v[i] * u[n + 4] + v[i + 1] * u[n + 5] + v[i + 2] * u[n + 6] + u[n + 7]) * f
-      z += (v[i] * u[n + 8] + v[i + 1] * u[n + 9] + v[i + 2] * u[n + 10] + u[n + 11]) * f
-    }
+    const x = position(bones, v, i, 0),
+      y = position(bones, v, i, 4),
+      z = position(bones, v, i, 8)
     near = Math.min(
       near,
       square(x, y, z, knee, ankle),

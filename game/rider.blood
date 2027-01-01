@@ -294,7 +294,6 @@ priv fn glove_field(p: V3) -> f32 {
 
 /// A boot in its binding, about the middle of the footbed: z toward the toes.
 priv fn boot_field(p: V3, free: bool = false) -> f32 {
-    let q = v3(abs(p.x), p.y, p.z)
     // The sole, a rounded plank a little wider at the ball of the foot.
     let t = sat((p.z + 0.092) / 0.188)
     let plan = v3(p.x, 0.0, p.z - mix(-0.092, 0.096, t)).len() - mix(0.043, 0.051, t)
