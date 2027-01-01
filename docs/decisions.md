@@ -501,3 +501,8 @@ Radu asked for an invisible check for scripts now, before anybody needs it.
 
 - **Check how long the rider can wait.** Agreed. Keep the safe approach the same. Read each opening separately from the picture. Once both are clear, remember the narrow one's centre and try the turn at five delays. Keep the misses as well as the clean passes. A hit on one recording cannot tell us whether a player could have made the turn.
 - **Meet every pair before the great gate.** Agreed. The nine long recordings see 49 of the 55 ordinary pairs by 1,200 m. Seeds 46 and 986 bring in the other six. Counting left and right separately, coverage goes from 94 to 112 of 208. Keep the full twelve waves for the two fixed Practice starts. Check all 997 days for a change of kind or side within the first two waves of the next daily run.
+
+## Looking along the cable, 1 January 2027
+
+- **Keep the rollers in view.** Agreed. Six triangles on each distant chair with a moving grip keep the top from jumping when the model changes at 38 m. Keep the single chair, the gondolas and the rider's own chair as they are.
+- **Keep the same reflection on both covers.** Claude. From across the slope the clear cover went dark all at once. Making the glass opaque sooner helped from one side and made it worse from the other. Between 26 and 36 m let the fine reflections merge into the same band of snow and sky on both models.

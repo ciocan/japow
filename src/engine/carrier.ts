@@ -5,6 +5,7 @@ import { type Paint, Shape, type Triple, up } from './shape'
 const STEEL: Paint = [0.46, 0.52, 0.61, 40],
   BRIGHT: Paint = [0.67, 0.73, 0.79, 40],
   CAST: Paint = [0.16, 0.19, 0.23, 40],
+  GRIP: Paint = [0.168, 0.192, 0.216, 37],
   TRAY: Paint = [0.25, 0.3, 0.38, 40],
   SEAT: Paint = [0.032, 0.047, 0.068, 41],
   BACK: Paint = [0.023, 0.034, 0.054, 41],
@@ -83,8 +84,7 @@ function bolt(m: Shape, x: number, y: number, z: number, w: number, r: number, p
 // The jaw keeps both running faces of the rope clear. The hanger
 // drops outside the wheels, to the left on a left-running line.
 export function grip(m: Shape, fine: boolean, hand: number, fixed = false) {
-  const cast: Paint = [0.168, 0.192, 0.216, 37],
-    jaw: Paint = [0.41, 0.481, 0.557, 37],
+  const jaw: Paint = [0.41, 0.481, 0.557, 37],
     tread: Paint = [0.014, 0.016, 0.024, 37]
   const x = 0.228 * hand
   m.bar(
@@ -106,13 +106,13 @@ export function grip(m: Shape, fine: boolean, hand: number, fixed = false) {
         [a, 0, 0.074],
       ],
       0.014,
-      cast,
+      GRIP,
       7,
     )
   }
-  m.box([0.149 * hand, 0, 0], [0.083, 0, 0], up(0.043), [0, 0, 0.065], cast, 0.86)
+  m.box([0.149 * hand, 0, 0], [0.083, 0, 0], up(0.043), [0, 0, 0.065], GRIP, 0.86)
   bolt(m, x, 0, 0, 0.065, 0.079, jaw)
-  bolt(m, x, 0, 0, 0.081, 0.043, cast)
+  bolt(m, x, 0, 0, 0.081, 0.043, GRIP)
   if (fixed) return
   for (const s of [-1, 1]) {
     const z = 0.139 * s
@@ -123,7 +123,7 @@ export function grip(m: Shape, fine: boolean, hand: number, fixed = false) {
         [0.19 * hand, 0.066, z * 1.65],
       ],
       0.032,
-      cast,
+      GRIP,
       7,
     )
     bolt(m, 0.197 * hand, 0.066, z * 1.65, 0.029, 0.084, tread)
@@ -413,6 +413,20 @@ export function chair(w: number, seat: number, fine: boolean, cover: Look['hood'
     side = w + 0.027,
     sides = fine ? 9 : 3
   grip(m, fine, hand)
+  // Keep the outline of both rollers beyond 38 m. The single chair has a fixed grip.
+  if (!fine) {
+    const x = 0.19 * hand,
+      z = 0.29 * hand
+    m.bar(
+      [
+        [x, 0.05, -z],
+        [x, 0.05, z],
+      ],
+      0.089,
+      GRIP,
+      3,
+    )
+  }
   restraint(m, side, n, fine)
   const neck: Triple[] = [
     [0.228 * hand, -0.02, 0],

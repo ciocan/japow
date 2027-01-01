@@ -81,6 +81,7 @@ void main() {
   vN = n;
   vPaint = vec4(aCol.rgb,mat+32.0*pane);
   vQ = aPos;
+  if (mat == 44.0) vQ.y = p.y; // Height of the visor after it swings up.
   if (mat == 22.0) {
     // All the faces in a village mesh have four consecutive corners.
     int i = gl_VertexID & 3;
