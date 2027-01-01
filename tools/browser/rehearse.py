@@ -17,6 +17,7 @@ import time
 from urllib.request import build_opener, ProxyHandler
 
 kit = Path(__file__).resolve().parent
+original_rider = "6ca4f45"
 repo = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
 if not (repo / "game/ride.blood").is_file() or not (repo / "node_modules").is_dir():
     sys.exit("Pass a Japow checkout with dependencies installed.")
@@ -217,6 +218,19 @@ def archive(name, service, production=False):
     record(service + "-scores", "passed" if ok else "failed", json.dumps(counts))
 
 
+def equipment(model):
+    # The boot and sleeve were cut for the same rider as the 54 reference turns.
+    # Take their materials from that mesh even when comparing two later builds.
+    rider = out / "kit.wasm"
+    report["equipmentBase"] = original_rider
+    try:
+        rider.write_bytes(git("show", original_rider + ":src/engine/japow.wasm"))
+    except subprocess.CalledProcessError:
+        return record("model", "blocked", "Need the original rider at " + original_rider)
+    return job("model", "bun", "tools/model/convert.ts", Path(model).resolve(),
+               root / "tools/shots/kit", rider)
+
+
 def execute():
     files = snapshot()
     if not job("wasm", "bun", "run", "wasm"):
@@ -232,7 +246,7 @@ def execute():
     (root / "tools/shots").mkdir(parents=True, exist_ok=True)
     shutil.copy2(kit / "turns.ts", root / "tools/shots/turns.ts")
     job("turns", "bun", "tools/shots/turns.ts", out / "original.wasm")
-    if report["baseline"].startswith("6ca4f45") and report["checks"]["turns"]["state"] == "passed":
+    if report["baseline"].startswith(original_rider) and report["checks"]["turns"]["state"] == "passed":
         baseline_ok = (kit / "reference.csv").read_text() == (root / "tools/shots/turn-reference.csv").read_text()
         record("turn-reference", "passed" if baseline_ok else "failed", "Comparison with the 54 original steering trials")
     # These are inputs to the browser checks. Run one ride at a time.
@@ -242,10 +256,8 @@ def execute():
         args = [out / "original.wasm"] if name in ("lines", "waves") else []
         job(name, "bun", f"tools/browser/{name}.ts", *args)
     model = os.environ.get("JAPOW_GEAR")
-    if model:
-        job("model", "bun", "tools/model/convert.ts", Path(model).resolve(),
-            root / "tools/shots/kit", out / "original.wasm")
-    else:
+    fitted = equipment(model) if model else False
+    if not model:
         report["notes"].append("Optional Bloodshot study omitted. Set JAPOW_GEAR to its GLB.")
     for effect in ("lake", "shutter"):
         job(effect, "node", "tools/browser/stills.mjs", effect, out / effect, history=True)
@@ -280,8 +292,10 @@ def execute():
                 report["notes"].append("Set JAPOW_BLENDER to the Blender executable for the five Cycles renders.")
             browser("mountain", "birds", "grove", "trees", "pillows", "transmission", "crest", "torii", "fence", "lantern", "pools", "farm", "park", "masts", "beams", "scatter", "groomer", "sparks")
             browser("passengers", "aerial", "pylon", "terminal", "grips", "cushions", "sills", "lens", "boarding", "crowd")
-            if model:
+            if fitted:
                 browser("equipment", "gear")
+            elif model:
+                record("equipment", "blocked", "Need both converted parts")
             if pair:
                 with service("ride-together", [out / "cargo/debug/japow-live"], 9410) as active:
                     if active:

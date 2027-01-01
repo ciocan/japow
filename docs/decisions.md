@@ -516,6 +516,7 @@ Radu asked for an invisible check for scripts now, before anybody needs it.
 
 - **Keep the elbow round in a turn.** Agreed. Mixing the two arm positions took up to a third of the area out of the sleeve where the bones share the weight equally. Use a dual quaternion there on the rider and the shadow. Leave the knees, the hands and the other riders alone.
 - **Leave room for the thigh.** Claude. On the way out of a spinning Mute the fuller sleeve came within 90 mm of the leg axis. Let it fold between 15 and 10 cm from the middle of the thigh. That leaves 105 mm in the same grab. Measure the drawn sleeve when checking a grab or the first touch of snow in a fall.
+- **Fit the test sleeve to the original rider.** Claude. The equipment study takes its materials from the mesh at `6ca4f45`. A later jacket has a different cut. Keep that reference fixed so the study still works when comparing two builds from Season 2.
 
 ## The first draw, 1 January 2027
 
