@@ -263,7 +263,7 @@ def execute():
     db = job("local-db", "bun", "run", "db")
     with service("dev", ["bun", "dev"], "http://localhost:4173/@vite/client") as ready:
         if ready:
-            browser("development", "pose", "engine", "work", "run", "about", "updates", "long", "gpu", "compute")
+            browser("development", "first", "pose", "engine", "work", "run", "about", "updates", "long", "gpu", "compute")
             if db:
                 browser("ranking", "ranked")
             browser("controls", "keys", "shortcuts", "practice", "frames", "detail", "moves", "brake", "stops", "audio", "feel", "latency")
