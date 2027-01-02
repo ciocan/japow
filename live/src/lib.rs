@@ -4,6 +4,7 @@
 //! connections, `page` looks after one of them, and `resort` runs the world's clock.
 
 pub mod client;
+pub mod friends;
 pub mod limits;
 pub mod nickname;
 pub mod page;

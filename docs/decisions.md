@@ -630,3 +630,9 @@ Radu asked for an invisible check for scripts now, before anybody needs it.
 - **Carry speed along the prints.** Radu asked for faster fox runs. After four seconds of steady riding, ease the drag from the air and the snow over two seconds. Keep the full cost of skids and braking. Let the extra glide fade across the same strip as the points. Look 40 and 80 m ahead to ease out before leaving the piste. After braking or falling, give the rider seven seconds to get their speed under control before building up again. A press or a jump only interrupts the glide. Keep Season 2. A free ride and the ranked mountain ride as before.
 
 - **Give the rider room to change edges.** Radu found that the fox ran too straight. Redraw the 62 paths outside Isola Woods in linked turns, with room to set up for a jump or turn out for two birds. Keep the four paths through Isola Woods and move five takeoffs for the faster approach. Keep the start and finish above the lifts. Check the line under the board as well as riding straight at the fox. The prints need to give the rider time to carve both ways.
+
+## Fox runs with friends, 2 January 2027
+
+- **One private link for two to six riders.** Radu asked to ride with up to five friends. Keep the group out of the public resort. An invitation works until the last rider leaves. Hold a place for 30 seconds if a phone loses its connection.
+- **Everyone follows the same turns.** Share the draw for the turns, birds and five rolls. Each rider has a fox that can wait for them and birds of their own. Space the starts by 600 ms so the rider can see the prints. Each page rides its own board. Friends cannot knock each other over.
+- **The highest finishing score wins.** Give the others a minute after the first finish. A vote can bring the same run back or take everyone to a different line. Friends trust one another's scores. They never reach a public board.

@@ -2,14 +2,14 @@
 
 It lets everyone riding the same resort in [Japow](https://japow.run) see each other. Each page runs its own physics and sends finished poses. The server passes them to the riders nearby, and knows nothing about snow.
 
-It is one Rust program that holds every rider in memory. Nothing is saved. When a connection drops, that rider is gone for everyone. [PROTOCOL.md](PROTOCOL.md) has every message, with examples.
+It is one Rust program that holds every rider in memory. Nothing is saved. A rider disappears from a public resort when the connection drops. A private group on `/ws/fox` holds a place for 30 seconds. It keeps up to six friends together, away from public riders. The group goes away when everyone leaves. [PROTOCOL.md](PROTOCOL.md) has every message, with examples.
 
 ## Run it
 
 You need stable Rust, 1.95 or later.
 
 ```sh
-cargo run --release                   # ws://127.0.0.1:9410/ws/rusutsu and /ws/hirafu
+cargo run --release                   # ws://127.0.0.1:9410/ws/rusutsu, /ws/hirafu and /ws/fox
 cargo test                            # about 10 s
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings

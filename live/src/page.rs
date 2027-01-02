@@ -2,6 +2,8 @@
 //!
 //! Listening and speaking go on side by side. Neither is ever cancelled half-way through a message.
 
+use crate::friends::Seat;
+use crate::friends::wire::{Join, Turn};
 use crate::limits::{Entry, Tokens};
 use crate::nickname::nickname;
 use crate::protocol::{Broken, Close, FromPage, ToPage, settle};
@@ -65,7 +67,7 @@ impl Drop for Counted<'_> {
 pub async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
     (mut read, write): Halves<S>,
     address: IpAddr,
-    resort: &Resort,
+    resort: Option<&Resort>,
     shared: &Shared,
 ) {
     let before = shared.connections.fetch_add(1, Relaxed);
@@ -118,7 +120,7 @@ struct Listener<'a, S> {
     tokens: Tokens,
     began: Instant,
     answers: mpsc::Sender<Answer>,
-    resort: &'a Resort,
+    resort: Option<&'a Resort>,
     shared: &'a Shared,
 }
 
@@ -146,6 +148,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Listener<'_, S> {
         if full {
             return Err(Why::Ours(Close::Full));
         }
+        let Some(resort) = self.resort else { return self.friends(outbox).await };
         let hello = timeout(self.shared.settings.hello_within, self.message()).await;
         let FromPage::Hello { colour, name } = hello.unwrap_or(Err(Why::Ours(Close::Quiet)))? else {
             return Err(BROKEN);
@@ -154,16 +157,16 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Listener<'_, S> {
         let name = name.map_err(|_| Why::Ours(Close::Name))?.into();
         let (reply, id) = oneshot::channel();
         // Without an answer the resort's thread has ended, and the server with it.
-        let _ = self.resort.events.send(Event::Join { name, colour, outbox, reply }).await;
+        let _ = resort.events.send(Event::Join { name, colour, outbox, reply }).await;
         let id = id.await.map_err(|_| Why::Ours(Close::Restart))?.ok_or(Why::Ours(Close::Full))?;
-        let end = self.follow(id).await;
-        let _ = self.resort.events.send(Event::Leave(id)).await;
+        let end = self.follow(id, resort).await;
+        let _ = resort.events.send(Event::Leave(id)).await;
         end
     }
 
     /// Pass on what the page of this rider sends.
-    async fn follow(&mut self, id: u16) -> Result<Infallible, Why> {
-        let bounds = self.resort.place.bounds;
+    async fn follow(&mut self, id: u16, resort: &Resort) -> Result<Infallible, Why> {
+        let bounds = resort.place.bounds;
         loop {
             let quiet = Instant::now() + self.shared.settings.quiet_after;
             let message = timeout_at(quiet, self.message()).await.unwrap_or(Err(Why::Ours(Close::Quiet)))?;
@@ -188,8 +191,51 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Listener<'_, S> {
                 FromPage::Chair { lift, departed, at } => Event::Chair { id, lift, departed, at },
                 FromPage::Dots(on) => Event::Dots(id, on),
             };
-            self.resort.events.send(event).await.map_err(|_| Why::Ours(Close::Restart))?;
+            resort.events.send(event).await.map_err(|_| Why::Ours(Close::Restart))?;
         }
+    }
+
+    async fn friends(&mut self, outbox: Outbox) -> Result<Infallible, Why> {
+        let hello = timeout(self.shared.settings.hello_within, self.packet()).await;
+        let join = Join::read(&hello.unwrap_or(Err(Why::Ours(Close::Quiet)))?).map_err(Why::Ours)?;
+        let seat = self
+            .shared
+            .groups
+            .lock()
+            .unwrap()
+            .join(join, outbox, unix(), self.shared.settings.riders)
+            .map_err(Why::Ours)?;
+        let end = self.follow_group(seat).await;
+        self.shared.groups.lock().unwrap().leave(seat, unix(), end.is_ok());
+        Err(end.err().unwrap_or(Why::Ours(Close::Normal)))
+    }
+
+    /// Only Leave gives up a place immediately. Closing a tab can be a short interruption.
+    async fn follow_group(&mut self, seat: Seat) -> Result<(), Why> {
+        let [rusutsu, hirafu] = self.shared.settings.resorts.each_ref().map(|p| p.bounds);
+        loop {
+            let packet = timeout(self.shared.settings.quiet_after, self.packet())
+                .await
+                .unwrap_or(Err(Why::Ours(Close::Quiet)))?;
+            match packet.as_slice() {
+                [0x19] => return Ok(()),
+                [0x04, ..] => {
+                    let Ok(FromPage::Ping(number)) = FromPage::decode(&packet) else { return Err(BROKEN) };
+                    let _ = self.answers.try_send(Answer::Pong(number));
+                }
+                _ => {
+                    let turn = Turn::read(&packet).map_err(Why::Ours)?;
+                    self.shared.groups.lock().unwrap().play(seat, turn, unix(), rusutsu, hirafu);
+                }
+            }
+        }
+    }
+
+    async fn message(&mut self) -> Result<FromPage, Why> {
+        FromPage::decode(&self.packet().await?).map_err(|broken| match broken {
+            Broken::Version => Why::Ours(Close::Version),
+            Broken::Message => BROKEN,
+        })
     }
 
     async fn frame(&mut self) -> Result<Frame<'_>, WebSocketError> {
@@ -198,7 +244,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Listener<'_, S> {
     }
 
     /// The next whole message. fastwebsockets can join the pieces too, but without a limit to their sum.
-    async fn message(&mut self) -> Result<FromPage, Why> {
+    async fn packet(&mut self) -> Result<Vec<u8>, Why> {
         loop {
             let frame = self.frame().await.map_err(|error| match error {
                 WebSocketError::UnexpectedEOF | WebSocketError::IoError(_) => Why::Lost,
@@ -230,10 +276,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Listener<'_, S> {
             };
             if fin {
                 self.shared.stats.received(whole.len());
-                return FromPage::decode(&whole).map_err(|broken| match broken {
-                    Broken::Version => Why::Ours(Close::Version),
-                    Broken::Message => BROKEN,
-                });
+                return Ok(whole);
             }
             self.pieces = Some(whole);
         }
@@ -246,7 +289,7 @@ async fn speak<S: AsyncRead + AsyncWrite + Unpin>(
     mut queue: mpsc::Receiver<Vec<u8>>,
     mut answered: mpsc::Receiver<Answer>,
     mut ended: oneshot::Receiver<u16>,
-    resort: &Resort,
+    resort: Option<&Resort>,
     shared: &Shared,
 ) {
     // Its vectored write does not stop when a socket takes nothing more.
@@ -264,7 +307,7 @@ async fn speak<S: AsyncRead + AsyncWrite + Unpin>(
                 }
                 // The page sets its clock by this, so read ours at the last moment.
                 Answer::Pong(number) => {
-                    let riders = u16::try_from(resort.riders.load(Relaxed)).unwrap_or(u16::MAX);
+                    let riders = resort.map_or(0, |r| u16::try_from(r.riders.load(Relaxed)).unwrap_or(u16::MAX));
                     ToPage::Pong { number, unix: unix(), riders }.encode()
                 }
             },

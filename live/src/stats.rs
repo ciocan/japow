@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::time::Duration;
 
 /// The codes a connection can end with. Pages can send any number, so the others are counted together.
-const CODES: [u16; 11] = [1000, 1001, 1005, 1006, 1012, 4000, 4001, 4002, 4003, 4004, 4005];
+const CODES: [u16; 14] = [1000, 1001, 1005, 1006, 1012, 4000, 4001, 4002, 4003, 4004, 4005, 4006, 4007, 4008];
 
 /// The upper ends of the times that ticks are sorted into, in µs.
 const TICKS: [u64; 11] = [500, 1000, 2000, 5000, 10_000, 20_000, 30_000, 50_000, 75_000, 100_000, 200_000];

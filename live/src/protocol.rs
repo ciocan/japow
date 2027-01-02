@@ -29,6 +29,8 @@ pub enum Broken {
 /// Why the server closes a connection. The numbers are what the page gets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Close {
+    /// A page asked to leave its group.
+    Normal = 1000,
     /// The server is restarting.
     Restart = 1012,
     /// No message for 15 s, or no Hello within 5 s.
@@ -41,6 +43,12 @@ pub enum Close {
     Broken = 4004,
     /// The page reads too slowly.
     Slow = 4005,
+    /// The invitation no longer leads to a group.
+    Expired = 4006,
+    /// All six places are taken, including those held for a phone to return.
+    Six = 4007,
+    /// A page is already using this ticket.
+    Already = 4008,
 }
 
 /// A place in units of 1/256 m. x grows to the east, z to the south and y up.

@@ -1,5 +1,6 @@
 //! The two ports: one for the pages, and one on this machine for `/health` and `/metrics`.
 
+use crate::friends::Groups;
 use crate::limits::{Addresses, Line, bits};
 use crate::page;
 use crate::resort::Resort;
@@ -17,8 +18,8 @@ use hyper_util::rt::{TokioIo, TokioTimer};
 use std::convert::Infallible;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite};
 use tokio::net::{TcpListener, TcpSocket, TcpStream};
@@ -48,6 +49,7 @@ pub struct Shared {
     tls: Option<Tls>,
     pub connections: AtomicUsize,
     pub resorts: Vec<Resort>,
+    pub groups: Mutex<Groups>,
     pub stop: watch::Receiver<bool>,
 }
 
@@ -90,11 +92,13 @@ impl Server {
             stats,
             connections: AtomicUsize::new(0),
             resorts,
+            groups: Mutex::default(),
             stop: stopped,
         });
         let accepting = tokio::spawn(accept(pages, shared.clone()));
         tokio::spawn(answer_watchers(watchers, shared.clone()));
         tokio::spawn(watch_line(shared.clone()));
+        tokio::spawn(watch_groups(shared.clone()));
         Ok(Server { address, watch, shared, stop, accepting })
     }
 
@@ -195,7 +199,8 @@ fn answer<S: AsyncRead + AsyncWrite + Send + Unpin + 'static>(
         response
     };
     let name = request.uri().path().strip_prefix("/ws/");
-    let Some(resort) = shared.resorts.iter().position(|r| Some(r.place.name) == name) else {
+    let resort = shared.resorts.iter().position(|r| Some(r.place.name) == name);
+    if resort.is_none() && name != Some("fox") {
         return refuse(StatusCode::NOT_FOUND);
     };
     if !upgrade::is_upgrade_request(&request) {
@@ -220,9 +225,19 @@ fn answer<S: AsyncRead + AsyncWrite + Send + Unpin + 'static>(
         };
         let (read, write) = tokio::io::split(parts.io.into_inner());
         let halves = after_handshake_split(io::Cursor::new(parts.read_buf).chain(read), write, Role::Server);
-        page::serve(halves, address, &shared.resorts[resort], &shared).await;
+        page::serve(halves, address, resort.map(|i| &shared.resorts[i]), &shared).await;
     });
     response
+}
+
+/// Private groups are small. A tick never waits for a socket or holds a lock over an await.
+async fn watch_groups(shared: Arc<Shared>) {
+    loop {
+        tokio::select! {
+            () = tokio::time::sleep(Duration::from_millis(100)) => shared.groups.lock().unwrap().tick(unix()),
+            () = stopped(&shared) => return,
+        }
+    }
 }
 
 /// Count what goes out each second, and let the worlds know when it is too much.

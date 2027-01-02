@@ -239,6 +239,107 @@ fn example(out: &mut String, title: &str, bytes: &[u8], json: &str) {
     let _ = write!(out, "\n{title}:\n\n```\n{}\n```\n\n```json\n{json}\n```\n", lines.join("\n"));
 }
 
+/// The private messages use the same Welcome, Frame, Ping and Pong as the public ones.
+fn friends(out: &mut String) {
+    use japow_live::friends::wire::*;
+    out.push_str("\n### Friends\n");
+    let join = Join { group: [34; 16], ticket: [85; 16], build: [52; 6], line: 7, colour: 2, name: "雪子".into() };
+    assert_eq!(Join::read(&join.encode()).unwrap().ticket, join.ticket);
+    example(
+        out,
+        "Join",
+        &join.encode(),
+        &format!(
+            r#"{{ "type": "join", "line": 7, "colour": 2, "name": "雪子", "build": "{}", "key": "{}", "ticket": "{}" }}"#,
+            hex(&join.build),
+            hex(&join.group),
+            hex(&join.ticket)
+        ),
+    );
+    let poses = vec![pose(40, 1, [1, 7, 9], [3; BODY])];
+    let moved = FromPage::Move(poses.clone()).encode();
+    for (name, action, data) in [
+        ("Ready", Action::Ready(true), "1".into()),
+        ("Pick", Action::Pick(12), "12".into()),
+        ("Start", Action::Start, "null".into()),
+        ("Progress", Action::Progress { metres: 431, score: 10343 }, "[431,10343]".into()),
+        ("Finish", Action::Finish(76543), "76543".into()),
+        ("Out", Action::Out, "null".into()),
+        ("Vote", Action::Vote(2), "2".into()),
+        ("Move", Action::Move(poses), format!("\\\"{}\\\"", hex(&moved))),
+    ] {
+        let turn = Turn { number: 751, action };
+        let bytes = turn.encode();
+        assert_eq!(Turn::read(&bytes), Ok(turn));
+        example(
+            out,
+            name,
+            &bytes,
+            &format!(r#"{{ "type": "{}", "number": 751, "data": {data} }}"#, name.to_lowercase()),
+        );
+    }
+    example(out, "Leave", &[0x19], r#"{ "type": "leave" }"#);
+    let g = Group {
+        key: join.group,
+        number: 751,
+        line: 7,
+        host: 1,
+        draw: 3_453_215_678,
+        phase: Phase::Riding,
+        start: UNIX,
+        until: UNIX + 60_000,
+    };
+    let riders = [
+        Rider {
+            id: 1,
+            colour: 2,
+            name: join.name,
+            connected: true,
+            status: Status::Finished,
+            order: 1,
+            vote: 0,
+            metres: 910,
+            score: 76543,
+        },
+        Rider {
+            id: 2,
+            colour: 3,
+            name: "".into(),
+            connected: false,
+            status: Status::Riding,
+            order: 0,
+            vote: 0,
+            metres: 431,
+            score: 10343,
+        },
+    ];
+    example(
+        out,
+        "Group",
+        &g.encode(riders.iter()),
+        &format!(
+            r#"{{
+  "type": "group",
+  "key": "{}",
+  "number": 751,
+  "draw": 3453215678,
+  "line": 7,
+  "host": 1,
+  "phase": "riding",
+  "start": {},
+  "until": {},
+  "riders": [
+    {{ "id": 1, "colour": 2, "name": "雪子", "connected": true, "status": "finished", "order": 1, "vote": 0, "metres": 910, "score": 76543 }},
+    {{ "id": 2, "colour": 3, "name": "", "connected": false, "status": "riding", "order": 0, "vote": 0, "metres": 431, "score": 10343 }}
+  ]
+}}"#,
+            hex(&g.key),
+            g.start,
+            g.until
+        ),
+    );
+}
+
 fn examples() -> String {
     let mut out = String::new();
     let heading = |out: &mut String, name: &str| _ = write!(out, "\n#### {name}\n");
@@ -260,6 +361,7 @@ fn examples() -> String {
             example(&mut out, title, &bytes, &to_page_json(&message));
         }
     }
+    friends(&mut out);
     out.push('\n');
     out
 }
