@@ -68,6 +68,9 @@ async function rider({ ride: game, resort, made }: Mountain) {
         air = Number(h.air > 0)
       if (!way.on || way.home || h.chair >= 0) break
       if (!turnAt && h.speed > 8.34) turnAt = i * dt
+      // A rider following the prints without braking should carry speed across each traverse.
+      if (aim === 'fox' && speed === 30 && h.clock > 6 && h.speed < 30 / 3.6)
+        faults.add('below 30 km/h after the first six seconds')
       if (s > length - 60) speedAtEnd = Math.min(h.speed, speedAtEnd)
       const [x, z] = place(line, s, 0)
       off = Math.max(off, Math.hypot(x - h.x, z - h.z))

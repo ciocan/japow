@@ -5,6 +5,7 @@ import { shortcut } from '../engine/menu'
 import { dayName } from '../engine/records'
 import { UPDATES } from '../updates'
 import { BIG } from './big-button'
+import { FoxButtons } from './fox-buttons'
 import { Back, Game, LINK, PAGE } from './links'
 import { PastScores, WIDTH } from './scores'
 import { useVisit } from './use-visit'
@@ -73,7 +74,12 @@ export function Updates() {
           <span aria-hidden="true" className="mb-[.08em] bird size-[.62em]" />
         </h1>
         {UPDATES.map(({ id, day, title, text, picture, changes, season }) => (
-          <article id={id} key={id} aria-labelledby={id + '-heading'} className="scroll-mt-6">
+          <article
+            id={id}
+            key={id}
+            aria-labelledby={id + '-heading'}
+            className={picture ? 'mt-11 scroll-mt-6 first-of-type:mt-0' : 'scroll-mt-6'}
+          >
             {picture ? (
               <header className="relative before:snowcap before:absolute before:-inset-x-1 before:-top-[16px] before:z-10 before:h-[34px]">
                 <img
@@ -107,6 +113,11 @@ export function Updates() {
               }
             >
               <p>{text}</p>
+              {id === 'fox-runs' && (
+                <div className="mt-5 flex max-md:justify-center max-[420px]:[&_a]:w-full max-[420px]:[&>nav]:flex-col">
+                  <FoxButtons day={null} />
+                </div>
+              )}
               {season === SEASON && (
                 <div className="mt-4">
                   <Earlier />

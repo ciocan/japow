@@ -70,7 +70,7 @@ export function Leave() {
 /** While the map is on its way. */
 export function Arriving({ place, share }: { place: Place; share: number }) {
   return (
-    <div id="arriving" className="absolute inset-0 grid place-content-center gap-5 text-center">
+    <div id="arriving" className="absolute inset-0 grid place-content-center gap-5 bg-[#f3f8fe] text-center">
       <p className={NAME}>{place.name}</p>
       <progress
         aria-label="The mountain is loading"

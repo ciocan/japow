@@ -78,6 +78,7 @@ export const LARGE = 512
 export const RINGS = 132
 export const RAYS = 1440
 export const SECTORS = 24
+export const BANDS = 4
 export const QUADS = 32
 export const NEIGHBOURS = 36
 export const PARTS = 77

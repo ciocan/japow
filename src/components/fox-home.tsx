@@ -1,11 +1,40 @@
-import { Fragment, memo, type ReactNode, useState } from 'react'
+import { Fragment, memo, type ReactNode, useEffect, useRef, useState } from 'react'
 import type { Home } from '../engine/fox-run'
 import { ordinal } from '../engine/board'
 import { shortcut } from '../engine/menu'
 import type { Choice } from '../engine/fox-book'
-import { FoxMarks } from './fox-buttons'
+import { FoxIcon, FoxMarks } from './fox-buttons'
 import { Modal } from './modal'
 import { SMALL } from './small-button'
+
+/** Keep a stray tap or a held jump key from starting over during a graphics reset. */
+export function FoxReset({ message }: { message: string }) {
+  const box = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const panel = box.current!
+    panel.showModal()
+    panel.querySelector('h2')?.focus()
+    return () => panel.close()
+  }, [])
+  return (
+    <dialog
+      id="trouble"
+      ref={box}
+      aria-labelledby="picture"
+      onCancel={(event) => event.preventDefault()}
+      className="panel pointer-events-auto! size-full max-h-none max-w-none justify-center gap-4 bg-ai-deep/95 text-center text-white not-open:hidden"
+    >
+      <FoxIcon />
+      <h2 id="picture" tabIndex={-1} className="font-pop text-[22px] font-normal text-yuzu outline-none">
+        {message}
+      </h2>
+      <p>Reloading takes you back to the start.</p>
+      <button type="button" className={SMALL} onClick={() => location.reload()}>
+        Reload
+      </button>
+    </dialog>
+  )
+}
 
 /** RunHud updates the numbers as the board moves. */
 export const FoxHud = memo(function FoxHud({ line, choice }: { line: number; choice: Choice }) {

@@ -125,10 +125,13 @@ export class FoxBook {
   choose(resort?: string): FoxLine {
     const pool = this.lines.filter((l) => !resort || resort === l.resort)
     if (!pool.length) throw Error('There is no fox run here')
-    const last = this.lines.find((l) => this.clock > 0 && this.progress(l).last === this.clock)
+    const ago = (n: number) =>
+      this.clock > n ? this.lines.find((l) => this.progress(l).last === this.clock - n) : undefined
+    const last = ago(0)
     const rest = pool.filter((l) => pool.length === 1 || l !== last)
     const fewest = Math.min(...rest.map((l) => this.progress(l).tried))
-    let choices = rest.filter((l) => this.progress(l).tried === fewest)
+    const available = rest.filter((l) => this.progress(l).tried === fewest)
+    let choices = available
     function prefer(matches: (line: FoxLine) => boolean) {
       const subset = choices.filter(matches)
       if (subset.length) choices = subset
@@ -138,7 +141,16 @@ export class FoxBook {
     if (finished < 3) prefer((l) => l.difficulty !== 'Hard')
     if (last) {
       prefer((l) => l.style !== last.style)
-      prefer((l) => l.resort !== last.resort)
+      if (!resort) {
+        // Show both mountains first. Then give the rider two or three lines before loading another map.
+        const previous = ago(1)
+        // Save enough lines on the other mountain for the end of the tour.
+        const here = available.filter((l) => l.resort === last.resort).length
+        const stay =
+          previous &&
+          (previous.resort !== last.resort || (ago(2)?.resort !== last.resort && here * 2 >= available.length))
+        prefer((l) => (stay ? l.resort === last.resort : l.resort !== last.resort))
+      }
     }
     return choices[draw(choices.length, this.random)]
   }
@@ -150,10 +162,10 @@ export class FoxBook {
     return { line, path: draw(line.paths, this.random, path) }
   }
 
-  start({ line, path, day }: Choice, count: number) {
+  start({ line, path, day }: Choice, count: number, ghost?: number) {
     const entry = this.progress(line)
     const rolls = entry.rolls.slice()
-    const jumps = day ? dailyRolls(day, count) : draw(count, this.random, rolls[path])
+    const jumps = day ? dailyRolls(day, count) : (ghost ?? draw(count, this.random, rolls[path]))
     while (rolls.length < line.paths) rolls.push(-1)
     rolls[path] = jumps
     const lap = entry.picked.length === line.paths ? [] : entry.picked

@@ -72,7 +72,7 @@ export interface Host {
   /** Something about the others on a resort that the player should know. */
   onNote: (note: Note) => void
   onFox: (ride: FoxRide) => void
-  onLines: (menu: Menu | null) => void
+  onLines: (menu: Menu | 'landing') => void
   onTrouble: (text: string) => void
 }
 
@@ -183,7 +183,9 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     fox: ReturnType<typeof solo> | null = null,
     menu: Menu | null = null,
     chart: typeof import('./fox-map') | null = null,
-    counted = false
+    counted = false,
+    lost = false,
+    restore: (() => void) | null = null
   if (mountain) {
     // Only this mode needs the map and what draws it, so nobody else downloads them.
     const [{ Hill }, { fetchResort, liftData }, { Overview }, { Minimap }, live, run, marks, atlas] = await Promise.all(
@@ -208,12 +210,18 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
       together = new live.Together(resort, game, map, renderer, renderer.hill, overview, find('tags'), host.onNote)
     if (run && marks && atlas && visit) {
       chart = atlas
-      fox = run.solo(resort, map, visit)
-      renderer.tracks = marks.tracks(renderer, game, fox)
-      renderer.ghost = fox.best.ghost
+      const ride = run.solo(resort, map, visit)
+      fox = ride
+      renderer.tracks = marks.tracks(renderer, game, ride)
+      renderer.ghost = ride.best.ghost
+      restore = () => {
+        renderer.prepare()
+        renderer.hill = new Hill(renderer, map, game, renderer.hill?.scenery)
+        renderer.tracks = marks.tracks(renderer, game, ride)
+      }
     }
   }
-  const { hill } = renderer
+  let { hill } = renderer
   const summit = fox?.arrival(location.search, location.hash)
   if (summit && summit.line.resort !== resort) {
     location.replace('/' + summit.line.resort + '?fox=daily')
@@ -536,7 +544,8 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
 
   function clearLines() {
     menu = null
-    host.onLines(null)
+    // Keep the free ride out of the picture until the camera reaches the rider.
+    host.onLines('landing')
     overview?.routes(null)
   }
 
@@ -562,7 +571,8 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   /** Show a real mountain from above first, with the ride waiting at its top. */
   function arrive() {
     step(1 / 60)
-    renderer.draw(game, 1 / 60)
+    if (fox) renderer.shade(game, 1 / 60)
+    else renderer.draw(game, 1 / 60)
     paused = true
     show('above')
     together?.start()
@@ -597,23 +607,29 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     // Drawing the ride once brings the shadows along. The view from above covers it before anybody sees it.
     renderer.draw(game, 1 / 60)
     overview.land()
-    overview.step(0, renderer.aspect)
-    renderer.above(game)
+    if (overview.step(0, renderer.aspect) === 'draw') renderer.above(game)
   }
 
   /** A frame of the view from above. */
   function gaze(now: number) {
     if (signal.aborted || screen !== 'above') return
+    if (lost) {
+      requestAnimationFrame(gaze)
+      return
+    }
     const dt = last ? Math.min(now - last, 50) / 1000 : 1 / 60
     last = now
     together?.idle(dt * 1000)
-    if (!overview!.step(dt, renderer.aspect)) {
+    const map = overview!.step(dt, renderer.aspect)
+    if (map === 'ride') {
+      // The next animation frame can be late on a phone. Show the fox before enabling the controls.
+      if (fox && game.way.on) renderer.draw(game, 0)
       governor.reset()
       together?.watch(false)
       pause(false)
       return
     }
-    renderer.above(game)
+    if (map === 'draw') renderer.above(game)
     requestAnimationFrame(gaze)
   }
 
@@ -708,6 +724,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   function frame(now: number) {
     if (paused || signal.aborted) return
     requestAnimationFrame(frame)
+    if (lost) return
     const ms = last ? now - last : 16.7
     last = now
     if (ms <= 0) return
@@ -830,14 +847,24 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     },
     { signal },
   )
+  /** Redraw a pause even if the screen turned while there was no picture. */
+  function redraw() {
+    const { far, detail } = renderer.quality
+    if (screen === 'above') {
+      renderer.shade(game, 0)
+      renderer.above(game)
+    } else {
+      game.frame(0, 0, 0, 0, renderer.aspect, far, detail)
+      renderer.draw(game, 0)
+    }
+  }
+
   window.addEventListener(
     'resize',
     () => {
+      if (lost || renderer.gl.isContextLost()) return
       renderer.resize()
-      if (screen !== 'paused' || renderer.gl.isContextLost()) return
-      const { far, detail } = renderer.quality
-      game.frame(0, 0, 0, 0, renderer.aspect, far, detail)
-      renderer.draw(game, 0)
+      if (screen === 'paused') redraw()
     },
     { signal },
   )
@@ -860,10 +887,42 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     'webglcontextlost',
     (e) => {
       e.preventDefault()
-      paused = true
       motor.stop()
       sound.pause()
-      host.onTrouble('The graphics were reset. Reload the page to keep riding.')
+      if (restore || (!hill && screen === 'title' && !wiping)) {
+        lost = true
+        pause(true)
+        host.onTrouble('Restoring the picture')
+      } else {
+        paused = true
+        host.onTrouble('The graphics were reset. Reload the page to keep riding.')
+      }
+    },
+    { signal },
+  )
+  view.addEventListener(
+    'webglcontextrestored',
+    () => {
+      if (!lost) return
+      try {
+        if (restore) {
+          // Keep the Blood state, the recording and the ghost. No extra step or new run.
+          restore()
+          hill = renderer.hill
+        } else {
+          // The title has no recording. A new descent fills every strip in the empty buffer.
+          renderer.prepare()
+          begin(TITLE)
+        }
+        redraw()
+        last = 0
+        governor.reset()
+        lost = false
+        if (!paused && !document.hidden) sound.resume()
+        host.onTrouble('')
+      } catch {
+        host.onTrouble('The picture could not be restored')
+      }
     },
     { signal },
   )

@@ -1,9 +1,9 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { NOWHERE, placed, type Boards } from '../engine/board'
 import { counter } from '../engine/counter'
 import { play, type Controls, type Outcome, type Rank, type Screen } from '../engine/game'
 import type { FoxRide, Menu } from '../engine/fox-run'
-import { FoxHud, FoxHome } from './fox-home'
+import { FoxHud, FoxHome, FoxReset } from './fox-home'
 import type { FrameReport } from '../engine/frame-meter'
 import { DevMode, DevButton } from './dev-mode'
 import type { Note } from '../engine/live'
@@ -75,7 +75,7 @@ export function Japow({ real }: { real?: Place }) {
   const [mode, setMode] = useState<Mode>(real ? 'resort' : 'play')
   const [fox, setFox] = useState<FoxRide>(null)
   const latestFox = useRef<FoxRide>(null)
-  const [lines, setLines] = useState<Menu | null>(null)
+  const [lines, setLines] = useState<Menu | 'landing' | null>(null)
   const [sound, setSound] = useState(true)
   const [fps, setFps] = useState(false)
   const [report, setReport] = useState<FrameReport | null | undefined>(undefined)
@@ -94,6 +94,7 @@ export function Japow({ real }: { real?: Place }) {
     const stop = new AbortController()
     async function run() {
       if (!app.current || !view.current || !logo.current || !cover.current) return
+      let missing = false
       const host = {
         app: app.current,
         view: view.current,
@@ -101,6 +102,7 @@ export function Japow({ real }: { real?: Place }) {
         cover: cover.current,
         onScreen: (next: Screen) => {
           setScreen(next)
+          if (next !== 'above') setLines(null)
           if (next !== 'riding') return
           setRidden(true)
           immerse()
@@ -123,7 +125,8 @@ export function Japow({ real }: { real?: Place }) {
         // The only trouble after the start is that the browser took the graphics away.
         onTrouble: (text: string) => {
           setTrouble(text)
-          counter.trouble('graphics')
+          if (text && !missing) counter.trouble('graphics')
+          missing = !!text
         },
       }
       // The page is built once for everybody, so the address is only known here.
@@ -158,6 +161,8 @@ export function Japow({ real }: { real?: Place }) {
     choose = (daily: boolean) => controls.current?.choose(daily),
     rules = RULES[mode],
     mountain = mode === 'resort' || mode === 'fox',
+    arriving = useMemo(() => <Arriving place={place} share={share} />, [place, share]),
+    restoring = (mode === 'fox' && screen !== 'loading') || screen === 'title',
     asking = screen === 'over' && placed(rank.place),
     // It would be one button too many beside your thumbs, and under the text of the view from above.
     fills = full.way !== null && screen !== 'loading' && screen !== 'riding' && (screen !== 'above' || !ridden)
@@ -240,8 +245,8 @@ export function Japow({ real }: { real?: Place }) {
           onAbove={(on) => controls.current?.above(on)}
         />
       )}
-      {screen === 'above' && lines && (
-        <Suspense fallback={null}>
+      {screen === 'above' && lines && lines !== 'landing' && (
+        <Suspense fallback={arriving}>
           <FoxPicker
             menu={lines}
             onSelect={(index) => controls.current?.select(index)}
@@ -307,7 +312,7 @@ export function Japow({ real }: { real?: Place }) {
           <BoardView boards={boards} mine={mine} lost={lost} onClose={() => setReading(false)} />
         ))}
       {telling && <FromIcon onClose={() => setTelling(false)} />}
-      {mountain && screen === 'loading' && !trouble && <Arriving place={place} share={share} />}
+      {mountain && screen === 'loading' && !trouble && arriving}
       {screen === 'paused' && (
         <Paused
           fox={fox && !fox.home ? fox.choice.line.name : undefined}
@@ -333,16 +338,19 @@ export function Japow({ real }: { real?: Place }) {
           onClose={() => setReport(undefined)}
         />
       )}
-      {mountain && trouble && <Leave />}
-      {trouble && (
-        <p
-          id="trouble"
-          role="alert"
-          className="absolute inset-x-6 bottom-[30%] text-center text-[18px] text-ai-deep select-text"
-        >
-          {trouble}
-        </p>
-      )}
+      {mountain && trouble && !restoring && <Leave />}
+      {trouble &&
+        (restoring ? (
+          <FoxReset message={trouble} />
+        ) : (
+          <p
+            id="trouble"
+            role="alert"
+            className="absolute inset-x-6 bottom-[30%] text-center text-[18px] text-ai-deep select-text"
+          >
+            {trouble}
+          </p>
+        ))}
       <noscript>Japow needs JavaScript to run.</noscript>
     </div>
   )

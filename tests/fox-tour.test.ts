@@ -185,3 +185,65 @@ for (const [resort, there, runs] of [
     }
   })
 }
+
+test.skipIf(!west.made)('choosing a line by hand after a title ride stays on the chosen mountain', () => {
+  const fox = solo('rusutsu', west.resort, { runs: rusutsu, storage: memory(), random: () => 0.9 })
+  fox.start(false, false, fox.arrival('?fox=any', '#line=bambi'))
+  const card = { points: [15, 5, 0, 0], sections: [5, 5, 5, 5] }
+  expect(fox.finish(20, 1, 25, card)!.home!.next.resort).toBe('hirafu')
+  const map = fox.menu('white')
+  fox.start(false, false, map.entries[map.index].choice)
+  expect(fox.finish(20, 1, 25, card)!.home!.next.resort).toBe('rusutsu')
+})
+
+test.skipIf(!west.made)('the jump layout remembered for a ghost is the one the rider saw', () => {
+  const storage = memory()
+  const fox = solo('rusutsu', west.resort, { runs: rusutsu, storage, random: () => 0 })
+  const choice = fox.arrival('?fox=any', '#line=bambi')!
+  const original = fox.start(false, false, choice)
+  const { ride } = west
+  const { start, line, birds, finish, jumps } = original
+  ride.startHill(start.x, start.z, start.dir)
+  ride.foxRun(line, birds, finish, jumps)
+  for (let i = 0; i < 30; i++) {
+    ride.fillHill()
+    ride.observe(1 / 60, 0, 0, 0, 390 / 844, 'none')
+    fox.best.step(ride.hud, ride.uni)
+  }
+  const card = { points: [15, 5, 0, 0], sections: [5, 5, 5, 5], rolls: fox.rolls }
+  fox.finish(20, 1, 25, card)
+  const saved = fox.menu().entries.find((e) => e.choice.line === choice.line)!.ghost
+  expect(saved).toEqual(choice)
+  expect(fox.start(false, true, saved)).toEqual(original)
+  expect(fox.best.ghost.on).toBe(true)
+  const other = solo('rusutsu', west.resort, { runs: rusutsu, storage, random: () => 0 })
+  const fresh = other.start(false, false, choice)
+  expect(fresh.jumps).not.toEqual(original.jumps)
+  // The switch on pause must not show a rider jumping where the new snow has no arrows.
+  expect(other.status()?.ghost).toBeUndefined()
+  expect(other.best.ghost.ready).toBe(false)
+  expect(other.start(true)).toEqual(fresh)
+  expect(other.status()?.ghost).toBeUndefined()
+  other.finish(10, 1, 25, { points: [10, 0, 0, 0], sections: [2, 2, 3, 3], rolls: other.rolls })
+  expect(other.best.ghost.ready).toBe(true)
+  expect(other.start(true, true)).toEqual(original)
+  expect(other.status()?.ghost).toBe(true)
+  expect(other.start(true)).toEqual(original)
+  expect(other.status()?.ghost).toBe(true)
+
+  // Keep the high score if an old scorecard has lost the draw for its five jumps.
+  const key = 'japow-fox-ride-v1-' + pathId(choice.line, choice.path)
+  const record = JSON.parse(storage.getItem(key)!) as Record<string, unknown>
+  for (const rolls of [undefined, -1, 0.3, 99]) {
+    storage.setItem(key, JSON.stringify({ ...record, card: { ...card, rolls } }))
+    const old = solo('rusutsu', west.resort, { runs: rusutsu, storage })
+    const map = old.menu(choice.line.id)
+    expect(map.entries[map.index].best).toBe(20)
+    expect(map.entries[map.index].ghost).toBeUndefined()
+    old.start(false, false, choice)
+    expect(old.status()?.ghost).toBeUndefined()
+    expect(
+      old.finish(0, 0, 0, { points: [0, 0, 0, 0], sections: [0, 0, 0, 0], rolls: old.rolls })?.ghost,
+    ).toBeUndefined()
+  }
+})

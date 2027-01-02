@@ -1,5 +1,19 @@
 // Copy the survey into the scene once. Read the draw lists straight from Blood.
-import { BOGIE, SHEAVES, BUCKET, HANGER, INST, LARGE, NEIGHBOURS, PER, SECTORS, SMALL, STRIPS, U } from './layout.gen'
+import {
+  BANDS,
+  BOGIE,
+  SHEAVES,
+  BUCKET,
+  HANGER,
+  INST,
+  LARGE,
+  NEIGHBOURS,
+  PER,
+  SECTORS,
+  SMALL,
+  STRIPS,
+  U,
+} from './layout.gen'
 import type { Resort } from './resort'
 import { survey } from './survey'
 
@@ -26,12 +40,15 @@ interface Exports {
     ez: number,
   ) => void
   jp_horizon: (
+    scene: number,
     x: number,
     y: number,
     z: number,
     lens: number,
     dx: number,
     dz: number,
+    boxes: number,
+    size: number,
     spans: number,
     n: number,
   ) => number
@@ -83,6 +100,7 @@ export class Scenery {
   readonly counts: Uint32Array
   readonly list: Float32Array
   readonly tiles: Float32Array
+  readonly sky: Float32Array
   readonly spans: Uint32Array
   private readonly cable: Float32Array
   readonly hooks: Float32Array
@@ -161,7 +179,8 @@ export class Scenery {
       near = reserve(Float32Array, STRIPS * PER * 7),
       counts = reserve(Uint32Array, 4),
       list = reserve(Float32Array, TREES * INST),
-      spans = reserve(Uint32Array, 1 + 2 * SECTORS),
+      sky = reserve(Float32Array, 6 * (SECTORS * BANDS + 1)),
+      spans = reserve(Uint32Array, 1 + 2 * SECTORS * BANDS),
       tiles = reserve(Float32Array, TILES * 3)
     this.casters = casters()
     this.facades = facades()
@@ -193,6 +212,7 @@ export class Scenery {
     this.counts = counts()
     this.list = list()
     this.tiles = tiles()
+    this.sky = sky()
     this.spans = spans()
     e.jp_start(this.scene, x0, z0, width, depth)
     survey(map).prepare(wide, this.first, this.heights, this.wood, this.bounds)
@@ -223,12 +243,15 @@ export class Scenery {
   /** Return the end of the list. The summit flag comes before the pairs of first sector and count. */
   horizon(f: Float32Array, x: number, z: number) {
     return this.e.jp_horizon(
+      this.scene,
       f[U.basis + 8],
       f[U.basis + 9],
       f[U.basis + 10],
       f[U.basis + 3] * f[U.basis + 7],
       x - f[U.org] - f[U.eye],
       z - (f[U.org + 2] + f[U.eye + 2]),
+      this.sky.byteOffset,
+      this.sky.length,
       this.spans.byteOffset,
       this.spans.length,
     )

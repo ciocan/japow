@@ -133,22 +133,25 @@ export class Overview {
   private readonly ink: CanvasRenderingContext2D | null
   private others: number[][] = []
   private chosen: Label | null = null
+  private readonly places = find('places')
   private readonly place = find('place-name')
   private tap: { x: number; y: number } | null = null // where a finger came down, until it moves
   private sight: Omit<ReturnType<typeof aim>, 'view'> | null = null
   private aspect = 1
   private chart: FoxMap | null = null
+  private opening = false
+  private still = false
 
   routes(chart: FoxMap | null) {
     this.chart = chart
+    this.still = false
     this.ring.hidden = true
     this.choose(null)
     for (const l of this.labels) {
       l.at.hidden = !!chart
       l.box = null
     }
-    const places = find('places')
-    places.inert = !!chart
+    this.places.inert = !!chart
   }
 
   constructor(
@@ -192,6 +195,8 @@ export class Overview {
   open(aspect: number, first?: string) {
     this.kept = this.game.uni.slice(0, U.misc + 4)
     this.leaving = false
+    this.opening = !!first
+    this.places.inert = false
     this.choose(null)
     this.tap = null
     this.now = this.rider()
@@ -212,10 +217,11 @@ export class Overview {
     this.stop.abort()
   }
 
-  /** Fly back to the rider. `step` returns false once it is there. */
+  /** Fly back to the rider. */
   close() {
     if (this.leaving || !this.kept) return
     this.leaving = true
+    this.places.inert = true
     this.dispose()
     const to = this.rider()
     to.yaw = work.e.jp_short_turn(this.now.yaw, to.yaw)
@@ -230,12 +236,14 @@ export class Overview {
 
   /** Where Enter starts a ride: at the chosen name, or under the ring. */
   picked(): Start | null {
+    if (this.leaving) return null
     if (this.chosen) return this.chosen.from
     return this.ring.hidden ? null : landing(this.map, this.goal.x, this.goal.z)
   }
 
   /** Go to the next name, or with -1 to the one before. */
   next(by: number, fromEnd = false) {
+    if (this.leaving) return
     const names = this.labels.filter((l) => l.from),
       i = this.chosen && !fromEnd ? names.indexOf(this.chosen) : by > 0 ? -1 : 0
     if (!names.length) return
@@ -288,9 +296,13 @@ export class Overview {
     const { view, fingers } = this,
       places = find('places')
     const moved = () => {
+      this.still = false
       this.buttons = null
     }
     window.addEventListener('resize', moved, { signal })
+    // Safari can clear the routes at the same time as the snow or restore the two canvases separately.
+    view.addEventListener('webglcontextrestored', moved, { signal })
+    this.people.addEventListener('contextrestored', moved, { signal })
     places.addEventListener(
       'focus',
       () => {
@@ -437,29 +449,39 @@ export class Overview {
     goal.y = heightAt(map, goal.x, goal.z)
   }
 
-  /** Move the camera on and hand it to the shaders. Returns false when the ride can go on. */
-  step(dt: number, aspect: number): boolean {
+  /** A solo map can keep the last picture. On a shared map other riders keep moving. */
+  step(dt: number, aspect: number): 'draw' | 'still' | 'ride' {
     const { now, game, kept } = this
-    if (!kept) return false
+    if (!kept) return 'ride'
     const focus = this.chart?.focus(
       this.view.clientWidth,
       this.view.clientHeight,
       aspect,
       document.getElementById('fox-panel'),
     )
+    // Wait for the list before drawing. It sets how much space the first line has.
+    if (this.opening && this.chart && !this.leaving && !focus) return 'still'
     if (focus && !this.leaving) {
       focus.yaw = work.e.jp_short_turn(now.yaw, focus.yaw)
       this.goal = focus
+      // A direct visit has no previous line to fly from.
+      if (this.opening) Object.assign(now, focus)
     }
+    if (focus || !this.chart) this.opening = false
     const goal = this.goal
     write(now, from)
     write(goal, to)
+    const solo = this.chart && !this.leaving
+    if (solo && this.still && !focus && this.aspect === aspect && from.every((v, i) => v === to[i])) return 'still'
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
     if (!work.e.jp_orbit(start, 6, to.byteOffset, 6, dt, Number(this.leaving), Number(reduced))) {
       game.uni.set(kept)
       this.kept = null
-      return false
+      return 'ride'
     }
+    // Stop easing when the remaining motion is less than a fraction of a pixel.
+    this.still = !!solo && from.every((v, i) => Math.abs(v - to[i]) < (i < 4 ? goal.far : 1) / 30000)
+    if (this.still) from.set(to)
     Object.assign(now, read())
     const f = game.uni,
       org = [kept[U.org], kept[U.org + 1], kept[U.org + 2]],
@@ -493,7 +515,7 @@ export class Overview {
     f.set([1, 0, 1, 0], U.hole)
     if (!this.chart) this.write(a.view, org)
     this.mark(a.view, org)
-    return true
+    return 'draw'
   }
 
   /** A dot for each of the others. */

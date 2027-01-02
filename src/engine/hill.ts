@@ -63,7 +63,6 @@ export class Hill {
   kit = 0
   private readonly far: WebGLVertexArrayObject
   private readonly peak: { vao: WebGLVertexArrayObject; count: number; x: number; z: number } | null
-  private readonly sector: number
   private readonly houses: Part[]
   private readonly shells: Part[]
   private readonly buffer: WebGLBuffer
@@ -86,6 +85,7 @@ export class Hill {
     private readonly r: Renderer,
     private readonly map: Resort,
     private readonly game: Game,
+    saved?: Scenery,
   ) {
     this.gear = travel(r.body)
     const { kinds, of } = seats(map.lifts)
@@ -95,7 +95,8 @@ export class Hill {
       const n = game.chairs(i, 0, -1).length / HANGER
       capacities[seat] += n
     })
-    this.scenery = new Scenery(new WebAssembly.Instance(resortModule), map, capacities)
+    // Keep the exact set of solid trees across a graphics reset. The judge plants them at the same steps.
+    this.scenery = saved ?? new Scenery(new WebAssembly.Instance(resortModule), map, capacities)
     const gl = (this.gl = r.gl)
     r.add({
       carrier: [S.HEAD + carrierVert, S.HEAD + S.LIGHT + S.BODY_SHADOW + sills + S.CEDAR + carrierFrag],
@@ -127,9 +128,10 @@ export class Hill {
           [1, 4, 7, 3],
         ])
     this.far = landscape(horizon.v, horizon.ix)
-    this.sector = horizon.sector
+    this.scenery.sky.set(horizon.bounds)
     if (map.peak) {
       const peak = summit(map.peak, map.base, workshop)
+      this.scenery.sky.set(peak.bounds, horizon.bounds.length)
       this.peak = { vao: landscape(peak.v, peak.ix), count: peak.ix.length, x: peak.x, z: peak.z }
     } else this.peak = null
     gl.bindVertexArray(null)
@@ -143,7 +145,7 @@ export class Hill {
     ) => {
       for (const p of shape.walls) this.walls.push(p)
       const { v, ix, parts } = shape.build(workshop, cuts, id)
-      if (parts) this.scenery.addParts(parts, street)
+      if (parts && !saved) this.scenery.addParts(parts, street)
       const vao = this.object(v, ix, [
         [0, 3, 10, 0],
         [1, 3, 10, 3],
@@ -311,8 +313,8 @@ export class Hill {
       { spans } = scenery,
       end = scenery.horizon(f, peak?.x ?? 0, peak?.z ?? 0)
     for (let i = 1; i < end; i += 2) {
-      const count = spans[i + 1] * this.sector
-      gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, spans[i] * this.sector * 4)
+      const count = spans[i + 1]
+      gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, spans[i] * 4)
       this.r.calls++
       this.r.tris += count / 3
     }

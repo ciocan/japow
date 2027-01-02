@@ -2,6 +2,7 @@
 // The map is not in git, so these skip themselves on a machine that has not made it with tools/resort/bake.ts.
 
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { aim } from '../src/engine/overview'
 import { country, square, summit, textures } from '../src/engine/land'
 import { SECTORS } from '../src/engine/layout.gen'
 import { Workspace } from '../src/engine/resort-module'
@@ -611,6 +612,64 @@ test('the view from above keeps the lakeshore between grid points and the shade 
   expect(changed[4 * at(6, 9)]).toBe(153)
   expect(changed[4 * at(12, 9)]).toBe(0)
   expect(country(map).relief).toEqual(old)
+})
+
+test('a view down a fox line skips the distant rings and keeps every point inside the picture', async () => {
+  const scene = new Scenery(await WebAssembly.instantiate(scenery), tiny)
+  const { v, ix, bounds } = country(tiny)
+  expect(bounds).toBeDefined()
+  scene.sky.set(bounds)
+  const f = new Float32Array(UNI)
+  for (const [aspect, pitch, yaw] of [
+    [390 / 844, 1.34, 0.9],
+    [844 / 390, 1.43, -1.8],
+    [1.6, 0.68, 0],
+  ]) {
+    const c = aim({ x: 850, y: 100, z: -1000, pitch, yaw, far: 2450 }, aspect)
+    f.set(c.view, U.view)
+    f.set(c.eye, U.eye)
+    f.set([-850, -100, 1000], U.org)
+    f.set([...c.right, c.tan, ...c.up, aspect, ...c.ahead], U.basis)
+    scene.look(f)
+    const end = scene.horizon(f, 0, 0),
+      seen = new Uint8Array(v.length / 7)
+    let stop = -1,
+      drawn = 0
+    for (let i = 1; i < end; i += 2) {
+      const start = scene.spans[i],
+        count = scene.spans[i + 1]
+      expect(start).toBeGreaterThan(stop)
+      expect(count).toBeGreaterThan(0)
+      expect((start % 6) + (count % 6)).toBe(0)
+      stop = start + count
+      expect(stop).toBeLessThanOrEqual(ix.length)
+      for (let j = start; j < stop; j++) seen[ix[j]] = 1
+      drawn += count
+    }
+    if (pitch > 1) expect(drawn).toBeLessThan(ix.length * 0.7)
+    // Project the whole grid independently, including the seam shared by two rings.
+    let inside = 0,
+      missed = 0
+    const m = f.subarray(U.view, U.view + 16)
+    for (let k = 0; k < v.length; k += 7) {
+      const x = v[k] - f[U.org],
+        z = v[k + 2] - f[U.org + 2]
+      const dx = x - c.eye[0],
+        dz = z - c.eye[2]
+      const y = v[k + 1] - f[U.org + 1] - (dx * dx + dz * dz) / 14640000
+      const w = m[3] * x + m[7] * y + m[11] * z + m[15]
+      if (
+        w < 20 ||
+        Math.abs(m[0] * x + m[4] * y + m[8] * z + m[12]) > w ||
+        Math.abs(m[1] * x + m[5] * y + m[9] * z + m[13]) > w
+      )
+        continue
+      inside++
+      if (!seen[k / 7]) missed++
+    }
+    expect(inside).toBeGreaterThan(100)
+    expect(missed).toBe(0)
+  }
 })
 
 test('the wider survey reuses space for the skyline and keeps its middle square', () => {

@@ -196,6 +196,7 @@ pub struct Camera {
     f: V3
     r: V3
     u: V3
+    shoulder: f32   // which side of the rider the fox first appears on
     back: V3        // smoothed offset from the rider
     aim: V3         // smoothed look offset
     y: f32          // smoothed rider height

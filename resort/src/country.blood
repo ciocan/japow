@@ -5,6 +5,7 @@ pub const QUADS: u64 = 32
 pub const RAYS: u64 = 1440
 pub const RINGS: u64 = 132
 pub const SECTORS: u64 = 24
+pub const BANDS: u64 = 4
 const TAU: f64 = 6.283185307179586
 
 @export("jp_tile_mesh")
@@ -244,7 +245,7 @@ pub fn country(s: Survey, h: [u16], base: f64, c: Country, data: [i16], peak: Co
             let at = y+meet-base-std.num.clamp(over*0.15,0.0,60.0)-std.num.clamp(under*0.3,0.0,150.0)
             let p = a*RINGS+k
             vertex(mut v,p*7,x,at,z,gx,gz,wood,water)
-            if a < each && k < RINGS-1 { triangles(mut ix,(a*(RINGS-1)+k)*6,first+p,RINGS) }
+            if a < each && k < RINGS-1 { triangles(mut ix,(k*each+a)*6,first+p,RINGS) }
         }
     }
 }
@@ -284,10 +285,9 @@ priv fn horizon(x: f64, y: f64, z: f64, lens: f64, dx: f64, dz: f64) -> u32 {
     mask
 }
 
-// The index buffer has the sectors in compass order. Each uninterrupted stretch takes one draw.
+// Find the sectors in compass order. A stretch can wrap past north.
 // The first word is for the separate summit mesh. What follows is pairs of start and count.
-@export("jp_horizon")
-pub fn skyline(x: f64, y: f64, z: f64, lens: f64, dx: f64, dz: f64, mut spans: [u32]) -> u32 {
+priv fn skyline(x: f64, y: f64, z: f64, lens: f64, dx: f64, dz: f64, mut spans: [u32]) -> u32 {
     if spans.len() < 1 + 2 * SECTORS { return 0 }
     let mask = horizon(x,y,z,lens,dx,dz)
     spans[0] = mask >> SECTORS.to_u32()
@@ -304,6 +304,118 @@ pub fn skyline(x: f64, y: f64, z: f64, lens: f64, dx: f64, dz: f64, mut spans: [
         i += 1
     }
     n.to_u32()
+}
+
+// A sector is built one ray at a time. Two neighbouring bands use
+// the same ring along their seam. Keep that ring in both boxes.
+@export("jp_sky_bounds")
+pub fn sky_bounds(v: [f32], rows: u32, mut boxes: [f32]) {
+    let n = rows.to_u64()
+    let bands = boxes.len()/6
+    if n < 2 || v.len() < n*7 || bands == 0 { return }
+    for i in 0..bands {
+        let start = i*(n-1)/bands
+        let end = (i+1)*(n-1)/bands+1
+        let a = i*6
+        for axis in 0..3u64 {
+            boxes[a+axis] = v[start*7+axis]
+            boxes[a+axis+3] = v[start*7+axis]
+        }
+        for ray in 0..v.len()/(n*7) {
+            for j in start..end {
+                let p = (ray*n+j)*7
+                for axis in 0..3u64 {
+                    boxes[a+axis] = std.num.min(boxes[a+axis],v[p+axis])
+                    boxes[a+axis+3] = std.num.max(boxes[a+axis+3],v[p+axis])
+                }
+            }
+        }
+    }
+}
+
+// far.vert lowers each point by the square of its distance from the
+// eye. Allow the biggest bend in this box and a metre for rounding.
+priv fn in_sky(s: Scene, boxes: [f32], a: u64) -> bool {
+    let x = boxes[a].to_f64()
+    let y = boxes[a+1].to_f64()
+    let z = boxes[a+2].to_f64()
+    let right = boxes[a+3].to_f64()
+    let top = boxes[a+4].to_f64()
+    let back = boxes[a+5].to_f64()
+    let dx = std.num.max(std.f64.abs(x-s.ex), std.f64.abs(right-s.ex))
+    let dz = std.num.max(std.f64.abs(z-s.ez), std.f64.abs(back-s.ez))
+    let low = y-(dx*dx+dz*dz)/14640000.0
+    for j in 0..4u64 {
+        let p = s.planes[j]
+        let u = (if p.a < 0.0 { x } else { right })-s.ox
+        let v = (if p.b < 0.0 { low } else { top })-s.oy
+        let w = (if p.c < 0.0 { z } else { back })-s.oz
+        if p.a*u+p.b*v+p.c*w+p.d < -p.length { return false }
+    }
+    true
+}
+
+// Each band has a full circle of sectors. Join all neighbours that
+// survived both the compass and the four sides of the picture.
+@export("jp_horizon")
+pub fn ranges(s: Scene, x: f64, y: f64, z: f64, lens: f64, dx: f64, dz: f64, boxes: [f32], mut spans: [u32]) -> u32 {
+    let summit = SECTORS*BANDS*6
+    if boxes.len() < summit+6 || spans.len() < 1+2*SECTORS*BANDS { return 0 }
+    let sky = [0u32;49]
+    let end = skyline(x,y,z,lens,dx,dz,mut sky).to_u64()
+    spans[0] = if sky[0] != 0 && in_sky(s,boxes,summit) { 1 } else { 0 }
+    let at = 1u64
+    let row = RAYS/SECTORS*6
+    for i in 0..BANDS {
+        let first = i*(RINGS-1)/BANDS
+        let rows = (i+1)*(RINGS-1)/BANDS-first
+        let n = 1u64
+        while n < end {
+            let from = sky[n].to_u64()
+            let to = from+sky[n+1].to_u64()
+            n += 2
+            for j in from..to {
+                if !in_sky(s,boxes,(j*BANDS+i)*6) { continue }
+                let start = ((first*SECTORS+j*rows)*row).to_u32()
+                let count = (rows*row).to_u32()
+                if at > 1 && spans[at-2]+spans[at-1] == start {
+                    spans[at-1] += count
+                } else {
+                    spans[at] = start
+                    spans[at+1] = count
+                    at += 2
+                }
+            }
+        }
+    }
+    at.to_u32()
+}
+
+test "a ridge on the seam belongs to both bands" {
+    let v = [0.0f32;70]
+    for i in 0..10u64 {
+        v[i*7] = (i/5).to_f32()
+        v[i*7+1] = if i == 7 { 18.0 } else { i.to_f32() }
+        v[i*7+2] = (i%5).to_f32()
+    }
+    let b = [0.0f32;12]
+    sky_bounds(v,5,mut b)
+    assert b[0] == 0.0 && b[1] == 0.0 && b[2] == 0.0
+    assert b[3] == 1.0 && b[4] == 18.0 && b[5] == 2.0
+    assert b[6] == 0.0 && b[7] == 2.0 && b[8] == 2.0
+    assert b[9] == 1.0 && b[10] == 18.0 && b[11] == 4.0
+}
+
+test "the earth can bring a high ridge into the top of the picture" {
+    let s = Scene { x0: 0.0, z0: 0.0, width: 0.0, depth: 0.0, planes: [Plane.default(); 4],
+        ox: 0.0, oy: 100.0, oz: 0.0, ex: 0.0, ey: 100.0, ez: 0.0, planted: false, x: 0.0, z: 0.0 }
+    s.planes[0] = Plane { a: 0.0, b: -1.0, c: 0.0, d: 0.0, length: 1.0 }
+    let b = [0.0f32,108.0,100.0,100.0,125.0,200.0]
+    assert !in_sky(s,b,0)
+    b[5] = 12000.0
+    assert in_sky(s,b,0)
+    s.ez = 6000.0
+    assert !in_sky(s,b,0)
 }
 
 test "skyline draws meet at the north seam without repeating a sector" {

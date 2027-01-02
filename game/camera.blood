@@ -223,6 +223,7 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
         yaw = mix(yaw, from + turn, narrow)
     }
     let lane: f32 = 0.0
+    let greet = if g.on_way() { ramp(1.82, 0.95, g.clock) } else { 0.0 }
     if g.hill() {
         // On a phone, turn part way towards the fox when the rider
         // goes wide for a pair. Give the view back as they ride away.
@@ -239,6 +240,16 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
             }
             yaw += side
             heading += side
+            // Start over one shoulder so the helmet leaves the fox in view.
+            // Keep that side as the slope pulls the board across the snow.
+            if greet > 0.0 {
+                if c.shoulder == 0.0 {
+                    let fall = r.up.x * cos(r.dir) + r.up.z * sin(r.dir)
+                    c.shoulder = if fall >= -0.05 { 1.0 } else { -1.0 }
+                }
+                yaw += 0.46 * c.shoulder * greet
+                heading += 0.10 * c.shoulder * greet
+            }
         }
         let (amount, direction) = g.lift.lane(r.p)
         // Keep the full view of the ramp while the chair passes.
@@ -300,7 +311,7 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
         high = max(ground + 0.95, high - 1.06*ramp(0.0,0.65,r.grab)*ramp(0.22,0.73,r.eta))
     }
     // Keep the guide above the helmet, even on a steep roll.
-    if g.on_way() { high += 0.64 }
+    if g.on_way() { high += 0.64 + 0.70 * greet }
     high -= 0.92 * lane
     let ridge = if g.run() && g.live() { g.sight(v3(p.x, high, p.z)) } else { 0.0 }
     c.ridge += (ridge - c.ridge) * glide(snap, dt, if ridge > c.ridge { 8.0 } else { 3.2 })

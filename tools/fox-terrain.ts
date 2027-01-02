@@ -13,6 +13,7 @@ import { BUCKET, INST } from '../src/engine/layout.gen'
 import { Scenery } from '../src/engine/scenery'
 import { liftData, readResort, type Resort } from '../src/engine/resort'
 import type { Course } from '../src/server/fox'
+import { sources } from './fox-files'
 
 /** 250 m to leave the line, 100 m of snow around the rider, then room for interpolation. */
 const MARGIN = 380
@@ -91,15 +92,7 @@ if (import.meta.main) {
       .update(file)
       .update(wasm)
       .update(JSON.stringify([runs, list]))
-    for (const src of [
-      import.meta.path,
-      'src/engine/resort.ts',
-      'src/engine/scenery.ts',
-      'src/engine/survey.ts',
-      'src/engine/fox-line.ts',
-      'src/engine/fox-book.ts',
-    ])
-      hash.update(readFileSync(src))
+    for (const src of sources) hash.update(readFileSync(src))
     const key = hash.digest('hex')
     const filename = (l: FoxLine) => join(out, l.id + '.bin')
     if (existsSync(stamp) && readFileSync(stamp, 'utf8') === key && list.every((l) => existsSync(filename(l)))) continue

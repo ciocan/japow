@@ -68,7 +68,7 @@ export const LINES: FoxLine[] = [
     resort: 'rusutsu',
     difficulty: 'Medium',
     style: 'Open',
-    metres: 1330,
+    metres: 1328,
     drop: 279,
     paths: 2,
   },

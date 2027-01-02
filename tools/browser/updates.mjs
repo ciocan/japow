@@ -25,12 +25,16 @@ async (page) => {
   await page.goto(root + '/updates')
   await wait('#updates')
   await page.evaluate(() => document.fonts.ready)
+  await page.waitForFunction(() => [...document.querySelectorAll('#updates article img')].every(e => e.naturalWidth > 0))
   const head = await page.evaluate(() => ({
     canonical: [...document.querySelectorAll('link[rel=canonical]')].map(e => e.href),
     viewport: [...document.querySelectorAll('meta[name=viewport]')].map(e=>e.content),
     text: document.querySelectorAll('meta[name=description]').length,
     days: [...document.querySelectorAll('#updates time')].map(e=>e.dateTime),
     picture: document.querySelector('#season-2 img')?.naturalWidth,
+    fox: document.querySelector('#fox-runs img')?.naturalWidth,
+    foxStarts: document.querySelectorAll('#fox-runs #fox-go, #fox-runs #fox-today').length,
+    standings: document.querySelector('#season-scores')?.closest('article')?.id,
     ids: [...document.querySelectorAll('#updates [id]')].map(e => e.id),
   }))
   expect((await page.title()) === 'Japow updates' && head.text === 1, 'title and description')
@@ -38,13 +42,22 @@ async (page) => {
   expect(head.viewport.length === 1 && !head.viewport[0].includes('user-scalable'), 'zoom')
   expect(head.days.length >= 5 && head.days.join() === [...head.days].sort().reverse().join(), 'publication order')
   expect(head.picture > 0 && head.ids.length === new Set(head.ids).size, 'picture and anchors')
+  expect(head.fox > 0 && head.foxStarts === 2, 'missing fox picture or starts')
+  expect(head.standings === 'season-2', 'the season still holds the archive')
   expect(reads === 0 && downloads === 0, 'loading the notes asked for scores or a ride')
   for (const [width, height] of [[320,568],[390,844],[568,320],[844,390],[1440,900]]) {
     await page.setViewportSize({width,height})
     await page.evaluate(()=>scrollTo(0,0))
     const fits = await page.evaluate(() => {
       const links = [...document.querySelectorAll('#updates nav a, #season-scores, #play')].map(e=>e.getBoundingClientRect())
-      return document.documentElement.scrollWidth <= innerWidth &&
+      const article = document.getElementById('fox-runs')
+      if (!article) return false
+      const next = article.nextElementSibling.getBoundingClientRect()
+      const a = article.querySelector('#fox-go').getBoundingClientRect()
+      const b = article.querySelector('#fox-today').getBoundingClientRect()
+      return next.top - article.getBoundingClientRect().bottom >= 24 &&
+        (a.right <= b.left || a.bottom <= b.top) &&
+        document.documentElement.scrollWidth <= innerWidth &&
         links.every(b=> b.left >= 0 && b.right <= innerWidth && b.height >= 44) &&
         links[0].right <= links[1].left
     })
