@@ -214,6 +214,16 @@ export function About() {
             Enter. Press R to change resorts.
           </p>
           <p>
+            Choose Ride with friends or press W. Pick a line and share the link with up to five friends. Everyone
+            chooses Ready. The host starts the run. Each rider gets the same turns and jumps, with their own fox and
+            birds. You can pass right through each other.
+          </p>
+          <p>
+            The highest score at the finish wins. Pausing stops only your board. You have one minute after the first
+            rider finishes and eight minutes in all. Vote for Ride again with R or New line with N. A tie picks a new
+            line. If you arrive during a run, join in on the next one.
+          </p>
+          <p>
             Choose Daily fox run or press Y on the title. Everyone on the same date gets the same snow, turns, birds and
             five jumps. Ride again keeps the challenge. Next line takes you back to an ordinary fox run.
           </p>
@@ -269,9 +279,14 @@ export function About() {
             distance and moves stay on your device. The detailed frame report in Dev mode is yours to copy.
           </p>
           <p>
-            On a fox run this browser remembers your lines, marks, jumps and scores. The scorecard and ghost of your
-            best ride stay on this device. The ghost plays back where you rode and how you moved. Only the Daily fox run
-            sends your moves for a leaderboard check when you finish.
+            In a group, anyone with the link can join and see your name, score, position and moves. The live server
+            holds your place for 30 seconds if you lose the connection. When everyone leaves, the group and its scores
+            go away. Group scores stay off the public boards and leave your solo bests alone.
+          </p>
+          <p>
+            On a solo fox run this browser remembers your lines, marks, jumps and scores. The scorecard and ghost of
+            your best ride stay on this device. The ghost plays back where you rode and how you moved. Only the Daily
+            fox run sends your moves for a leaderboard check when you finish.
           </p>
           <p>
             Cloudflare Turnstile checks in the background that your browser is a real one and not a script. Its{' '}

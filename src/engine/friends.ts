@@ -23,6 +23,8 @@ type View = {
   ready: boolean
   trouble?: string
   riding: boolean
+  ended?: 'finished' | 'out'
+  card?: { points: number[]; lost: number; accuracy: number; birds: number }
 }
 
 export const START_GAP = 600
@@ -144,7 +146,12 @@ export class Friends {
       this.live.clear()
     }
     const returned = !this.state.online
-    this.update({ group, me, online: true, ...(fresh ? { ready: false, riding: false, trouble: undefined } : {}) })
+    this.update({
+      group,
+      me,
+      online: true,
+      ...(fresh ? { ready: false, riding: false, trouble: undefined, ended: undefined, card: undefined } : {}),
+    })
     // A finish can have been in flight when the phone went offline.
     if (returned && me.status === 'riding' && this.result) this.act(this.result)
   }
@@ -206,12 +213,12 @@ export class Friends {
   progress(metres: number, score: number) {
     this.act({ type: 'progress', data: [Math.max(0, Math.round(metres)), score] })
   }
-  finish(score?: number) {
+  finish(score?: number, card?: View['card']) {
     if (this.result || this.state.me?.status !== 'riding') return
     this.result = score === undefined ? { type: 'out' } : { type: 'finish', data: score }
     this.act(this.result)
     this.live.clear()
-    this.riding(false)
+    this.update({ riding: false, ended: score === undefined ? 'out' : 'finished', card })
   }
   leave() {
     this.live.command(leave())

@@ -166,6 +166,7 @@ function First({ place, note, onGo, onName }: FirstProps) {
 }
 
 interface Props {
+  friends?: boolean
   fox: FoxRide
   place: Place
   choosing: boolean
@@ -178,7 +179,7 @@ interface Props {
 }
 
 /** What only a real mountain has: the small map, and the view from above. */
-export function Mountain({ place, fox, first, choosing, minimap, note, onMinimap, onName, onAbove }: Props) {
+export function Mountain({ place, fox, friends, first, choosing, minimap, note, onMinimap, onName, onAbove }: Props) {
   return (
     <>
       <Names />
@@ -204,19 +205,21 @@ export function Mountain({ place, fox, first, choosing, minimap, note, onMinimap
             <path d="M4 7l5-2 6 2 5-2v12l-5 2-6-2-5 2zM9 5v12M15 7v12" />
           </svg>
         </button>
-        <button
-          id="above"
-          type="button"
-          aria-label="See the mountain from above, and ride from any place on it"
-          aria-keyshortcuts="O"
-          title="See the mountain from above and pick a place to ride (O)"
-          onClick={() => onAbove(true)}
-          className={BUTTON}
-        >
-          <svg viewBox="0 0 24 24" className={ICON}>
-            <path d="M3 19l6.5-12 4 7 2-3 5.5 8zM17 3.5v4M15 5.5h4" />
-          </svg>
-        </button>
+        {!friends && (
+          <button
+            id="above"
+            type="button"
+            aria-label="See the mountain from above, and ride from any place on it"
+            aria-keyshortcuts="O"
+            title="See the mountain from above and pick a place to ride (O)"
+            onClick={() => onAbove(true)}
+            className={BUTTON}
+          >
+            <svg viewBox="0 0 24 24" className={ICON}>
+              <path d="M3 19l6.5-12 4 7 2-3 5.5 8zM17 3.5v4M15 5.5h4" />
+            </svg>
+          </button>
+        )}
       </div>
       {choosing ? null : first ? (
         <First place={place} note={note} onGo={() => onAbove(false)} onName={onName} />

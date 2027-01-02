@@ -1,8 +1,9 @@
 // Test the input the player uses, then measure the rider. A key mapped
 // to the right bit is no use if a different mode ignores that bit.
 import { expect, test } from 'bun:test'
-import { FOX_RUNS } from '../src/engine/isola'
-import { prepare } from '../src/engine/fox-line'
+import { choice } from '../src/engine/friends'
+import { solo } from '../src/engine/fox-run'
+import { runs } from '../src/engine/fox-rusutsu'
 import { RULES, type Mode } from '../src/engine/mode'
 import { E, M, RIDING, type Game } from '../src/engine/module'
 import { dailySeed } from '../src/engine/records'
@@ -65,7 +66,7 @@ function exercise(game: Game, begin: () => void, hill = false) {
 
 const page = await loadGame()
 for (const name of [...(Object.keys(RULES) as Mode[]), 'daily' as const]) {
-  if (name === 'resort' || name === 'fox') continue
+  if (name === 'resort' || name === 'fox' || name === 'friends') continue
   test(name + ' uses the same keys to ride', () => {
     const daily = name === 'daily'
     const seed = daily ? dailySeed(page, '2026-12-30') : 4242
@@ -82,15 +83,19 @@ for (const [name, map] of [
   })
 }
 
-test.skipIf(!rusutsu.made)('the fox run uses the same keys to ride', () => {
-  const { ride, resort } = rusutsu
-  const { start, line, birds, finish, jumps } = prepare(FOX_RUNS[0], resort)
-  exercise(
-    ride,
-    () => {
-      ride.startHill(start.x, start.z, start.dir)
-      expect(ride.foxRun(line, birds, finish, jumps)).toBe(30)
-    },
-    true,
-  )
-})
+for (const name of ['fox', 'friends'] as const) {
+  test.skipIf(!rusutsu.made)(name + ' uses the same keys to ride', () => {
+    const { ride, resort } = rusutsu
+    const draw = 0xb7123500
+    const fox = solo('rusutsu', resort, { runs, shared: name === 'friends' ? draw : undefined, random: () => 0 })
+    const { start, line, birds, finish, jumps, splits } = fox.start(false, false, choice({ line: 0, draw }))
+    exercise(
+      ride,
+      () => {
+        ride.startHill(start.x, start.z, start.dir)
+        expect(ride.foxRun(line, birds, finish, jumps, splits)).toBe(30)
+      },
+      true,
+    )
+  })
+}

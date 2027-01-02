@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { NOWHERE, placed, type Boards } from '../engine/board'
 import { counter } from '../engine/counter'
 import { play, type Controls, type Outcome, type Rank, type Screen } from '../engine/game'
+import type { Friends } from '../engine/friends'
 import type { FoxRide, Menu } from '../engine/fox-run'
 import { FoxHud, FoxHome, FoxReset } from './fox-home'
 import type { FrameReport } from '../engine/frame-meter'
@@ -57,7 +58,7 @@ const FoxPicker = lazy(() => import('./fox-picker'))
 
 /** The whole game. React owns the screens and engine/game.ts owns everything that moves. `real` is the resort to
  *  ride, on the pages that have one. */
-export function Japow({ real }: { real?: Place }) {
+export function Japow({ real, friends }: { real?: Place; friends?: Friends }) {
   const app = useRef<HTMLDivElement>(null),
     view = useRef<HTMLCanvasElement>(null)
   const logo = useRef<HTMLCanvasElement>(null),
@@ -72,7 +73,7 @@ export function Japow({ real }: { real?: Place }) {
   const [lost, setLost] = useState(false)
   const [mine, setMine] = useState('') // the player's own line on it
   const place = real ?? RUSUTSU // ?resort has no page of its own
-  const [mode, setMode] = useState<Mode>(real ? 'resort' : 'play')
+  const [mode, setMode] = useState<Mode>(friends ? 'friends' : real ? 'resort' : 'play')
   const [fox, setFox] = useState<FoxRide>(null)
   const latestFox = useRef<FoxRide>(null)
   const [lines, setLines] = useState<Menu | 'landing' | null>(null)
@@ -96,6 +97,7 @@ export function Japow({ real }: { real?: Place }) {
       if (!app.current || !view.current || !logo.current || !cover.current) return
       let missing = false
       const host = {
+        friends,
         app: app.current,
         view: view.current,
         logo: logo.current,
@@ -125,14 +127,15 @@ export function Japow({ real }: { real?: Place }) {
         // The only trouble after the start is that the browser took the graphics away.
         onTrouble: (text: string) => {
           setTrouble(text)
+          friends?.problem(text)
           if (text && !missing) counter.trouble('graphics')
           missing = !!text
         },
       }
       // The page is built once for everybody, so the address is only known here.
-      const asked = real ? resortMode(place.map, location.search) : readMode(location.search)
+      const asked = friends ? 'friends' : real ? resortMode(place.map, location.search) : readMode(location.search)
       setMode(asked)
-      counter.visit(RULES[asked].stats ? (asked === 'resort' ? place.map : asked) : '')
+      if (!friends) counter.visit(RULES[asked].stats ? (asked === 'resort' ? place.map : asked) : '')
       try {
         controls.current = await play(host, asked, place.map, stop.signal)
       } catch (e) {
@@ -140,16 +143,18 @@ export function Japow({ real }: { real?: Place }) {
         console.error(e)
         const [kind, text] = explain(e)
         setTrouble(text)
+        friends?.problem(text)
         counter.trouble(kind)
       }
     }
     void run()
     return () => {
       stop.abort()
-      counter.leave()
+      if (friends) counter.quit()
+      else counter.leave()
       controls.current = null
     }
-  }, [real, place])
+  }, [real, place, friends])
 
   async function openBoard() {
     setReading(true)
@@ -160,9 +165,9 @@ export function Japow({ real }: { real?: Place }) {
     home = () => controls.current?.home(),
     choose = (daily: boolean) => controls.current?.choose(daily),
     rules = RULES[mode],
-    mountain = mode === 'resort' || mode === 'fox',
+    mountain = mode === 'resort' || mode === 'fox' || mode === 'friends',
     arriving = useMemo(() => <Arriving place={place} share={share} />, [place, share]),
-    restoring = (mode === 'fox' && screen !== 'loading') || screen === 'title',
+    restoring = ((mode === 'fox' || !!friends) && screen !== 'loading') || screen === 'title',
     asking = screen === 'over' && placed(rank.place),
     // It would be one button too many beside your thumbs, and under the text of the view from above.
     fills = full.way !== null && screen !== 'loading' && screen !== 'riding' && (screen !== 'above' || !ridden)
@@ -183,7 +188,8 @@ export function Japow({ real }: { real?: Place }) {
     <div
       ref={app}
       id="app"
-      data-screen={screen}
+      data-screen={friends && screen === 'loading' ? 'waiting' : screen}
+      inert={!!friends && screen !== 'riding' && screen !== 'paused'}
       data-fox={fox && !fox.home ? '' : undefined}
       data-held={asking || reading || telling || report !== undefined ? '' : undefined}
       data-fills={fills ? '' : undefined}
@@ -233,7 +239,8 @@ export function Japow({ real }: { real?: Place }) {
         <Mountain
           fox={fox}
           place={place}
-          choosing={!!lines}
+          choosing={!!lines || !!friends}
+          friends={!!friends}
           first={!ridden}
           minimap={minimap}
           note={note}
@@ -279,7 +286,7 @@ export function Japow({ real }: { real?: Place }) {
           </span>
         </button>
       )}
-      {screen === 'count' && fox?.home && (
+      {!friends && screen === 'count' && fox?.home && (
         <FoxHome
           line={fox.line}
           choice={fox.choice}
@@ -312,10 +319,18 @@ export function Japow({ real }: { real?: Place }) {
           <BoardView boards={boards} mine={mine} lost={lost} onClose={() => setReading(false)} />
         ))}
       {telling && <FromIcon onClose={() => setTelling(false)} />}
-      {mountain && screen === 'loading' && !trouble && arriving}
+      {mountain && !friends && screen === 'loading' && !trouble && arriving}
       {screen === 'paused' && (
         <Paused
           fox={fox && !fox.home ? fox.choice.line.name : undefined}
+          onStop={
+            friends
+              ? () => {
+                  counter.quit()
+                  friends.finish()
+                }
+              : undefined
+          }
           ghost={fox?.ghost}
           onGhost={() => controls.current?.ghost()}
           vibration={vibration}
@@ -338,8 +353,9 @@ export function Japow({ real }: { real?: Place }) {
           onClose={() => setReport(undefined)}
         />
       )}
-      {mountain && trouble && !restoring && <Leave />}
-      {trouble &&
+      {mountain && !friends && trouble && !restoring && <Leave />}
+      {(!friends || restoring) &&
+        trouble &&
         (restoring ? (
           <FoxReset message={trouble} />
         ) : (

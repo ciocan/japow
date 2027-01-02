@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { BOARD_TABS } from '../src/engine/board'
 import { recognise } from '../src/engine/browser'
 import { RULES, type Mode } from '../src/engine/mode'
-import { BUTTONS, FOX_RESORTS, MOST, type Batch, type Event } from '../src/engine/stats'
+import { BUTTONS, FOX_RESORTS, GROUP_DOORS, MOST, type Batch, type Event } from '../src/engine/stats'
 import { check, write, type Point } from '../src/server/stats'
 import { report, type Row } from '../tools/stats'
 
@@ -549,7 +549,7 @@ test('fox run stats count a finish without the score, distance or line', () => {
 })
 
 test('every button with an ID is counted', () => {
-  const found = new Set<string>([...BOARD_TABS, ...FOX_RESORTS])
+  const found = new Set<string>([...BOARD_TABS, ...FOX_RESORTS, ...GROUP_DOORS])
   for (const file of readdirSync('src/components').filter((f) => f.endsWith('.tsx'))) {
     const text = readFileSync(`src/components/${file}`, 'utf8')
     for (const [, id] of text.matchAll(
@@ -654,4 +654,45 @@ test('the report of an empty week does not divide by nothing', () => {
 test('the report says how much came without a pass', () => {
   for (const rows of [[], [row('open', 'play', 'new', 1, 80, { secs: 160 })]])
     expect(report(7, rows, [], [], 1234)).toMatch(/Events left out +1234\n/)
+})
+
+test('a visit with friends counts the controls and the run without the invitation or results', async () => {
+  const counter = new Counter()
+  counter.visit('friends')
+  counter.ready()
+  for (const id of ['group-create', 'group-line', 'group-copy', 'group-ready', 'group-start', 'not-a-button'])
+    counter.press(id)
+  counter.start('new')
+  ride(counter, 7)
+  counter.end({ what: '', metres: 984, score: 4218 })
+  counter.press('group-again')
+  counter.leave()
+  await settle()
+  expect(
+    events()
+      .filter((e) => e.event === 'press')
+      .map((e) => e.what),
+  ).toEqual(['group-create', 'group-line', 'group-copy', 'group-ready', 'group-start', 'group-again'])
+  const end = events().find((e) => e.event === 'end')!
+  expect(end).toEqual({ event: 'end', where: 'friends', what: '', nth: 1, secs: 7 })
+  for (const sent of events()) {
+    expect(sent.where).toBe('friends')
+    expect(sent).not.toHaveProperty('metres')
+    expect(sent).not.toHaveProperty('score')
+  }
+  expect(
+    check(
+      batch({
+        ...end,
+        key: 'private',
+        name: 'nobody',
+        score: 4218,
+        metres: 984,
+        line: 'a line',
+        ticket: 'private',
+        draw: 3012,
+      }),
+    ).events,
+  ).toEqual([end])
+  expect(check(batch({ event: 'end', where: 'friends', what: 'landing' })).events).toHaveLength(0)
 })

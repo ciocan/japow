@@ -30,7 +30,7 @@ writeFileSync('src/server/judge.wasm', Buffer.concat([wasm, Buffer.from('\x00\x0
 
 export default defineConfig({
   define: { __BUILD__: JSON.stringify(build), __FOX_BUILD__: JSON.stringify(fox.digest('hex').slice(0, 12)) },
-  server: { ...port, proxy: { '/ws/fox': { target: 'ws://127.0.0.1:9410', ws: true } } },
+  server: port,
   preview: port,
   plugins: [
     {

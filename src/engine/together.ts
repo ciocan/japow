@@ -1,10 +1,11 @@
 // Riding a resort together: sends where the player is, and shows where the others are. The game loads this for a resort
 // only, and without a connection it does nothing but keep the lifts on time.
 
+import type { Friends } from './friends'
 import { Crowd } from './crowd'
 import type { Hill } from './hill'
 import { ownJacket, JACKETS } from './jackets'
-import { Live, type Note } from './live'
+import { Live, type Listener, type Note } from './live'
 import { U, type Game, type Readout } from './module'
 import { shownName } from './name'
 import { Others } from './others'
@@ -30,6 +31,7 @@ export class Together {
   readonly others: Others
   private readonly live: Live
   private readonly tags: Tags
+  private readonly detach?: () => void
   private readonly snow: Snow
   private readonly crowd: Crowd
   private readonly online: boolean
@@ -43,25 +45,28 @@ export class Together {
     private readonly map: Resort,
     private readonly renderer: Renderer,
     hill: Hill,
-    overview: Overview,
+    overview: Overview | null,
     tags: HTMLElement,
     note: (n: Note) => void,
+    friends?: Friends,
   ) {
     this.work.e.jp_moved(this.sender)
-    const jacket = ownJacket(),
-      url = address(resort)
+    const jacket = friends?.colour ?? ownJacket(),
+      url = friends ? null : address(resort)
     this.others = new Others(map, game)
     this.tags = new Tags(tags, this.others, map)
-    this.online = url !== null
-    this.live = new Live(url ?? '', jacket, shownName(), {
+    this.online = !!friends || url !== null
+    const to: Listener = {
       frame: (m) => this.others.frame(m, this.live.now()),
-      dots: (at) => overview.dots(at),
+      dots: (at) => overview?.dots(at),
       lost: () => {
         this.others.clear()
-        overview.dots([])
+        overview?.dots([])
       },
       note,
-    })
+    }
+    this.live = friends?.live ?? new Live(url ?? '', jacket, shownName(), to)
+    this.detach = friends?.attach(to)
     renderer.jacket = JACKETS[jacket].flat()
     renderer.crowd = this.crowd = new Crowd(renderer, this.others, hill)
     this.snow = new Snow(game, map)
@@ -71,14 +76,15 @@ export class Together {
     if (this.online) this.live.start()
   }
   stop() {
-    this.live.stop()
+    if (this.detach) this.detach()
+    else this.live.stop()
   }
   /** The player did something. */
   here() {
     if (this.online) this.live.here()
   }
   rename() {
-    this.live.rename(shownName())
+    if (!this.detach) this.live.rename(shownName())
   }
   /** The ride stands still, or goes on. */
   rest(on: boolean) {

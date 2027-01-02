@@ -29,6 +29,10 @@ _Avoid_: Race, course, mission
 **Line**:
 A named way to follow the fox, with a choice of turns through the same part of a resort. Looking at the line shows the turns the rider will get. The tree beside the name shows how much of that way down is in the woods. Ride again keeps the same turns, birds and five rolls.
 
+**Ride with friends**:
+A private fox run with one to five friends. Everyone follows the same turns and jumps. The host picks a line and starts when everyone is ready. Friends can see each other. Only finishers place on the group's scorecard. The highest score wins.
+_Avoid_: Room, party, lobby, race
+
 **Daily fox run**:
 The line the fox takes for everyone on the same date. The turns, birds and five rolls are the same all day. Its top ten is separate from the daily mountain.
 
