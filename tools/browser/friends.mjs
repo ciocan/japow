@@ -15,6 +15,9 @@ async (page) => {
     [390, 844],
     [844, 390],
     [1440, 900],
+    [320, 568],
+    [375, 667],
+    [568, 320],
   ]
   const shot = async (p, tag) => {
     await p.evaluate(() => document.fonts.ready)
@@ -23,10 +26,16 @@ async (page) => {
   }
   const layout = async (p, tag) => {
     await p.waitForFunction(() => document.querySelector('.group-sheet'))
-    const fits = await p.evaluate(() => {
+    const fits = await p.evaluate(async () => {
+      await document.fonts.ready
       const layer = document.querySelector('.group-layer')
       const box = document.querySelector('.group-sheet').getBoundingClientRect()
+      const controls = Array.from(layer.querySelectorAll('button, a, select, input'))
       return (
+        controls.every((c) => {
+          const r = c.getBoundingClientRect()
+          return r.height >= 44 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth
+        }) &&
         layer.scrollHeight <= layer.clientHeight + 1 &&
         layer.scrollWidth <= layer.clientWidth + 1 &&
         box.left >= 0 &&
@@ -37,8 +46,16 @@ async (page) => {
     if (!fits) problems.push('Overflow in ' + tag)
     await shot(p, tag)
   }
+  const fullGroup = async (riders, stage) => {
+    await Promise.all(riders.map((p, i) => layout(p, stage + '-' + sizes[i][0])))
+    // The host has a picker instead of the name of the line.
+    const host = riders[0]
+    await host.setViewportSize({ width: 320, height: 568 })
+    await layout(host, stage + '-host-320')
+    await host.setViewportSize({ width: sizes[0][0], height: sizes[0][1] })
+  }
   const arrange = async (p, i) => {
-    const [width, height] = sizes[i % 3]
+    const [width, height] = sizes[i % sizes.length]
     await p.setViewportSize({ width, height })
     await p.addInitScript(() => {
       localStorage.setItem('japow-stats', 'off')
@@ -89,6 +106,21 @@ async (page) => {
     await p.keyboard.press('Enter')
     return p
   }
+  // A press near the top must stay on the button until release.
+  const pressTop = async (p, selector) => {
+    const button = p.locator(selector)
+    const box = await button.boundingBox()
+    const x = box.x + box.width / 2
+    const y = box.y + 1
+    await p.mouse.move(x, y)
+    await p.mouse.down()
+    const hit = await button.evaluate(async (b, [x, y]) => {
+      await Promise.all(b.getAnimations().map((a) => a.finished))
+      return b.contains(document.elementFromPoint(x, y))
+    }, [x, y])
+    await p.mouse.up()
+    check(hit, 'Missed the top of ' + selector)
+  }
   const loaded = (p) => p.waitForSelector('#group-ready:enabled')
   const count = (p, n) => p.waitForFunction((n) => document.querySelectorAll('#group-riders li').length === n, n)
   const riding = (p) => p.waitForSelector('#app[data-screen=riding]', { timeout: 30000 })
@@ -121,7 +153,7 @@ async (page) => {
     for (const p of players.slice(1)) await p.keyboard.press('Enter')
     await host.click('#group-ready')
     await host.waitForSelector('#group-start:enabled')
-    if (round === 'six') await Promise.all(players.slice(0, 3).map((p, i) => layout(p, 'wait-' + sizes[i][0])))
+    if (round === 'six') await fullGroup(players, 'wait')
     await host.click('#group-start')
     await Promise.all(players.map((p) => p.waitForSelector('#group-count')))
     if (round === 'six') await shot(host, 'count')
@@ -285,7 +317,7 @@ async (page) => {
     await loaded(page)
     link = page.url()
     check(link.startsWith(origin + '/friends#') && /^[0-9a-f]{32}$/.test(new URL(link).hash.slice(1)), 'Bad link')
-    await page.tap('#group-ready')
+    await pressTop(page, '#group-ready')
     await page.waitForSelector('#group-ready[aria-pressed=true]')
     await reset(page)
     await page.waitForSelector('#group-ready[aria-pressed=false]:enabled')
@@ -333,8 +365,8 @@ async (page) => {
         'A group wrote a solo score',
       )
     }
-    await Promise.all(riders.slice(0, 3).map((p, i) => layout(p, 'results-' + sizes[i][0])))
-    await Promise.all(riders.map((p) => p.click('#group-again')))
+    await fullGroup(riders, 'results')
+    await Promise.all(riders.map((p, i) => (i ? p.click('#group-again') : pressTop(p, '#group-again'))))
     await Promise.all(riders.map(loaded))
     check(before === (await line(riders, 'white')), 'A repeat moved the turns or jumps')
     await shot(page, 'repeat')

@@ -302,7 +302,7 @@ function Wait({ client, group, me, link }: { client: Friends; group: Group; me: 
           : canStart
             ? 'Everyone is ready.'
             : set === here.length
-              ? 'Waiting for the host to start.'
+              ? 'Waiting for the host.'
               : 'Ready ' + set + ' of ' + here.length)
   return (
     <div id="group-wait" className="group-sheet group-pair">
