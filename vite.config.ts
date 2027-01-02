@@ -18,13 +18,19 @@ courses()
 // The page and the server have to ride on the same module, so both know which one they were built with.
 const wasm = readFileSync('src/engine/japow.wasm'),
   build = createHash('sha256').update(wasm).digest('hex').slice(0, 12)
+// A shared draw means the same route even if one page still has an older copy of the game.
+const fox = createHash('sha256').update(wasm)
+for (const file of ['fox-index.ts', 'fox-rusutsu.ts', 'fox-hirafu.ts', 'isola.ts', 'fox-line.ts', 'resort.wasm']) {
+  fox.update(readFileSync('src/engine/' + file))
+}
+for (const map of ['rusutsu', 'hirafu']) fox.update(readFileSync('public/resorts/' + map + '.bin'))
 // The server's own copy, with an empty section called "judge" on the end. The bundler merges files that are the same,
 // and Cloudflare's plugin then takes the server's module for the page's file and drops it.
 writeFileSync('src/server/judge.wasm', Buffer.concat([wasm, Buffer.from('\x00\x06\x05judge', 'latin1')]))
 
 export default defineConfig({
-  define: { __BUILD__: JSON.stringify(build) },
-  server: port,
+  define: { __BUILD__: JSON.stringify(build), __FOX_BUILD__: JSON.stringify(fox.digest('hex').slice(0, 12)) },
+  server: { ...port, proxy: { '/ws/fox': { target: 'ws://127.0.0.1:9410', ws: true } } },
   preview: port,
   plugins: [
     {

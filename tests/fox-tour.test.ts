@@ -1,6 +1,7 @@
 import { closestLine, FoxMap } from '../src/engine/fox-map'
 import { aim, project } from '../src/engine/overview'
 import { heightAt } from '../src/engine/resort'
+import { choice as sharedChoice } from '../src/engine/friends'
 import { solo } from '../src/engine/fox-run'
 import { expect, test } from 'bun:test'
 import { anywhere, dailyFox, pathId } from '../src/engine/fox-book'
@@ -260,3 +261,29 @@ test.skipIf(!west.made)('the jump layout remembered for a ghost is the one the r
     ).toBeUndefined()
   }
 })
+
+test.skipIf(!west.made || !east.made)(
+  'friends get the same turns, five jumps and birds without touching solo scores',
+  () => {
+    const storage = memory()
+    for (const [index, line] of LINES.entries()) {
+      const [runs, map] =
+        line.resort === 'rusutsu' ? ([rusutsu, west.resort] as const) : ([hirafu, east.resort] as const)
+      for (let path = 0; path < line.paths; path++) {
+        const draw = (0xb7123500 + path) >>> 0
+        const choice = sharedChoice({ line: index, draw })
+        const one = solo(line.resort, map, { runs, storage, random: () => 0, shared: draw })
+        const two = solo(line.resort, map, { runs, storage, random: () => 0.999, shared: draw })
+        const a = one.start(false, false, choice),
+          b = two.start(false, false, choice)
+        expect(a).toEqual(b)
+        expect(a.jumps).toHaveLength(5)
+        expect(one.current?.day).toBeUndefined()
+        const options = one.route(choice).rolls
+        expect(a.jumps).toEqual(options[(draw >>> 8) % options.length])
+        one.finish(90, 1, 70, { points: [20, 20, 20, 30], sections: [30, 20, 20, 20] })
+        expect(storage.data.size).toBe(0)
+      }
+    }
+  },
+)
