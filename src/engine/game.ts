@@ -180,6 +180,14 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     mountain = mode === 'resort' || followFox,
     test = practice || mode === 'play' || mode === 'old' || mountain ? null : new EdgeLog(game, mode)
   const renderer = new Renderer(view, game, mountain)
+  // The host can switch mountains before the first map arrives. A hot reload keeps the canvas.
+  signal.addEventListener(
+    'abort',
+    () => {
+      if (!view.isConnected) renderer.gl.getExtension('WEBGL_lose_context')?.loseContext()
+    },
+    { once: true },
+  )
   let overview: Overview | null = null,
     minimap: Minimap | null = null,
     together: Together | null = null,
@@ -954,8 +962,6 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
       motor.stop()
       sound.close()
       together?.stop()
-      // Give the graphics back at once when the page has gone. A hot reload keeps the canvas, and needs them still.
-      if (!view.isConnected) renderer.gl.getExtension('WEBGL_lose_context')?.loseContext()
     },
     { once: true },
   )
@@ -985,7 +991,24 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   }
 
   // The checks in tools/browser drive the game through this.
-  window.japow = { game, renderer, hud, sound, input, governor, begin, step, ride, pause, show, together, U, D }
+  window.japow = {
+    game,
+    renderer,
+    hud,
+    sound,
+    input,
+    governor,
+    begin,
+    step,
+    ride,
+    pause,
+    show,
+    get together() {
+      return together
+    },
+    U,
+    D,
+  }
   return {
     ride,
     ghost,
