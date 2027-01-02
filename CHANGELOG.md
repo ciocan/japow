@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.6.0](https://github.com/ciocan/japow/compare/v0.5.0...v0.6.0) (2027-01-02)
+
+
+### Features
+
+* invite friends to a fox run and vote for the next one ([2adf674](https://github.com/ciocan/japow/commit/2adf6745b9a77daa3d82f3c5ea77efd870b0f7c8))
+* keep up to six friends together on a private fox run ([520f411](https://github.com/ciocan/japow/commit/520f41192575b1568bb7836c3ff2c133e6e6dcc5))
+* share the same turns and jumps and reconnect friends on mobile ([e41c031](https://github.com/ciocan/japow/commit/e41c0313ac4fc189b1116877d96353ca6fa42acd))
+* start a group from Updates and give the fox buttons room ([cd50e40](https://github.com/ciocan/japow/commit/cd50e40c76ab85b5e94c881c59b58e362536e825))
+
+
+### Bug fixes
+
+* keep the board and fox in view when friends cross the camera ([27ce4ac](https://github.com/ciocan/japow/commit/27ce4acb10167cae3162e1bfbc22a23c9edaaa64))
+* let friends reload the same invitation when the fox run changes ([c039b63](https://github.com/ciocan/japow/commit/c039b6394bedf1d15ae47675fbac32df05e32a8b))
+* release graphics when the host changes mountains and restore the group after a reset ([872c6ee](https://github.com/ciocan/japow/commit/872c6eec7eaf9cfa6a677fd2c32aae88f37be2c9))
+
 ## [0.5.0](https://github.com/ciocan/japow/compare/v0.4.1...v0.5.0) (2027-01-02)
 
 
