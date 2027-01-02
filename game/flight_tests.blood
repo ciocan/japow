@@ -27,3 +27,23 @@ test "a combined move respects one speed limit and both angular momenta" {
         }
     }
 }
+
+test "a short fox roll leaves time to let go without adding torque" {
+    for release in [0.50f32,0.68] {
+        let r = Rider.default()
+        let f = Flight { turn: 1.0, over: -1.0, roll: true, ..Flight.default() }
+        f.launch(mut r,0.8)
+        let yaw = f.yaw
+        let pitch = f.pitch
+        for i in 0..96u32 {
+            r.air = (i.to_f32()+1.0)*STEP
+            f.turn_body(mut r,0.0,r.air < release,STEP)
+            assert abs(f.spin_i*r.spin_v - yaw) < 0.00001
+            assert abs(f.flip_i*r.flip_v - pitch) < 0.00001
+            assert sqrt(r.spin_v*r.spin_v+r.flip_v*r.flip_v) <= TUCKED+0.00001
+        }
+        assert abs(r.spin-PI) <= CROOKED
+        assert abs(r.flip+TAU) <= CROOKED
+        assert r.grab < 0.35
+    }
+}

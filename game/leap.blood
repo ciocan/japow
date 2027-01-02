@@ -1,0 +1,108 @@
+namespace japow
+
+// A roll in the survey, with a clear landing in the fall line. Only the
+// fox takes off by itself. A rider still needs to release the edge and pop.
+// The snow falls away sharply above the first lift. The lower
+// landings are closer to the height of the point of takeoff.
+const FIRST_AIR: f32 = 1.36
+const ROLL_AIR: f32 = 1.10
+
+@derive(Copy, Default)
+@repr(C)
+pub struct Leap {
+    next: u64
+    turn: f32          // -1 left, 1 right, 0 on the ground
+    time: f32
+    duration: f32
+    from: f32          // where the prints break off, in metres along the line
+    to: f32
+    takeoff: V3
+    landing: V3
+}
+
+pub fn rolls_fit(lips: [f32; 5], length: f32) -> bool {
+    if lips[0] == 0.0 {
+        for s in lips { if s != 0.0 { return false } }
+        return true
+    }
+    let previous: f32 = -40.0
+    for s in lips {
+        if !std.f32.is_finite(s) || s < previous + 80.0 || s > length - 40.0 { return false }
+        previous = s
+    }
+    true
+}
+
+// Timing matters on a roll. The knees can push harder at the crest.
+// The same shape on the way back up cannot give a second takeoff.
+pub fn Way.push(w: Way, speed: f32) -> f32 {
+    if w.home || w.s < w.tally.far || w.tally.off >= 6.0 { return 0.0 }
+    for lip in w.lips {
+        let d = abs(w.s - lip)
+        if lip > 0.0 && d < 5.5 {
+            return ramp(5.5, 2.8, d) * ramp(6.0, 3.8, w.tally.off) * ramp(4.0, 8.0, speed)
+        }
+    }
+    0.0
+}
+
+// Decide on touch down, before the thumb crosses the arrows. Keep
+// ignoring diagonal drags elsewhere, including a grab in the air.
+@export("jp_fox_flick")
+pub fn fox_flick(g: Game, mut c: Controls) {
+    if !g.on_way() || !c.action.waiting { return }
+    c.action.diagonal = g.way.push(g.r.v.len()) > 0.5
+}
+
+priv fn Game.footing(g: Game, s: f32) -> V3 {
+    let p = g.way.place(s, 0.0)
+    p.y = g.ground.hill_height(p.x, p.z) - 0.10
+    p
+}
+
+/// Commit to the landing on takeoff. Braking below the fox can make it
+/// wait after it lands, but never stop it in the air or turn it back.
+pub fn Game.leap(mut g: Game, mut x: Fox, stride: f32, dt: f32) -> bool {
+    let j = g.way.jump
+    if j.turn == 0.0 {
+        let lips = g.way.lips
+        while j.next < lips.len() && lips[j.next] < x.s { j.next += 1 }
+        if j.next >= lips.len() || x.s + stride < lips[j.next] {
+            g.way.jump.next = j.next
+            return false
+        }
+        let speed = stride / dt
+        if speed < 4.0 {
+            g.way.jump.next = j.next + 1
+            return false
+        }
+        j.from = lips[j.next]
+        j.duration = if j.from < 190.0 { FIRST_AIR } else { ROLL_AIR }
+        j.to = j.from + min(18.0, speed * j.duration)
+        j.takeoff = g.footing(j.from)
+        j.landing = g.footing(j.to)
+        j.time = (x.s + stride - j.from) / speed
+        j.turn = if j.next % 2 == 1 { 1.0 } else { -1.0 }
+        j.next += 1
+        if g.r.tumble <= 0.0 && g.way.tally.off < 9.0 {
+            g.tell(FOX_LEAP, j.turn, j.next.to_f32(), 0.0)
+        }
+    } else { j.time = min(j.duration, j.time + dt) }
+
+    let t = j.time / j.duration
+    let d = j.landing.sub(j.takeoff)
+    x.s = mix(j.from, j.to, t)
+    x.p = j.takeoff.madd(d, t)
+    x.p.y += 0.5 * 9.81 * j.time * (j.duration - j.time)
+    x.lead = v3(x.p.x - g.r.p.x, 0.0, x.p.z - g.r.p.z).len()
+    x.dir = std.f32.atan2(d.x, -d.z) + j.turn * TAU * ramp(0.0, 1.0, t)
+    x.beat = t
+    g.way.still = 0.0
+    if j.time >= j.duration {
+        j.turn = 0.0
+        x.beat = 0.0
+        g.burst(j.landing.madd(UP, 0.1), v3(d.x * 0.32, 1.2, d.z * 0.32), 12, 1.9, 0.23)
+    }
+    g.way.jump = j
+    true
+}

@@ -39,7 +39,7 @@ export const OPENINGS = [
   { title: 'Rail', flag: RAIL_LINE },
 ] as const
 
-export type Mode = 'play' | 'practice' | 'old' | 'resort' | 'edge' | 'ask' | 'course' | 'run'
+export type Mode = 'play' | 'practice' | 'old' | 'resort' | 'fox' | 'edge' | 'ask' | 'course' | 'run'
 
 /** The same starting mode on the page and when the server rides a recording. */
 export const RANKED = RIDING + RUN + CONTACT
@@ -63,6 +63,12 @@ export const RULES: Record<Mode, Rules> = {
   run: { flag: RUN + CONTACT, score: true, stats: null },
   // A real mountain, which needs the map that tools/resort/bake.ts makes.
   resort: { flag: RESORT + CONTACT, score: false, stats: 'rides' },
+  fox: { flag: RESORT + CONTACT, score: false, stats: null },
+}
+
+/** Only the local Rusutsu page offers the first fox run. */
+export function resortMode(map: string, search: string, dev: boolean): 'resort' | 'fox' {
+  return dev && map === 'rusutsu' && new URLSearchParams(search).has('fox') ? 'fox' : 'resort'
 }
 
 export function readMode(search: string): Mode {

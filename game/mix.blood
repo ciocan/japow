@@ -202,6 +202,10 @@ pub fn cues(mut m: Music, code: f32, a: f64, b: f64, time: f64, pitch: f64, pan:
         cue(mut out,0,YIP,1.0,0.3,0.0,0.0,0.7)
         cue(mut out,1,YIP,1.1,0.34,time+0.26,0.0,0.7)
         return 2
+    } else if code == FOX_HOLD {
+        cue(mut out,0,BELL,1.3,0.38,0.0,0.0,0.55)
+        cue(mut out,1,BELL,1.95,0.22,time+0.095,0.0,0.40)
+        return 2
     } else if code == FOX_JOY {
         cue(mut out,0,YIP,1.2,0.35,0.0,0.0,0.6)
         cue(mut out,1,BELL,1.5,0.35,0.0,0.0,0.7)

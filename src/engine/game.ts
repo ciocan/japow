@@ -6,6 +6,7 @@ import { Vibration } from './vibration'
 import { NOWHERE, placed, type Boards, type Place } from './board'
 import { counter } from './counter'
 import { EdgeLog, type Fall } from './edge'
+import type { FoxRide, solo } from './fox-run'
 import { FrameMeter, type FrameReport } from './frame-meter'
 import { find, Hud, type Result } from './hud'
 import { Input } from './input'
@@ -69,6 +70,7 @@ export interface Host {
   onPart: (share: number) => void
   /** Something about the others on a resort that the player should know. */
   onNote: (note: Note) => void
+  onFox: (ride: FoxRide) => void
   onTrouble: (text: string) => void
 }
 
@@ -76,6 +78,7 @@ export interface Host {
 export interface Controls {
   /** Ride again: the same daily mountain if that was the last one, or a new mountain. */
   ride: () => void
+  ghost: () => void
   /** Change the first line in practice. */
   opening: (index: number) => void
   fit: (setup: Setup) => void
@@ -165,19 +168,24 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   const game = opened,
     { view } = host,
     practice = mode === 'practice',
-    test = practice || mode === 'play' || mode === 'old' || mode === 'resort' ? null : new EdgeLog(game, mode)
-  const renderer = new Renderer(view, game, mode === 'resort')
+    mountain = mode === 'resort' || mode === 'fox',
+    test = practice || mode === 'play' || mode === 'old' || mountain ? null : new EdgeLog(game, mode)
+  const renderer = new Renderer(view, game, mountain)
   let overview: Overview | null = null,
     minimap: Minimap | null = null,
-    together: Together | null = null
-  if (mode === 'resort') {
+    together: Together | null = null,
+    fox: ReturnType<typeof solo> | null = null,
+    counted = false
+  if (mountain) {
     // Only this mode needs the map and what draws it, so nobody else downloads them.
-    const [{ Hill }, { fetchResort, liftData }, { Overview }, { Minimap }, { Together }] = await Promise.all([
+    const [{ Hill }, { fetchResort, liftData }, { Overview }, { Minimap }, live, run, marks] = await Promise.all([
       import('./hill'),
       import('./resort'),
       import('./overview'),
       import('./minimap'),
-      import('./together'),
+      mode === 'resort' ? import('./together') : null,
+      import.meta.env.DEV && mode === 'fox' ? import('./fox-run') : null,
+      import.meta.env.DEV && mode === 'fox' ? import('./fox-tracks') : null,
     ])
     const map = await fetchResort(resort, signal, host.onPart)
     if (signal.aborted) return null
@@ -185,15 +193,22 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     renderer.hill = new Hill(renderer, map, game)
     overview = new Overview(view, game, map, find('names'), (from) => (from ? drop(from) : above(false)))
     minimap = new Minimap(find('minimap') as HTMLCanvasElement, map)
-    together = new Together(resort, game, map, renderer, renderer.hill, overview, find('tags'), host.onNote)
+    if (live)
+      together = new live.Together(resort, game, map, renderer, renderer.hill, overview, find('tags'), host.onNote)
+    if (run && marks) {
+      fox = run.solo(resort, map)
+      renderer.tracks = marks.tracks(renderer, game, fox)
+      renderer.ghost = fox.best.ghost
+    }
   }
   const { hill } = renderer
+  const summit = !!fox && new URLSearchParams(location.search).get('fox') === 'go'
   const input = new Input(view, signal, game),
     old = mode === 'old' ? new Hud(game, signal) : null,
-    now = old ? null : new RunHud(game, host.app, mode === 'play'),
+    now = old ? null : new RunHud(game, host.app, mode === 'play', !!fox),
     hud = (old ?? now)!,
     pads = new Pads(),
-    sound = new Sound(game),
+    sound = new Sound(game, summit),
     motor = new Vibration(
       typeof navigator.vibrate === 'function' ? (p) => navigator.vibrate(p) : undefined,
       host.onVibration,
@@ -238,9 +253,9 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     input.active = next === 'riding'
     if (!input.active) input.clear()
     // Leave Space and Enter to the new screen.
-    if ((input.active || next === 'above') && document.activeElement instanceof HTMLElement)
+    if ((input.active || next === 'above' || next === 'count') && document.activeElement instanceof HTMLElement)
       document.activeElement.blur()
-    actions = game.e.jp_actions(SCREEN[next], Number(!!hill))
+    actions = game.e.jp_actions(SCREEN[next], Number(!!hill), Number(!!fox))
     host.onScreen(next)
     if (next === 'riding') counter.start(hill ? '' : day ? 'daily' : 'new')
     else {
@@ -251,14 +266,20 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   }
 
   /** Start a fresh mountain. */
-  function begin(how: number, seed = Math.floor(Math.random() * 1e9)) {
+  function begin(how: number, seed = Math.floor(Math.random() * 1e9), replay = false) {
     if (meter) meter = new FrameMeter()
     recorder.reset()
     // A retry can leave the old airborne picture on screen for a frame.
     input.air = false
     rail = false
     if (hill) {
-      game.startHill()
+      if (fox) {
+        const { start, line, birds, finish, jumps } = fox.start(replay || (screen === 'paused' && game.way.on), replay)
+        game.startHill(start.x, start.z, start.dir)
+        if (!game.foxRun(line, birds, finish, jumps)) throw Error('Could not start the fox run')
+        counted = false
+        host.onFox(fox.status())
+      } else game.startHill()
       hill.scenery.reset()
     } else {
       const flags = how + RULES[mode].flag + startFlag + kit
@@ -283,7 +304,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     old?.reset()
     now?.reset(
       records.far,
-      game.e.jp_target(records.best, records.dayBest, Number(day !== null), Number(records.day === day)),
+      fox ? 0 : game.e.jp_target(records.best, records.dayBest, Number(day !== null), Number(records.day === day)),
     )
     hints = game.e.jp_hints(session, records.runs)
     pads.reset(!!(hints & 1))
@@ -307,7 +328,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     }, 130)
   }
 
-  function ride() {
+  function ride(replay = false) {
     // The buttons take a moment to fade, and a second tap on one is not a second run.
     if (!(actions & CAN.ride)) return
     // Starting over from pause ends this attempt. Resuming keeps counting the same one.
@@ -329,9 +350,18 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
         if (day) day = today() // it may have turned midnight
         // A ticket for the leaderboard names the mountain. Without one, any will do.
         const seed = online?.start(day)
-        begin(RIDING, day ? dailySeed(game, day) : seed)
+        begin(RIDING, day ? dailySeed(game, day) : seed, replay)
         go()
       })
+  }
+
+  function ghost() {
+    if (!fox?.best.ghost.ready) return
+    if (screen === 'count') ride(true)
+    else if (screen === 'paused') {
+      fox.best.ghost.on = !fox.best.ghost.on
+      host.onFox(fox.status())
+    }
   }
 
   function opening(index: number) {
@@ -416,7 +446,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   function pause(on: boolean) {
     if (on === paused || !(actions & (on ? CAN.pause : CAN.resume))) return
     paused = on
-    show(on ? 'paused' : 'riding')
+    show(on ? 'paused' : counted ? 'count' : 'riding')
     together?.rest(on)
     if (on) {
       meter?.pause()
@@ -431,7 +461,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
 
   /** Leave the ride where it is and look at the mountain from above, or fly back and ride on. */
   function above(on: boolean) {
-    if (!overview || !(actions & (on ? CAN.look : CAN.drop))) return
+    if (!overview || wiping || !(actions & (on ? CAN.look : CAN.drop))) return
     if (!on) {
       overview.close()
       return
@@ -453,16 +483,21 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     renderer.draw(game, 1 / 60)
     paused = true
     show('above')
-    together!.start()
-    together!.rest(true)
-    together!.watch(true)
-    overview!.open(renderer.aspect, true)
+    together?.start()
+    together?.rest(true)
+    together?.watch(true)
+    overview!.open(renderer.aspect, fox ? 'Fox run' : 'Drop in here')
     requestAnimationFrame(gaze)
   }
 
   /** Start a ride at another place on the mountain, and fly down to it. */
   function drop({ x, z, dir }: Start) {
     if (!overview || !hill || !(actions & CAN.drop)) return
+    if (fox) {
+      counted = false
+      fox.best.leave()
+      host.onFox(null)
+    }
     game.startHill(x, z, dir)
     hill.scenery.reset()
     together?.put()
@@ -482,10 +517,10 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     if (signal.aborted || screen !== 'above') return
     const dt = last ? Math.min(now - last, 50) / 1000 : 1 / 60
     last = now
-    together!.idle(dt * 1000)
+    together?.idle(dt * 1000)
     if (!overview!.step(dt, renderer.aspect)) {
       governor.reset()
-      together!.watch(false)
+      together?.watch(false)
       pause(false)
       return
     }
@@ -528,6 +563,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
       l = renderer.quality
     game.frame(dt, c.steer, c.hold, c.flags, renderer.aspect, l.far, l.detail, recorder.at)
     const h = game.hud
+    fox?.best.step(h, game.uni)
     // Events between pictures need the contact just drawn.
     input.air = h.air > 0
     // Keep the last support through takeoff and a missed landing.
@@ -539,6 +575,17 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
       const [code, a, b] = e
       hud.event(e)
       test?.event(e)
+      if (fox && code === E.home) {
+        counted = true
+        const { distance, tracks, carves, tricks, accuracy, sections, centre, lost } = game.foxScore()
+        const card = { points: [distance, tracks, carves, tricks], sections, centre, lost, rolls: fox.rolls }
+        const record = fox.best.finish(h.score, card)
+        host.onFox({ ...fox.status(), home: { ...record, card, accuracy, birds: h.flock } })
+        show('count')
+      } else if (fox && code === E.foxOut) {
+        fox.best.leave()
+        host.onFox(null)
+      }
       if (!impact || (code !== E.land && code !== E.crash)) sound.event(code, a, b)
     }
     if (impact > 0) {
@@ -549,7 +596,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
     if (pulse && screen === 'riding' && !document.hidden) motor.play(pulse)
     if (hill) host.app.toggleAttribute('data-chair', onChair())
     together?.after(real * 1000, screen === 'riding', h)
-    if (together) minimap?.frame(h.x, h.z, h.dir, together.others.all)
+    minimap?.frame(h.x, h.z, h.dir, together?.others.all)
     hud.frame(h, dt)
     pads.frame(input)
     if (h.mode === RIDING) test?.frame(h, dt)
@@ -649,7 +696,8 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
           if (at) drop(at)
           else above(false)
         }
-      } else if (overview && screen === 'riding' && key === 'o') above(true)
+      } else if (screen === 'count' && (key === 'o' || key === 'Escape')) above(true)
+      else if (overview && screen === 'riding' && key === 'o') above(true)
       else if (minimap && screen === 'riding' && key === 'Tab' && !control && !e.shiftKey) {
         // The first Tab changes the small map. The next one moves on.
         e.preventDefault()
@@ -658,7 +706,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
       } else if (key === 'Escape' || key === 'p') pause(!paused)
       else if (key === 'Enter' && screen === 'riding') skipLift()
       else if (key === 'Enter' || key === ' ') {
-        if ((screen === 'title' && !held()) || again()) ride()
+        if (((screen === 'title' || screen === 'count') && !held()) || again()) ride()
         else if (screen === 'paused') pause(false)
       }
     },
@@ -726,9 +774,9 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   )
 
   begin(TITLE)
-  if (hill) arrive()
+  if (hill && !summit) arrive()
   else {
-    show('title')
+    show(summit ? 'riding' : 'title')
     requestAnimationFrame(frame)
   }
 
@@ -736,6 +784,7 @@ export async function play(host: Host, mode: Mode, resort: string, signal: Abort
   window.japow = { game, renderer, hud, sound, input, governor, begin, step, ride, pause, show, together, U, D }
   return {
     ride,
+    ghost,
     choose,
     opening,
     fit,

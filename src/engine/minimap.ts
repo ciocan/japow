@@ -5,6 +5,7 @@ import type { Other } from './others'
 import { survey } from './survey'
 import { FIR, type Resort } from './resort'
 
+const ALONE: ReadonlyMap<number, Other> = new Map()
 const SIZES = [300, 620, 0] // metres of mountain from one side to the other, and 0 for all of it
 
 const INK = '#17326b',
@@ -98,7 +99,7 @@ export class Minimap {
   }
 
   /** Draw it for a rider at x, z who faces `dir`. It costs nothing while it is hidden or nothing moves. */
-  frame(x: number, z: number, dir: number, others: ReadonlyMap<number, Other>) {
+  frame(x: number, z: number, dir: number, others = ALONE) {
     const { at, c, map, last, size } = this,
       wide = Math.round(at.clientWidth * Math.min(devicePixelRatio || 1, 2)),
       time = performance.now()

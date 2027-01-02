@@ -1,6 +1,7 @@
 // Test the input the player uses, then measure the rider. A key mapped
 // to the right bit is no use if a different mode ignores that bit.
 import { expect, test } from 'bun:test'
+import { FOX_RUNS, prepare } from '../src/engine/fox-run'
 import { RULES, type Mode } from '../src/engine/mode'
 import { E, M, RIDING, type Game } from '../src/engine/module'
 import { dailySeed } from '../src/engine/records'
@@ -63,7 +64,7 @@ function exercise(game: Game, begin: () => void, hill = false) {
 
 const page = await loadGame()
 for (const name of [...(Object.keys(RULES) as Mode[]), 'daily' as const]) {
-  if (name === 'resort') continue
+  if (name === 'resort' || name === 'fox') continue
   test(name + ' uses the same keys to ride', () => {
     const daily = name === 'daily'
     const seed = daily ? dailySeed(page, '2026-12-30') : 4242
@@ -79,3 +80,16 @@ for (const [name, map] of [
     exercise(map.ride, () => map.ride.startHill(), true)
   })
 }
+
+test.skipIf(!rusutsu.made)('the fox run uses the same keys to ride', () => {
+  const { ride, resort } = rusutsu
+  const { start, line, birds, finish, jumps } = prepare(FOX_RUNS[0], resort)
+  exercise(
+    ride,
+    () => {
+      ride.startHill(start.x, start.z, start.dir)
+      expect(ride.foxRun(line, birds, finish, jumps)).toBe(30)
+    },
+    true,
+  )
+})

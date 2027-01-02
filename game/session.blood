@@ -133,6 +133,7 @@ const SCREEN_RIDING: u32 = 2
 const SCREEN_PAUSED: u32 = 3
 const SCREEN_ABOVE: u32 = 4
 const SCREEN_OVER: u32 = 5
+const SCREEN_COUNT: u32 = 6
 const CAN_RIDE: u32 = 1
 const CAN_HOME: u32 = 2
 const CAN_PAUSE: u32 = 4
@@ -142,21 +143,31 @@ const CAN_DROP: u32 = 32
 const CAN_JOIN: u32 = 64
 
 @export("jp_actions")
-pub fn actions(screen: u32, resort: u32) -> u32 {
+pub fn actions(screen: u32, resort: u32, fox: u32) -> u32 {
     if screen == SCREEN_TITLE { return CAN_RIDE | CAN_JOIN }
     if screen == SCREEN_RIDING { return if resort != 0 { CAN_PAUSE | CAN_LOOK } else { CAN_PAUSE } }
     if screen == SCREEN_ABOVE { return CAN_DROP | CAN_RESUME }
-    if screen == SCREEN_PAUSED { return if resort != 0 { CAN_RESUME } else { CAN_RESUME | CAN_HOME | CAN_RIDE } }
+    if screen == SCREEN_PAUSED {
+        if resort == 0 { return CAN_RESUME | CAN_HOME | CAN_RIDE }
+        if fox != 0 { return CAN_RESUME | CAN_RIDE }
+        return CAN_RESUME
+    }
     if screen == SCREEN_OVER { return CAN_RIDE | CAN_HOME }
+    if screen == SCREEN_COUNT && resort != 0 && fox != 0 { return CAN_RIDE | CAN_LOOK }
     0
 }
 
 test "a second tap cannot start another run and a resort stays on its own mountain" {
-    assert (actions(SCREEN_RIDING,0) & CAN_RIDE) == 0
-    assert (actions(SCREEN_RIDING,1) & CAN_LOOK) != 0
-    assert (actions(SCREEN_PAUSED,1) & CAN_HOME) == 0
-    assert (actions(SCREEN_PAUSED,0) & CAN_HOME) != 0
-    assert (actions(SCREEN_ABOVE,1) & CAN_DROP) != 0
+    assert (actions(SCREEN_RIDING,0,0) & CAN_RIDE) == 0
+    assert (actions(SCREEN_RIDING,1,0) & CAN_LOOK) != 0
+    assert (actions(SCREEN_PAUSED,1,0) & CAN_HOME) == 0
+    assert (actions(SCREEN_PAUSED,0,0) & CAN_HOME) != 0
+    assert (actions(SCREEN_ABOVE,1,0) & CAN_DROP) != 0
+    assert actions(SCREEN_PAUSED,1,0) == CAN_RESUME
+    assert actions(SCREEN_PAUSED,1,1) == (CAN_RESUME | CAN_RIDE)
+    assert actions(SCREEN_COUNT,1,0) == 0
+    assert actions(SCREEN_COUNT,1,1) == (CAN_RIDE | CAN_LOOK)
+    assert actions(SCREEN_COUNT,0,1) == 0
 }
 
 // Playtest builds measure time past the lean that starts to wear the edge.

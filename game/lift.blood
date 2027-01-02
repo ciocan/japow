@@ -318,6 +318,8 @@ pub fn Game.take_lift(mut g: Game, mut r: Rider, dt: f32) -> bool {
     g.lift.owed -= late
     g.lift.clock += dt + late
     if g.lift.clock >= DAY_S { g.lift.clock -= DAY_S }
+    // The rope keeps moving while the rider counts the birds.
+    if g.way.home { return false }
     if g.lift.ride < 0.0 {
         g.lift.look = 0.0
         if g.lift.off > 0.0 {

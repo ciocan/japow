@@ -1,0 +1,163 @@
+namespace japow
+
+test "a closer line pays more even with no birds" {
+    let t = FoxScore.default()
+    t.advance(100.0, 0.0, 100.0, true, 0)
+    assert t.points() == 400.0 && t.close == 100.0
+    t.advance(110.0, 3.5, 10.0, true, 0)
+    assert t.points() == 425.0 && t.close == 100.0
+    t.advance(120.0, 6.0, 10.0, true, 0)
+    assert t.points() == 435.0
+    t.advance(130.0, 15.0, 10.0, true, 20)
+    assert t.points() == 435.0
+}
+
+test "only new snow counts even after a fall or a shortcut" {
+    let t = FoxScore.default()
+    t.advance(10.0, 0.0, 10.0, true, 0)
+    t.advance(2.0, 0.0, 8.0, true, 0)
+    t.advance(10.0, 0.0, 8.0, true, 0)
+    t.advance(30.0, 0.0, 20.0, false, 0)
+    t.advance(60.0, 0.0, 0.2, true, 0)
+    assert t.points() == 40.0
+    assert t.far == 60.0 && t.close < 10.3
+}
+
+test "a bird helps the next move and cannot change points already banked" {
+    let t = FoxScore.default()
+    t.advance(100.0, 0.0, 100.0, true, 0)
+    assert t.award(100.0, 25.0, false, 10) == 60.0
+    assert t.award(100.0, 25.0, false, 10) == 0.0
+    t.advance(120.0, 0.0, 20.0, true, 0)
+    assert t.award(108.0, 25.0, true, 10) == 0.0
+    assert t.award(120.0, 100.0, true, 5) == 220.0
+    assert t.points() == 760.0 && t.carves == 60.0 && t.tricks == 220.0
+}
+
+test "a 180 on the prints earns one more point for every bird" {
+    for birds in 0..41u32 {
+        let t = FoxScore.default()
+        assert t.award(8.0, 25.0, true, birds) == (50 + birds).to_f32()
+    }
+}
+
+test "a hundred metres pays the same in one go or in small steps" {
+    for birds in 0..41u32 {
+        let full = FoxScore.default()
+        let parts = FoxScore.default()
+        full.advance(100.0, 0.0, 100.0, true, birds)
+        for i in 1..801u32 {
+            parts.advance(i.to_f32() * 0.125, 0.0, 0.125, true, birds)
+        }
+        let total = (400 + 8 * birds).to_f32()
+        assert full.points() == total
+        assert parts.points() == total
+    }
+}
+
+test "a section gets each point once and a trick belongs to the landing" {
+    let t = FoxScore.default()
+    t.advance(359.0, 0.0, 359.0, true, 0)
+    let score = t.bank(359.0, 0.0)
+    assert score == 1436.0 && t.first == score
+    // Cross the lift while down, then double back to it.
+    t.advance(400.0, 0.0, 41.0, false, 0)
+    score = t.bank(400.0, score)
+    t.advance(340.0, 0.0, 60.0, true, 0)
+    score = t.bank(340.0, score)
+    assert t.first == 1436.0 && t.piste == 0.0
+    // The last metre starts on the piste. A spin lands in the trees.
+    t.advance(859.0, 0.0, 459.0, true, 0)
+    score = t.bank(859.0, score)
+    assert t.award(860.0, 25.0, true, 1) == 51.0
+    score = t.bank(860.0, score)
+    t.advance(860.0, 0.0, 1.0, true, 0)
+    score = t.bank(860.0, score)
+    assert t.piste == 1836.0 && t.trees == 55.0
+    t.advance(1300.0, 18.0, 440.0, true, 0)
+    score = t.bank(1300.0, score)
+    t.advance(1320.0, 0.0, 20.0, true, 0)
+    score = t.bank(1320.0, score)
+    assert t.finish == 80.0
+    assert t.first + t.piste + t.trees + t.finish == score
+}
+
+test "a steady board earns the first three seconds together, once at each frame rate" {
+    for rate in [30u32, 60, 120, 240] {
+        let t = FoxScore.default()
+        let dt = 1.0 / rate.to_f32()
+        let step = 1200.0f64 / rate.to_f64()
+        for _ in 0..(3 * rate - 1) {
+            assert t.hold_prints(dt, step, true) == 0.0
+        }
+        assert t.centre == 0.0
+        assert t.hold_prints(dt, step, true) == 72.0
+        for _ in 0..rate {
+            assert t.hold_prints(dt, step, true) == 0.0
+        }
+        assert t.points() == 96.0
+    }
+}
+
+test "close is still gold, but only the centre starts the three seconds" {
+    let t = FoxScore.default()
+    t.off = 1.9
+    assert t.near() == 1.0
+    assert t.hold_prints(3.0, 3600.0, true) == 0.0
+    t.off = 0.75
+    assert t.hold_prints(2.99, 3600.0, true) == 0.0
+    t.off = 0.76
+    assert t.hold_prints(0.01, 12.0, true) == 0.0
+    assert t.held == 0.0 && t.waiting == 0.0
+    t.off = 0.0
+    assert t.hold_prints(2.9, 3480.0, true) == 0.0
+    assert t.hold_prints(0.1, 120.0, false) == 0.0
+    assert t.held == 0.0 && t.waiting == 0.0
+    assert t.hold_prints(1.0, 1000.0, true) == 0.0
+    // A metre worth 1.1 points when five birds joined stays that way.
+    assert t.hold_prints(2.0, 2200.0, true) == 64.0
+    assert t.hold_prints(1.0, 1000.0, true) == 0.0
+    assert t.points() == 84.0
+}
+
+test "the price of each fall comes from the points left, including the centre" {
+    let t = FoxScore.default()
+    t.advance(100.0, 0.0, 100.0, true, 0)
+    assert t.bank(100.0, 0.0) == 400.0
+    assert t.fall() == 400.0
+    assert t.bank(100.0, 400.0) == 0.0 && t.first == 0.0
+    assert t.fall() == 0.0
+    t.tricks = 4655.0
+    t.centre = 34500.0
+    assert t.bank(510.0, 0.0) == 5000.0
+    assert t.fall() == 750.0
+    assert t.bank(870.0, 5000.0) == 4250.0 && t.trees == -750.0
+    assert t.fall() == 638.0
+    assert t.bank(1350.0, 4250.0) == 3612.0 && t.finish == -638.0
+    assert t.lost == 1788.0
+    assert t.tricks == 4655.0 && t.centre == 34500.0
+}
+
+test "one landing pays for every different part of a trick" {
+    let none = FoxTrick.default()
+    let spin = FoxTrick { spin: -2, ..none }
+    let grab = FoxTrick { grab: 2, ..spin }
+    let flip = FoxTrick { spin: -1, flip: -1, ..grab }
+    assert spin.rate(none,0.0) == 1.0
+    assert grab.rate(none,0.0) == 1.5
+    assert flip.rate(none,0.0) == 2.0
+    assert flip.rate(grab,1.5) == 3.0
+    assert flip.rate(flip,3.0) == 2.0
+    assert grab.rate(flip,3.0) == 3.0
+    assert spin.rate(grab,0.0) == 1.0
+}
+
+test "a press can link a landing but holding it longer is still the same trick" {
+    let air = FoxTrick { spin: 1, ..FoxTrick.default() }
+    let nose = butter_move(1.0,-0.8)
+    let tail = butter_move(1.0,0.9)
+    assert nose.rate(air,1.0) == 1.5
+    assert nose.rate(butter_move(1.0,-2.0),1.5) == 1.0
+    assert tail.rate(nose,2.0) == 2.5
+    assert air.rate(tail,2.5) == 3.0
+}

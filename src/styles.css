@@ -71,7 +71,7 @@
       opacity: 1;
     }
     100% {
-      transform: translateY(-34px);
+      transform: translateY(var(--call-end, -34px));
       opacity: 0;
     }
   }
@@ -203,6 +203,11 @@
   }
 }
 
+/* The count takes the place of the thumbs. Fading them out puts a ring under each end of Again. */
+#app[data-screen='count'] :is(#run-hud, #pads) {
+  display: none;
+}
+
 /* A lesson takes the place of the captions for as long as it is visible. */
 #app:has(#run-tip[data-on]) #pads > div > span {
   display: none;
@@ -256,7 +261,7 @@ label:has(> #opening)::after {
   top: -3px;
   right: -9px;
 }
-:is(#play, #again, #drop, #go, #resume, #use-setup, [id^='ride-'])[data-key]::after {
+:is(#play, #again, #drop[aria-keyshortcuts='Enter'], #go, #resume, #use-setup, [id^='ride-'])[data-key]::after {
   top: 55%;
   right: 8px;
   padding-inline: 3px;
@@ -429,6 +434,544 @@ label:has(> #opening)::after {
   }
 }
 
+/* The trick clock sits just below the small map. */
+#app[data-fox] {
+  --fox-map: clamp(104px, 31vmin, 150px);
+}
+#app[data-fox] #minimap {
+  width: var(--fox-map);
+  height: var(--fox-map);
+}
+#fox-chain {
+  width: max(var(--fox-map), 6.7em);
+  top: calc(var(--top) + var(--fox-map) + 8px);
+}
+#app[data-screen='riding'] #fox-chain[data-on] {
+  display: block;
+}
+#app:has(#minimap[hidden]) #fox-chain {
+  top: var(--top);
+}
+#fox-chain[data-full] #fox-rate {
+  color: #92ffe2;
+}
+#fox-chain[data-full] #fox-time {
+  background: #92ffe2;
+}
+/* Free the space below the map buttons for a landing and its points. */
+@media (orientation: landscape) and (min-height: 341px) and (max-height: 445px) {
+  #app[data-fox] #pads > div > span {
+    top: 118px;
+  }
+}
+@media (orientation: landscape) and (max-height: 340px) {
+  #app[data-fox] {
+    --fox-map: 90px;
+  }
+}
+
+/* Keep the middle of the hill clear for the fox. On short screens
+   it can run right behind the counter or the small map. */
+@media (orientation: landscape) {
+  #fox-hint {
+    top: calc(var(--top) + clamp(120px, 20vmin, 148px));
+  }
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  #fox-hint {
+    top: calc(var(--top) + 56px);
+  }
+  #fox-flock {
+    left: calc(var(--side) + clamp(90px, 31vmin, 150px) + 16px);
+    translate: none;
+  }
+  #fox-centre {
+    left: 2px;
+  }
+}
+@media (orientation: landscape) and (max-width: 500px) {
+  #app[data-fox] {
+    --fox-map: min(18vw, 90px);
+  }
+  #fox-flock {
+    left: calc(var(--side) + 18vw + 12px);
+  }
+  #fox-line {
+    font-size: min(4.5vw, 19px);
+  }
+}
+#run-calls[data-fox] {
+  --call-end: 0px;
+  top: calc(var(--top) + clamp(110px, 26vmin, 128px));
+}
+@media (orientation: landscape) and (min-height: 361px) and (max-height: 445px) {
+  #run-calls[data-fox] {
+    top: calc(var(--top) + 105px);
+  }
+  #run-calls[data-fox] > div {
+    font-size: clamp(15px, 4.25vmin, 18px);
+  }
+}
+/* The turn that earns a bird can take the fox out of view. Leave
+   space for both the reward and the direction back to the fox. */
+@media (orientation: landscape) and (max-height: 360px) {
+  #run-calls[data-fox] {
+    top: var(--top);
+    left: 50%;
+    translate: -50% 0;
+    width: 25vw;
+    text-align: center;
+  }
+  #run-calls[data-fox] > div {
+    font-size: clamp(14px, 2.45vw, 18px);
+    transform-origin: center;
+  }
+  #run-calls[data-fox] small {
+    margin: 0 auto;
+  }
+  #fox-hint {
+    top: calc(var(--top) + 78px);
+  }
+}
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 800px) {
+  #fox-hint {
+    top: calc(var(--top) + 110px);
+  }
+}
+@media (orientation: landscape) and (max-height: 360px) and (max-width: 559px) {
+  #run-calls[data-fox] {
+    top: calc(var(--top) + 58px);
+    width: 38vw;
+  }
+  #fox-hint {
+    top: calc(var(--top) + 126px);
+  }
+}
+/* Leave a line between the centre bonus and the name of a trick. */
+@media (orientation: portrait) and (max-width: 620px) {
+  #run-calls[data-fox] {
+    top: calc(var(--top) + clamp(130px, 33vmin, 178px));
+  }
+  #fox-hint {
+    top: calc(var(--top) + clamp(210px, 54vmin, 298px));
+  }
+}
+@media (orientation: portrait) {
+  #run-calls[data-fox] > div {
+    font-size: clamp(15px, 4.5vmin, 26px);
+  }
+  #app[data-fox] {
+    --fox-map: min(14vh, 28vw, 150px);
+  }
+}
+
+@media (orientation: portrait) and (min-width: 351px) and (max-width: 620px) {
+  #fox-flock {
+    left: 52%;
+  }
+}
+@media (orientation: portrait) and (max-width: 350px) {
+  #fox-centre {
+    margin-left: 12px;
+  }
+  #fox-line {
+    font-size: 5.65vw;
+  }
+  #fox-flock > div + div {
+    font-size: 4.1vw;
+  }
+}
+/* Keep the rider and the waiting flock in view. */
+#fox-compare {
+  position: absolute;
+  top: var(--top);
+  left: var(--side);
+}
+@media (orientation: landscape) {
+  #fox-compare {
+    inset: auto var(--side) var(--bottom) auto;
+  }
+}
+#fox-how {
+  margin: 8px auto 0;
+  text-shadow: none;
+  -webkit-text-stroke: 0;
+}
+/* Keep the title and Back in reach while a short phone scrolls.
+   The dialog itself scrolls so Page Down also works with focus on Back. */
+#fox-help[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: max-content max-content;
+  gap: 0;
+  align-content: safe center;
+  padding-block: 0 max(12px, env(safe-area-inset-bottom));
+  padding-inline: max(var(--side), calc(50vw - 430px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  background: var(--color-ai-deep);
+}
+#fox-help h2 {
+  grid-area: 1/1/2/-1;
+  background: var(--color-ai-deep);
+  position: sticky;
+  top: 0;
+  padding: max(15px, env(safe-area-inset-top)) 84px 15px 4px;
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  font-size: clamp(19px, min(5.7vmin, 6vw), 31px);
+}
+#fox-help #close {
+  grid-area: 1/2;
+  position: sticky;
+  top: max(10px, env(safe-area-inset-top));
+  min-height: 44px;
+}
+#fox-help > section {
+  grid-column: 1/-1;
+  font-size: clamp(15px, min(4vw, 1.94vh), 18px);
+  line-height: 1.28;
+  row-gap: 16px;
+}
+#fox-help h3 {
+  font: 400 1.15em/1.35 var(--font-pop);
+  color: var(--color-yuzu);
+}
+#fox-help p {
+  margin-top: 0.42em;
+}
+#fox-help p strong {
+  color: var(--color-shade);
+  white-space: nowrap;
+}
+#fox-help p + h3 {
+  margin-top: 0.75em;
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  #fox-help > section {
+    font-size: clamp(14px, 3.8vmin, 16px);
+    line-height: 1.23;
+  }
+  #fox-help p + h3 {
+    margin-top: 0.52em;
+  }
+  #fox-help dl {
+    margin-block: 4px;
+  }
+}
+
+#fox-card {
+  background: var(--color-ai-deep);
+  gap: clamp(14px, 3vh, 32px);
+  font-size: clamp(16px, 4.6vmin, 20px);
+}
+#fox-card header {
+  margin-top: auto;
+}
+#fox-card h2 {
+  font-size: clamp(21px, 6.6vmin, 36px);
+}
+#fox-card p {
+  margin-top: 6px;
+  color: var(--color-shade);
+}
+#fox-card :is(th, td) {
+  padding-block: clamp(3px, 0.6vh, 7px);
+}
+#fox-card th {
+  font-weight: 900;
+}
+#fox-card th:first-child {
+  width: 31%;
+}
+#fox-card th:last-child {
+  width: 25%;
+}
+#fox-card #close {
+  margin-bottom: auto;
+  min-height: 44px;
+}
+@media (orientation: landscape) and (min-width: 555px) {
+  #fox-card > div {
+    max-width: 850px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(16px, 5vw, 56px);
+  }
+}
+@media (max-width: 359px), (orientation: landscape) and (max-width: 700px) {
+  #fox-card {
+    font-size: 14px;
+  }
+  #fox-compare {
+    gap: 5px;
+    font-size: 15px;
+    padding-inline: 12px;
+  }
+}
+@media (orientation: portrait) and (max-height: 540px) {
+  #fox-card {
+    font-size: 15px;
+    line-height: 1.2;
+  }
+  #fox-card > div {
+    row-gap: 10px;
+  }
+}
+@media (max-height: 570px) {
+  #fox-card {
+    gap: 16px;
+    padding-block: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom));
+  }
+  #fox-card h2 {
+    font-size: 22px;
+  }
+  #fox-card p {
+    margin-top: 2px;
+  }
+  #fox-card :is(th, td) {
+    padding-block: 2px;
+  }
+}
+@media (max-height: 350px) {
+  #fox-card {
+    justify-content: flex-start;
+    gap: 6px;
+    line-height: 1.18;
+  }
+  #fox-card :is(th, td) {
+    padding-block: 1px;
+  }
+  #fox-card > div {
+    row-gap: 6px;
+  }
+}
+@media (orientation: landscape) and (max-height: 399px) {
+  #fox-card[open] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: safe center;
+    gap: 7px;
+  }
+  #fox-card header {
+    margin: 0;
+    text-align: left;
+  }
+  #fox-card h2 {
+    justify-content: flex-start;
+    font-size: min(4.2vw, 20px);
+  }
+  #fox-card > div {
+    grid-column: 1 / -1;
+    row-gap: 6px;
+  }
+  #fox-card #close {
+    grid-area: 1 / 2;
+    margin: 0;
+  }
+}
+#fox-home #again {
+  white-space: nowrap;
+}
+#fox-actions button {
+  min-height: 44px;
+  padding-inline: 14px;
+}
+#fox-ghost {
+  background: #d3f6ff;
+}
+#ride-settings:not(:has(#fox-ghost-toggle)) {
+  display: contents;
+}
+#ride-settings:has(#fox-ghost-toggle) button {
+  gap: 7px;
+  padding: 8px 11px;
+}
+#ride-settings:has(#fox-ghost-toggle) span {
+  width: 42px;
+  padding-block: 4px;
+  border-radius: 8px;
+  font-size: 15px;
+}
+@media (max-width: 375px), (orientation: landscape) and (max-width: 1050px) {
+  #fox-actions button,
+  #ride-settings:has(#fox-ghost-toggle) button {
+    padding-inline: 9px;
+    font-size: 15px;
+  }
+}
+@media (orientation: landscape) and (max-width: 660px) {
+  #fox-actions button,
+  #ride-settings:has(#fox-ghost-toggle) button {
+    padding-inline: 7px;
+    font-size: 13px;
+  }
+  #ride-settings:has(#fox-ghost-toggle) span {
+    width: 32px;
+    font-size: 13px;
+  }
+}
+#fox-results dd {
+  text-align: right;
+  color: var(--color-yuzu);
+}
+@media (orientation: portrait) and (max-height: 730px), (orientation: landscape) and (max-height: 560px) {
+  #fox-home header p,
+  #fox-home header div,
+  #fox-results {
+    margin-top: 5px;
+  }
+  #fox-summary,
+  #fox-results {
+    font-size: 15px;
+  }
+  #fox-results {
+    gap: 1px 18px;
+  }
+}
+@media (orientation: landscape) and (max-height: 435px) {
+  #fox-home {
+    top: max(8px, env(safe-area-inset-top));
+    bottom: max(8px, env(safe-area-inset-bottom));
+    gap: clamp(14px, 5vh, 22px);
+  }
+  #fox-home > div {
+    gap: 12px;
+  }
+}
+@media (orientation: landscape) and (max-height: 359px) {
+  #fox-home {
+    width: 213px;
+    left: var(--side);
+    gap: 23px;
+  }
+  #fox-results {
+    grid-template-columns: repeat(2, auto max-content);
+    column-gap: 8px;
+    font-size: 14px;
+  }
+  #fox-home #again {
+    height: 50px;
+    width: 178px;
+    font-size: 25px;
+  }
+  #fox-home > div {
+    gap: 8px;
+  }
+  #fox-actions button {
+    height: 36px;
+    min-height: 36px;
+  }
+  #fox-home header p,
+  #fox-home header div,
+  #fox-results {
+    margin-top: 2px;
+    line-height: 1.13;
+  }
+  #fox-home header p {
+    font-size: 15px;
+  }
+  #fox-flock > div + div {
+    font-size: 14px;
+  }
+  #fox-line {
+    font-size: 19px;
+  }
+}
+
+/* The local fox run adds a fourth choice. Keep the two starts
+   side by side on a short map, clear of the name above them. */
+@media (orientation: landscape) and (max-height: 414px) {
+  #first > div:has(#fox-go) {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    justify-items: center;
+    gap: 12px;
+  }
+  #first > div:has(#fox-go) :is(form, p) {
+    grid-column: 1 / -1;
+  }
+  #first:has(#fox-go) #drop {
+    font-size: 23px;
+    padding-block: 16px 14px;
+  }
+}
+@media (orientation: landscape) and (max-height: 640px) {
+  #title:has(#fox-go) {
+    grid-template-columns: min(38%, 370px) 1fr clamp(236px, 30vw, 280px);
+  }
+  #title:has(#fox-go) > div {
+    grid-column: 3;
+    grid-row: 2 / 5;
+    margin-top: 0;
+  }
+  #title:has(#fox-go) > div > div {
+    width: 100%;
+    flex-direction: column;
+  }
+}
+@media (orientation: landscape) and (max-height: 360px) {
+  #title:has(#fox-go) > div > div {
+    flex-direction: row;
+    gap: 8px;
+  }
+  #title:has(#fox-go) :is(#daily, #real) {
+    flex: 1;
+    padding: 8px 4px;
+    font-size: clamp(13px, 1.65vw, 15px);
+  }
+  #title:has(#fox-go) :is(#daily, #real) span {
+    font-size: 12px;
+  }
+  #title #fox-go {
+    height: 45px;
+  }
+}
+@media (orientation: landscape) and (max-height: 360px) and (max-width: 720px) {
+  #title:has(#fox-go) {
+    grid-template-columns: 39% 1fr max(150px, 27vw);
+  }
+  #title > div:has(#fox-go) {
+    display: contents;
+  }
+  #title #fox-go {
+    grid-area: 4 / 1;
+    width: min(100%, 212px);
+    margin-top: 12px;
+    font-size: clamp(14px, 2.7vw, 17px);
+  }
+  #title:has(#fox-go) #go {
+    grid-area: 2 / 3;
+  }
+  #title:has(#fox-go) > div > div {
+    grid-area: 3 / 3 / 5;
+    flex-direction: column;
+  }
+}
+@media (orientation: portrait) and (max-height: 880px) {
+  #title:has(#fox-go) h1 {
+    width: min(80vw, 38vh);
+  }
+  #title:has(#fox-go) ul {
+    width: min(36vw, 164px);
+    gap: clamp(4px, 4vh - 19px, 14px);
+  }
+  #title:has(#fox-go) li svg {
+    width: clamp(22px, 10vh - 40px, 46px);
+  }
+  #title #fox-go {
+    height: clamp(46px, 7vh, 54px);
+  }
+}
+@media (orientation: portrait) and (max-height: 566px) {
+  #title:has(#fox-go) ul {
+    flex-direction: row;
+    align-items: flex-end;
+    width: 100%;
+  }
+}
+
 /* A warning about the score and the daily date can both be present above the home bar. */
 @media (orientation: landscape) and (max-height: 380px) {
   #ending {
@@ -464,6 +1007,66 @@ label:has(> #opening)::after {
   }
 }
 
+@media (max-width: 375px), (max-height: 700px) {
+  #fox-tip {
+    font-size: 14px;
+    line-height: 1.25;
+  }
+}
+@media (orientation: portrait) and (max-height: 870px) {
+  #app[data-fox] #paused {
+    gap: 20px;
+    padding-block: calc(var(--top) + 52px) var(--bottom);
+  }
+  #app[data-fox] #paused > div {
+    gap: 14px;
+  }
+}
+@media (orientation: landscape) and (max-height: 360px), (orientation: portrait) and (max-height: 600px) {
+  #app[data-fox] #paused > div > h2 {
+    display: none;
+  }
+  #app[data-fox] #paused > div:first-child {
+    gap: 6px;
+  }
+}
+@media (orientation: landscape) and (max-height: 310px) and (max-width: 709px) {
+  #app[data-keys] #fox-tip > span {
+    display: none;
+  }
+}
+@media (orientation: landscape) and (max-width: 550px) {
+  #app[data-fox] #paused > div > :is(dl, #fox-tip) {
+    font-size: clamp(12px, 2.8vw, 14px);
+    column-gap: 8px;
+  }
+  #app[data-fox] #paused #resume {
+    min-width: 37vw;
+    font-size: 4.4vw;
+    padding-inline: 12px;
+  }
+  #app[data-fox] #paused :is(#retry, #leave, #vibration) {
+    font-size: 3vw;
+    padding-inline: 1.8vw;
+  }
+}
+@media (orientation: portrait) and (max-height: 530px) {
+  #app[data-fox] #paused {
+    gap: 16px;
+  }
+  #app[data-fox] #paused > div:last-child {
+    gap: 9px;
+  }
+  #app[data-fox] #paused > div > dl {
+    font-size: 13px;
+    line-height: 1.15;
+    row-gap: 0;
+  }
+  #app[data-fox] #paused #keys {
+    grid-template-columns: repeat(2, auto max-content);
+    column-gap: 8px;
+  }
+}
 /* The resort has four more keys. Make room for a phone with a keyboard. */
 @media (max-height: 780px) {
   #paused {
@@ -482,12 +1085,12 @@ label:has(> #opening)::after {
   #paused > div:first-child {
     gap: 10px;
   }
-  #paused dl {
+  #paused > div > dl {
     font-size: 15px;
     line-height: 1.18;
     row-gap: 1px;
   }
-  #paused h2 {
+  #paused > div > h2 {
     font-size: 32px;
   }
 }
@@ -500,10 +1103,26 @@ label:has(> #opening)::after {
     padding-top: 60px;
   }
 }
+/* Here the two lists of keys sit one above the other. Leave room for the heading. */
+@media (orientation: landscape) and (max-height: 300px) and (max-width: 709px) {
+  #app[data-keys] #paused:has(#keys) > div > dl {
+    font-size: 14px;
+  }
+}
 @media (max-height: 580px) {
+  /* Leave room for Enter beside the words, even with a narrow button. */
   #resume {
-    padding: 18px 34px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 18px 16px 14px;
     font-size: 23px;
+    white-space: nowrap;
+  }
+  #paused #resume[data-key]::after {
+    position: static;
+    translate: none;
   }
 }
 @media (orientation: landscape) and (max-height: 360px) and (min-width: 710px) {
@@ -512,7 +1131,7 @@ label:has(> #opening)::after {
     grid-template-columns: auto auto;
     column-gap: 20px;
   }
-  #paused h2 {
+  #paused > div > h2 {
     grid-column: 1 / -1;
     text-align: center;
   }
@@ -546,7 +1165,7 @@ label:has(> #opening)::after {
     margin-top: 3px;
     font-size: 14px;
   }
-  #first div:has(> #drop) {
+  #first div:has(> #drop):not(:has(#fox-go)) {
     gap: 6px;
   }
   /* Leave the corners for the thumbs and the centre for the raised glove. */

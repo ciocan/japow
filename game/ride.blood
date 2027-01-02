@@ -21,6 +21,7 @@ const SOFT_FASTEST: f32 = 22.0          // m/s that carves can build to in powde
 const SOFT_WEAR: f32 = 0.85             // how fast powder wears an edge, against pressed snow
 const EASY: f32 = 0.60                  // share of the deepest lean that never wears the edge
 const SKID_S: f32 = 0.40                // seconds of holding on through a skid before the fall
+const GRAB_S: f32 = 0.18                // time with a glove on the edge
 const SAVE_S: f32 = 0.18                // seconds of easing off that end one
 const SEEN_S: f32 = 0.12                // seconds before anybody can have answered one
 const CROOKED: f32 = 0.44               // radians off that turn a landing into a skid, 25 degrees
@@ -296,7 +297,7 @@ pub fn Game.ground_body(mut g: Game, mut r: Rider, want: f32, edge: f32, vf: f32
     if edge > 0.72 && vf > 8.0 && r.tumble <= 0.0 && r.groom < 0.4 && !g.run() {
         r.slash += dt
         if r.slash > 0.85 && r.slash - dt <= 0.85 {
-            let got = g.earn(40.0)
+            let got = if g.on_way() { g.fox_move(r, 40.0, false) } else { g.earn(40.0) }
             g.tell(SLASH, r.lean, 0.0, got)
         }
     } else if edge < 0.4 {
@@ -393,6 +394,7 @@ pub fn Game.leave(mut g: Game, mut r: Rider) {
         g.end_press(mut r)
     }
     // Jumping out of the last carve keeps nothing of the chain.
+    if g.on_way() { g.way.clean = 0 }
     r.arc = 0.0
 }
 
@@ -628,6 +630,7 @@ priv fn Game.link(mut g: Game, mut r: Rider, dt: f32) {
     let side: f32 = if r.lean > 0.0 { 1.0 } else { -1.0 }
     // Only the greybox run counts carves in powder.
     if (r.groom < 0.4 && !g.run()) || r.tumble > 0.0 || r.press > 0.3 || r.stopping {
+        if g.on_way() { g.way.clean = 0 }
         r.arc = 0.0
         return
     }
@@ -648,9 +651,11 @@ priv fn Game.link(mut g: Game, mut r: Rider, dt: f32) {
         // Carving the mirror image is worth half as much again. The sign tells the page.
         let switched = cos(r.spin) < -0.5
         // On the course a clean carve is worth the same wherever it comes in a chain, and pays in speed besides.
-        let got = if g.course() { if clean { g.earn(if r.peak > 1.16 { 40.0 } else { 25.0 }) } else { 0.0 } }
+        let got = if g.on_way() { if clean { g.fox_carve(r, switched) } else { 0.0 } }
+            else if g.course() { if clean { g.earn(if r.peak > 1.16 { 40.0 } else { 25.0 }) } else { 0.0 } }
             else { g.earn((28.0 + 14.0 * min(r.chain, 12.0)) * (if r.peak > 1.16 { 1.7 } else { 1.0 }) * (if switched { 1.5 } else { 1.0 })) }
         g.tell(CARVE, r.chain, if switched { -r.peak } else { r.peak }, got)
+        if g.on_way() { g.carve_bird(r, clean) }
     }
     r.arc = 0.0
     r.peak = 0.0
@@ -668,8 +673,11 @@ priv fn Game.end_press(mut g: Game, mut r: Rider) {
     if g.contact && abs(r.twirl)>CROOKED {
         if !jump { g.finish_butter(mut r) }
     } else if (!g.hill() || g.contact) && (half >= 1.0 || (!jump && r.pressed > 0.7)) {
-        let got = g.trick(half * 65.0 + min(r.pressed, 4.0) * 45.0)
-        g.tell(BUTTER, if r.twirl < 0.0 { -half } else { half }, if r.nose_load { -r.pressed } else { r.pressed }, got)
+        let base = half * 65.0 + min(r.pressed, 4.0) * 45.0
+        let spin = if r.twirl < 0.0 { -half } else { half }
+        let held = if r.nose_load { -r.pressed } else { r.pressed }
+        let got = if g.on_way() { g.fox_trick(r, base, butter_move(spin, held)) } else { g.trick(base) }
+        g.tell(BUTTER, spin, held, got)
     }
     r.pressed = 0.0
     r.twirl = 0.0
@@ -854,16 +862,24 @@ pub fn Game.land(mut g: Game, mut r: Rider, hit: f32, nose: V3, mut px: [f32]) {
             g.touch_down(mut r, time, weight, max(abs(tilt), abs(off)), half - r.facing, whole)
         } else if abs(tilt) > 1.05 || abs(off) > 1.12 {
             g.wipe_out(mut r, 0.80, LANDED)
+        } else if g.on_way() {
+            let late = r.grab > 0.35
+            if max(abs(tilt), abs(off)) <= CROOKED && !late {
+                g.air_points(r, time, half - r.facing, whole)
+            } else if time >= 0.3 {
+                if g.flight.roll { g.tell(FOX_MISS, if late { 1.0 } else { 0.0 }, 0.0, 0.0) }
+                g.end_combo()
+            }
         } else if time > 0.45 {
             let turned = half - r.facing
             let turns = abs(turned)
             let flips = abs(whole)
-            let base = turns * 90.0 + flips * 420.0 + (if r.held > 0.18 { 60.0 + r.held * 160.0 } else { 0.0 })
+            let base = turns * 90.0 + flips * 420.0 + (if r.held > GRAB_S { 60.0 + r.held * 160.0 } else { 0.0 })
                 + (if time > 1.1 { time * 70.0 } else { 0.0 })
             if base > 0.0 {
                 let got = g.trick(base * (1.0 + 0.25 * max(flips + turns / 2.0 - 1.0, 0.0)))
                 // Signed half turns, then signed flips packed with the grab.
-                g.tell(TRICK, turned, whole * 10.0 + (if r.held > 0.18 { r.grab_kind.to_f32() } else { 0.0 }), got)
+                g.tell(TRICK, turned, whole * 10.0 + (if r.held > GRAB_S { r.grab_kind.to_f32() } else { 0.0 }), got)
             }
         }
     }
@@ -897,12 +913,21 @@ priv fn Game.touch_down(mut g: Game, mut r: Rider, time: f32, weight: f32, crook
     } else if (crooked > CROOKED || grabbing) && r.safe <= 0.0 {
         g.lose_edge(mut r, g.landing_side())
     }
+    g.air_points(r, time, turned, flips)
+}
+
+/// Use the same price for a clean landing on both mountains.
+priv fn Game.air_points(mut g: Game, r: Rider, time: f32, turned: f32, flips: f32) {
     let turns = abs(turned)
     let over = abs(flips)
-    let base = 25.0 * turns * turns + 250.0 * over + 100.0 * max(over - 1.0, 0.0) + (if r.held > 0.18 { 120.0 * r.held } else { 0.0 })
+    let base = 25.0 * turns * turns + 250.0 * over + 100.0 * max(over - 1.0, 0.0) + (if r.held > GRAB_S { 120.0 * r.held } else { 0.0 })
     if time < 0.3 || base <= 0.0 { return }
-    let got = g.earn(base)
-    g.tell(TRICK, turned, flips * 10.0 + (if r.held > 0.18 { r.grab_kind.to_f32() } else { 0.0 }), got)
+    let grab = if r.held > GRAB_S { r.grab_kind } else { 0 }
+    let got = if g.on_way() {
+        let trick = FoxTrick { spin: turned.to_i32(), flip: flips.to_i32(), grab, press: 0 }
+        g.fox_trick(r, base, trick)
+    } else { g.earn(base) }
+    g.tell(TRICK, turned, flips * 10.0 + grab.to_f32(), got)
 }
 
 /// Fall over. One fall ends the run.
@@ -910,7 +935,7 @@ priv fn Game.touch_down(mut g: Game, mut r: Rider, time: f32, weight: f32, crook
 pub fn Game.wipe_out(mut g: Game, mut r: Rider, keep: f32, how: u32) {
     if r.safe > 0.0 || r.tumble > 0.0 || !g.live() { return }
     let out = g.mode == RIDING
-    let lost = if out { g.flock } else { min_u64(g.flock.to_u64(), 2).to_u32() }
+    let lost = if g.way.home { 0 } else if out { g.flock } else if g.on_way() { (g.flock + 1) / 2 } else { min_u64(g.flock.to_u64(), 2).to_u32() }
     let was = r.v
     g.go_limp(was, how)
     g.how = how
@@ -938,15 +963,14 @@ pub fn Game.wipe_out(mut g: Game, mut r: Rider, keep: f32, how: u32) {
     r.loose = 0.0
     r.pace = CRUISE
     r.rail_metres = 0.0
-    g.combo = 0.0
-    g.combo_t = 0.0
-    g.scatter(lost)
+    g.end_combo()
+    let penalty = if g.on_way() { g.fox_fall(lost, r.p) } else { g.scatter(lost); 0.0 }
     // The snow flies on at the speed the rider had.
     let from = if g.contact && how == LANDED { r.p } else { v3(r.p.x, r.p.y + 0.25, r.p.z) }
     g.burst(from, was.mul(0.40), (14.0 + 30.0 * hard).to_u32(), 2.4 + 2.2 * hard, 0.24 + 0.20 * hard)
     g.cam.shake = 1.0
     g.dust = 1.0
-    g.tell(CRASH, lost.to_f32(), if out { 1.0 } else { 0.0 }, 0.0)
+    g.tell(CRASH, lost.to_f32(), if out { 1.0 } else { 0.0 }, penalty)
     if out {
         g.mode = OVER
         g.clock = 0.0

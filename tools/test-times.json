@@ -15,6 +15,7 @@
     "tests/lens.test.ts": 9770,
     "tests/fall.test.ts": 9198,
     "tests/lifts-east-west.test.ts": 8563,
+    "tests/fox-run.test.ts": 8537,
     "tests/carving.test.ts": 7770,
     "tests/tower.test.ts": 7741,
     "tests/course.test.ts": 6874,

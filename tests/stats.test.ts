@@ -540,7 +540,8 @@ test('every button with an ID is counted', () => {
   const found = new Set<string>(BOARD_TABS)
   for (const file of readdirSync('src/components').filter((f) => f.endsWith('.tsx'))) {
     const text = readFileSync(`src/components/${file}`, 'utf8')
-    for (const [, id] of text.matchAll(/<(?:button|BigButton|Link|Away|Game|a)\s+[^>]*?\bid="([\w-]+)"/g)) found.add(id)
+    for (const [, id] of text.matchAll(/<(?:button|BigButton|DetailButton|Link|Away|Game|a)\s+[^>]*?\bid="([\w-]+)"/g))
+      found.add(id)
   }
   expect<string[]>([...BUTTONS].sort()).toEqual([...found].sort())
 })

@@ -200,6 +200,16 @@ priv fn Game.spring_up(mut g: Game, mut r: Rider, n: V3, dt: f32) {
     if r.kick > 0.0 || g.dyn.normal <= 0.0 { return }
     let vn = r.v.dot(n)
     let speed = 2.3 + 0.5 * sat(r.crouch)
+    // A held pop or the drive into a flip uses the whole extension.
+    // A quick tap keeps its short hop, even at the arrows.
+    if g.on_way() && (g.hold == 1.0 || g.flight.over != 0.0) {
+        let push = g.way.push(r.v.len())
+        speed += 2.12 * push
+        if push > 0.5 {
+            g.flight.roll = true
+            if g.flight.over == 0.0 { g.flight.turn *= 2.0 }
+        }
+    }
     let impulse = max(0.0,speed - max(vn,0.0))
     g.dyn.work += impulse * (vn + 0.5*impulse)
     let before = g.dyn.rebound
@@ -305,7 +315,8 @@ pub fn Game.check_butter(mut g: Game, mut r: Rider) {
     let off = r.spin-floor(r.spin/PI+0.5)*PI
     let feet = min(g.pressure.front,g.pressure.rear)
     if abs(off)<0.14 && abs(r.spin_v)<0.90 && r.press<0.18 && feet>0.25*g.dyn.normal {
-        let got = g.earn(65.0*abs(r.butter) + min(abs(r.loaded_for),4.0)*45.0)
+        let base = 65.0*abs(r.butter) + min(abs(r.loaded_for),4.0)*45.0
+        let got = if g.on_way() { g.fox_trick(r, base, butter_move(r.butter, r.loaded_for)) } else { g.earn(base) }
         g.tell(BUTTER,r.butter,r.loaded_for,got)
         r.butter = 0.0
     }

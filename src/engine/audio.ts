@@ -126,12 +126,16 @@ export class Sound {
   private studio?: Studio
   private on = true
   private paused = false
-  private requested = false
   private readonly music: number
   private readonly out: number
   private list: Float64Array
 
-  constructor(private readonly game: Game) {
+  // A link straight onto the snow has no Drop in tap on this page.
+  // Wait for the first touch or key before opening the audio device.
+  constructor(
+    private readonly game: Game,
+    private requested = false,
+  ) {
     this.music = game.reserve(game.e.jp_music_size())
     this.out = game.reserve(SOUNDS * 8)
     this.list = new Float64Array(game.e.memory.buffer, this.out, SOUNDS)

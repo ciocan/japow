@@ -25,7 +25,7 @@ export const RunHudView = memo(function RunHudView() {
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 font-pop text-white opacity-0 transition-opacity duration-300 ink-[4.8px] group-data-lab/app:group-data-[screen=riding]/app:opacity-100"
     >
-      <div className="absolute top-[calc(var(--top)+5px)] right-[calc(var(--side)+104px)] left-(--side) flex items-center justify-end gap-3 landscape:not-group-data-bare/app:max-w-[min(31vw,390px)]">
+      <div className="absolute top-[calc(var(--top)+5px)] right-[calc(var(--side)+104px)] left-(--side) flex items-center justify-end gap-3 portrait:max-[620px]:group-data-fox/app:inset-x-0 portrait:max-[620px]:group-data-fox/app:top-[calc(var(--top)+clamp(63px,16.5vmin,88px))] portrait:max-[620px]:group-data-fox/app:justify-center landscape:not-group-data-bare/app:max-w-[min(31vw,390px)]">
         <div className="group/way flex flex-1 items-center group-data-bare/app:hidden">
           <Way>
             <div id="run-way" className="h-full min-w-3 rounded-full bg-yuzu" />
@@ -36,7 +36,10 @@ export const RunHudView = memo(function RunHudView() {
           </Way>
         </div>
         <div className="text-[clamp(19px,5.6vmin,27px)] leading-none whitespace-nowrap tabular-nums">
-          <span id="run-speed" className="inline-block min-w-[2.4em] text-right" />
+          <span
+            id="run-speed"
+            className="inline-block min-w-[2.4em] text-right max-[620px]:group-data-fox/app:min-w-0"
+          />
           <small className="ml-1 text-[13px] ink-[3.6px]">km/h</small>
         </div>
       </div>

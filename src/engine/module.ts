@@ -22,6 +22,7 @@ import {
   U,
   UNI,
 } from './layout.gen'
+import type { Point, Jumps } from './fox-run'
 import type { LiftMap, Resort } from './resort'
 
 export * from './layout.gen'
@@ -108,7 +109,7 @@ interface Exports {
   jp_feedback: (t: number, buffer: number, n: number, real: number, old: number) => number
   jp_settle: (t: number) => void
   jp_spell: (at: number, n: number, lean: number, flock: number, dt: number) => void
-  jp_actions: (screen: number, resort: number) => number
+  jp_actions: (screen: number, resort: number, fox: number) => number
   jp_quality: (level: number, w: number, h: number, ratio: number, out: number, n: number) => void
   jp_level: (t: number, ms: number, current: number) => number
   jp_drift_size: () => number
@@ -157,6 +158,27 @@ interface Exports {
   jp_guide: (state: number) => number
   jp_aim: (state: number, ahead: number, risky: number) => number
   jp_drop_in: (state: number) => number
+  jp_fox_run: (
+    state: number,
+    line: number,
+    n: number,
+    birds: number,
+    m: number,
+    x: number,
+    z: number,
+    first: number,
+    second: number,
+    third: number,
+    fourth: number,
+    last: number,
+  ) => number
+  jp_fox_birds: (state: number, out: number, n: number) => number
+  jp_fox_score: (state: number, out: number, n: number) => void
+  jp_fox_bonus: (flock: number) => number
+  jp_fox_flick: (state: number, controls: number) => void
+  jp_fox_hold: (state: number) => number
+  jp_fox_tracks: (state: number, out: number, n: number) => number
+  jp_fox_state: (state: number, out: number, n: number) => void
   jp_hill_set: (state: number, about: number, n: number) => void
   jp_hill: (state: number, ...layers: number[]) => number
   jp_hill_trees: (state: number, list: number, n: number) => void
@@ -213,6 +235,12 @@ export const E = {
   save: 19,
   line: 20,
   great: 21,
+  home: 22,
+  foxHint: 23,
+  foxLeap: 24,
+  foxHold: 25,
+  foxGrab: 26,
+  foxMiss: 27,
 } as const
 
 /** The clock of the lifts starts again after this many ms. */
@@ -402,6 +430,65 @@ export class Game {
     this.setHill(this.map!, x, z, dir)
     this.start(1, PRACTICE + RESORT + CONTACT)
     this.fillHill()
+  }
+
+  /** Put the line and all the birds on the mountain just once, after startHill. */
+  foxRun(line: Float32Array, birds: Float32Array, [x, z]: Point, jumps: Jumps = [0, 0, 0, 0, 0]) {
+    const { stage } = this
+    if (line.length + birds.length > stage.length) return 0
+    stage.set(line)
+    stage.set(birds, line.length)
+    return this.e.jp_fox_run(
+      this.state,
+      stage.byteOffset,
+      line.length,
+      stage.byteOffset + line.byteLength,
+      birds.length,
+      x,
+      z,
+      ...jumps,
+    )
+  }
+
+  /** The next call that uses the stage replaces these vertices. */
+  foxTracks() {
+    return this.e.jp_fox_tracks(this.state, this.at.stage, this.stage.length)
+  }
+
+  foxScore() {
+    this.e.jp_fox_score(this.state, this.at.stage, this.stage.length)
+    const [distance, tracks, carves, tricks, accuracy] = this.stage
+    const sections = Array.from(this.stage.subarray(5, 9))
+    return { distance, tracks, carves, tricks, accuracy, sections, centre: this.stage[9], lost: this.stage[10] }
+  }
+
+  foxBirds() {
+    const n = this.e.jp_fox_birds(this.state, this.at.stage, this.stage.length)
+    const birds = []
+    for (let i = 0; i < n; i += 4) {
+      const [x, y, z, state] = this.stage.subarray(i, i + 4)
+      birds.push({ x, y, z, state })
+    }
+    return birds
+  }
+
+  foxFlick(controls: number) {
+    this.e.jp_fox_flick(this.state, controls)
+  }
+
+  get foxHold() {
+    return this.e.jp_fox_hold(this.state)
+  }
+
+  get foxJumps() {
+    this.e.jp_fox_state(this.state, this.at.stage, this.stage.length)
+    return Array.from(this.stage.subarray(12, 17))
+  }
+
+  get way() {
+    this.e.jp_fox_state(this.state, this.at.stage, this.stage.length)
+    const [on, along, long, s, x, z, home, waiting, y, dir, beat, leap] = this.stage
+    return { on: !!on, along, long, fox: { along: s, x, y, z, dir, beat, leap }, home: !!home, waiting }
   }
 
   /** The trees around the rider, seven numbers each: x, y, z, scale, yaw, glow and kind. */

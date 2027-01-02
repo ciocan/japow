@@ -580,7 +580,8 @@ priv fn Game.posture(g: Game, picture: bool) -> Pose {
         // In the air: thrown up and back to start a back flip, pulled in to spin, and holding the knees in a tuck.
         if flips > 0.0 {
             let up = shoulder.madd(chest.y, 0.40).madd(chest.x, sgn * 0.14).madd(chest.z, 0.10 - 0.18 * ramp(0.0, 0.2, turned))
-            let tuck = knee[i].at.madd(m.y, 0.06).madd(m.x, sgn * 0.05).madd(m.z, 0.05)
+            let outside: f32 = if g.flight.roll { 0.32 } else { 0.05 }
+            let tuck = knee[i].at.madd(m.y, 0.06).madd(m.x, sgn * outside).madd(m.z, 0.05)
             let wide = shoulder.madd(chest.x, sgn * 0.42).madd(chest.y, -0.10).madd(chest.z, 0.16)
             let way = up.mix(tuck, ramp(0.16, 0.36, turned)).mix(wide, ramp(0.70, 0.92, turned))
             if r.flip_to < 0.0 { way = tuck.mix(wide, ramp(0.70, 0.92, turned)) }
@@ -604,6 +605,9 @@ priv fn Game.posture(g: Game, picture: bool) -> Pose {
                 let arc = ramp(0.12,0.50,grab)*ramp(0.93,0.54,grab)
                 let close = mix(grab,1.0,ramp(0.82,0.95,grab))
                 rest = rest.mix(way,close).madd(m.x,0.12*arc*sgn).madd(m.z,0.13*arc)
+            } else if own && g.flight.roll {
+                // Close the fingers around the edge once the legs have folded.
+                rest = rest.mix(way,mix(grab,1.0,ramp(0.82,0.95,grab)))
             } else { rest = rest.mix(way,grab) }
         }
         if suspended {
@@ -944,6 +948,9 @@ priv fn Game.meant(g: Game, raw: Pose, hand: [V3; 2]) -> Pose {
             let slow = ramp(2.5,0.0,abs(g.r.spin_v)+abs(g.r.flip_v))
             let up = ramp(0.04,0.20,g.r.air)*ramp(0.01,0.10,g.r.eta)
             firm = max(firm,slow*up*open)
+            // While inverted, bring the sleeve round the knee in the
+            // board's frame. The arm spring in the world lags behind it.
+            if g.flight.roll && g.flight.over != 0.0 { firm = max(firm, ramp(0.0,0.08,g.r.air)) }
         }
         if own && (g.r.grab_kind == 3 || g.r.grab_kind == 4) { firm = max(firm,ramp(0.12,0.85,g.body.clasp)) }
         if own && g.contact && g.r.grab_kind == 5 { firm = ramp(0.04,0.57,g.body.clasp) }
@@ -1108,7 +1115,14 @@ pub fn Game.settle(mut g: Game, dt: f32) {
         // Use the same wrist and shoulder as the hand the player sees.
         g.balance_pose(mut now)
         let closing = r.grab_kind != 5 || r.eta >= OPEN_JAPAN
-        if closing && now.holds(r.grab_kind) { g.r.held += dt }
+        if closing && now.holds(r.grab_kind) {
+            let first = g.r.held <= GRAB_S
+            g.r.held += dt
+            // Tell the rider when the hand can come off the edge.
+            if g.flight.roll && first && g.r.held > GRAB_S {
+                g.tell(FOX_GRAB, r.grab_kind.to_f32(), 0.0, 0.0)
+            }
+        }
     }
     g.body.ready = 1
 }
@@ -1321,10 +1335,11 @@ pub fn Game.pose_fox(g: Game, mut out: [f32], o: u64, org: V3) {
     let f = v3(sin(x.dir), 0.0, -cos(x.dir))
     let base = M3 { x: UP.cross(f), y: UP, z: f }
     // Down the slope, then nose up on take-off and nose down on landing.
-    let pitch = 0.36 - 0.60 * cos(t * PI)
+    let tuck = if g.on_way() && g.way.jump.turn != 0.0 { sin(t * PI) } else { 0.0 }
+    let pitch = 0.36 - 0.60 * cos(t * PI) - 0.28 * tuck
     let body = nod(base, pitch)
     let mid = x.p.madd(UP, 0.41 * FOX_SIZE).sub(org)
-    let curl = 0.35 * sin(t * PI) - 0.12
+    let curl = 0.35 * sin(t * PI) - 0.12 + 0.16 * tuck
     let hind = nod(body, -curl)
     let fore = nod(body, curl * 0.7)
     let pivot = v3(0.0, 0.41, -0.03)
@@ -1345,6 +1360,7 @@ pub fn Game.pose_fox(g: Game, mut out: [f32], o: u64, org: V3) {
         // Hind legs push off behind while the front legs tuck, then reach for the snow.
         let swing = if front { -0.95 * ramp(0.35, 1.0, t) + 0.5 * ahead * ahead - 0.2 + lag } else { 1.15 * ramp(0.0, 0.25, t) - 1.5 * ramp(0.45, 1.0, t) + lag }
         let fold = if front { 1.5 * ramp(0.02, 0.35, t) * ramp(0.85, 0.5, t) } else { -1.1 * ramp(0.3, 0.6, t) * ramp(1.0, 0.8, t) }
+        fold += (if front { 0.36 } else { -0.44 }) * tuck
         let upper = nod(from, swing)
         let lower = nod(upper, fold)
         let hip_at = mid.add(big(from).apply(hip.sub(pivot)))
@@ -1354,7 +1370,7 @@ pub fn Game.pose_fox(g: Game, mut out: [f32], o: u64, org: V3) {
     }
     let root = v3(0.0, 0.42, -0.27)
     let bend = v3(0.0, 0.40, -0.54)
-    let lift = 0.45 * cos(t * PI)
+    let lift = 0.45 * cos(t * PI) + 0.28 * tuck
     let t0 = nod(hind, -lift)
     let t1 = nod(t0, -lift * 0.8 + 0.2 * sin(g.time * 5.0))
     let root_at = mid.add(big(hind).apply(root.sub(pivot)))

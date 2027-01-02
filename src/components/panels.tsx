@@ -6,6 +6,7 @@ import { FALL } from '../engine/module'
 import { FALLS } from '../engine/records'
 import type { Result } from '../engine/hud'
 import { BigButton } from './big-button'
+import { FoxGuide } from './fox-home'
 import { SMALL } from './small-button'
 
 const HEADING =
@@ -138,18 +139,26 @@ function Guide() {
 /** A real mountain also has a list of its keys, which phones leave out, and a way back to the other resorts. */
 export function Paused({
   real,
+  fox,
+  ghost,
+  onGhost,
   vibration,
   onVibration,
   onResume,
   onHome,
   onRetry,
+  retryLabel,
 }: {
   real: boolean
+  fox?: number
+  ghost?: boolean
+  onGhost: () => void
   vibration: boolean | null
   onVibration: () => void
   onResume: () => void
   onHome: () => void
   onRetry?: () => void
+  retryLabel: string
 }) {
   return (
     <section
@@ -158,13 +167,14 @@ export function Paused({
     >
       <div className="flex flex-col items-center gap-6 short:gap-3">
         <h2 className={HEADING}>Paused</h2>
+        {import.meta.env.DEV && fox && <FoxGuide line={fox} />}
         <Guide />
         {real && (
           <dl
             id="keys"
             className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1 text-[16px] text-white ink-[4.5px] group-data-touched/app:hidden pointer-coarse:hidden group-data-keys/app:grid!"
           >
-            {KEYS.map(([key, does]) => (
+            {(fox ? KEYS.slice(2) : KEYS).map(([key, does]) => (
               <Fragment key={key}>
                 <dt className="text-right text-yuzu">{key}</dt>
                 <dd>{does}</dd>
@@ -177,38 +187,53 @@ export function Paused({
         <BigButton id="resume" onClick={onResume}>
           Keep riding
         </BigButton>
-        {vibration !== null && (
-          <button
-            id="vibration"
-            type="button"
-            {...shortcut('V')}
-            className={`${CHOICE} gap-3 py-2!`}
-            onClick={onVibration}
-            aria-label="Vibration"
-            aria-pressed={vibration}
-          >
-            Vibration
-            <span className={`w-12 rounded-lg py-1 text-[15px] ${vibration ? 'bg-yuzu' : 'bg-shade'}`}>
-              {vibration ? 'On' : 'Off'}
-            </span>
-          </button>
-        )}
-        {real ? (
-          <Link id="leave" to="/resorts" {...shortcut('H')} className={CHOICE}>
-            All resorts
-          </Link>
-        ) : (
-          <div className="flex gap-3">
-            {onRetry && (
-              <button id="retry" {...shortcut('R')} type="button" onClick={onRetry} className={CHOICE}>
-                Start over
-              </button>
-            )}
+        <div className="flex items-center justify-center gap-3" id="ride-settings">
+          {import.meta.env.DEV && fox && ghost !== undefined && (
+            <button
+              id="fox-ghost-toggle"
+              type="button"
+              {...shortcut('G')}
+              className={CHOICE}
+              onClick={onGhost}
+              aria-label="Ghost"
+              aria-pressed={ghost}
+            >
+              Ghost <span className={ghost ? 'bg-yuzu' : 'bg-shade'}>{ghost ? 'On' : 'Off'}</span>
+            </button>
+          )}
+          {vibration !== null && (
+            <button
+              id="vibration"
+              type="button"
+              {...shortcut('V')}
+              className={`${CHOICE} gap-3 py-2!`}
+              onClick={onVibration}
+              aria-label="Vibration"
+              aria-pressed={vibration}
+            >
+              Vibration
+              <span className={`w-12 rounded-lg py-1 text-[15px] ${vibration ? 'bg-yuzu' : 'bg-shade'}`}>
+                {vibration ? 'On' : 'Off'}
+              </span>
+            </button>
+          )}
+        </div>
+        <div className="flex gap-3">
+          {onRetry && (
+            <button id="retry" {...shortcut('R')} type="button" onClick={onRetry} className={CHOICE}>
+              {retryLabel}
+            </button>
+          )}
+          {real ? (
+            <Link id="leave" to="/resorts" {...shortcut('H')} className={CHOICE}>
+              All resorts
+            </Link>
+          ) : (
             <button id="leave" type="button" {...shortcut('H')} onClick={onHome} className={CHOICE}>
               Home
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </section>
   )

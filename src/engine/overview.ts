@@ -175,7 +175,7 @@ export class Overview {
   }
 
   /** Rise from the rider to the whole mountain. The first time, `first`, there has been no ride to rise from. */
-  open(aspect: number, first = false) {
+  open(aspect: number, first?: string) {
     this.kept = this.game.uni.slice(0, U.misc + 4)
     this.leaving = false
     this.choose(null)
@@ -183,7 +183,7 @@ export class Overview {
     this.now = this.rider()
     Object.assign(this.you, { x: this.now.x, y: this.now.y + 1, z: this.now.z })
     this.goal = fit(this.map, aspect, pointAt(this.map, this.map.heights.length >> 1))
-    this.you.at.textContent = first ? 'Drop in here' : 'You'
+    this.you.at.textContent = first ?? 'You'
     this.you.wide = 0
     if (first) this.now = { ...this.goal }
     // Turn the short way round.

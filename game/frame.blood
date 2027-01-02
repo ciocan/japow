@@ -100,8 +100,7 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
     g.chip_seeds = snow_series(seed, 33)
     g.crumbs = 0.0
     g.dust = 0.0
-    g.combo = 0.0
-    g.combo_t = 0.0
+    g.end_combo()
     g.park = 0.0
     g.piste = 0.0
     g.nputs = 0
@@ -117,6 +116,9 @@ pub fn start(mut g: Game, seed: u32, mode: u32) {
         g.grove.key[i] = -99
     }
     g.fox = Fox { last: -1, ..Fox.default() }
+    g.way.n = 0
+    g.way.s = 0.0
+    g.way.home = false
     g.trail.ready = 0
     g.trail.n = 0
     if g.hill() {
@@ -304,6 +306,7 @@ priv fn Game.watch(mut g: Game, mut px: [f32], dt: f32, steer: f32, hold: f32, f
         let time = clamp(dt, 0.0005, 0.05)
         if g.fall_snow.end != 0 { g.hit_snow(pose,mut px) }
         g.film(pose, time, clamp(aspect, 0.3, 4.0), snap)
+        if g.on_way() && !g.way.home { g.find_fox(time) }
         g.wings(pose, time)
     }
     pose
@@ -409,16 +412,21 @@ priv fn Game.advance(mut g: Game, mut px: [f32], dt: f32, steer: f32, hold: f32,
     g.piste = around.piste
     let n = if g.contact { step_count(time, g.r.v.len()) } else { std.f32.ceil(time / STEP - 0.01).to_u32() }
     let h = time / n.to_f32()
+    if g.on_way() { g.arrive() }
     for _ in 0..n {
         g.ride(mut px, h)
         g.meet()
+        if g.on_way() && !g.way.home {
+            g.score_way(h)
+            g.arrive()
+        }
         if g.course() && g.mode == RIDING { g.score += max(-g.r.v.z, 0.0) * h * (1.0 + g.flock.to_f32()) }
     }
     g.throw_snow(time)
     if !g.judging { g.drift(time) }
     g.fly(time)
     g.follow_course()
-    if !g.hill() { g.chase(mut px, time) }
+    if !g.hill() { g.chase(mut px, time) } else if g.on_way() { g.lead(mut px, time) }
     g.dust = max(g.dust - time * 0.8, 0.0)
     let span = span_at(g.seed, -g.r.p.z)
     if span.k != g.zone {
@@ -588,11 +596,11 @@ priv fn Game.show(
     r.imprint(mut uni, g.lift.count>0 && g.lift.ride>=0.0, g.cut.weight)
     pose.shade(mut uni, U_SHADE, org)
     r.setup.plates(mut uni)
-    let fox = g.fox.left > 0.0 && g.fox.lead < 29.9
+    let fox = g.fox.left > 0.0 && g.fox.lead < (if g.on_way() { 120.0 } else { 29.9 })
     uni[U_LAMP+8] = 0.0
     if fox {
         g.pose_fox(mut uni, U_FOX, org)
-        uni[U_LAMP+8] = glow_on(g.grove,floor(g.fox.s/STRIP_M).to_i32(),g.fox.p)
+        if !g.hill() { uni[U_LAMP+8] = glow_on(g.grove,floor(g.fox.s/STRIP_M).to_i32(),g.fox.p) }
     }
     draws[D_FOX] = if fox { 1 } else { 0 }
 
@@ -642,7 +650,7 @@ priv fn Game.readout(g: Game, mut uni: [f32]) {
     uni[h + 3] = s - g.start
     uni[h + 4] = sqrt(r.v.x * r.v.x + r.v.z * r.v.z)
     uni[h + 5] = span_at(g.seed, s).kind.to_f32()
-    uni[h + 6] = if g.fox.left > 1.6 { g.fox.trust } else { -1.0 }
+    uni[h + 6] = if g.on_way() { g.way.tally.near() } else if g.fox.left > 1.6 { g.fox.trust } else { -1.0 }
     uni[h + 7] = r.air
     uni[h + 8] = r.lean
     uni[h + 9] = r.tumble
@@ -655,7 +663,7 @@ priv fn Game.readout(g: Game, mut uni: [f32]) {
     uni[h + 16] = r.spin
     uni[h + 17] = r.flip
     uni[h + 18] = g.combo
-    uni[h + 19] = g.combo_t / COMBO_S
+    uni[h + 19] = g.combo_t / (if g.on_way() { LINK_S } else { COMBO_S })
     uni[h + 20] = r.press
     uni[h + 21] = r.grind
     uni[h + 22] = r.chain
@@ -872,13 +880,13 @@ priv fn Game.place(mut g: Game, pose: Pose, mut inst: [f32], mut draws: [i32], o
         let b = g.birds[i]
         let (seen, shaded) = g.spots(b, mid)
         if !seen && !shaded { continue }
-        let size = c.bird_size(b, g.r.p)
-        let centre = c.fly_over(b, b.p.madd(c.r, b.curve), pose)
+        let size = c.bird_size(b, g.r.p, g.on_way())
+        let centre = if b.state == 5 { b.p } else { c.fly_over(b, b.p.madd(c.r, b.curve), pose) }
         let glow: f32 = if b.state == 1 { 0.35 } else { 0.0 }
         for t in 0..2u64 {
             if !(if t == 0 { seen } else { shaded }) { continue }
             let at_bin = if t == 0 { (BIRD * 3).to_u64() } else { BINS + BIRD.to_u64() }
-            put_inst(mut inst, place[at_bin], centre.sub(org), size, -b.yaw, glow, 0.0, b.seed)
+            put_inst(mut inst, place[at_bin], centre.sub(org), size, -b.yaw, glow, -b.folded(), b.seed)
             place[at_bin] += 1
         }
     }

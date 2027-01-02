@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { NOWHERE, placed, type Boards } from '../engine/board'
 import { counter } from '../engine/counter'
 import { play, type Controls, type Outcome, type Rank, type Screen } from '../engine/game'
+import type { FoxRide } from '../engine/fox-run'
+import { FoxHud, FoxHome } from './fox-home'
 import type { FrameReport } from '../engine/frame-meter'
 import { DevMode, DevButton } from './dev-mode'
 import type { Note } from '../engine/live'
 import type { Size } from '../engine/minimap'
-import { readMode, RULES, type Mode } from '../engine/mode'
+import { readMode, resortMode, RULES, type Mode } from '../engine/mode'
 import { NOTHING, today, type Records } from '../engine/records'
 import type { Trouble } from '../engine/stats'
 import { RUSUTSU, type Place } from '../resorts'
@@ -69,6 +71,7 @@ export function Japow({ real }: { real?: Place }) {
   const [mine, setMine] = useState('') // the player's own line on it
   const place = real ?? RUSUTSU // ?resort has no page of its own
   const [mode, setMode] = useState<Mode>(real ? 'resort' : 'play')
+  const [fox, setFox] = useState<FoxRide>(null)
   const [sound, setSound] = useState(true)
   const [fps, setFps] = useState(false)
   const [report, setReport] = useState<FrameReport | null | undefined>(undefined)
@@ -108,6 +111,7 @@ export function Japow({ real }: { real?: Place }) {
         onMinimap: setMinimap,
         onPart: setShare,
         onNote: setNote,
+        onFox: setFox,
         // The only trouble after the start is that the browser took the graphics away.
         onTrouble: (text: string) => {
           setTrouble(text)
@@ -115,7 +119,7 @@ export function Japow({ real }: { real?: Place }) {
         },
       }
       // The page is built once for everybody, so the address is only known here.
-      const asked = real ? 'resort' : readMode(location.search)
+      const asked = real ? resortMode(place.map, location.search, import.meta.env.DEV) : readMode(location.search)
       setMode(asked)
       counter.visit(RULES[asked].stats ? (asked === 'resort' ? place.map : asked) : '')
       try {
@@ -145,6 +149,7 @@ export function Japow({ real }: { real?: Place }) {
     home = () => controls.current?.home(),
     choose = (daily: boolean) => controls.current?.choose(daily),
     rules = RULES[mode],
+    mountain = mode === 'resort' || mode === 'fox',
     asking = screen === 'over' && placed(rank.place),
     // It would be one button too many beside your thumbs, and under the text of the view from above.
     fills = full.way !== null && screen !== 'loading' && screen !== 'riding' && (screen !== 'above' || !ridden)
@@ -163,6 +168,7 @@ export function Japow({ real }: { real?: Place }) {
       ref={app}
       id="app"
       data-screen={screen}
+      data-fox={fox && !fox.home ? '' : undefined}
       data-held={asking || reading || telling || report !== undefined ? '' : undefined}
       data-fills={fills ? '' : undefined}
       data-lab={mode === 'old' ? undefined : ''}
@@ -182,6 +188,7 @@ export function Japow({ real }: { real?: Place }) {
       />
       <HudView />
       <RunHudView />
+      {import.meta.env.DEV && fox && !fox.home && <FoxHud line={fox.line} />}
       {mode === 'practice' && screen === 'riding' && (
         <span
           id="practice"
@@ -206,8 +213,9 @@ export function Japow({ real }: { real?: Place }) {
         over={screen === 'over'}
         onHome={home}
       />
-      {mode === 'resort' && (
+      {mountain && (
         <Mountain
+          fox={fox}
           place={place}
           first={!ridden}
           minimap={minimap}
@@ -231,7 +239,7 @@ export function Japow({ real }: { real?: Place }) {
         active={screen === 'title'}
         onDaily={() => choose(true)}
       />
-      {mode === 'resort' && (
+      {mountain && (
         <button
           id="skip"
           type="button"
@@ -244,19 +252,32 @@ export function Japow({ real }: { real?: Place }) {
           </span>
         </button>
       )}
+      {import.meta.env.DEV && screen === 'count' && fox?.home && (
+        <FoxHome
+          line={fox.line}
+          home={fox.home}
+          onAgain={ride}
+          onGhost={fox.ghost === undefined ? undefined : () => controls.current?.ghost()}
+          onLook={() => controls.current?.above(true)}
+        />
+      )}
       {screen === 'over' && result && (
         <End result={result} rank={rank} onAgain={ride} onChoose={choose} onSign={sign} />
       )}
       {mode === 'play' && <BoardButton onOpen={() => void openBoard()} />}
       {reading && <BoardView boards={boards} mine={mine} lost={lost} onClose={() => setReading(false)} />}
       {telling && <FromIcon onClose={() => setTelling(false)} />}
-      {mode === 'resort' && screen === 'loading' && !trouble && <Arriving place={place} share={share} />}
+      {mountain && screen === 'loading' && !trouble && <Arriving place={place} share={share} />}
       {screen === 'paused' && (
         <Paused
+          fox={fox && !fox.home ? fox.line : undefined}
+          ghost={fox?.ghost}
+          onGhost={() => controls.current?.ghost()}
           vibration={vibration}
           onVibration={() => controls.current?.toggleVibration()}
-          real={mode === 'resort'}
-          onRetry={mode === 'practice' ? ride : undefined}
+          real={mountain}
+          onRetry={mode === 'practice' || mode === 'fox' ? ride : undefined}
+          retryLabel={mode === 'fox' && !fox ? 'Start fox run' : 'Start over'}
           onResume={() => controls.current?.pause(false)}
           onHome={home}
         />
@@ -272,7 +293,7 @@ export function Japow({ real }: { real?: Place }) {
           onClose={() => setReport(undefined)}
         />
       )}
-      {mode === 'resort' && trouble && <Leave />}
+      {mountain && trouble && <Leave />}
       {trouble && (
         <p
           id="trouble"
