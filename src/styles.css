@@ -1054,55 +1054,54 @@ label:has(> #opening)::after {
     padding-block: 16px 14px;
   }
 }
+#friends-link {
+  min-height: 46px;
+}
+/* Leave the middle of the snow clear for the rider. */
 @media (orientation: landscape) and (max-height: 640px) {
   #title:has(#fox-go) {
-    grid-template-columns: min(38%, 370px) 1fr clamp(276px, 35vw, 328px);
+    grid-template-columns: min(41%, 344px) 1fr min(25%, 220px);
+    grid-template-rows: 1fr auto auto auto auto 1fr;
+    padding-inline: var(--side);
   }
   #title:has(#fox-go) > div {
-    grid-column: 3;
-    grid-row: 2 / 5;
-    margin-top: 0;
-  }
-  #title:has(#fox-go) > div > div {
-    width: 100%;
-    flex-direction: column;
-  }
-}
-@media (orientation: landscape) and (max-height: 360px) {
-  #title:has(#fox-go) > div > div {
-    flex-direction: row;
-    gap: 8px;
-  }
-  #title:has(#fox-go) :is(#daily, #real) {
-    flex: 1;
-    padding: 8px 4px;
-    font-size: clamp(13px, 1.65vw, 15px);
-  }
-  #title:has(#fox-go) :is(#daily, #real) span {
-    font-size: 12px;
-  }
-  #title #fox-go {
-    height: 45px;
-  }
-}
-@media (orientation: landscape) and (max-height: 360px) and (max-width: 720px) {
-  #title:has(#fox-go) {
-    grid-template-columns: 39% 1fr max(150px, 27vw);
-  }
-  #title > div:has(#fox-go) {
     display: contents;
   }
   #title:has(#fox-go) #go {
     grid-area: 2 / 3;
   }
-  #title:has(#fox-go) > div > div {
-    grid-area: 3 / 3 / 5;
-    flex-direction: column;
+  #title:has(#fox-go) h1 {
+    width: min(100%, 48vh);
   }
-}
-@media (orientation: landscape) and (max-width: 1030px) {
+  #title #friends-link {
+    grid-area: 3 / 3;
+    width: 100%;
+    margin-block: 8px;
+    font-size: clamp(14px, 1.7vw, 16px);
+    gap: 5px;
+    text-align: center;
+    text-wrap: balance;
+  }
+  #title:has(#fox-go) > div > div {
+    grid-area: 4 / 3 / 6;
+    flex-direction: column;
+    width: 100%;
+    gap: 10px;
+  }
+  #title:has(#fox-go) :is(#daily, #real) {
+    width: 100%;
+    min-width: 0;
+    padding: 9px 3px;
+    font-size: 15px;
+  }
+  #title:has(#fox-go) :is(#daily, #real) span {
+    font-size: 12px;
+  }
   #title #fox-buttons {
+    grid-area: 5 / 1;
+    width: 100%;
     gap: 8px;
+    margin-top: 10px;
   }
   #title #fox-go {
     gap: 4px;
@@ -1116,17 +1115,53 @@ label:has(> #opening)::after {
     font-size: clamp(13px, 1.5vw, 14px);
   }
 }
-@media (orientation: landscape) and (max-height: 360px) and (max-width: 720px) {
-  #title #fox-buttons {
-    grid-area: 4 / 1;
-    flex-direction: column;
-    margin-top: 12px;
+@media (orientation: landscape) and (max-height: 640px) and (max-width: 735px) {
+  #friends-link svg {
+    display: none;
   }
-  #title #fox-buttons #fox-today,
-  #title #fox-buttons #fox-go {
+  #title #fox-buttons {
+    flex-direction: column;
+  }
+  #title #fox-buttons :is(#fox-go, #fox-today) {
     width: 100%;
-    margin: 0;
-    min-height: 42px;
+    min-height: 44px;
+  }
+}
+@media (orientation: landscape) and (max-height: 360px) {
+  #title:has(#fox-go) {
+    padding-bottom: var(--bottom);
+  }
+  #title #friends-link {
+    min-height: 44px;
+  }
+  #title:has(#fox-go) :is(#daily, #real) {
+    padding-block: 5px;
+    min-height: 44px;
+    font-size: 14px;
+  }
+  #title:has(#fox-go) > div > div {
+    gap: 8px;
+  }
+}
+@media (orientation: landscape) and (max-height: 300px) {
+  #title:has(#fox-go) {
+    grid-template-columns: min(41%, 344px) 1fr min(34%, 268px);
+  }
+  #title:has(#fox-go) ul {
+    display: none;
+  }
+  #title:has(#fox-go) #go {
+    padding-block: 14px 8px;
+  }
+  #title:has(#fox-go) > div > div {
+    flex-direction: row;
+  }
+  #title:has(#fox-go) :is(#daily, #real) {
+    flex: 1;
+    font-size: 13px;
+  }
+  #title #fox-buttons {
+    margin-top: 0;
   }
 }
 @media (orientation: portrait) and (max-height: 880px) {
@@ -1144,11 +1179,88 @@ label:has(> #opening)::after {
     height: clamp(46px, 7vh, 54px);
   }
 }
-@media (orientation: portrait) and (max-height: 566px) {
-  #title:has(#fox-go) ul {
-    flex-direction: row;
-    align-items: flex-end;
+@media (orientation: portrait) and (max-height: 930px) {
+  #title:has(#friends-link) > div {
+    display: grid;
+    width: min(328px, 100%);
+    grid-template-columns: 1.12fr 1fr;
+    gap: 16px 12px;
+  }
+  #title:has(#friends-link) #go {
     width: 100%;
+    min-width: 0;
+    padding-inline: 8px;
+    font-size: 24px;
+  }
+  #title #friends-link {
+    grid-area: 1 / 2;
+    width: 100%;
+    height: 100%;
+    gap: 6px;
+    text-align: center;
+    font-size: 15px;
+    padding: 0 8px;
+    text-wrap: balance;
+  }
+  #title:has(#friends-link) #fox-buttons {
+    grid-column: span 2;
+    width: 100%;
+  }
+  #title:has(#friends-link) > div > div {
+    grid-column: span 2;
+    width: 100%;
+  }
+  #title:has(#friends-link) :is(#daily, #real) {
+    flex: 1;
+    min-width: 0;
+    padding-inline: 4px;
+  }
+}
+@media (orientation: portrait) and (max-height: 770px) {
+  #title:has(#friends-link) > div {
+    gap: 12px;
+  }
+  #title:has(#friends-link) ul {
+    margin-bottom: 20px;
+    gap: 6px;
+  }
+}
+@media (orientation: portrait) and (max-height: 635px) {
+  #title:has(#friends-link) ul {
+    gap: 4px;
+    width: min(36vw, 128px);
+  }
+  #title:has(#friends-link) li {
+    display: flex;
+    text-align: left;
+    align-items: center;
+    font-size: 13px;
+  }
+  #title:has(#friends-link) li svg {
+    flex: 0 0 25px;
+    margin: 0 6px 0 0;
+  }
+  #title:has(#friends-link) h1 {
+    width: min(70vw, 33vh);
+  }
+  #title:has(#friends-link) > div {
+    gap: 10px;
+  }
+  #title:has(#friends-link) #go {
+    padding-block: 16px 11px;
+    font-size: 21px;
+  }
+  #title #friends-link {
+    font-size: 14px;
+    padding: 0 4px;
+  }
+  #title:has(#friends-link) :is(#daily, #real) {
+    padding-block: 5px;
+    min-height: 44px;
+    font-size: 14px;
+  }
+  #title:has(#friends-link) :is(#daily, #real) span {
+    font-size: 12px;
   }
 }
 

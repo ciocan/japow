@@ -139,6 +139,7 @@ function Guide() {
 /** A real mountain also has a list of its keys, which phones leave out, and a way back to the other resorts. */
 export function Paused({
   real,
+  onStop,
   fox,
   ghost,
   onGhost,
@@ -150,6 +151,7 @@ export function Paused({
   retryLabel,
 }: {
   real: boolean
+  onStop?: () => void
   fox?: string
   ghost?: boolean
   onGhost: () => void
@@ -174,7 +176,7 @@ export function Paused({
             id="keys"
             className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1 text-[16px] text-white ink-[4.5px] group-data-touched/app:hidden pointer-coarse:hidden group-data-keys/app:grid!"
           >
-            {(fox ? KEYS.slice(2) : KEYS).map(([key, does]) => (
+            {(onStop ? KEYS.slice(2, 3) : fox ? KEYS.slice(2) : KEYS).map(([key, does]) => (
               <Fragment key={key}>
                 <dt className="text-right text-yuzu">{key}</dt>
                 <dd>{does}</dd>
@@ -224,7 +226,11 @@ export function Paused({
               {retryLabel}
             </button>
           )}
-          {real ? (
+          {onStop ? (
+            <button id="leave" type="button" {...shortcut('H')} onClick={onStop} className={CHOICE}>
+              End my run
+            </button>
+          ) : real ? (
             <Link id="leave" to="/resorts" {...shortcut('H')} className={CHOICE}>
               All resorts
             </Link>

@@ -39,7 +39,7 @@ export const OPENINGS = [
   { title: 'Rail', flag: RAIL_LINE },
 ] as const
 
-export type Mode = 'play' | 'practice' | 'old' | 'resort' | 'fox' | 'edge' | 'ask' | 'course' | 'run'
+export type Mode = 'play' | 'practice' | 'old' | 'resort' | 'fox' | 'friends' | 'edge' | 'ask' | 'course' | 'run'
 
 /** The same starting mode on the page and when the server rides a recording. */
 export const RANKED = RIDING + RUN + CONTACT
@@ -64,6 +64,7 @@ export const RULES: Record<Mode, Rules> = {
   // A real mountain, which needs the map that tools/resort/bake.ts makes.
   resort: { flag: RESORT + CONTACT, score: false, stats: 'rides' },
   fox: { flag: RESORT + CONTACT, score: false, stats: 'rides' },
+  friends: { flag: RESORT + CONTACT, score: false, stats: 'rides' },
 }
 
 export function resortMode(map: string, search: string): 'resort' | 'fox' {

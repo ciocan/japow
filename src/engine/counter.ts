@@ -171,7 +171,9 @@ export class Counter {
     if (!this.ride) return
     // Practice results stay on the device even if the player counts visits.
     const result =
-      this.where === 'practice' || this.where === 'fox' ? {} : { metres: Math.floor(metres), score: Math.floor(score) }
+      this.where === 'practice' || this.where === 'fox' || this.where === 'friends'
+        ? {}
+        : { metres: Math.floor(metres), score: Math.floor(score) }
     this.stop({ event: 'end', what, nth: ++this.ends, ...result })
     setTimeout(() => this.flush())
   }
@@ -210,6 +212,7 @@ export class Counter {
       'change',
       (e) => {
         if ((e.target as Element).closest('#fox-lines')) this.press('fox-lines')
+        if ((e.target as Element).closest('#group-line')) this.press('group-line')
       },
       true,
     )

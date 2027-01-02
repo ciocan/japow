@@ -106,6 +106,18 @@ Choose **Daily fox run** or press Y on the title. Everyone riding on the same lo
 
 Only the Daily fox run sends a recording when you finish. The server chooses the course from the date and checks a placing ride against that survey. A finish must use the last step and match your score. The daily mountain, the season and earlier seasons keep their own scores. Apply migration 0002 before serving this build. The new column marks earlier scores as mountain runs.
 
+### Ride with friends
+
+Choose **Ride with friends** on the title or press W. Pick one of the 32 lines and create a group. Share the link with up to five friends. Anyone with the link can join. A name is optional. No account is needed.
+
+Everyone presses **Ready** after their mountain loads. With at least two ready and nobody still waiting, the host presses **Start together**. Use Enter for these buttons, L to pick a line, N to type a name, S to share on a phone and C to copy the link. Picking a different line clears the ready marks.
+
+Each rider starts 600 ms behind the one ahead. You follow the same turns and jumps, with your own fox and birds. Your friends cannot knock you over. The two helmets show your place by points. Only finishers place on the final scorecard. You have a minute after the first rider finishes and eight minutes in all. Pausing stops only your board. **End my run** brings you to the group's scores. The host can leave and the others keep riding.
+
+Choose **Ride again** or R to vote for the same ride, **New line** or N for a different one. The first vote gives everyone 15 seconds. A tie means a new line. Anyone who arrives during a run can see the scores and join the next one.
+
+The live server keeps the group in memory and holds a place for 30 seconds if a connection drops. The last rider leaving closes the group. These scores come from each page, with no check for a public ranking. No group run changes a personal best, ghost, season score or other leaderboard.
+
 ### Full screen
 
 On an Android phone the game fills the screen when a ride starts. The button in the top corner, or F on a keyboard, turns that on and off. Leaving it with a swipe or Esc pauses the ride, and later rides stay in the window.
@@ -197,7 +209,7 @@ The pages count what happens on them: a page opened, a run started, ended or qui
 
 - `bun run stats` prints the last 7 days from japow.run, and `bun run stats 30` the last 30. It shows how many visits get as far as a second run, new and returning players, pages opened, each mode, buttons, and the frame rates and failures of each browser and device.
 - A random ID in the browser joins the visits of one player. A new one takes its place after a year. The switch on the About page deletes it and stops the counting.
-- `RULES` in `src/engine/mode.ts` says what each mode counts. The old game and the `?edge` builds send no stats. Fox runs count starts and finishes without the line, position, score or distance.
+- `RULES` in `src/engine/mode.ts` says what each mode counts. The old game and the `?edge` builds send no stats. Fox runs, solo or with friends, count starts and finishes without the line, position, score, distance or invitation.
 - Presses count buttons and links, including shortcuts that click them. The keys used while riding stay out of the stats.
 - D1 has the exact number of finished main runs, for `bun run board`. The stats miss the players who turned them off and the pages that lost their connection.
 - Nothing is written on your own machine. The local Analytics Engine throws it away.
@@ -228,7 +240,9 @@ The optional `glade` on a path marks two point indices and the room in metres on
 
 For a change to the turns, the surveys or the way the board rides, run `bun tools/fox-check.ts` on its own. It rides all 66 paths with each set of five jumps. It checks steering, late thumbs, both choices at every group of birds and two landing speeds. A rider who follows the fox or its prints without braking should stay above 30 km/h after the first six seconds. Following the prints should average at least 45 km/h between the opening 60 m and closing 30 m. At least four bends should pay, including a link. Following the prints should earn more carve points and a higher score than chasing the fox across the draws. Pass one or more path IDs to check a smaller set, as in `bun tools/fox-check.ts bambi bambi-2`.
 
-On `bun dev` a resort is ridden alone, so that nobody shows up on the real mountains by accident. Add `?live` to the address to join the real server, or `?live=ws://localhost:9410` for one of your own. [live/README.md](live/README.md) says how to run it.
+To try a private group on `bun dev`, run `cargo run --bin japow-live` in `live/` and open `http://localhost:4173/friends`. The development Worker forwards that one socket to port 9410. Use the same origin for each page. The server checks the page origin, so include any additional development origin in `LIVE_ORIGINS`. With Playwright and local Chrome, `node tools/browser/smoke.mjs friends` runs six separate profiles, checks a seventh, simulates a reconnect and rides on both mountains. A production build uses the public host for the live server and needs its new version first.
+
+On `bun dev` a free ride is ridden alone, so that nobody shows up on the real mountains by accident. Add `?live` to the address to join the real server, or `?live=ws://localhost:9410` for one of your own. [live/README.md](live/README.md) says how to run it.
 
 If a phone cannot hold 60 frames a second, Blood lowers the resolution and detail, then draws fewer distant trees. The steps are in `QUALITY` in `game/timing.blood`. A single slow frame does not change the picture. Several seconds of steady riding can bring detail back.
 

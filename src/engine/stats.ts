@@ -3,6 +3,7 @@
 
 import { BOARD_TABS, type Device } from './board'
 
+export const GROUP_DOORS = ['group-create', 'group-join'] as const
 export const FOX_RESORTS = ['fox-rusutsu', 'fox-hirafu'] as const
 
 /** Every button that is counted, by its ID on the page. tests/stats.test.ts finds the ones that are missing. */
@@ -34,6 +35,19 @@ export const BUTTONS = [
   'fox-race',
   'fox-retry',
   'fox-look',
+  'friends-link',
+  ...GROUP_DOORS,
+  'group-share',
+  'group-copy',
+  'group-line',
+  'group-leave',
+  'group-back',
+  'group-ready',
+  'group-start',
+  'group-stop',
+  'group-next',
+  'group-again',
+  'group-new',
   'full',
   'go',
   'how-to-ride',

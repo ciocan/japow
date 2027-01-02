@@ -21,7 +21,7 @@ export const reserved = (e: KeyboardEvent) =>
 /** Use the visible button, link or field. The title stays mounted throughout a ride. */
 export function menu(e: KeyboardEvent) {
   if (e.repeat || e.shiftKey || typing(e)) return
-  const screen = document.getElementById('app')?.dataset.screen
+  const screen = document.querySelector<HTMLElement>('#app:not([inert])')?.dataset.screen
   if (screen === 'riding') return
   const dialog = document.querySelector('dialog[open]')
   if (dialog && e.key === 'Escape') return
