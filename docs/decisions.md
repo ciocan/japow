@@ -622,3 +622,5 @@ Radu asked for an invisible check for scripts now, before anybody needs it.
 - **Leave space to land and turn.** Keep the five rolls and ten choices of birds. Use clearings where a pair would pull the rider into a tree. Each new path has six draws of the jumps. Even the two most alike move a takeoff by at least 35 m.
 
 - **Show the woods before the start.** Offer a line through the woods and one in the open on the first two suggestions. Put a tree and the percentage beside each of the 20 names. It belongs to the turns drawn on the map. A line can have powder or a steep pitch as well as trees, so keep its other details. Measure the turns in the map tests and keep the result with the line. Opening the list on a phone does no work to find trees.
+
+- **Let the edge hold again after a butter.** Radu found that letting go partway through a turn on the nose or tail left the edge chattering and blocked the next trick. Use the same skid on a resort as in Practice. Ease off for 0.18 seconds to save it. Holding through it can still cause a fall. Long carves on a resort still have no edge limit. Agreed to keep Season 2.

@@ -544,6 +544,10 @@ priv fn Game.cruise(g: Game) -> f32 {
 /// Holding a deep lean wears the edge, faster at speed. Easing off or swapping edges clears it. A worn-out edge
 /// lets go, and then the thumb decides: ease off to save it, hold on to wash out, yank across to catch an edge.
 pub fn Game.wear_edge(mut g: Game, mut r: Rider, want: f32, deepest: f32, dt: f32) {
+    // A crooked butter can start a skid on a resort too. Recover on the same
+    // clock, but a long carve there never wears out a fresh edge.
+    let limit = g.lab()
+    if !limit && r.skid == 0.0 && r.loose == 0.0 && r.wear == 0.0 { return }
     r.wear_t += dt
     r.loose += ((if r.skid > 0.0 { 1.0 } else { 0.0 }) - r.loose) * ease(16.0, dt)
     if r.safe > 0.0 {
@@ -577,7 +581,8 @@ pub fn Game.wear_edge(mut g: Game, mut r: Rider, want: f32, deepest: f32, dt: f3
         }
         return
     }
-    let deep = sat((abs(r.lean) / max(deepest, 0.3) - EASY) / (1.0 - EASY))
+    if !limit && r.loose < 0.001 { r.loose = 0.0 }
+    let deep = if limit { sat((abs(r.lean) / max(deepest, 0.3) - EASY) / (1.0 - EASY)) } else { 0.0 }
     let speed = sqrt(r.v.x * r.v.x + r.v.z * r.v.z)
     if deep > 0.0 {
         r.wear += deep * sqrt(deep) * clamp(1.05 + 0.19 * (speed - CRUISE), 0.6, 3.4) * (if g.run() { mix(SOFT_WEAR, 1.0, r.groom) } else { 1.0 }) * dt

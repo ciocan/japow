@@ -274,7 +274,7 @@ pub fn Game.contact_step(mut g: Game, mut r: Rider, spot: Spot, dt: f32, mut px:
     g.dyn.knees -= folded
     r.push += (g.dyn.normal + folded/dt - r.push) * ease(30.0,dt)
     r.sink += (max(0.0,spot.h-r.p.y)-r.sink) * ease(25.0,dt)
-    if g.lab() && g.live() { g.wear_edge(mut r,g.steer,deepest,dt) }
+    if g.live() { g.wear_edge(mut r,g.steer,deepest,dt) }
     if r.tumble > 0.0 {
         g.drop_edge()
         return false
