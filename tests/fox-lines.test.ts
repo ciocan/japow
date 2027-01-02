@@ -100,7 +100,7 @@ describe.skipIf(!made)('choosing a line on Mount Isola', () => {
     let fox = solo('rusutsu', resort, saved, () => 0)
     const best = fox.start()
     const id = fox.number
-    fox.best.finish(10, { points: [10, 0, 0, 0], sections: [10, 0, 0, 0], rolls: fox.rolls })
+    fox.finish(10, 0, 0, { points: [10, 0, 0, 0], sections: [10, 0, 0, 0], rolls: fox.rolls })
     fox = solo('rusutsu', resort, saved, () => 0)
     for (let i = 0; i < 4; i++) fox.start()
     expect(fox.number).toBe(id)

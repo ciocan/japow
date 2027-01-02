@@ -21,6 +21,10 @@ export const UPDATES: Update[] = [
     text: 'Follow the fox through the trees and carve along its paw prints. Drop in straight away or open Fox runs on a resort map. There are 17 lines at Rusutsu and 15 at Grand Hirafu.',
     changes: [
       [
+        'Carve with the fox',
+        'Aim for the prints halfway to the fox to carry speed through the turns. Carve a bend for 50 extra points. Change edges for 75 on the next bend, then 100 each.',
+      ],
+      [
         'Stay on the prints',
         'Carves and tricks count double while the paw is gold. Stay within 75 cm of the centre for three seconds to earn two extra points per metre.',
       ],

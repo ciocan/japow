@@ -427,6 +427,46 @@ function jump(s: number, flags: number, flock = 0) {
 }
 
 describe.skipIf(!made)('a score for the fox run', () => {
+  test('following the bends earns linked carves on the piste and through the powder', () => {
+    const { game, begin, follow } = rider!
+    begin()
+    let linked = 0,
+      powder = 0,
+      paid = 0
+    const down = follow(30, (s) => {
+      for (const [code, , , points] of game.events) {
+        if (code !== E.carve || !points) continue
+        paid += points
+        if (game.hud.groom < 0.4) powder++
+        if (game.way.bends >= 2 && points >= 200) linked++
+      }
+      return place(line, s + 6 + 0.35 * game.hud.speed, 0)
+    })
+    expect(down).toMatchObject({ falls: 0, reached: true, brushes: 0 })
+    expect(powder).toBeGreaterThan(0)
+    expect(linked).toBeGreaterThan(0)
+    expect(game.foxScore().carves).toBe(paid)
+  })
+
+  test('changing edges across straight prints cannot earn the bonus for a bend', () => {
+    const { game, from, step } = rider!
+    const { x, z, dir } = from(360)
+    const end: [number, number] = [x + 320 * Math.sin(dir), z - 320 * Math.cos(dir)]
+    game.startHill(x, z, dir)
+    game.foxRun(new Float32Array([x, z, ...end]), new Float32Array(), end)
+    let paid = 0
+    for (let j = 0; j < 14 * 60; j++) {
+      step(j < 180 ? 0 : ((Math.floor((j - 180) / 78) % 2) * 2 - 1) * 0.8)
+      for (const [code, , , points] of game.events) {
+        if (code !== E.carve || !points) continue
+        expect(game.way.bends).toBe(0)
+        paid += points
+      }
+    }
+    expect(paid).toBeGreaterThan(0)
+    expect(game.foxScore().carves).toBe(paid)
+  })
+
   test('staying close beats collecting every pair at the same pace', () => {
     const close = trace(true)
     const wide = trace(false)

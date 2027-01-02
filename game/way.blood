@@ -34,6 +34,7 @@ pub struct Way {
     elapsed: f32    // seconds at rest before the next bird comes down
     coming: u32
     settled: u32
+    coast: f32      // seconds of glide, negative after braking or falling
     still: f32      // seconds with the fox waiting
     away: f32       // seconds out of view
     hint: f32       // -1 left, 1 right, 2 ahead, 0 hidden
@@ -78,6 +79,7 @@ pub fn fox_run(mut g: Game, line: [f32], birds: [f32], x: f32, z: f32, first: f3
     g.way.n = n
     g.way.at = 0
     g.way.s = 0.0
+    g.way.coast = 0.0
     g.way.still = 0.0
     g.way.away = 0.0
     g.way.hint = 0.0
@@ -118,6 +120,9 @@ pub fn fox_state(g: Game, mut out: [f32]) {
     if out.len() >= 17 {
         for i in 0..g.way.lips.len() { out[12+i] = if g.on_way() { g.way.lips[i] } else { 0.0 } }
     }
+    if out.len() > 17 {
+        out[17] = if g.on_way() && g.way.clean > 0 && g.r.linked < BEND_S { g.way.tally.bends.to_f32() } else { 0.0 }
+    }
     for b in g.birds { if b.state == 1 { out[7] += 1.0 } }
 }
 
@@ -156,6 +161,33 @@ pub fn Way.place(w: Way, s: f32, side: f32) -> V3 {
     let step = w.line[i+1].sub(a)
     let d = w.along[i+1] - w.along[i]
     a.madd(step, sat((s - w.along[i]) / d)).madd(v3(-step.z, 0.0, step.x), side / d)
+}
+
+// A rider who just checked their speed needs room to turn again before
+// picking up speed. A press or a jump only interrupts the glide.
+pub fn Rider.fox_coast(r: Rider, before: f32, braking: bool, speed: f32, off: f32, dt: f32) -> f32 {
+    if braking || r.stopping || r.tumble > 0.0 { return -7.0 + dt }
+    if before < 0.0 { return min(0.0, before + dt) }
+    if r.press >= 0.1 || r.air >= 0.18 || speed <= 8.0 { return 0.0 }
+    // Carry a tuck onto a flatter pitch. In powder, follow the cut in the snow.
+    let firm = r.groom > 0.55 && (speed > 11.0 || before > 0.0)
+    let powder = r.groom < 0.2 && off < 4.0
+    if firm || powder { min(6.0, before + dt) } else { 0.0 }
+}
+
+// Ease out before the piste ends. The same distance from the prints
+// that pays for a turn also sets how much speed the rider can keep.
+pub fn Game.fox_glide(mut g: Game, r: Rider, speed: f32, dt: f32) -> f32 {
+    if !g.on_way() || g.way.home { return 0.0 }
+    g.way.coast = r.fox_coast(g.way.coast, g.braking, speed, g.way.tally.off, dt)
+    if g.way.coast <= 4.0 || speed >= 20.0 { return 0.0 }
+    let near = g.way.tally.near()
+    if near == 0.0 { return 0.0 }
+    let a = g.way.place(g.way.s + 40.0, 0.0)
+    let b = g.way.place(g.way.s + 80.0, 0.0)
+    let open = min(r.groom, min(g.ground.hill_groom(a.x, a.z), g.ground.hill_groom(b.x, b.z)))
+    let top = mix(16.0, 20.0, ramp(0.1, 0.9, open))
+    near * ramp(top, top - 4.0, speed) * ramp(4.0, 6.0, g.way.coast)
 }
 
 pub fn Game.fox_fall(mut g: Game, n: u32, p: V3) -> f32 {

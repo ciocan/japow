@@ -211,7 +211,12 @@ export class RunHud {
       case E.carve:
         if (this.fox && document.getElementById('fox-birds')) {
           this.foxTurn = points
-          if (points) this.call(b < 0 ? 'Switch carve' : b > 1.16 ? 'Deep carve' : 'Clean carve', points)
+          // A chain can include turns across a straight. Count only bends in the prints.
+          const turns = points && this.game.way.bends
+          if (turns) {
+            this.call(turns > 1 ? `${turns} linked carves` : 'Carved the bend', points)
+            this.reward()
+          } else if (points) this.call(b < 0 ? 'Switch carve' : b > 1.16 ? 'Deep carve' : 'Clean carve', points)
         } else if (b < -0.75) this.call('Switch carve', points)
         else if (a > 1) this.call(`Clean carve x${a}`, points)
         break

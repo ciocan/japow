@@ -160,7 +160,7 @@ export function FoxGuide({ line }: { line: string }) {
       <div id="fox-tip" className="col-span-full text-center text-[17px] font-black leading-snug text-white ink-[4px]">
         <strong className="block text-yuzu">{line} · Each bird adds 2%</strong>
         <span>
-          Gold paw doubles carves and tricks.
+          Link carves along the prints for more.
           <br />
           Hold the centre 3 s for +2 per metre.
         </span>
@@ -212,6 +212,11 @@ export function FoxGuide({ line }: { line: string }) {
                 Carve cleanly to refill the bar. Repeats reset it.
               </p>
               <h3>On the prints</h3>
+              <p>Aim for the prints halfway to the fox. Stay close to carry speed across the flats.</p>
+              <p>
+                Carve a bend with the fox for <strong>+50</strong>. Change edges for <strong>+75</strong> on the next
+                bend, then <strong>+100</strong> each. Three clean carves in a row bring a bird.
+              </p>
               <p>
                 Carves and tricks pay double within <strong>2 m</strong>. Hold the centre (<strong>75 cm</strong>) for 3
                 seconds to earn +2 per metre from the start.

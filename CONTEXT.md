@@ -23,7 +23,7 @@ A real mountain that the game rides from survey data, such as Mount Isola at Rus
 _Avoid_: Level, map (that is the file it is made from)
 
 **Fox run**:
-A ride on a resort behind the fox, from a high place to a clearing above a lift. Each line has its own turns and best score. Follow the paw prints for points. The paw by the score turns gold within two metres. Carves and tricks there score double.
+A ride on a resort behind the fox, from a high place to a clearing above a lift. Each line has its own turns and best score. Follow the paw prints for points and to carry speed across the flats. The paw by the score turns gold within two metres. Carves and tricks there score double. A clean carve that follows a bend in the prints pays extra. Link bends on opposite edges for more.
 _Avoid_: Race, course, mission
 
 **Line**:

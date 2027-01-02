@@ -10,6 +10,7 @@ const WIDE: f32 = 12.0     // room for the pairs and the return carve
 
 // A different landing can add to the last one for eight seconds.
 // A press counts as one move, however long the rider holds it.
+pub const BEND_S: f32 = 4.5
 pub const LINK_S: f32 = 8.0
 
 @derive(Copy, Default, Eq)
@@ -47,6 +48,9 @@ pub struct FoxScore {
     centre: f64            // extra hundredths on the prints
     held: f64              // seconds in the centre
     waiting: f64           // paid on reaching three seconds
+    entry: f32             // metres along the line when this edge took hold
+    inside: f32            // seconds on the prints during this carve
+    bends: u32             // successive bends carved with the fox
     carves: f32
     tricks: f32
     last: FoxTrick
@@ -117,6 +121,7 @@ pub fn FoxScore.fall(mut t: FoxScore) -> f32 {
     let before = t.points()
     let cost = min(before, max(500.0, std.f32.ceil(before * 15.0 / 100.0)))
     t.lost += cost
+    t.bends = 0
     t.held = 0.0
     t.waiting = 0.0
     cost
@@ -193,10 +198,38 @@ pub fn Game.fox_trick(mut g: Game, r: Rider, base: f32, what: FoxTrick) -> f32 {
     got
 }
 
+pub fn FoxScore.lean(mut t: FoxScore, s: f32, start: bool, dt: f32) {
+    if start {
+        t.entry = s
+        t.inside = 0.0
+    }
+    if t.off <= ON_PRINTS && s >= t.far { t.inside += dt }
+}
+
+// Read the direction of the bend under the rider, not the fox's next
+// turn. A straight or just crossing the prints is worth the usual carve.
+priv fn Way.bends_with(w: Way, edge: f32) -> bool {
+    if w.tally.inside < 0.25 || w.s < w.tally.entry + 4.0 || w.tally.off > 3.0 { return false }
+    let at = (w.s + w.tally.entry) * 0.5
+    let mid = w.place(at, 0.0)
+    let into = mid.sub(w.place(at - 12.0, 0.0))
+    let out = w.place(at + 12.0, 0.0).sub(mid)
+    follows_bend(into, out, edge)
+}
+
+// A right turn has negative y. Look for at least ten degrees of turn.
+pub fn follows_bend(into: V3, out: V3, edge: f32) -> bool {
+    -edge * into.cross(out).y > 0.18 * into.len() * out.len()
+}
+
 pub fn Game.fox_carve(mut g: Game, r: Rider, switched: bool) -> f32 {
     let base = if r.peak > 1.16 { 40.0 } else { 25.0 }
     let prior = if r.chain <= 1.0 { 0.0 } else { min(2.0, g.way.clean.to_f32()) }
-    let got = g.fox_move(r, base * (1.0 + prior * 0.25) * (if switched { 1.5 } else { 1.0 }), false)
+    let turns = if prior > 0.0 { g.way.tally.bends } else { 0 }
+    let follows = g.way.bends_with(r.edge)
+    let extra = if follows { 50.0 + 25.0 * min(2.0, turns.to_f32()) } else { 0.0 }
+    let got = g.fox_move(r, (base * (1.0 + prior * 0.25) + extra) * (if switched { 1.5 } else { 1.0 }), false)
+    g.way.tally.bends = if follows && got > 0.0 { turns + 1 } else { 0 }
     // Carry a trick across the turns between two rolls. Only a
     // different trick can raise the rate.
     if got > 0.0 && g.combo > 0.0 { g.combo_t = LINK_S }
