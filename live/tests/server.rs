@@ -435,7 +435,10 @@ async fn a_full_group_shares_one_line_and_stays_out_of_the_resort() {
     timeout(Duration::from_secs(3), async {
         loop {
             let list = host.reader.next().await.unwrap();
-            if list[44] == 6 && list[45..].chunks_exact(13).all(|p| p[3] == 1) {
+            let (riders, rest) = list[45..].as_chunks::<13>();
+            assert!(rest.is_empty());
+            assert_eq!(riders.len(), usize::from(list[44]));
+            if riders.len() == 6 && riders.iter().all(|p| p[3] == 1) {
                 break;
             }
         }
