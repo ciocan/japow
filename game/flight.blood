@@ -15,11 +15,13 @@ const OPEN_JAPAN: f32 = 0.25
 @repr(C)
 pub struct Flight {
     armed: bool
+    roll: bool
     origin: V3
     turn: f32
     over: f32
     carry: f32
     length: f32
+    peak_hold: f32
     yaw: f32
     pitch: f32
     spin_i: f32
@@ -86,6 +88,9 @@ pub fn Flight.launch(mut f: Flight, mut r: Rider, duration: f32) {
     if f.over == 0.0 { pitch = 0.0 }
     let peak = v3(yaw*(1.0+YAW_GAIN),pitch*(1.0+PITCH_GAIN),0.0).len()
     let scale = TUCKED / max(TUCKED,peak)
+    // On a short roll, fold sooner and stay tucked a little longer.
+    // Save at least three quarters of the flight to fold and open.
+    f.peak_hold = if f.roll { min(0.25,2.0*(1.0-scale)) } else { 0.0 }
     f.yaw = yaw * YAW_I * scale
     f.pitch = pitch * PITCH_I * scale
     f.spin_i = YAW_I
@@ -130,16 +135,21 @@ priv fn Flight.counter(mut f: Flight, want: f32, held: f32, left: f32, dt: f32) 
 // board under the shoulders without rotating the whole rider.
 pub fn Flight.turn_body(mut f: Flight, mut r: Rider, want: f32, held: bool, dt: f32, reach: bool = false) {
     let phase = sat((r.air - 0.5*dt) / max(STEP,f.length))
+    if f.peak_hold > 0.0 { phase = min(0.5,min(phase,1.0-phase)/(1.0-f.peak_hold)) }
     let gather = 0.5 - 0.5*cos(TAU*phase)
     let intent = if f.turning(r) { 1.0 } else { 0.35 }
-    f.tuck = max(gather*intent,r.grab)
+    // Over a roll one arm stays out for balance. The reach starts
+    // straight away but the glove needs a quarter second to get in.
+    let reach_in = if f.roll { 0.60*min(r.grab,ramp(0.02,0.27,r.air)) } else { r.grab }
+    f.tuck = max(gather*intent,reach_in)
     f.spin_i = YAW_I / (1.0 + YAW_GAIN*f.tuck)
     f.flip_i = PITCH_I / (1.0 + PITCH_GAIN*f.tuck)
     r.spin_v = f.yaw/f.spin_i
     r.flip_v = f.pitch/f.flip_i
     r.eta = max(0.0,f.length-r.air)
     r.flip += r.flip_v*dt
-    let grabbing = held && r.air > 0.12 && abs(r.flip_to-r.flip)<0.40
+    // Over a roll the hand can start coming in with the legs at takeoff.
+    let grabbing = held && (if f.roll { r.air >= 0.02 } else { r.air > 0.12 && abs(r.flip_to-r.flip)<0.40 })
     // An upward stroke starts as a hold. Let the first hand come off
     // the edge before reaching round the front knee with the other.
     let change = grabbing && reach && r.grab_kind != 5 && r.grab >= 0.12
@@ -161,7 +171,10 @@ pub fn Flight.turn_body(mut f: Flight, mut r: Rider, want: f32, held: bool, dt: 
         let aim: f32 = if grabbing { max(0.40,ramp(0.02,OPEN_JAPAN,r.eta)) } else { 0.0 }
         r.grab += clamp((aim-r.grab)*ease(19.0,dt),-5.0*dt,4.0*dt)
     } else {
-        r.grab += ((if grabbing { 1.0 } else { 0.0 })-r.grab)*ease(if change { 21.0 } else { 11.0 },dt)
+        // Open the elbow on the way down. Keeping the hand out until
+        // contact still costs balance, even if the fingers have opened.
+        let aim: f32 = if !grabbing { 0.0 } else if f.roll { max(0.40,ramp(0.025,0.19,r.eta)) } else { 1.0 }
+        r.grab += (aim-r.grab)*ease(if change { 21.0 } else if f.roll && grabbing { 18.0 } else { 11.0 },dt)
     }
     let previous = r.shift
     let free = ramp(2.5,0.0,abs(r.spin_v)+abs(r.flip_v))

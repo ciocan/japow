@@ -3,7 +3,7 @@ import { shortcut } from '../engine/menu'
 import { SMALL } from './small-button'
 
 interface Props {
-  id: 'board' | 'from-icon' | 'dev'
+  id: 'board' | 'from-icon' | 'dev' | 'fox-card' | 'fox-help'
   title: string
   onClose: () => void
   children: ReactNode

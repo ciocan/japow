@@ -118,3 +118,12 @@ test "one clack at impact without swallowing a different event" {
     assert cues(mut m,GREAT,0.0,0.0,1.12,0.5,0.5,mut out) == 11
     assert LAYERS+11*CUE == SOUNDS
 }
+
+test "holding the prints rings a bell with a short bright echo" {
+    let m = Music.default()
+    let out = Vec.filled(SOUNDS, 0.0f64)
+    assert cues(mut m,FOX_HOLD,3.0,0.0,4.0,0.4,0.5,mut out) == 2
+    assert out[LAYERS] == BELL.to_f64() && out[LAYERS+CUE] == BELL.to_f64()
+    assert out[LAYERS+2] > out[LAYERS+CUE+2] && out[LAYERS+CUE+2] > 0.0
+    assert out[LAYERS+CUE+3] > 4.0 && out[LAYERS+CUE+3] < 4.15
+}

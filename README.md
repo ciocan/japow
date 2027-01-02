@@ -72,6 +72,30 @@ To take a lift, choose its name on the map or ride slowly towards the green arro
 
 Enter skips the rest of a lift ride, M turns the sound on and off, and P pauses and lists the keys.
 
+### Fox run on Mount Isola
+
+With `bun dev`, choose the yellow **Follow the fox** button or press X on the title or the Rusutsu map. [Start beside the fox](http://localhost:4173/rusutsu?fox=go) on the steeper face below the No.3 Quad. Follow the orange paw prints through two stretches of trees and link turns on the open piste. Cross the checkered line in the clearing above the No.4 Quad. The time does not matter. **Drop in** still starts the ordinary ride.
+
+The fox picks one of four lines. They start in different places and take different turns. All four come up before any repeats. The fox waits if you get behind. Each new metre along the line is worth a point. Stay within 2 m of the prints for three more. The paw turns gold there and clean carves and landed tricks score double. A 180 lands for 50 points on the prints. The extra points taper off over the next 3 m. Ride at least 6 m farther before the next move can score. A fall, a second pass over the same ground or riding more than 12 m away earns nothing.
+
+Stay within 75 cm of the centre for three seconds. The ring around the paw fills as you ride. When it turns green a bell sounds and you get two extra points for every metre since the ring started filling. The bonus keeps going while you hold the centre. Slow below 4 m/s, double back, fall or leave the centre and the ring empties. **Tracks** includes this bonus. The scorecard lists **Centre** separately.
+
+Pause and choose **Tricks & scoring** or press C for the controls and points. **Back** or Esc returns to pause.
+
+Each ride has five rolls for tricks. The fox chooses three on the upper slopes and two lower down. Each line has twelve combinations. A fresh draw changes the jumps. **Start over** keeps them and **Ride with ghost** brings back the five from your best ride. The fox shows one in the air. Come off the brake early. Let go of the turn just before the two gold arrows, then flick left or right with your right thumb as the board reaches them. On the keyboard, press J or L. Staying on the snow works too.
+
+At the arrows a short flick gives you a 180. Hold the end of the flick through takeoff for a 360. Flick up for a backflip or down for a front flip. A clear diagonal gives you a flip and a 180 together. On the keyboard hold Shift with J or L for a 360, or press I or K together with J or L to add a flip to a 180. Keep your thumb or Shift down to grab. Let go when you see the name of the grab, before landing. The glove has to hold the edge for more than 0.18 seconds.
+
+Land two moves together for ×1.5 or all three for ×2. Land a different trick in the next eight seconds to add another half per move, up to ×3. The bar under the small map shows how long you have. Presses and butters count. A clean carve that earns points refills the bar. The fox calls when the rate goes up. Repeating the same trick starts a new chain. A crooked landing, a grab held into the snow or a fall breaks it.
+
+At ten places, take one bird on the line or two off to the side. Pass within 1.25 m at riding speed. Aim between the two birds to take both. Each bird adds 2% to the points that come next. Three linked clean carves on the piste bring one more bird. A fall costs 15% of your current score, rounded up, or 500 points if that is more. Your score cannot drop below zero. The charge goes against the section where you fell. A fall also breaks the chain and sends half your flock ahead, rounded up. You can pick those birds up again. Take a lift or go 250 m from the line and the free ride carries on without a score.
+
+Open [the view from above](http://localhost:4173/rusutsu?fox) to see the start. Choose **Follow the fox** or press Enter to ride from there. Pick a place on the map for a free ride. On this test page, pause and choose **Start fox run** or press R to go back to the fox. During a fox run the same key on pause starts it over.
+
+The finish shows distance, tracks, carves and tricks, and how much of the ride you spent within 2 m of the prints. Open **Scorecard** or press C to see the points on the first pitch, the open turns, the trees and the finish. After the first ride on this line it shows the change against the previous best for every row. **Back** or Esc closes the card.
+
+**Next line** or Enter picks a different line. **Start over** on pause keeps the same one. **Ride with ghost** or G starts the same line with your best ride in blue. Pause and press G or tap **Ghost** to hide or show it. **Look around** or O opens the map. The best for each line stays in this browser under `japow-fox-score`. The next draw uses the line names in `japow-fox-lines` and the last choice of jumps per line in `japow-fox-rolls`. The scorecard and ghost for each line stay in `japow-fox-ride-v1-*`. They keep the points, the time, the place of the board and the pose. With storage blocked the best lasts until you close the page. The old bird count stays separate. This test plays alone, even with `?live`. It sends no stats or scores. The public resort pages stay as they are. For a phone on the same network, run `bun dev --host` and open the network address it prints.
+
 ### Full screen
 
 On an Android phone the game fills the screen when a ride starts. The button in the top corner, or F on a keyboard, turns that on and off. Leaving it with a swipe or Esc pauses the ride, and later rides stay in the window.
@@ -163,7 +187,7 @@ The pages count what happens on them: a page opened, a run started, ended or qui
 
 - `bun run stats` prints the last 7 days from japow.run, and `bun run stats 30` the last 30. It shows how many visits get as far as a second run, new and returning players, pages opened, each mode, buttons, and the frame rates and failures of each browser and device.
 - A random ID in the browser joins the visits of one player. A new one takes its place after a year. The switch on the About page deletes it and stops the counting.
-- `RULES` in `src/engine/mode.ts` says what each mode counts. The old game and the `?edge` builds count nothing.
+- `RULES` in `src/engine/mode.ts` says what each mode counts. The old game, the `?edge` builds and the local fox run send no stats.
 - Presses count buttons and links, including shortcuts that click them. The keys used while riding stay out of the stats.
 - D1 has the exact number of finished main runs, for `bun run board`. The stats miss the players who turned them off and the pages that lost their connection.
 - Nothing is written on your own machine. The local Analytics Engine throws it away.
@@ -187,6 +211,8 @@ The [engine review](docs/engine-review.md) covers the ride, drawing and the [Blo
 - `src/components/` has the screens. React draws those, and the readouts in `engine/` write the numbers that change every frame straight to the page.
 - `src/routes/` holds the game, resorts, [About](https://japow.run/about) and [Updates](https://japow.run/updates) with their page titles and descriptions. `src/styles.css` has the Tailwind theme.
 - `src/site.ts` has the words and the picture that a link to Japow shows in chats and on social sites. `public/sitemap.xml` lists the pages for search engines, so a new page has to be added there.
+
+`game/way.blood` moves the fox and counts the birds. `game/leap.blood` sends the fox over the five rolls. `game/fox_score.blood` keeps the score. `game/paws.blood` lays the tracks and the finish on the snow. `src/engine/fox-run.ts` draws a line from `src/engine/isola.ts` and places the waiting birds. Only the local fox run loads these files.
 
 On `bun dev` a resort is ridden alone, so that nobody shows up on the real mountains by accident. Add `?live` to the address to join the real server, or `?live=ws://localhost:9410` for one of your own. [live/README.md](live/README.md) says how to run it.
 
@@ -302,6 +328,13 @@ Long rides can use `PRACTICE`, where fences let the rider through and a fall end
 - `bun tools/browser/wheels.ts` checks the moving seats against every part of the rider and the board. It also checks the space a seat could cross while the rider waits at the bend or starts with the brake on.
 - `bun tools/browser/doors.ts` checks the rider and the board at every step through both doors at 30, 60 and 120 Hz. It checks the grip, both benches and the gap under the tail.
 - `tests/bench.test.ts` follows the rider onto the cushion of each chair or cabin. It checks where the hands, knees and hips come to rest, the length of the legs and the speed of the change.
+- `tests/fox-jumps.test.ts` checks the rolls and airtime on all four lines. It lands spins and leaves time to let go of a grab on a short jump.
+- `tests/fox-combo.test.ts` checks the flicks, the glove against the board, the points for linking tricks and what breaks the chain.
+- `tests/fox-finish.test.ts` checks the centre bonus, the points by section and the comparison with the previous best.
+- `tests/fox-ghost.test.ts` checks the pose, the clock, the best for each line and a private browser.
+- `tests/fox-lines.test.ts` checks the shuffle and rides each alternate line at four speeds.
+- `tests/fox-run.test.ts` follows the fox and tries for each pair at three speeds, with solid trees. It checks the slope, speed, a late thumb, the view from the board, the tracks, the points for carving and landing tricks, the flock after a fall, the finish above the lift and the local best.
+- `node tools/browser/smoke.mjs fox` checks the yellow button and steers by the fox alone at three screen sizes. It checks the gold paw, the guide on pause, the grab cue, the ghost and the scorecard. **Next line** starts at zero on another line and the map starts a free ride. It saves the start, the trees and the finish in `tools/shots`.
 - `node tools/browser/smoke.mjs resort` drops in from the map with Enter. It follows Heavenly View and Heavenly Ridge A without a fall. It checks the free foot at the side entrance to No.3 Quad, the lift and the height on getting off.
 - `node tools/browser/smoke.mjs boarding` looks at eighteen points on every lift at five sizes. It repeats fifteen of them with other riders, from the first reach for the safety bar until the view has come all the way round. It takes twenty-five more views from the first reach for a binding until the board moves away from the ramp. It also checks nine views from outside the gate to the seat. It measures the rider and the helmet with and without the chair, checks the skip button and saves the views.
 - `bun tools/browser/lift-views.ts` follows every lift at five sizes. It checks both tips, the helmet, the height of the camera and how fast the view turns and moves. It rides all the way at 30 Hz and skips at 60 and 120 Hz.

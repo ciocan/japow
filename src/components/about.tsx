@@ -237,6 +237,13 @@ export function About() {
             Your personal bests stay in this browser, including those from earlier seasons. In Practice your score,
             distance and moves stay on your device. The detailed frame report in Dev mode is yours to copy.
           </p>
+          {import.meta.env.DEV && (
+            <p>
+              On a fox run this browser remembers the lines and jumps you rode and keeps a scorecard and a ghost for
+              your best ride on each one. The ghost plays back where you rode and how you moved. None of it leaves your
+              device.
+            </p>
+          )}
           <p>
             Cloudflare Turnstile checks in the background that your browser is a real one and not a script. Its{' '}
             <Away to="https://www.cloudflare.com/turnstile-privacy-policy/" className={LINK}>

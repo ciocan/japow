@@ -1,0 +1,73 @@
+namespace japow
+
+// One short strip follows the fox. Metres along the whole line keep the prints
+// still as the ends of the strip move and the camera crosses a grid boundary.
+const PAW_ROWS: u64 = 112
+const RIM_STEPS: u64 = 160
+const ROW_FLOATS: u64 = 12
+
+priv fn Game.mark(g: Game, mut out: [f32], i: u64, org: V3, p: V3, side: f32, s: f32, fade: f32) {
+    out[i] = p.x - org.x
+    out[i+1] = g.ground.hill_height(p.x, p.z) - org.y + 0.045
+    out[i+2] = p.z - org.z
+    out[i+3] = side
+    out[i+4] = s
+    out[i+5] = fade
+}
+
+@export("jp_fox_tracks")
+pub fn fox_tracks(g: Game, mut out: [f32]) -> u32 {
+    if !g.on_way() || g.way.home || g.fox.left == 0.0 { return 0 }
+    if out.len() < (PAW_ROWS + RIM_STEPS + 2) * ROW_FLOATS { return 0 }
+    let org = g.corner()
+    let x = g.fox
+    let i: u64 = 0
+    // Keep inside the part of the survey loaded around the board.
+    if x.lead < 80.0 {
+        let start = max(0.0, floor(x.s * 2.0) - (PAW_ROWS - 2).to_f32()) * 0.5
+        let j = g.way.jump
+        for row in 0..PAW_ROWS {
+            let s = min(x.s, start + row.to_f32() * 0.5)
+            let fade = ramp(55.0, 46.0, x.s - s) * ramp(0.0, 0.35, x.s - s) * ramp(80.0, 65.0, x.lead)
+            // The paws touch down at the far end of the leap.
+            if s > j.from && s < j.to {
+                fade *= 1.0 - ramp(0.0, 0.65, min(s - j.from, j.to - s))
+            }
+            let wide: f32 = 0.55
+            for lip in g.way.lips {
+                if lip > 0.0 { wide += 0.65 * ramp(4.0, 2.0, abs(lip - s)) }
+            }
+            let a = g.way.print(s, -wide)
+            let b = g.way.print(s, wide)
+            g.mark(mut out, i, org, a, -1.0, s, fade)
+            g.mark(mut out, i+6, org, b, 1.0, s, fade)
+            i += ROW_FLOATS
+            if s >= x.s { break }
+        }
+    }
+
+    // Mark the actual boundary, including the side a rider might cut in from.
+    let gap = g.way.end.sub(v3(g.r.p.x, 0.0, g.r.p.z)).len()
+    if gap < 65.0 {
+        let fade = -ramp(65.0, 48.0, gap)
+        let join = i
+        if join > 0 { i += ROW_FLOATS }
+        for row in 0..RIM_STEPS+1 {
+            let t = row.to_f32() / RIM_STEPS.to_f32()
+            let axis = v3(cos(2.0 * PI * t), 0.0, sin(2.0 * PI * t))
+            let a = g.way.end.madd(axis, HOME_M - 0.44)
+            let b = g.way.end.madd(axis, HOME_M + 0.44)
+            g.mark(mut out, i, org, a, -1.0, 160.0 * t, fade)
+            g.mark(mut out, i+6, org, b, 1.0, 160.0 * t, fade)
+            i += ROW_FLOATS
+        }
+        // Repeat the last and first vertices to join two strips in one draw.
+        if join > 0 {
+            for j in 0..6u64 {
+                out[join+j] = out[join+j-6]
+                out[join+j+6] = out[join+j+ROW_FLOATS]
+            }
+        }
+    }
+    (i / 6).to_u32()
+}

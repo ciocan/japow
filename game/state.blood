@@ -152,13 +152,14 @@ pub struct Bird {
     curve: f32      // sideways flight past the rider in the picture
     curve_v: f32
     wing: i32       // side to pass on until the end of the turn
-    launch: V3      // speed still to lose when changing course
+    launch: V3      // speed still to lose when leaving, or where a flight started
+    to: V3          // a new perch after a fall
     p: V3
     v: V3
     yaw: f32
     seed: f32
     age: f32
-    state: u32      // 0 absent, 1 waiting, 2 in the flock, 3 leaving
+    state: u32      // 0 absent, 1 waiting, 2 in the flock, 3 leaving, 4 finding a perch, 5 settled, 6 coming home
 }
 
 @derive(Copy, Default)
@@ -333,6 +334,7 @@ pub struct Game {
     impact: Limbs
     cam: Camera
     fox: Fox
+    way: Way
     birds: [Bird; 64]
     active: Active
     puffs: [Puff; 1100]
@@ -381,6 +383,12 @@ pub const SKID: f32 = 18.0
 pub const SAVE: f32 = 19.0
 pub const LINE: f32 = 20.0
 pub const GREAT: f32 = 21.0
+pub const HOME: f32 = 22.0
+pub const FOX_HINT: f32 = 23.0
+pub const FOX_LEAP: f32 = 24.0
+pub const FOX_HOLD: f32 = 25.0
+pub const FOX_GRAB: f32 = 26.0
+pub const FOX_MISS: f32 = 27.0
 
 pub fn Game.tell(mut g: Game, code: f32, a: f32, b: f32, points: f32) {
     let i = g.nevents.to_u64()
@@ -410,10 +418,15 @@ pub fn Game.earn(mut g: Game, base: f32) -> f32 {
 
 pub const COMBO_S: f32 = 4.0
 
+pub fn Game.end_combo(mut g: Game) {
+    g.combo = 0.0
+    g.combo_t = 0.0
+}
+
 /// Bank a trick. Tricks landed close together build a combo, and the park pays double.
 pub fn Game.trick(mut g: Game, base: f32) -> f32 {
     if !g.live() || g.hill() { return 0.0 }
-    // Runs and practice both use the flock. Only the old mountain stacks combos.
+    // Runs and practice both use the flock. The fox run counts its own tricks.
     if g.contact && g.run() { return g.earn(base) }
     g.combo += 1.0
     g.combo_t = COMBO_S

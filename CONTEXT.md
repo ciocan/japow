@@ -5,7 +5,7 @@ An arcade snowboarding game about how hard you dare to carve. This is the langua
 ## Language
 
 **Run**:
-One ride, from dropping in to the fall that ends it.
+In the main game, one ride from dropping in to the fall that ends it.
 _Avoid_: Game, round, level
 
 **Practice**:
@@ -19,8 +19,32 @@ A counter for Practice. FPS is how often the browser calls the game to draw a fr
 The board, lead foot and stance for practice. A twin rides either end first. A powder board has a wide nose and the bindings further back. A duck stance points both feet out. A forward stance points both toward the nose.
 
 **Resort**:
-A real mountain that the game rides from survey data, such as Mount Isola at Rusutsu. It has no score and no end.
+A real mountain that the game rides from survey data, such as Mount Isola at Rusutsu. A free ride has no score and no end. A fox run ends with a score.
 _Avoid_: Level, map (that is the file it is made from)
+
+**Fox run**:
+A ride on a resort behind the fox, from a high place to a clearing above a lift. Each line has its own turns and best score. Follow the paw prints for points. The paw by the score turns gold within two metres. Carves and tricks there score double.
+_Avoid_: Race, course, mission
+
+**Centre**:
+The middle of the paw prints. Stay within 75 cm for three seconds for two extra points per metre. The ring around the paw fills as you ride.
+_Avoid_: Perfect line, streak
+
+**Roll**:
+Where the snow falls away. Two gold arrows mark a place to try a spin, flip or grab. The fox picks five rolls on each ride.
+_Avoid_: Ramp, launch pad
+
+**Trick chain**:
+On a fox run, a spin, flip and grab can score together. Land a different trick within eight seconds to earn more, up to three times the points. A clean carve that scores gives you another eight seconds.
+_Avoid_: Combo
+
+**Scorecard**:
+Where the points came from on a fox run. Compare each section and each way to score with your previous best on this line.
+_Avoid_: Splits, deltas
+
+**Ghost**:
+Your best fox run on this line, riding beside you in blue. The ghost cannot touch the rider or take birds.
+_Avoid_: Opponent, rival
 
 **Piste**:
 A named way down a resort, such as Heavenly Ridge A.
@@ -143,9 +167,9 @@ The harder route through the same chunk. Birds wait on it.
 _Avoid_: Hard route, bonus path
 
 **Flock**:
-The birds following the rider. It is the only thing that multiplies the score, and every skid scares off half of it.
+The birds following the rider. In the main game it multiplies the score and a skid scares off half. On a fox run pass within 1.25 m of a bird to bring it along. Each bird adds 2% to the points that come next. A fall sends half the flock ahead. The rider can get them back.
 _Avoid_: Multiplier, combo
 
 **Score**:
-Distance, clean carves and air, multiplied by the flock. It is the one number a run is judged by.
+Distance, clean carves and air, multiplied by the flock. It is the one number a run is judged by. On a fox run it also rewards staying close to the tracks. Each fall costs 15% of the current score or 500 points, whichever is more. The score stops at zero.
 _Avoid_: Points total, gates passed

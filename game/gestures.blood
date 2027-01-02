@@ -14,6 +14,7 @@ pub struct Action {
     grab: bool
     in_air: bool
     reach: bool
+    diagonal: bool
 }
 
 pub fn right_down(mut c: Controls, x: f64, y: f64, time: f64, air: u32) {
@@ -31,7 +32,6 @@ pub fn right_drag(mut c: Controls, x: f64, y: f64, time: f64, air: u32) {
         c.action.reach = true
     }
     if !c.action.waiting { return }
-    // A diagonal drag is neither a flip nor a spin.
     let elapsed = time - c.action.down
     if air != 0 || (elapsed > 155.0 && c.action.moved > 12.0) {
         c.action.waiting = false
@@ -40,11 +40,17 @@ pub fn right_drag(mut c: Controls, x: f64, y: f64, time: f64, air: u32) {
     // A quick stroke is clear earlier. On a slower one, allow four
     // extra pixels so a lone noisy sample cannot trigger a spin.
     if far < 26.0 + 4.0*std.num.clamp((elapsed-40.0)/40.0,0.0,1.0) { return }
-    if far < 2.20 * std.num.min(ax,ay) { return }
+    let near = std.num.min(ax,ay)
+    let spin = if dx < 0.0 { SPIN_LEFT } else { SPIN_RIGHT }
+    let flip = if dy < 0.0 { BACK } else { FRONT }
+    let trick = if ax > ay { spin } else { flip }
+    if far < 2.20 * near {
+        // Leave a gap between a straight stroke and a clear diagonal.
+        // On either side of a roll a shaky flick still does nothing.
+        if !c.action.diagonal || near < 38.0 || near < far * 0.72 { return }
+        trick = spin | flip
+    }
     c.action.waiting = false
-    let trick = if ax > ay {
-        if dx < 0.0 { SPIN_LEFT } else { SPIN_RIGHT }
-    } else if dy < 0.0 { BACK } else { FRONT }
     c.flags = c.flags | JUMP | trick
     c.action.grab = true
 }

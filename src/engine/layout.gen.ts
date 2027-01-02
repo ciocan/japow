@@ -145,6 +145,7 @@ export const SCREEN = {
   paused: 3,
   above: 4,
   over: 5,
+  count: 6,
 } as const
 
 export const CAN = {

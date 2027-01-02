@@ -224,6 +224,22 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
     }
     let lane: f32 = 0.0
     if g.hill() {
+        // On a phone, turn part way towards the fox when the rider
+        // goes wide for a pair. Give the view back as they ride away.
+        if g.on_way() && !g.way.home {
+            let d = g.fox.p.sub(r.p)
+            let a = wrap_angle(std.f32.atan2(d.x, -d.z) - r.dir)
+            let toward = mix(0.65, 0.78, ramp(0.40, 0.80, abs(a)))
+            let side = clamp(toward * a, -0.68, 0.68) * ramp(1.15, 0.62, aspect) * ramp(1.65, 1.05, abs(a)) * ramp(4.0, 10.0, g.fox.lead)
+            // The fall line pulls right as the board starts moving.
+            // Hold the guide in view while the rider finds the first turn.
+            if g.way.s < 25.0 && g.clock < 6.0 && !g.braking {
+                let show_fox = ramp(6.0, 4.0, g.clock) * ramp(1.55, 1.18, abs(a)) * ramp(2.8, 1.0, aspect)
+                side = mix(side, 0.87 * a, show_fox)
+            }
+            yaw += side
+            heading += side
+        }
         let (amount, direction) = g.lift.lane(r.p)
         // Keep the full view of the ramp while the chair passes.
         lane = if g.lift.off > 0.0 { 0.0 } else { amount }
@@ -242,6 +258,8 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
         }
     }
     let far = (if aspect < 1.0 { 5.1 } else { 4.6 }) + 0.7 * quick + min(r.air, 1.0) * 1.0 + c.orbit * 0.4 - 0.5 * show - (if g.mode == OVER { 0.7 } else { 0.0 })
+    // Leave space beside the row of birds for the fox.
+    if g.way.home { far += 1.15 }
     // Leave an extra metre for the rider to roll before closing in.
     if narrow > 0.0 { far += narrow * ramp(0.95, 0.12, g.clock) }
     let crossing: f32 = 0.0
@@ -263,7 +281,7 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
     }
     let (angle, rail, rise) = g.rail_view(mut c, want, far)
     // Keep the vertical spring independent of side to side movement.
-    angle.y = if g.mode == TITLE { 0.0 } else if g.hill() { c.back.y * chair } else { c.back.y }
+    angle.y = if g.mode == TITLE { 0.0 } else if g.hill() && !g.on_way() { c.back.y * chair } else { c.back.y }
     c.back = c.back.mix(angle, glide(snap, dt, 5.0))
 
     let p = v3(r.p.x + c.back.x, 0.0, r.p.z + c.back.z)
@@ -281,6 +299,8 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
     if g.contact && r.air > 0.0 && (r.grab_kind == 2 || r.grab_kind == 3 || r.grab_kind == 5) {
         high = max(ground + 0.95, high - 1.06*ramp(0.0,0.65,r.grab)*ramp(0.22,0.73,r.eta))
     }
+    // Keep the guide above the helmet, even on a steep roll.
+    if g.on_way() { high += 0.64 }
     high -= 0.92 * lane
     let ridge = if g.run() && g.live() { g.sight(v3(p.x, high, p.z)) } else { 0.0 }
     c.ridge += (ridge - c.ridge) * glide(snap, dt, if ridge > c.ridge { 8.0 } else { 3.2 })
@@ -359,6 +379,8 @@ pub fn Game.film(mut g: Game, pose: Pose, dt: f32, aspect: f32, snap: bool) {
     p.y = max(p.y, g.ground.height(g.seed, p.x, p.z) + 0.75)
     c.p = p
     let base = if aspect < 1.0 { 0.655 } else { mix(0.54, 0.47, sat((aspect - 1.3) / 0.9)) }
+    // Leave room for the bird count on a phone turned sideways.
+    if g.on_way() { base += 0.045 * ramp(1.3, 2.0, aspect) }
     // In a fall the helmet can be a whole body length from the
     // board. Open the lens gently where a wall stops it backing up.
     if g.hill() && c.draw_in > 0.0 {

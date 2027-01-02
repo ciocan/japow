@@ -85,6 +85,8 @@ export class Renderer {
   bare!: WebGLVertexArrayObject
   /** A real mountain to draw instead of the strips. */
   hill: Hill | null = null
+  tracks?: () => void
+  ghost?: { opacity: number; body: Float32Array }
   /** The others on it. */
   crowd: Crowd | null = null
   /** What the player wears: two colours, one after the other. */
@@ -530,9 +532,13 @@ export class Renderer {
     const hill = this.hill
     if (hill?.kit) gl.uniform4fv(u.uBones, hill.passenger)
     else gl.uniform4fv(u.uBones, game.uni, U.rider, RIDER_BONES * 12)
-    gl.bindVertexArray(this.bodies[0].vao)
-    if (hill) {
-      const { count, first } = hill.gear[hill.kit]
+    this.riderBody(hill?.kit ?? 0)
+  }
+
+  private riderBody(kit: number) {
+    this.gl.bindVertexArray(this.bodies[0].vao)
+    if (this.hill) {
+      const { count, first } = this.hill.gear[kit]
       this.elements(count, first)
     } else this.elements(this.bodies[0].count)
   }
@@ -687,6 +693,15 @@ export class Renderer {
     // Snow in the air.
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+    if (import.meta.env.DEV) {
+      this.tracks?.()
+      if (this.ghost?.opacity) {
+        const ghost = this.use('ghost')
+        gl.uniform4fv(ghost.uBones, this.ghost.body)
+        gl.uniform1f(ghost.uFade, this.ghost.opacity)
+        this.riderBody(0)
+      }
+    }
     this.hill?.glass(this.use)
     if (puffs) {
       this.use('puff')

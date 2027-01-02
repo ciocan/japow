@@ -4,6 +4,7 @@ import { shortcut } from '../engine/menu'
 import { RAIL_LINE } from '../engine/module'
 import { OPENINGS, type Setup, type Mode } from '../engine/mode'
 import { dayName, type Records } from '../engine/records'
+import { FoxDrop } from './fox-home'
 import { BigButton } from './big-button'
 import { SMALL } from './small-button'
 
@@ -133,6 +134,7 @@ export function Title({ logo, mode, records, day, onGo, onDaily, onOpening, onFi
         <BigButton id="go" onClick={onGo}>
           Drop in
         </BigButton>
+        {import.meta.env.DEV && mode === 'play' && <FoxDrop />}
         {mode === 'practice' && (
           <div className="flex items-stretch gap-3 max-[350px]:gap-2">
             <label className="pointer-events-auto relative block">

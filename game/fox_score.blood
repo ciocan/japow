@@ -1,0 +1,225 @@
+namespace japow
+
+// A fox run is local. The farthest place reached is the only one that can
+// pay. Riding back over the same snow or waiting for the fox pays nothing.
+const CENTRE: f32 = 0.75
+const HOLD_S: f64 = 3.0
+const ON_PRINTS: f32 = 2.0
+const EDGE_PRINTS: f32 = 5.0
+const WIDE: f32 = 12.0     // room for the pairs and the return carve
+
+// A different landing can add to the last one for eight seconds.
+// A press counts as one move, however long the rider holds it.
+pub const LINK_S: f32 = 8.0
+
+@derive(Copy, Default, Eq)
+@repr(C)
+pub struct FoxTrick {
+    spin: i32      // signed half turns
+    flip: i32      // signed whole turns
+    grab: u32      // only a grip that earned points
+    press: i32     // -1 nose, 1 tail, 0 in the air
+}
+
+pub fn butter_move(spin: f32, held: f32) -> FoxTrick {
+    FoxTrick { spin: spin.to_i32(), press: if held < 0.0 { -1 } else { 1 }, ..FoxTrick.default() }
+}
+
+pub fn FoxTrick.rate(t: FoxTrick, last: FoxTrick, previous: f32) -> f32 {
+    let extra: f32 = 0.0
+    if t.press != 0 { extra = 0.5 } else {
+        if t.spin != 0 { extra += 0.5 }
+        if t.flip != 0 { extra += 0.5 }
+        if t.grab != 0 { extra += 0.5 }
+    }
+    let from = if previous > 0.0 && t != last { previous } else { 0.5 }
+    min(3.0,from + extra)
+}
+
+@derive(Default)
+@repr(C)
+pub struct FoxScore {
+    far: f32
+    off: f32
+    close: f32             // metres on the prints
+    distance: f64          // hundredths of a point
+    tracks: f64            // hundredths of a point
+    centre: f64            // extra hundredths on the prints
+    held: f64              // seconds in the centre
+    waiting: f64           // paid on reaching three seconds
+    carves: f32
+    tricks: f32
+    last: FoxTrick
+    lost: f32              // points taken off for falls
+    next: f32              // fresh snow before the next move can earn points
+    first: f32
+    piste: f32
+    trees: f32
+    finish: f32
+}
+
+priv fn bird_bonus(flock: u32) -> u32 { 2 * flock }
+
+@export("jp_fox_bonus")
+pub fn fox_bonus(flock: u32) -> u32 { bird_bonus(flock) }
+
+// Carry the whole percentage until the points go on the board. In f32
+// 50 times 1.06 falls just short of 53. Small steps can lose a point too.
+priv fn flock_value(flock: u32) -> f64 { (100 + bird_bonus(flock)).to_f64() }
+
+priv fn whole_points(value: f64) -> f32 { std.f64.floor(value / 100.0).to_f32() }
+
+pub fn FoxScore.points(t: FoxScore) -> f32 {
+    whole_points(t.distance) + t.track_points() + t.carves + t.tricks - t.lost
+}
+
+priv fn FoxScore.track_points(t: FoxScore) -> f32 {
+    whole_points(t.tracks) + whole_points(t.centre)
+}
+
+pub fn FoxScore.near(t: FoxScore) -> f32 {
+    ramp(EDGE_PRINTS, ON_PRINTS, t.off)
+}
+
+pub fn FoxScore.advance(mut t: FoxScore, s: f32, off: f32, travel: f32, up: bool, flock: u32) -> f64 {
+    t.off = off
+    if s <= t.far { return 0.0 }
+    // Cutting a bend can make the nearest point jump many metres at once.
+    let metres = min(s - t.far, travel * 1.2)
+    t.far = s
+    if !up || off > WIDE { return 0.0 }
+    let base = metres.to_f64() * flock_value(flock)
+    t.distance += base
+    t.tracks += base * 3.0 * t.near().to_f64()
+    if off <= ON_PRINTS { t.close += metres }
+    base
+}
+
+/// The four lines pass the lift, enter the trees and come out at about
+/// the same distances. Count whole points only when they reach the score.
+pub fn FoxScore.bank(mut t: FoxScore, s: f32, before: f32) -> f32 {
+    let score = t.points()
+    let got = score - before
+    if got != 0.0 {
+        if s < 360.0 { t.first += got }
+        else if s < 860.0 { t.piste += got }
+        else if s < 1300.0 { t.trees += got }
+        else { t.finish += got }
+    }
+    score
+}
+
+// Charge once at impact, even on a line without birds. The section can
+// go below zero when a rider falls just past the start of it.
+pub fn FoxScore.fall(mut t: FoxScore) -> f32 {
+    let before = t.points()
+    let cost = min(before, max(500.0, std.f32.ceil(before * 15.0 / 100.0)))
+    t.lost += cost
+    t.held = 0.0
+    t.waiting = 0.0
+    cost
+}
+
+/// Add the first three seconds together, then keep paying on each new
+/// metre. The rider keeps the rate each bird gave at the time.
+pub fn FoxScore.hold_prints(mut t: FoxScore, dt: f32, base: f64, riding: bool) -> f32 {
+    if !riding || t.off > CENTRE {
+        t.held = 0.0
+        t.waiting = 0.0
+        return 0.0
+    }
+    // The nearest point can stay on the corner of two spans for a step.
+    if base <= 0.0 { return 0.0 }
+    t.waiting += base * 2.0
+    let paid = t.held >= HOLD_S
+    if !paid {
+        t.held += dt.to_f64()
+        if t.held + 0.000001 < HOLD_S { return 0.0 }
+        t.held = HOLD_S
+    }
+    let before = whole_points(t.centre)
+    t.centre += t.waiting
+    t.waiting = 0.0
+    if paid { 0.0 } else { whole_points(t.centre) - before }
+}
+
+@export("jp_fox_hold")
+pub fn fox_hold(g: Game) -> f32 {
+    if g.on_way() { (g.way.tally.held / HOLD_S).to_f32() } else { 0.0 }
+}
+
+pub fn Game.score_way(mut g: Game, dt: f32) {
+    let r = g.r
+    let d = g.way.locate(r.p)
+    let speed = sqrt(r.v.x*r.v.x + r.v.z*r.v.z)
+    let up = r.tumble <= 0.0 && g.chair() < 0.0
+    let moving = up && !r.stopping && speed >= PICK && g.way.s >= g.way.tally.far
+    let base = g.way.tally.advance(g.way.s, d, speed * dt, speed >= 1.0 && up, g.flock)
+    let extra = g.way.tally.hold_prints(dt, base, moving)
+    if extra > 0.0 { g.tell(FOX_HOLD, HOLD_S.to_f32(), 0.0, extra) }
+    g.score = g.way.tally.bank(g.way.s, g.score)
+}
+
+/// A move on the prints is worth twice as much. Keep the two kinds
+/// separate so the finish can show where all the points came from.
+pub fn FoxScore.award(mut t: FoxScore, s: f32, base: f32, trick: bool, flock: u32) -> f32 {
+    if base <= 0.0 || t.off > WIDE || s < t.far || s < t.next { return 0.0 }
+    let award = whole_points(base.to_f64() * (1.0 + t.near().to_f64()) * flock_value(flock))
+    if trick { t.tricks += award } else { t.carves += award }
+    t.next = s + 6.0
+    award
+}
+
+pub fn Game.fox_move(mut g: Game, r: Rider, base: f32, trick: bool) -> f32 {
+    if g.way.home || r.tumble > 0.0 || r.stopping || g.chair() >= 0.0 || r.v.len() < 3.0 { return 0.0 }
+    g.way.tally.off = g.way.locate(r.p)
+    let got = g.way.tally.award(g.way.s, base, trick, g.flock)
+    g.score = g.way.tally.bank(g.way.s, g.score)
+    got
+}
+
+pub fn Game.fox_trick(mut g: Game, r: Rider, base: f32, what: FoxTrick) -> f32 {
+    let rate = what.rate(g.way.tally.last, g.combo)
+    let got = g.fox_move(r, base * rate, true)
+    // An unpaid move cannot extend the clock or change the next rate.
+    if got > 0.0 {
+        if rate > max(1.0, g.combo) { g.tell(FOX_JOY, rate, 0.0, 0.0) }
+        g.way.tally.last = what
+        g.combo = rate
+        g.combo_t = LINK_S
+    }
+    got
+}
+
+pub fn Game.fox_carve(mut g: Game, r: Rider, switched: bool) -> f32 {
+    let base = if r.peak > 1.16 { 40.0 } else { 25.0 }
+    let prior = if r.chain <= 1.0 { 0.0 } else { min(2.0, g.way.clean.to_f32()) }
+    let got = g.fox_move(r, base * (1.0 + prior * 0.25) * (if switched { 1.5 } else { 1.0 }), false)
+    // Carry a trick across the turns between two rolls. Only a
+    // different trick can raise the rate.
+    if got > 0.0 && g.combo > 0.0 { g.combo_t = LINK_S }
+    got
+}
+
+@export("jp_fox_score")
+pub fn fox_score(g: Game, mut out: [f32]) {
+    if out.len() < 5 { return }
+    if !g.on_way() {
+        for i in 0..11u64 { if i < out.len() { out[i] = 0.0 } }
+        return
+    }
+    let t = g.way.tally
+    out[0] = whole_points(t.distance)
+    out[1] = t.track_points()
+    out[2] = t.carves
+    out[3] = t.tricks
+    let total = max(1.0, g.way.length() - HOME_M)
+    out[4] = min(100.0, floor(100.0 * t.close / total + 0.5))
+    if out.len() < 9 { return }
+    out[5] = t.first
+    out[6] = t.piste
+    out[7] = t.trees
+    out[8] = t.finish
+    if out.len() > 9 { out[9] = whole_points(t.centre) }
+    if out.len() > 10 { out[10] = t.lost }
+}

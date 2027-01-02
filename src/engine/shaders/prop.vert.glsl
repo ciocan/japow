@@ -54,6 +54,14 @@ void main() {
       mat2 stroke = rotateWing(side * arm);
       p.xy = shoulder + stroke * (p.xy - shoulder);
       n.xy = stroke * n.xy;
+      // Negative shake folds the wings along the tail as a bird lands.
+      if (iHow.z < 0.0) {
+        float reach = abs(aPos.x) - 0.105;
+        vec3 tucked = vec3(side * (0.105 + 0.14 * reach), aPos.y - 0.09 * reach,
+                          -0.060 + 0.90 * reach + 0.52 * (aPos.z + 0.060));
+        p = mix(p, tucked, -iHow.z);
+        n = normalize(mix(n, vec3(-side * aNorm.z, aNorm.y, side * aNorm.x), -iHow.z));
+      }
     } else {
       // Fix the hem to the bamboo and let the gust reach the tip.
       float loose = smoothstep(0.01, 0.77, p.x);
