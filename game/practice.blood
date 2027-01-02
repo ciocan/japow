@@ -93,7 +93,7 @@ priv fn Game.guide(g: Game, r: Rider, spot: Spot, heading: f32, speed: f32) -> f
     wrap_angle(inward-heading) * mix(1.1*easy, 2.4, far) * speed
 }
 
-priv fn Game.rolling(mut g: Game, mut r: Rider, patch: Contact, spot: Spot, v: V3, dt: f32) -> V3 {
+priv fn Game.rolling(mut g: Game, mut r: Rider, patch: Contact, spot: Spot, v: V3, dt: f32, glide: f32) -> V3 {
     let n = patch.normal
     let t = v.madd(n,-v.dot(n))
     let speed = t.len()
@@ -122,6 +122,8 @@ priv fn Game.rolling(mut g: Game, mut r: Rider, patch: Contact, spot: Spot, v: V
     let skid = 0.48 * abs(sin(g.dyn.drift)) + 0.70 * r.loose + 0.42 * across
     let plough = trench * speed * speed * sat(weight/G)
     let drag = (0.03 + skid) * weight + plough + 0.045 * r.press * speed
+    // The glide sheds drag from the base and the trench, never from a skid or a brake.
+    if glide > 0.0 { drag -= (0.03 * weight + plough) * glide * 0.6 }
     let brake: f32 = 0.0
     if g.braking {
         // Work comes from shearing the snow at the uphill edge.
@@ -231,7 +233,10 @@ pub fn Game.contact_step(mut g: Game, mut r: Rider, spot: Spot, dt: f32, mut px:
     let patch = g.ground.contact(g.seed,r,spot,g.dyn.roll)
     let n = patch.normal
     let depth = patch.depth(spot.h-r.p.y,r.groom)
-    let v = g.dyn.begin(r.v,if g.hill() { HILL_WIND } else { WIND },dt)
+    let glide = g.fox_glide(r,speed,dt)
+    let wind = if g.hill() { HILL_WIND } else { WIND }
+    if glide > 0.0 { wind = mix(HILL_WIND,HILL_WIND*0.4,glide) }
+    let v = g.dyn.begin(r.v,wind,dt)
     let vn = v.dot(n)
     if depth < 0.0 || (r.since < 0.0 && vn > 0.0) {
         g.dyn.unload()
@@ -279,7 +284,7 @@ pub fn Game.contact_step(mut g: Game, mut r: Rider, spot: Spot, dt: f32, mut px:
         g.drop_edge()
         return false
     }
-    let after = g.rolling(mut r,patch,spot,carried.madd(n,j+legs),dt)
+    let after = g.rolling(mut r,patch,spot,carried.madd(n,j+legs),dt,glide)
     travel(mut r,v,after,dt)
     g.ground_body(mut r,g.steer,min(abs(r.lean),1.0),r.v.dot(patch.path),dt)
     // Recheck on the last loaded step, even within a long frame.

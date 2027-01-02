@@ -218,9 +218,10 @@ export function About() {
             five jumps. Ride again keeps the challenge. Next line takes you back to an ordinary fox run.
           </p>
           <p>
-            Follow the prints to the finish above a lift. Stay close for double points on clean carves and tricks. Hold
-            the centre for three seconds for more. At each group of birds, choose one on the prints or two off to the
-            side. Each bird adds 2% to the points that follow.
+            Follow the prints to keep your speed on flatter snow. Carve the bends with the fox for an extra 50 points.
+            Link turns for up to 100 extra each, even in powder. The gold paw doubles carves and tricks. Hold the centre
+            for three seconds for more. At each group of birds, choose one on the prints or two off to the side. Each
+            bird adds 2% to the points that follow.
           </p>
           <p>
             Straighten up at the two gold arrows and try a trick. Land different tricks to build a chain. A fall costs

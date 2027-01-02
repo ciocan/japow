@@ -1,5 +1,31 @@
 namespace japow
 
+test "match the bend on the right edge, even after turning across the map" {
+    let north = v3(0.0, 0.0, -12.0)
+    let east = v3(8.0, 0.0, 0.0)
+    assert follows_bend(north, east, 1.0)
+    assert follows_bend(east, north, -1.0)
+    assert !follows_bend(north, east, -1.0)
+    assert !follows_bend(north, north, 1.0)
+    assert !follows_bend(north, v3(1.0, 0.0, -11.0), 1.0)
+    assert !follows_bend(north, V3.default(), 1.0)
+}
+
+test "only time on new prints counts toward this carve" {
+    let t = FoxScore { far: 20.0, off: 2.0, ..FoxScore.default() }
+    t.lean(19.0, true, 0.25)
+    assert t.inside == 0.0
+    t.lean(20.0, false, 0.25)
+    t.off = 2.1
+    t.lean(21.0, false, 0.25)
+    assert t.inside == 0.25
+    t.lean(30.0, true, 0.25)
+    assert t.entry == 30.0 && t.inside == 0.0
+    t.bends = 2
+    t.fall()
+    assert t.bends == 0
+}
+
 test "a closer line pays more even with no birds" {
     let t = FoxScore.default()
     t.advance(100.0, 0.0, 100.0, true, 0)

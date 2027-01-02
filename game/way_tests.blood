@@ -1,0 +1,30 @@
+namespace japow
+
+test "the rider carries a glide into the flats and can still brake" {
+    let r = Rider { groom: 1.0, ..Rider.default() }
+    let t: f32 = 0.0
+    assert r.fox_coast(t,false,9.0,0.0,STEP) == 0.0
+    for _ in 0..800 { t = r.fox_coast(t,false,14.0,0.0,STEP) }
+    assert t == 6.0
+    assert r.fox_coast(t,false,9.0,0.0,STEP) == 6.0
+    t = r.fox_coast(t,true,14.0,0.0,STEP)
+    assert t < 0.0
+    for _ in 0..120 { t = r.fox_coast(t,false,14.0,0.0,STEP) }
+    assert t < 0.0
+    for _ in 0..1600 { t = r.fox_coast(t,false,14.0,0.0,STEP) }
+    assert t == 6.0
+}
+
+test "only the cut through powder gives a glide at low speed" {
+    let r = Rider.default()
+    assert r.fox_coast(0.0,false,9.0,1.0,STEP) > 0.0
+    assert r.fox_coast(6.0,false,9.0,6.0,STEP) == 0.0
+    assert r.fox_coast(6.0,false,7.0,0.0,STEP) == 0.0
+    r.air = 0.3
+    assert r.fox_coast(6.0,false,12.0,0.0,STEP) == 0.0
+    r.air = 0.0
+    r.press = 0.9
+    assert r.fox_coast(6.0,false,12.0,0.0,STEP) == 0.0
+    r.tumble = 0.2
+    assert r.fox_coast(6.0,false,12.0,0.0,STEP) < 0.0
+}

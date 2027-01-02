@@ -503,7 +503,15 @@ export class Game {
   get way() {
     this.e.jp_fox_state(this.state, this.at.stage, this.stage.length)
     const [on, along, long, s, x, z, home, waiting, y, dir, beat, leap] = this.stage
-    return { on: !!on, along, long, fox: { along: s, x, y, z, dir, beat, leap }, home: !!home, waiting }
+    return {
+      on: !!on,
+      along,
+      long,
+      bends: this.stage[17],
+      fox: { along: s, x, y, z, dir, beat, leap },
+      home: !!home,
+      waiting,
+    }
   }
 
   /** The trees around the rider, seven numbers each: x, y, z, scale, yaw, glow and kind. */

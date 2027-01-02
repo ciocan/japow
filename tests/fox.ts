@@ -2,12 +2,16 @@ import { type FoxRun, type Point, prepare, place } from '../src/engine/fox-line'
 import { heightAt } from '../src/engine/resort'
 import { E, GRAB, U, type Game } from '../src/engine/module'
 import { Scenery } from '../src/engine/scenery'
-import { rusutsu, turn } from './hill'
+import { type Mountain, rusutsu, turn } from './hill'
 import { clamp } from './ride'
 
+export function foxRider(run: FoxRun) {
+  return foxRiderOn(rusutsu, run)
+}
+
 /** One board on the real survey. The same solid trees load around it as on a phone. */
-export async function foxRider(run: FoxRun) {
-  const { ride: game, resort: map } = rusutsu
+export async function foxRiderOn(hill: Mountain, run: FoxRun) {
+  const { ride: game, resort: map } = hill
   const { line, finish, start, birds } = prepare(run, map)
   const { instance } = await WebAssembly.instantiate(
     await Bun.file(new URL('../src/engine/resort.wasm', import.meta.url)).arrayBuffer(),

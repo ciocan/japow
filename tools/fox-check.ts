@@ -8,7 +8,7 @@ import { runs as west } from '../src/engine/fox-rusutsu'
 import { runs as east } from '../src/engine/fox-hirafu'
 
 const dt = 1 / 60
-type Aim = 'fox' | 'thumb' | 'one' | 'pair' | 'jumps'
+type Aim = 'fox' | 'prints' | 'thumb' | 'one' | 'pair' | 'jumps'
 const limit = (x: number) => Math.min(1, Math.max(-1, x))
 
 async function rider({ ride: game, resort, made }: Mountain) {
@@ -44,6 +44,10 @@ async function rider({ ride: game, resort, made }: Mountain) {
       off = 0,
       speedAtEnd = 100,
       collected = 0,
+      speedSum = 0,
+      frames = 0,
+      bends = 0,
+      linked = 0,
       turnAt = 0,
       jumped = 0
     let down = false,
@@ -68,13 +72,17 @@ async function rider({ ride: game, resort, made }: Mountain) {
         air = Number(h.air > 0)
       if (!way.on || way.home || h.chair >= 0) break
       if (!turnAt && h.speed > 8.34) turnAt = i * dt
-      // A rider following the prints without braking should carry speed across each traverse.
-      if (aim === 'fox' && speed === 30 && h.clock > 6 && h.speed < 30 / 3.6)
+      // Carry speed across each traverse whether the rider watches the fox or the prints.
+      if ((aim === 'fox' || aim === 'prints') && speed === 30 && h.clock > 6 && h.speed < 30 / 3.6)
         faults.add('below 30 km/h after the first six seconds')
+      if (aim === 'prints' && s >= 60 && s <= length - 30) {
+        speedSum += h.speed
+        frames++
+      }
       if (s > length - 60) speedAtEnd = Math.min(h.speed, speedAtEnd)
       const [x, z] = place(line, s, 0)
       off = Math.max(off, Math.hypot(x - h.x, z - h.z))
-      let [a, b] = aim === 'jumps' ? place(line, s + 6 + 0.35 * h.speed, 0) : [way.fox.x, way.fox.z]
+      let [a, b] = aim === 'jumps' || aim === 'prints' ? place(line, s + 6 + 0.35 * h.speed, 0) : [way.fox.x, way.fox.z]
       if (aim === 'one' || aim === 'pair')
         for (const [at, u, v] of targets) {
           if (s < at - 45 || s >= at + 6) continue
@@ -148,7 +156,12 @@ async function rider({ ride: game, resort, made }: Mountain) {
         }
       }
       step(steer, hold, keys)
-      for (const [code, turns, extra] of game.events) {
+      for (const [code, turns, extra, points] of game.events) {
+        if (aim === 'prints' && code === E.carve && points > 0) {
+          const count = game.way.bends
+          if (count > 0) bends++
+          linked = Math.max(linked, count)
+        }
         if (code === E.bird && extra === 0) {
           const index = targets.findIndex(([at]) => Math.abs(at - s) < 7)
           if (index >= 0) reached[index]++
@@ -180,11 +193,16 @@ async function rider({ ride: game, resort, made }: Mountain) {
           (speedAtEnd * 3.6).toFixed(2) +
           ' km/h',
       )
+    if (aim === 'prints') {
+      const kmh = (3.6 * speedSum) / Math.max(1, frames)
+      if (kmh < 45) faults.add('only ' + kmh.toFixed(1) + ' km/h between the start and finish')
+      if (bends < 4 || linked < 2) faults.add(bends + ' bends paid, longest link ' + linked)
+    }
     if (aim === 'jumps' && (cues.size !== 5 || landed.size !== 5))
       faults.add('landed ' + landed.size + ' with ' + cues.size + ' cues')
     if ((aim === 'pair' || aim === 'one') && reached.some((n) => n < (aim === 'pair' ? 2 : 1)))
       faults.add('reached ' + collected + ' birds, ' + reached.join('/'))
-    return { faults: [...faults], off, turnAt, speedAtEnd }
+    return { faults: [...faults], off, turnAt, speedAtEnd, points: game.hud.score, carves: game.foxScore().carves }
   }
 }
 
@@ -204,19 +222,40 @@ async function checkMap(resort: string, runs: FoxRun[]) {
         failures++
         console.error(run.id, aim, speed, jumps ?? '', result.faults.join(', '))
       }
+      return result
     }
+    // A rider looking just ahead of the board follows the same turns on every draw.
+    const prints = check('prints', 30)
+    let points = 0,
+      carves = 0
     // The fox lands farther down a bend than it would have run. Test
     // steering and bird placement against each flight, even if the rider stays down.
     for (const jumps of run.rolls) {
-      for (const speed of [30, 12.5]) {
-        check('fox', speed, jumps)
-        check('thumb', speed, jumps)
-      }
+      const chase = check('fox', 30, jumps)
+      points += chase.points
+      carves += chase.carves
+      check('thumb', 30, jumps)
+      check('fox', 12.5, jumps)
+      check('thumb', 12.5, jumps)
       check('one', 12.5, jumps)
       check('pair', 12.5, jumps)
       check('jumps', 10.5, jumps)
       check('jumps', 16, jumps)
       sets++
+    }
+    // Cutting the bends can pick up different birds on each draw. Compare the whole line.
+    const draws = run.rolls.length
+    if (prints.points * draws <= points || prints.carves * draws <= carves) {
+      failures++
+      console.error(
+        run.id,
+        'prints vs chasing the fox',
+        prints.points,
+        points / draws,
+        'in carves',
+        prints.carves,
+        carves / draws,
+      )
     }
     checked++
   }

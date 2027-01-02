@@ -294,10 +294,11 @@ pub fn Game.ground_body(mut g: Game, mut r: Rider, want: f32, edge: f32, vf: f32
 
     if r.butter != 0.0 { g.check_butter(mut r) }
     g.link(mut r, dt)
-    if edge > 0.72 && vf > 8.0 && r.tumble <= 0.0 && r.groom < 0.4 && !g.run() {
+    // The fox pays on release. A slash in the middle must not spend that turn.
+    if edge > 0.72 && vf > 8.0 && r.tumble <= 0.0 && r.groom < 0.4 && !g.run() && !g.on_way() {
         r.slash += dt
         if r.slash > 0.85 && r.slash - dt <= 0.85 {
-            let got = if g.on_way() { g.fox_move(r, 40.0, false) } else { g.earn(40.0) }
+            let got = g.earn(40.0)
             g.tell(SLASH, r.lean, 0.0, got)
         }
     } else if edge < 0.4 {
@@ -627,25 +628,31 @@ pub fn Game.lose_edge(mut g: Game, mut r: Rider, side: f32) {
 
 // ── Carving and ground tricks ────────────────────────────────────────────────
 
-/// Follow the edge on pressed snow and count clean carves linked side to side.
+/// Count clean carves linked side to side.
 priv fn Game.link(mut g: Game, mut r: Rider, dt: f32) {
     r.linked += dt
     let lean = abs(r.lean)
     if r.linked > 2.6 && r.arc <= 0.0 { r.pace = max(r.pace - 1.5 * dt, g.cruise()) }
     let side: f32 = if r.lean > 0.0 { 1.0 } else { -1.0 }
-    // Only the greybox run counts carves in powder.
-    if (r.groom < 0.4 && !g.run()) || r.tumble > 0.0 || r.press > 0.3 || r.stopping {
-        if g.on_way() { g.way.clean = 0 }
+    let fox = g.on_way()
+    if (r.groom < 0.4 && !g.run() && !fox) || r.tumble > 0.0 || r.press > 0.3 || r.stopping {
+        if fox {
+            g.way.clean = 0
+            r.peak = 0.0
+        }
         r.arc = 0.0
         return
     }
     if lean > CARVE_LEAN {
+        if fox { g.way.tally.lean(g.way.s, r.arc == 0.0, dt) }
         r.arc += dt
         r.peak = max(r.peak, lean)
         return
     }
     if r.arc > 0.42 {
-        r.chain = if r.linked < 2.6 && side == r.edge * -1.0 { r.chain + 1.0 } else { 1.0 }
+        // The fox takes wider turns. Give a rider time to cross the piste.
+        let window = if fox { BEND_S } else { 2.6 }
+        r.chain = if r.linked < window && side == r.edge * -1.0 { r.chain + 1.0 } else { 1.0 }
         // Each clean carve on a new edge pushes the rider on a little faster.
         let soft = g.run() && r.groom < 0.5
         let clean = r.peak > (if soft { 0.62 } else { 0.75 })
