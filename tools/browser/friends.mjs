@@ -127,24 +127,56 @@ async (page) => {
         ),
       ),
     )
+    // The first two boards can still overlap when the first positions arrive.
+    // Wait for an actual picture with a visible friend.
+    await Promise.any(
+      players.map((p) =>
+        p.waitForFunction(() => window.japow.renderer.crowd.drawn.some((d) => d.seen), null, { timeout: 15000 }),
+      ),
+    )
     const views = await Promise.all(
       players.map((p) =>
         p.evaluate(() => {
           const { renderer, together } = window.japow
           const colours = [...together.others.all.values()].map((o) => o.colour)
-          return [renderer.crowd.drawn.filter((d) => d.seen).length, new Set(colours).size, renderer.gl.getError()]
+          return [new Set(colours).size, renderer.gl.getError()]
         }),
       ),
     )
     check(
-      views.some(([n]) => n > 0),
-      'Nobody saw a friend',
-    )
-    check(
-      views.every(([, colours, gl]) => colours === players.length - 1 && gl === 0),
+      views.every(([colours, gl]) => colours === players.length - 1 && gl === 0),
       'Missing jacket or bad picture',
     )
     if (round === 'six') await Promise.all(players.slice(0, 3).map((p, i) => shot(p, 'ride-' + sizes[i][0])))
+  }
+  // Finishing a restore should use the existing group socket. The run must not restart.
+  const reset = async (p) => {
+    const restored = await p.evaluate(async () => {
+      const { renderer, game, together } = window.japow
+      const { canvas, gl } = renderer
+      const device = gl.getExtension('WEBGL_lose_context')
+      if (!device) throw Error('Cannot simulate a graphics reset')
+      const lost = new Promise((done) => canvas.addEventListener('webglcontextlost', done, { once: true }))
+      device.loseContext()
+      await lost
+      const { clock, score } = game.hud
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      const back = new Promise((done) => canvas.addEventListener('webglcontextrestored', done, { once: true }))
+      device.restoreContext()
+      await back
+      const current = window.japow.together
+      return (
+        current.live === together.live &&
+        current.others === renderer.crowd.others &&
+        current.live.on &&
+        !gl.isContextLost() &&
+        !gl.getError() &&
+        game.way.on &&
+        game.hud.clock === clock &&
+        game.hud.score === score
+      )
+    })
+    check(restored, 'Restoring the picture lost the group or the ride')
   }
   // Put the second rider between the board and the camera, then just to one side.
   const sight = async (p) =>
@@ -211,10 +243,39 @@ async (page) => {
     await page.tap('#group-create')
     await page.waitForSelector('#group-entry [role=alert]')
     await page.fill('#group-name', guests[0])
+    // Hold the first map request open while the host changes mountains.
+    let release
+    const blocked = new Promise((resolve) => (release = resolve))
+    const loading = page.waitForRequest('**/resorts/rusutsu.bin')
+    await page.route(
+      '**/resorts/rusutsu.bin',
+      async (r) => {
+        await blocked
+        await r.continue().catch(() => {})
+      },
+      { times: 1 },
+    )
     await page.tap('#group-create')
+    await loading
+    const old = await page.evaluateHandle(() => document.getElementById('view').getContext('webgl2'))
+    try {
+      await page.selectOption('#group-pick', '17')
+      await page.waitForFunction(() => document.querySelector('#fox-flock')?.dataset.course === 'king')
+      await loaded(page)
+      check(await old.evaluate((gl) => gl.isContextLost()), 'The abandoned mountain still owns the graphics')
+    } finally {
+      release()
+      await old.dispose()
+    }
+    await page.selectOption('#group-pick', '2')
+    await page.waitForFunction(() => document.querySelector('#fox-flock')?.dataset.course === 'white')
     await loaded(page)
     link = page.url()
     check(link.startsWith(origin + '/friends#') && /^[0-9a-f]{32}$/.test(new URL(link).hash.slice(1)), 'Bad link')
+    await page.tap('#group-ready')
+    await page.waitForSelector('#group-ready[aria-pressed=true]')
+    await reset(page)
+    await page.waitForSelector('#group-ready[aria-pressed=false]:enabled')
     await layout(page, 'host')
     const riders = [page]
     for (let i = 1; i < 6; i++) {
@@ -276,6 +337,11 @@ async (page) => {
     await layout(host, 'hirafu')
     await run(two, 'two')
     check(await sight(host), 'A friend covered the board')
+    await reset(host)
+    await host.waitForSelector('#paused')
+    await host.click('#resume')
+    await riding(host)
+    await host.waitForFunction(() => [...window.japow.together.others.all.values()].some((r) => r.here))
     const late = await guest(6)
     await late.waitForSelector('#group-score [data-status=next]')
     check((await late.locator('#app').count()) === 0, 'A late arrival could start')
