@@ -4,10 +4,11 @@ layout(location = 2) in vec4 aHow;    // piece, open sky, looseness or distance 
 layout(location = 3) in vec3 aBone;
 layout(location = 4) in vec2 aWeight;
 #ifdef OTHER
-// One instance has 66 bone rows followed by the two jacket colours and wind speed.
+// One instance has 66 bone rows followed by the two jacket colours, opacity and wind speed.
 uniform vec4 uBones[68 * OTHER];
 #ifndef DEPTH
 out vec3 vJacket[2];
+flat out float vOpacity;
 #endif
 #else
 uniform vec4 uBones[66];
@@ -28,6 +29,7 @@ void main() {
   float wind = uBones[start + 67].w;
 #ifndef DEPTH
   vJacket[0] = uBones[start + 66].xyz;
+  vOpacity = uBones[start + 66].w;
   vJacket[1] = uBones[start + 67].xyz;
 #endif
 #else

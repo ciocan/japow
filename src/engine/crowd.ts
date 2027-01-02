@@ -13,7 +13,7 @@ import { riderFs, riderVs } from './rider'
 import { Workspace } from './resort-module'
 import { simplify } from './simple'
 
-// The two colours follow the bone rows. The last lane carries the wind for that jacket.
+// After the bones, the two colours each have a spare lane for opacity and wind.
 const STRIDE = BONES + 8
 const coats = JACKETS.map(([body, shoulders]) => Float32Array.of(...body, 0, ...shoulders, 0))
 const CELLS = [0.02, 0.04, 0.06] // metres to a cell of each model
@@ -29,6 +29,7 @@ interface Drawn {
 export class Crowd {
   /** Those in the picture and those with a shadow, nearest first. */
   private readonly drawn: Drawn[] = []
+  private blend = false
   private readonly batch: Float32Array
   private readonly limit: number
   private readonly available: Other[] = []
@@ -90,9 +91,10 @@ export class Crowd {
       scene = this.hill.scenery,
       { people, riders } = scene,
       { available } = this
+    this.blend = false
     available.length = 0
     for (const r of this.others.all.values()) {
-      if (!r.here || r.inside) continue
+      if (!r.here || r.inside || r.opacity <= 0.01) continue
       people.set(r.at, available.length * 3)
       available.push(r)
       if (available.length === NEIGHBOURS) break
@@ -107,7 +109,8 @@ export class Crowd {
       d.bones = bones
       d.model = riders[o + 1]
       d.seen = !!riders[o + 2]
-      d.shadow = !!riders[o + 3]
+      d.shadow = !!riders[o + 3] && r.opacity >= 0.5
+      if (d.seen && r.opacity < 1) this.blend = true
     }
     this.drawn.length = n
   }
@@ -123,13 +126,16 @@ export class Crowd {
     this.r.tris += (count / 3) * n
   }
 
-  // Blood already puts each model together, nearest first. Keep that order for both passes.
-  private groups(use: Renderer['use'], shadow: boolean) {
+  // Keep the nearest riders first, including those crossing the view.
+  private groups(use: Renderer['use'], pass: 'shadow' | 'solid' | 'crossing') {
+    const shadow = pass === 'shadow'
     let n = 0,
       model = 0,
       location: WebGLUniformLocation | null = null
     for (const d of this.drawn) {
       if (!(shadow ? d.shadow : d.seen)) continue
+      const fading = d.r.opacity < 1
+      if (!shadow && fading !== (pass === 'crossing')) continue
       const next = 3 * (shadow ? Math.max(d.model, 1) : d.model) + d.r.kit
       if (!location) location = use(shadow ? 'otherD' : 'other').uBones
       if (n && (model !== next || n === this.limit)) {
@@ -139,7 +145,10 @@ export class Crowd {
       model = next
       const at = n * STRIDE
       this.batch.set(d.bones, at)
-      if (!shadow) this.batch.set(coats[d.r.colour], at + BONES)
+      if (!shadow) {
+        this.batch.set(coats[d.r.colour], at + BONES)
+        this.batch[at + BONES + 3] = d.r.opacity
+      }
       this.batch[at + STRIDE - 1] = Math.hypot(...d.r.v)
       n++
     }
@@ -147,11 +156,21 @@ export class Crowd {
   }
 
   shadow(use: Renderer['use']) {
-    this.groups(use, true)
+    this.groups(use, 'shadow')
   }
 
   draw(use: Renderer['use']) {
-    this.groups(use, false)
+    this.groups(use, 'solid')
+  }
+
+  /** Draw friends crossing the view once the snow behind them is in place. */
+  crossing(use: Renderer['use']) {
+    if (!this.blend) return
+    const { gl } = this.r
+    // Keep nearer faces from showing the inside of a jacket.
+    gl.depthMask(true)
+    this.groups(use, 'crossing')
+    gl.depthMask(false)
   }
 
   /** The snow in the air, which is see-through and so comes last. */

@@ -165,6 +165,17 @@ interface Exports {
   jp_pack: (bones: number, n: number, bytes: number, room: number) => void
   jp_unpack: (bytes: number, n: number, pose: number, room: number) => void
   jp_real: (pose: number, n: number) => number
+  jp_clear_view: (
+    px: number,
+    py: number,
+    pz: number,
+    fx: number,
+    fy: number,
+    fz: number,
+    x: number,
+    y: number,
+    z: number,
+  ) => number
   jp_mix: (a: number, n: number, b: number, m: number, k: number, out: number, room: number) => void
   jp_turn: (p: number, n: number, by: number, out: number, room: number) => void
   jp_stand: (p: number, n: number, x: number, y: number, z: number, bones: number, room: number) => void

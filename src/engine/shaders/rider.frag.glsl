@@ -5,6 +5,7 @@ uniform vec4 uPlates[2];
 uniform sampler2D uMarks;   // lettering and badges, white on black
 #ifdef OTHER
 in vec3 vJacket[2];
+flat in float vOpacity;
 #define uJacket vJacket
 #else
 uniform vec3 uJacket[2];    // the body, and the shoulders and forearms
@@ -522,4 +523,7 @@ void main() {
   }
 #endif
   o = vec4(finish(withFog(c, vP)), 1.0);
+#ifdef OTHER
+  o *= vOpacity;
+#endif
 }
