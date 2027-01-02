@@ -8,6 +8,7 @@ import { heightAt } from '../src/engine/resort'
 import { mountain, rusutsu as west, turn } from './hill'
 import { U } from '../src/engine/module'
 import { picture } from './fox'
+import { forest } from './fox-woods'
 
 const runs = [...rusutsu, ...hirafu]
 const paths = new Map(runs.map((r) => [r.id, r]))
@@ -39,6 +40,31 @@ test('the calendar reaches every path and always chooses a set of five jumps', (
 })
 
 const east = await mountain('hirafu')
+for (const [name, hill] of [
+  ['rusutsu', west],
+  ['hirafu', east],
+] as const) {
+  test.skipIf(!hill.made)(name + ' has tree sections on at least half the lines, on every path of each', () => {
+    const measure = forest(hill.resort)
+    const here = LINES.filter((l) => l.resort === name)
+    const through = here.filter((line) => {
+      const trees: number[] = []
+      for (let path = 0; path < line.paths; path++) {
+        const run = paths.get(pathId(line, path))!
+        const { woods, close, longest, share } = measure(smooth(run.points))
+        // Require a continuous stretch and some tighter turns between trunks, even on an easy line.
+        if (share >= 0.2 && share <= 0.3 && longest >= 100 && close >= woods / 5) trees.push(Math.round(100 * share))
+      }
+      const all = trees.length === line.paths
+      expect(line.trees).toEqual(all ? trees : undefined)
+      return all
+    })
+    expect(through.length).toBeGreaterThanOrEqual(Math.ceil(here.length / 2))
+    expect(through.some((l) => l.difficulty === 'Easy')).toBe(true)
+    expect(here.filter((l) => l.style === 'Trees' && !through.includes(l)).map((l) => l.name)).toEqual([])
+  })
+}
+
 for (const item of LINES) {
   const { made, resort, ride: game } = item.resort === 'rusutsu' ? west : east
   const lines = Array.from({ length: item.paths }, (_, path) => paths.get(pathId(item, path))!)
@@ -61,6 +87,17 @@ for (const item of LINES) {
         return Math.max(...at) - Math.min(...at)
       })
       expect(spans.filter((n) => n >= 35).length).toBeGreaterThanOrEqual(2)
+      if (run.glade) {
+        expect(run.revision ?? 0).toBeGreaterThan(1)
+        expect(run.rolls.length).toBeGreaterThanOrEqual(6)
+        expect(spans.filter((n) => n >= 35).length).toBeGreaterThanOrEqual(3)
+        // Drawing another layout must change at least one approach, even between the closest two.
+        for (const [i, jumps] of run.rolls.entries()) {
+          for (const other of run.rolls.slice(0, i)) {
+            expect(jumps.some((s, j) => Math.abs(s - other[j]) >= 35)).toBe(true)
+          }
+        }
+      }
       for (const set of run.rolls) {
         expect(set).toHaveLength(5)
         expect(set[0]).toBeGreaterThanOrEqual(55)

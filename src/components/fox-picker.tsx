@@ -55,7 +55,7 @@ export default function FoxPicker({ menu, onSelect, onStart, back }: Props) {
       <section
         id="fox-panel"
         aria-label="Choose a fox run"
-        className="pointer-events-auto absolute right-0 bottom-0 flex h-[min(48%,425px)] w-full flex-col overflow-hidden rounded-t-[26px] border-t-[3px] border-white bg-[#112a58]/97 pt-3 pb-(--bottom) text-white shadow-[0_-8px_32px_#10285836] landscape:top-[calc(var(--top)+44px)] landscape:group-data-keys/app:top-[calc(var(--top)+63px)] landscape:right-(--side) landscape:bottom-(--bottom) landscape:h-auto landscape:max-h-[710px] landscape:w-[clamp(275px,37vw,378px)] landscape:rounded-[24px] landscape:border-[3px] landscape:pb-4 short:pt-1.5 short:pb-2"
+        className="pointer-events-auto absolute right-0 bottom-0 flex h-[min(48%,425px)] w-full flex-col overflow-hidden rounded-t-[26px] border-t-[3px] border-white bg-[#112a58]/97 pt-3 pb-(--bottom) text-white shadow-[0_-8px_32px_#10285836] landscape:top-[calc(var(--top)+44px)] landscape:group-data-keys/app:top-[calc(var(--top)+63px)] landscape:right-(--side) landscape:bottom-(--bottom) landscape:h-auto landscape:max-h-[710px] landscape:w-[clamp(302px,37vw,378px)] landscape:rounded-[24px] landscape:border-[3px] landscape:pb-4 short:pt-1.5 short:pb-2"
       >
         <header className="mb-2 flex items-center justify-between gap-2 px-4 short:mb-1">
           <h1 className="font-pop text-[19px] text-yuzu short:text-[16px]">Fox runs</h1>
@@ -69,11 +69,11 @@ export default function FoxPicker({ menu, onSelect, onStart, back }: Props) {
           ref={list}
           className="relative min-h-0 min-w-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain bg-[#0b2045] px-2 py-1 [scrollbar-width:thin]"
         >
-          {entries.map(({ choice: { line: l }, progress: p, best, ghost }, i) => (
+          {entries.map(({ choice: { line: l, path }, progress: p, best, ghost }, i) => (
             <label
               key={l.id}
               data-selected={i === index ? '' : undefined}
-              className="flex min-h-[58px] cursor-pointer items-center gap-3 rounded-xl border-2 border-transparent px-2.5 py-1.5 text-left text-[15px] leading-[1.3] font-black tabular-nums hover:bg-white/10 data-selected:border-yuzu data-selected:bg-white/13 has-focus-visible:outline-2 has-focus-visible:outline-white short:min-h-[52px]"
+              className="flex min-h-[58px] cursor-pointer items-center gap-3 rounded-xl border-2 border-transparent px-2.5 py-1.5 text-left text-[15px] leading-[1.3] font-black tabular-nums hover:bg-white/10 data-selected:border-yuzu data-selected:bg-white/13 has-focus-visible:outline-2 has-focus-visible:outline-white short:min-h-[52px] short:gap-1.5 short:px-2"
             >
               <input
                 type="radio"
@@ -100,8 +100,19 @@ export default function FoxPicker({ menu, onSelect, onStart, back }: Props) {
                 {p.done ? '✓' : p.tried ? '◐' : '○'}
               </span>
               <span className="grow">
-                <strong className="block text-[17px] font-black">{l.name}</strong>
-                <span className="block text-[14px] text-[#c2daf9]">
+                <span className="flex flex-wrap items-center gap-x-1.5">
+                  <strong className="text-[17px] font-black short:text-[16px]">{l.name}</strong>
+                  {l.trees && (
+                    <span className="inline-flex items-center gap-0.5 text-[14px] text-[#9ef0d3]">
+                      <svg aria-hidden="true" viewBox="0 0 18 18" className="size-4 fill-current">
+                        <path d="M7 0 2.8 6.7h2L1.5 11h2L0 15h6v3h2v-3h6l-3.6-4h2.1L9.2 6.7h2L7 0Z" />
+                        <path d="m13.6 3.2-1.8 3 2.2 2.9h-1.5l2.7 3.4h-1.9l2.1 2.5H18l-3-4h1.7L13.6 6h1.8Z" />
+                      </svg>
+                      {l.trees[path]}%<span className="sr-only"> in trees</span>
+                    </span>
+                  )}
+                </span>
+                <span className="block text-[14px] text-[#c2daf9] short:text-[13px]">
                   {l.style} · {(l.metres / 1000).toFixed(2)} km · {l.drop} m down
                 </span>
               </span>

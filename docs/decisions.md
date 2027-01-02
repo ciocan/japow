@@ -610,3 +610,15 @@ Radu asked for an invisible check for scripts now, before anybody needs it.
 - **Bring the line back with the snow.** Safari on the simulated iPhone restored the mountain and the list but lost the gold line. The routes sit on a separate canvas. Redraw once when either canvas comes back, even on a still map. Check the gold pixels after both kinds of reset on both resorts.
 
 - **Match the ghost to all five jumps.** On a later visit to Bambi, G on pause could show the blue rider jumping away from the arrows. Offer that switch only on the same path with the same jumps. Ride with ghost at the finish or on the map brings back the original five. If the saved jumps are missing, keep the points.
+
+## Trees on fox runs, 2 January 2027
+
+- **Leave room between the trees.** Keep every tree on a peak of the measured canopy. In a glade, leave a gap in the extra trees planted between those peaks. Make the gap after planting so the same trees grow everywhere else. A free ride, the fox and the judge all use the same mountain. The ground, powder and width of the piste stay as they were.
+
+- **Keep the score when the fox changes course.** Radu asked for longer rides through the trees. An old ghost can end up riding through a trunk, even with the same line name and jump number. Keep the points and marks. Show the ghost and compare sections only on the version the rider actually rode.
+
+- **Take the fox through the woods.** Radu asked for at least half the lines to spend 20 to 30% of the distance in trees. Count a stretch only off the piste with trunks within 18 m on both sides. Check each way down separately, every 2 m. Require at least one stretch of 100 m and closer trees within 12 m for a fifth of the distance in the woods. That leaves 11 lines at Rusutsu and 9 at Grand Hirafu, including two easy ones at each.
+
+- **Leave space to land and turn.** Keep the five rolls and ten choices of birds. Use clearings where a pair would pull the rider into a tree. Each new path has six draws of the jumps. Even the two most alike move a takeoff by at least 35 m.
+
+- **Show the woods before the start.** Offer a line through the woods and one in the open on the first two suggestions. Put a tree and the percentage beside each of the 20 names. It belongs to the turns drawn on the map. A line can have powder or a steep pitch as well as trees, so keep its other details. Measure the turns in the map tests and keep the result with the line. Opening the list on a phone does no work to find trees.

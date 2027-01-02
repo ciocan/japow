@@ -11,6 +11,8 @@ export type FoxLine = {
   metres: number
   drop: number
   paths: number
+  /** Percent of each path through the trees, in the same order as the map. */
+  trees?: number[]
 }
 
 export type Choice = { line: FoxLine; path: number; day?: string }
@@ -151,6 +153,8 @@ export class FoxBook {
           (previous.resort !== last.resort || (ago(2)?.resort !== last.resort && here * 2 >= available.length))
         prefer((l) => (stay ? l.resort === last.resort : l.resort !== last.resort))
       }
+      // Try both an open line and a run in the trees on the first two suggestions.
+      if (this.clock === 1) prefer((l) => Boolean(l.trees) !== Boolean(last.trees))
     }
     return choices[draw(choices.length, this.random)]
   }

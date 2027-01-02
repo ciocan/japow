@@ -27,7 +27,7 @@ A ride on a resort behind the fox, from a high place to a clearing above a lift.
 _Avoid_: Race, course, mission
 
 **Line**:
-A named way to follow the fox, with a choice of turns through the same part of a resort. Looking at the line shows the turns the rider will get. Ride again keeps the same turns, birds and five rolls.
+A named way to follow the fox, with a choice of turns through the same part of a resort. Looking at the line shows the turns the rider will get. The tree beside the name shows how much of that way down is in the woods. Ride again keeps the same turns, birds and five rolls.
 
 **Daily fox run**:
 The line the fox takes for everyone on the same date. The turns, birds and five rolls are the same all day. Its top ten is separate from the daily mountain.
@@ -49,7 +49,7 @@ Where the points came from on a fox run. Compare each section and each way to sc
 _Avoid_: Splits, deltas
 
 **Ghost**:
-Your best fox run on this line, riding beside you in blue. The ghost cannot touch the rider or take birds.
+Your best fox run on this line, riding beside you in blue. The ghost cannot touch the rider or take birds. If the line changes, the score stays and the old ghost sits out.
 _Avoid_: Opponent, rival
 
 **Piste**:

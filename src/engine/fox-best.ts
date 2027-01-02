@@ -2,7 +2,14 @@ import type { Readout } from './module'
 import type { Archive } from './fox-archive'
 import { Ghost, FoxRecording, decodeRide, encodeRide, readFrames } from './fox-ghost'
 
-export type Scorecard = { points: number[]; sections: number[]; rolls?: number; centre?: number; lost?: number }
+export type Scorecard = {
+  points: number[]
+  sections: number[]
+  rolls?: number
+  revision?: number
+  centre?: number
+  lost?: number
+}
 type Best = { score: number; frames: Uint8Array<ArrayBuffer> | null; card?: Scorecard }
 const KEY = 'japow-fox-ride-v1-'
 function cardKey(id: string) {
@@ -75,17 +82,19 @@ export class FoxBest {
     return { score: saved?.score ?? best, ghost: !!saved?.frames }
   }
 
-  begin(id: string, on: boolean) {
+  begin(id: string, on: boolean, revision?: number) {
     this.info(id)
     const saved = this.cache.get(id)
     this.id = id
     this.recording.reset()
-    this.ghost.load(saved?.frames ?? null, on)
-    return this.rolls(id)
+    this.ghost.load(saved?.card?.revision === revision ? (saved?.frames ?? null) : null, on)
+    return this.rolls(id, revision)
   }
 
-  rolls(id: string) {
-    const rolls = this.cache.get(id)?.card?.rolls
+  rolls(id: string, revision?: number) {
+    const card = this.cache.get(id)?.card
+    if (card?.revision !== revision) return undefined
+    const rolls = card?.rolls
     return Number.isInteger(rolls) ? rolls : undefined
   }
 
@@ -105,7 +114,9 @@ export class FoxBest {
     const result = compare(id, score, this.storage, this.cache.get(id)?.score)
     // Keep the previous card for the finish, even if this ride replaces it.
     const old = this.read(id, result.previous)
-    let winner = old
+    // Keep an old high score. New landmarks mean different sections and a different ghost.
+    let winner = old?.card?.revision === card?.revision ? old : undefined
+    const prior = winner?.card
     if (result.record || (!winner && score === result.best && score > 0)) {
       const frames = this.recording.finish()
       winner = { score, frames, card }
@@ -127,7 +138,7 @@ export class FoxBest {
     }
     this.id = ''
     this.ghost.load(winner?.frames ?? null)
-    return { ...result, prior: old?.card }
+    return { ...result, prior }
   }
 }
 

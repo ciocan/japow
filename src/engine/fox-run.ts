@@ -79,7 +79,7 @@ export function solo(resort: string, map: Resort, { runs, saved, storage, random
 
   // The score can outlast the jump layout. Only offer a ghost when we can set up its ride.
   function canReplay(choice: Choice) {
-    const jumps = best.rolls(slot(choice))
+    const jumps = best.rolls(slot(choice), route(choice).revision)
     return jumps !== undefined && (choice.day ? jumps === set : !!route(choice).rolls[jumps])
   }
 
@@ -125,7 +125,7 @@ export function solo(resort: string, map: Resort, { runs, saved, storage, random
     if (current && choice) across = false // A rider who picks a line has chosen this resort.
     current = again ?? choice ?? book.pick(next ?? book.choose(resort))
     const run = route(current)
-    const savedSet = best.begin(slot(current), replay || (same && best.ghost.on))
+    const savedSet = best.begin(slot(current), replay || (same && best.ghost.on), run.revision)
     // Retry keeps the jumps. With a ghost they are the five jumps on the recorded ride.
     const recorded = replay && !current.day && savedSet !== undefined && run.rolls[savedSet] ? savedSet : undefined
     if (!again) set = book.start(current, run.rolls.length, recorded)
@@ -154,7 +154,7 @@ export function solo(resort: string, map: Resort, { runs, saved, storage, random
     book.finish(line, accuracy, clean, chain)
     // Compare sections on the same path. The number beside the name is the best across the line.
     const high = current.day ? 0 : leader(line).best
-    const saved = best.finish(score, card)
+    const saved = best.finish(score, { ...card, revision: route(current).revision })
     if (best.ghost.ready && !canReplay(current)) best.ghost.load(null)
     next = book.choose(across ? undefined : resort)
     const home = {
