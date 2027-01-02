@@ -108,7 +108,7 @@ Only the Daily fox run sends a recording when you finish. The server chooses the
 
 ### Ride with friends
 
-Choose **Ride with friends** on the title or press W. Pick one of the 32 lines and create a group. Share the link with up to five friends. Anyone with the link can join. A name is optional. No account is needed.
+Choose **Ride with friends** on the title or [Updates](http://localhost:4173/updates#ride-with-friends), or press W on either page. Pick one of the 32 lines and create a group. Share the link with up to five friends. Anyone with the link can join. A name is optional. No account is needed.
 
 Everyone presses **Ready** after their mountain loads. With at least two ready and nobody still waiting, the host presses **Start together**. Use Enter for these buttons, L to pick a line, N to type a name, S to share on a phone and C to copy the link. Picking a different line clears the ready marks.
 
@@ -276,7 +276,7 @@ Long rides can use `PRACTICE`, where fences let the rider through and a fall end
 - On a Mac with Xcode, run `bash tools/browser/ios/run.sh /path/to/isolated-copy` against `bun dev` in that copy. Safari on a fresh iPhone simulator checks 55 views. It measures the light on open snow, the knees on each edge change and the height of both gloves. It follows the queue, seat and exit on both hills. It uses two touches at once, rotates the phone, goes Home and returns. See [the full rehearsal](docs/realism-plan.md#how-to-verify-each-build).
 - `tests/sleeves.test.ts` cuts a loop through the jacket at each elbow. Its area must stay within 1% of the resting sleeve through deep turns with either foot first and either stance. `node tools/browser/smoke.mjs sleeves` checks the same points against both the rider and the shadow in twelve close views. Use `tools/browser/skin.ts` for the close rider. The smaller riders keep the plain weighted joints.
 - `tests/contact.test.ts` measures the gap between each part of the rider and the drawn snow through hard carves: from the start, right after a flip, and riding switch. It fails if the board, hand, hips or chest is not where it should be, or if the rider leaves the pressed snow for over 2% of the time.
-- `node tools/browser/smoke.mjs updates` checks five sizes, keyboard navigation, the offline retry and when the page loads the scores and the game.
+- `node tools/browser/smoke.mjs updates` checks five sizes, keyboard navigation, the offline retry and when the page loads the scores and the game. It opens Ride with friends by key and touch without creating a group.
 - `node tools/browser/smoke.mjs shortcuts` tries the shortcut on each screen. It checks that names, dialogs, held keys and browser shortcuts do not start a ride.
 - `node tools/browser/smoke.mjs keys` plays by keyboard alone. Check focus, the leaderboard, full screen, board setup, the two real mountains, a lift, both kinds of run, the question after a fall and all older modes. It checks Share with a private copy of the clipboard. The local production check `board` saves a nickname using the keyboard.
 - `node tools/browser/smoke.mjs welcome` checks the moving rider behind the title, the three practice openings, touch targets and button positions in 448 views.

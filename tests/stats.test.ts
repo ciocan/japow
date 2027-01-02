@@ -513,12 +513,14 @@ test('Updates counts visits and buttons without recording leaderboard rows or a 
   counter.press('season-scores')
   counter.press('2026-12-26')
   counter.press('how-to-ride')
+  counter.press('friends-link')
   counter.leave()
   await settle()
   expect(events().map(({ where, event, what }) => [where, event, what])).toEqual([
     ['updates', 'open', 'new'],
     ['updates', 'press', 'season-scores'],
     ['updates', 'press', 'how-to-ride'],
+    ['updates', 'press', 'friends-link'],
   ])
   for (const batch of sent) expect(check(batch).events).toEqual(batch.events)
   expect(

@@ -4,7 +4,7 @@ import { shortcut } from '../engine/menu'
 import { RAIL_LINE } from '../engine/module'
 import { OPENINGS, type Setup, type Mode } from '../engine/mode'
 import { dayName, type Records } from '../engine/records'
-import { FoxButtons } from './fox-buttons'
+import { FoxButtons, FriendsLink } from './fox-buttons'
 import { BigButton } from './big-button'
 import { SMALL } from './small-button'
 
@@ -137,26 +137,7 @@ export function Title({ logo, mode, records, day, onGo, onDaily, onOpening, onFi
         {mode === 'play' && (
           <>
             <FoxButtons day={day} />
-            <a
-              id="friends-link"
-              {...shortcut('W')}
-              href="/friends"
-              className="focus-ring pointer-events-auto flex w-[328px] max-w-full items-center justify-center gap-2 rounded-2xl bg-ai font-pop text-[16px] text-white shadow-[0_4px_0_#0f2250,0_8px_15px_#0f225038] active:translate-y-[3px] active:shadow-none max-[350px]:w-[284px]"
-            >
-              <svg viewBox="0 0 38 25" className="w-8 shrink-0" fill="#ffc94d" aria-hidden="true">
-                <g>
-                  <circle cx="8" cy="9" r="4" />
-                  <path d="M1 22v-3a7 5 0 0 1 14 0v3z" />
-                  <circle cx="30" cy="9" r="4" />
-                  <path d="M23 22v-3a7 5 0 0 1 14 0v3z" />
-                </g>
-                <g fill="white" stroke="#17326b" strokeWidth="2">
-                  <circle cx="19" cy="7" r="6" />
-                  <path d="M9 24v-4a10 7 0 0 1 20 0v4z" />
-                </g>
-              </svg>
-              Ride with friends
-            </a>
+            <FriendsLink />
           </>
         )}
         {mode === 'practice' && (

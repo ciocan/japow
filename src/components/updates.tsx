@@ -5,7 +5,7 @@ import { shortcut } from '../engine/menu'
 import { dayName } from '../engine/records'
 import { UPDATES } from '../updates'
 import { BIG } from './big-button'
-import { FoxButtons } from './fox-buttons'
+import { FoxButtons, FriendsLink } from './fox-buttons'
 import { Back, Game, LINK, PAGE } from './links'
 import { PastScores, WIDTH } from './scores'
 import { useVisit } from './use-visit'
@@ -93,7 +93,7 @@ export function Updates() {
                   <DateLine day={day} />
                   <h2
                     id={id + '-heading'}
-                    className="mt-1 font-pop text-[clamp(23px,6.6vw,58px)] leading-tight font-normal"
+                    className="mt-1 max-w-[5.6em] font-pop text-[clamp(23px,6.6vw,58px)] leading-tight font-normal text-balance"
                   >
                     {title}
                   </h2>
@@ -113,8 +113,13 @@ export function Updates() {
               }
             >
               <p>{text}</p>
+              {id === 'ride-with-friends' && (
+                <div className="mt-5 flex max-md:justify-center">
+                  <FriendsLink />
+                </div>
+              )}
               {id === 'fox-runs' && (
-                <div className="mt-5 flex max-md:justify-center max-[420px]:[&_a]:w-full max-[420px]:[&>nav]:flex-col">
+                <div className="mt-5 flex max-md:justify-center">
                   <FoxButtons day={null} />
                 </div>
               )}
