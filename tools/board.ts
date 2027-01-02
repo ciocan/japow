@@ -45,8 +45,9 @@ if (what === 'hide' || what === 'show') {
     `${all.games} games played, ${all.recent} of them in the last 24 hours. ${all.mobile} on mobile, ${all.games - all.mobile} on desktop. ${all.hours.toFixed(1)} hours in all.`,
   )
   for (const [title, only] of [
-    [`Today, ${today()}`, `AND day = '${today()}'`],
-    [`Season ${SEASON}`, ''],
+    [`Today, ${today()}`, `AND fox = 0 AND day = '${today()}'`],
+    [`Season ${SEASON}`, 'AND fox = 0'],
+    [`Daily fox run, ${today()}`, `AND fox = 1 AND day = '${today()}'`],
   ]) {
     // Hidden ones are listed too, so that they can be put back.
     // oxlint-disable-next-line no-await-in-loop

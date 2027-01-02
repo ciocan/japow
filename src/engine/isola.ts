@@ -1,6 +1,7 @@
 // Survey coordinates on Mount Isola at Rusutsu.
-export type Point = [x: number, z: number]
-export type Jumps = [number, number, number, number, number]
+import type { Point, Jumps, FoxRun, Splits } from './fox-line'
+
+const splits: Splits = [360, 860, 1300]
 type Three = [number, number, number]
 
 /** Choose three rolls above the trees, then two of the last three.
@@ -9,17 +10,6 @@ function rolls(above: Three[], [a, b, c]: Three) {
   const sets: Jumps[] = []
   for (const top of above) sets.push([...top, a, b], [...top, a, c], [...top, b, c])
   return sets
-}
-
-export interface FoxRun {
-  id: string
-  resort: string
-  to: string
-  points: Point[]
-  /** Five rolls per ride, in metres from the start. */
-  rolls: Jumps[]
-  /** Metres along the line, then metres to the right for the pair of birds. */
-  spots: [along: number, side: number][]
 }
 
 // Keep the board above the first lift.
@@ -146,15 +136,16 @@ export const FOX_RUNS: FoxRun[] = [
     id: 'isola',
     rolls: rolls(
       [
-        [133.25, 470, 676],
-        [133.25, 415, 537],
-        [367, 494, 712],
+        [133, 470, 676],
+        [133.25, 415, 537.25],
+        [133.25, 494, 676],
         [367, 567, 676],
       ],
       [830, 1359, 1482],
     ),
     resort: 'rusutsu',
     to: 'No.4 Quad',
+    splits,
     points: [
       [-475, 144],
       [-455, 135],
@@ -207,17 +198,18 @@ export const FOX_RUNS: FoxRun[] = [
     id: 'isola-2',
     rolls: rolls(
       [
-        [147, 436, 718],
-        [147, 479, 626],
-        [147, 572, 678],
-        [436, 572, 718],
+        [423, 559, 705],
+        [134, 466, 613],
+        [134, 466, 705],
+        [134, 613, 705],
       ],
-      [836, 1382, 1499],
+      [823, 1369, 1486],
     ),
     resort: 'rusutsu',
     to: 'No.4 Quad',
+    splits,
     points: [
-      [-486.6, 151.4],
+      [-473.6, 149.9],
       [-460.4, 146.7],
       [-435.5, 134],
       [-414.4, 111.5],
@@ -261,31 +253,32 @@ export const FOX_RUNS: FoxRun[] = [
       [920, -196.8],
     ],
     spots: [
-      [74, 5.5],
-      [179, -5.5],
-      [351, -5.5],
-      [454, -5.5],
-      [543, -5.5],
-      [648, 5.5],
-      [786, -5.5],
-      [869, -5.5],
-      [1412, 5.5],
-      [1554, -5.5],
+      [61, 5.5],
+      [166, -5.5],
+      [338, -5.5],
+      [441, -5.5],
+      [530, -5.5],
+      [635, 5.5],
+      [773, -5.5],
+      [856, -5.5],
+      [1399, 5.5],
+      [1541, -5.5],
     ],
   },
   {
     id: 'isola-3',
     rolls: rolls(
       [
-        [129, 529, 712],
-        [129, 403, 529],
-        [129, 587.5, 712],
+        [129, 529, 711.75],
+        [129, 403.25, 529],
+        [403, 587.5, 712],
         [403, 587.5, 699],
       ],
       [807, 1361, 1483],
     ),
     resort: 'rusutsu',
     to: 'No.4 Quad',
+    splits,
     points: [
       [-478.2, 136.1],
       [-455.7, 126.7],
@@ -356,14 +349,15 @@ export const FOX_RUNS: FoxRun[] = [
     rolls: rolls(
       [
         [136, 456, 680],
-        [136, 541, 730],
-        [136, 456, 588],
+        [136, 456, 730],
+        [136, 588, 680],
         [454, 588, 715],
       ],
       [836, 1378, 1501],
     ),
     resort: 'rusutsu',
     to: 'No.4 Quad',
+    splits,
     points: [
       [-472, 155],
       [-451, 145],

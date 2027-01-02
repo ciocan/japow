@@ -33,7 +33,11 @@ pub struct Hill {
 pub fn Game.hill(g: Game) -> bool { on_hill(g.seed) }
 
 /// The layers of the map, `cols` by `rows` points each.
-pub struct Map { heights: [u16], across: [i16], groom: [u8], sun: [u8], sky: [u8] }
+pub struct Map {
+    heights: [u16], across: [i16], groom: [u8], sun: [u8], sky: [u8],
+    wide: u64       // distance between rows in the layers
+    offset: u64     // zero except when the judge reads part of a map
+}
 
 @inline
 priv fn hill_cell(i: i32, j: i32) -> u64 { (wrap_cell(j, HILL_N) * HILL_N + wrap_cell(i, HILL_N)).to_u64() }
@@ -57,8 +61,8 @@ priv fn Hill.read(h: Hill, map: Map, i: i32, j: i32) -> Node {
     let b = floor(fz)
     let u = fx - a
     let v = fz - b
-    let wide = h.cols.to_u64()
-    let o = (b.to_u64() - 1) * wide + a.to_u64() - 1
+    let wide = map.wide
+    let o = (b.to_u64() - 1) * wide + a.to_u64() - 1 - map.offset
     let row = [0.0f32; 4]
     let run = [0.0f32; 4]
     for k in 0..4u64 {
@@ -156,6 +160,10 @@ pub fn Ground.hill_window(g: Ground, mut out: [f32], i0: i32, row0: i32, org: V3
 /// Take the trees around the rider from the page: x, y, z, scale, yaw, glow and kind for each. They replace the last ones.
 @export("jp_hill_trees")
 pub fn hill_trees(mut g: Game, list: [f32]) {
+    g.plant_trees(list)
+}
+
+fn Game.plant_trees(mut g: Game, list: [f32]) {
     for i in 0..STRIPS { g.grove.n[i] = 0 }
     let n = min_u64(list.len() / 7, STRIPS * PER)
     for i in 0..n {
@@ -226,8 +234,24 @@ pub fn hill_set(mut g: Game, about: [f32]) {
 pub fn hill_fill(mut g: Game, heights: [u16], across: [i16], groom: [u8], sun: [u8], sky: [u8]) -> i32 {
     let n = (g.ground.hill.cols * g.ground.hill.rows).to_u64()
     if n < 16 || heights.len() < n || across.len() < n || groom.len() < n || sun.len() < n || sky.len() < n { return -1 }
+    g.fill_map(Map { heights, across, groom, sun, sky, wide: g.ground.hill.cols.to_u64(), offset: 0 })
+}
+
+/// Keep all four samples in each direction inside a partial survey. At
+/// the edge of the full map Hill.read already clamps the sample.
+fn Hill.covers(h: Hill, p: V3, x: u64, z: u64, w: u64, d: u64) -> bool {
+    let edge = HILL_HALF.to_f32() * CELL + 3.0 * h.step
+    let u = p.x - h.x0
+    let v = p.z - h.z0
+    (x == 0 || u >= x.to_f32()*h.step + edge) &&
+        (z == 0 || v >= z.to_f32()*h.step + edge) &&
+        (x+w == h.cols.to_u64() || u < (x+w).to_f32()*h.step - edge) &&
+        (z+d == h.rows.to_u64() || v < (z+d).to_f32()*h.step - edge)
+}
+
+fn Game.fill_map(mut g: Game, map: Map) -> i32 {
     let first = g.ground.hill.ready == 0
-    let done = g.ground.follow_hill(Map { heights, across, groom, sun, sky }, g.r.p.x, g.r.p.z)
+    let done = g.ground.follow_hill(map, g.r.p.x, g.r.p.z)
     if first {
         // Nobody knew how high the ground was until now.
         if g.contact { g.load_board() } else { g.r.p.y = g.ground.hill_height(g.r.p.x, g.r.p.z) }

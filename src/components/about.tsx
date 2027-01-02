@@ -194,7 +194,7 @@ export function About() {
             <Link to="/resorts" {...shortcut('R')} className={LINK}>
               real resorts
             </Link>{' '}
-            come from survey data. There are no points there and a fall ends nothing.
+            come from survey data. In a free ride there are no points and a fall ends nothing.
           </p>
           <p>
             Press O to see the mountain from above. Press Tab, then Up or Down to pick a run or a lift. Enter takes you
@@ -207,11 +207,41 @@ export function About() {
           </p>
         </Part>
 
+        <Part id="fox-runs" title="Fox runs">
+          <p>
+            Choose Follow the fox or press X. From the title the fox can take you to either resort. From a resort it
+            stays there. Choose Fox runs or press L to pick a line. Tap the turns on the mountain or use the arrows and
+            Enter. Press R to change resorts.
+          </p>
+          <p>
+            Choose Daily fox run or press Y on the title. Everyone on the same date gets the same snow, turns, birds and
+            five jumps. Ride again keeps the challenge. Next line takes you back to an ordinary fox run.
+          </p>
+          <p>
+            Follow the prints to the finish above a lift. Stay close for double points on clean carves and tricks. Hold
+            the centre for three seconds for more. At each group of birds, choose one on the prints or two off to the
+            side. Each bird adds 2% to the points that follow.
+          </p>
+          <p>
+            Straighten up at the two gold arrows and try a trick. Land different tricks to build a chain. A fall costs
+            half your birds and 15% of your points or 500 points, whichever is more. Pause and choose Tricks &amp;
+            scoring for the moves.
+          </p>
+          <p>
+            Enter starts the next line. R repeats the same turns and jumps. G brings back your best ride in blue. Press
+            C for your scorecard. On the list, earn a mark for a ride with no falls, 80% on track or a ×3 trick chain.
+          </p>
+        </Part>
+
         <Part id="leaderboard" title="The leaderboard">
           <p>
             <b className="font-black">Today</b> ranks the top {TOP} on the daily mountain.{' '}
             <b className="font-black">Season {SEASON}</b> ranks the top {TOP} across all scored mountains this season.
             Make either list and you can leave a nickname. Each score shows whether you rode on mobile or desktop.
+          </p>
+          <p>
+            The Daily fox run has its own top {TOP}. Press T at the finish to see your place and N to type a nickname if
+            you made the list. From the title press T then 4 to see the same scores.
           </p>
           <p>
             A new season starts both lists and your personal bests from scratch. Open Top {TOP} and choose
@@ -230,20 +260,18 @@ export function About() {
             everyone. There are no accounts, and the game never asks for your email.
           </p>
           <p>
-            On a resort the others there see where you are, how you move and your nickname. The server passes that on
+            On a free ride the others there see where you are, how you move and your nickname. The server passes that on
             and saves none of it. It keeps no IP addresses.
           </p>
           <p>
             Your personal bests stay in this browser, including those from earlier seasons. In Practice your score,
             distance and moves stay on your device. The detailed frame report in Dev mode is yours to copy.
           </p>
-          {import.meta.env.DEV && (
-            <p>
-              On a fox run this browser remembers the lines and jumps you rode and keeps a scorecard and a ghost for
-              your best ride on each one. The ghost plays back where you rode and how you moved. None of it leaves your
-              device.
-            </p>
-          )}
+          <p>
+            On a fox run this browser remembers your lines, marks, jumps and scores. The scorecard and ghost of your
+            best ride stay on this device. The ghost plays back where you rode and how you moved. Only the Daily fox run
+            sends your moves for a leaderboard check when you finish.
+          </p>
           <p>
             Cloudflare Turnstile checks in the background that your browser is a real one and not a script. Its{' '}
             <Away to="https://www.cloudflare.com/turnstile-privacy-policy/" className={LINK}>

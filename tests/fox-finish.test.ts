@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { FoxBest } from '../src/engine/fox-best'
-import { FOX_RUNS, place } from '../src/engine/fox-run'
+import { FOX_RUNS } from '../src/engine/isola'
+import { place } from '../src/engine/fox-line'
 import { E } from '../src/engine/module'
 import { foxRider } from './fox'
 import { made } from './hill'
@@ -41,6 +42,21 @@ describe.skipIf(!made)('points along the fox run', () => {
     begin()
     expect(game.foxScore().centre).toBe(0)
     expect(game.foxHold).toBe(0)
+  })
+
+  test('a shorter line gives every quarter its own points', async () => {
+    const { game, begin, follow } = await foxRider({
+      ...FOX_RUNS[0],
+      points: FOX_RUNS[0].points.slice(0, 38),
+      rolls: [[0, 0, 0, 0, 0]],
+      spots: [],
+      splits: undefined,
+    })
+    begin()
+    expect(follow(12.5).reached).toBe(true)
+    const { sections } = game.foxScore()
+    expect(sections.every((n) => n > 0)).toBe(true)
+    expect(sections.reduce((a, b) => a + b, 0)).toBe(game.hud.score)
   })
 
   for (const [index, run] of FOX_RUNS.entries()) {

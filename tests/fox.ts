@@ -1,6 +1,6 @@
-import { type FoxRun, type Point, prepare, place } from '../src/engine/fox-run'
+import { type FoxRun, type Point, prepare, place } from '../src/engine/fox-line'
 import { heightAt } from '../src/engine/resort'
-import { E, GRAB, U } from '../src/engine/module'
+import { E, GRAB, U, type Game } from '../src/engine/module'
 import { Scenery } from '../src/engine/scenery'
 import { rusutsu, turn } from './hill'
 import { clamp } from './ride'
@@ -29,7 +29,7 @@ export async function foxRider(run: FoxRun) {
   function begin(from = start, waiting = birds, end = finish, jumps = run.rolls[0]) {
     scene.reset()
     game.startHill(from.x, from.z, from.dir)
-    const n = game.foxRun(line, waiting, end, jumps)
+    const n = game.foxRun(line, waiting, end, jumps, run.splits)
     for (let i = 0; i < 6; i++) step()
     return n
   }
@@ -52,14 +52,7 @@ export async function foxRider(run: FoxRun) {
       [a, b] = place(line, s + 15, 0)
     return { x, z, dir: Math.atan2(a - x, z - b) }
   }
-  // Use the lens that followed the actual ride, including its roll and the phone aspect.
-  function seen(p: number[]) {
-    const u = game.uni
-    const dot = (i: number) => p.reduce((sum, v, j) => sum + (v - u[U.eye + j]) * u[U.basis + j + i], 0)
-    const depth = dot(8),
-      tall = u[U.basis + 3] * depth
-    return { x: dot(0) / (tall * u[U.basis + 7]), y: dot(4) / tall, depth }
-  }
+  const seen = (p: number[]) => picture(game, p)
   function choice(index: number) {
     const u = game.uni
     for (let i = 9 * index; i < 9 * (index + 1); i += 3) {
@@ -202,4 +195,13 @@ export async function foxRider(run: FoxRun) {
     seen,
     choice,
   }
+}
+
+// Use the lens that followed the actual ride, including its roll and the phone aspect.
+export function picture(game: Game, p: number[]) {
+  const u = game.uni
+  const dot = (i: number) => p.reduce((sum, v, j) => sum + (v - u[U.eye + j]) * u[U.basis + j + i], 0)
+  const depth = dot(8),
+    tall = u[U.basis + 3] * depth
+  return { x: dot(0) / (tall * u[U.basis + 7]), y: dot(4) / tall, depth }
 }

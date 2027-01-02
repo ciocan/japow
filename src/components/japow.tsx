@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { NOWHERE, placed, type Boards } from '../engine/board'
 import { counter } from '../engine/counter'
 import { play, type Controls, type Outcome, type Rank, type Screen } from '../engine/game'
-import type { FoxRide } from '../engine/fox-run'
+import type { FoxRide, Menu } from '../engine/fox-run'
 import { FoxHud, FoxHome } from './fox-home'
 import type { FrameReport } from '../engine/frame-meter'
 import { DevMode, DevButton } from './dev-mode'
@@ -12,7 +12,7 @@ import { readMode, resortMode, RULES, type Mode } from '../engine/mode'
 import { NOTHING, today, type Records } from '../engine/records'
 import type { Trouble } from '../engine/stats'
 import { RUSUTSU, type Place } from '../resorts'
-import { BoardButton, BoardView } from './board'
+import { BoardButton, BoardView, DailyBoard } from './board'
 import { EndingView } from './ending'
 import { Fell } from './fell'
 import { FromIcon, immerse, useFullScreen } from './full-screen'
@@ -53,6 +53,8 @@ function End({ result, rank, onAgain, onChoose, onSign }: EndProps) {
   return <EndingView ending={result} rank={rank} onAgain={onAgain} onOther={other} onSign={onSign} />
 }
 
+const FoxPicker = lazy(() => import('./fox-picker'))
+
 /** The whole game. React owns the screens and engine/game.ts owns everything that moves. `real` is the resort to
  *  ride, on the pages that have one. */
 export function Japow({ real }: { real?: Place }) {
@@ -72,6 +74,8 @@ export function Japow({ real }: { real?: Place }) {
   const place = real ?? RUSUTSU // ?resort has no page of its own
   const [mode, setMode] = useState<Mode>(real ? 'resort' : 'play')
   const [fox, setFox] = useState<FoxRide>(null)
+  const latestFox = useRef<FoxRide>(null)
+  const [lines, setLines] = useState<Menu | null>(null)
   const [sound, setSound] = useState(true)
   const [fps, setFps] = useState(false)
   const [report, setReport] = useState<FrameReport | null | undefined>(undefined)
@@ -111,7 +115,11 @@ export function Japow({ real }: { real?: Place }) {
         onMinimap: setMinimap,
         onPart: setShare,
         onNote: setNote,
-        onFox: setFox,
+        onFox: (ride: FoxRide) => {
+          latestFox.current = ride
+          setFox(ride)
+        },
+        onLines: setLines,
         // The only trouble after the start is that the browser took the graphics away.
         onTrouble: (text: string) => {
           setTrouble(text)
@@ -119,7 +127,7 @@ export function Japow({ real }: { real?: Place }) {
         },
       }
       // The page is built once for everybody, so the address is only known here.
-      const asked = real ? resortMode(place.map, location.search, import.meta.env.DEV) : readMode(location.search)
+      const asked = real ? resortMode(place.map, location.search) : readMode(location.search)
       setMode(asked)
       counter.visit(RULES[asked].stats ? (asked === 'resort' ? place.map : asked) : '')
       try {
@@ -158,9 +166,12 @@ export function Japow({ real }: { real?: Place }) {
   async function sign(name: string) {
     const said = await controls.current?.sign(name)
     if (!said || said.wrong !== undefined) return said?.wrong ?? 'No connection. Try again'
+    // The rider may have closed the list and started the next line while the name went through.
+    if (fox && latestFox.current !== fox) return null
     setMine(said.id)
+    if (reading) document.querySelector<HTMLButtonElement>('#board[open] #close')?.focus({ preventScroll: true })
+    else setReading(true)
     setRank(UNRANKED)
-    setReading(true)
     return null
   }
   return (
@@ -188,7 +199,7 @@ export function Japow({ real }: { real?: Place }) {
       />
       <HudView />
       <RunHudView />
-      {import.meta.env.DEV && fox && !fox.home && <FoxHud line={fox.line} />}
+      {fox && !fox.home && <FoxHud line={fox.line} choice={fox.choice} />}
       {mode === 'practice' && screen === 'riding' && (
         <span
           id="practice"
@@ -217,6 +228,7 @@ export function Japow({ real }: { real?: Place }) {
         <Mountain
           fox={fox}
           place={place}
+          choosing={!!lines}
           first={!ridden}
           minimap={minimap}
           note={note}
@@ -227,6 +239,16 @@ export function Japow({ real }: { real?: Place }) {
           onMinimap={() => controls.current?.resizeMinimap()}
           onAbove={(on) => controls.current?.above(on)}
         />
+      )}
+      {screen === 'above' && lines && (
+        <Suspense fallback={null}>
+          <FoxPicker
+            menu={lines}
+            onSelect={(index) => controls.current?.select(index)}
+            onStart={(ghost) => controls.current?.follow(ghost)}
+            back={ridden ? () => controls.current?.lines(false) : undefined}
+          />
+        </Suspense>
       )}
       <Title
         logo={logo}
@@ -252,10 +274,15 @@ export function Japow({ real }: { real?: Place }) {
           </span>
         </button>
       )}
-      {import.meta.env.DEV && screen === 'count' && fox?.home && (
+      {screen === 'count' && fox?.home && (
         <FoxHome
           line={fox.line}
+          choice={fox.choice}
           home={fox.home}
+          place={rank.place.today}
+          onTop={() => void openBoard()}
+          onLines={() => controls.current?.lines(true)}
+          onRetry={() => controls.current?.retry()}
           onAgain={ride}
           onGhost={fox.ghost === undefined ? undefined : () => controls.current?.ghost()}
           onLook={() => controls.current?.above(true)}
@@ -265,12 +292,25 @@ export function Japow({ real }: { real?: Place }) {
         <End result={result} rank={rank} onAgain={ride} onChoose={choose} onSign={sign} />
       )}
       {mode === 'play' && <BoardButton onOpen={() => void openBoard()} />}
-      {reading && <BoardView boards={boards} mine={mine} lost={lost} onClose={() => setReading(false)} />}
+      {reading &&
+        (fox?.choice.day ? (
+          <DailyBoard
+            day={fox.choice.day}
+            rank={rank}
+            onSign={sign}
+            boards={boards}
+            mine={mine}
+            lost={lost}
+            onClose={() => setReading(false)}
+          />
+        ) : (
+          <BoardView boards={boards} mine={mine} lost={lost} onClose={() => setReading(false)} />
+        ))}
       {telling && <FromIcon onClose={() => setTelling(false)} />}
       {mountain && screen === 'loading' && !trouble && <Arriving place={place} share={share} />}
       {screen === 'paused' && (
         <Paused
-          fox={fox && !fox.home ? fox.line : undefined}
+          fox={fox && !fox.home ? fox.choice.line.name : undefined}
           ghost={fox?.ghost}
           onGhost={() => controls.current?.ghost()}
           vibration={vibration}

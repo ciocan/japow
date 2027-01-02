@@ -6,6 +6,7 @@ import wasmUrl from '../engine/japow.wasm?url'
 import { RANKED } from '../engine/mode'
 import { open } from '../engine/module'
 import type { Server } from './board'
+import { foxJudge } from './fox'
 import { network } from './guard'
 import compiled from './judge.wasm'
 import { human, makePass, readPass, secretFor } from './pass'
@@ -35,12 +36,14 @@ const judge = once(() => {
   return open(compiled)
 })
 
+// Vite only serves local requests. Use the same host as the dev page.
+const origin = import.meta.env.DEV ? 'http://localhost:4173' : 'https://japow.run'
+const daily = once(async () => foxJudge(await judge(), (path) => env.ASSETS.fetch(new URL(path, origin).href)))
+
 /** A recording only means something to the module it was ridden on, so keep that too. */
 async function keepModule() {
   const key = `builds/${__BUILD__}.wasm`
   if (await env.RUNS.head(key)) return
-  // Vite only serves local requests. Use the same host as the dev page.
-  const origin = import.meta.env.DEV ? 'http://localhost:4173' : 'https://japow.run'
   const file = await env.ASSETS.fetch(new URL(wasmUrl, origin).href)
   if (file.ok) await env.RUNS.put(key, new Uint8Array(await file.arrayBuffer()))
   else console.warn({ message: 'the module was not kept', status: file.status })
@@ -55,6 +58,7 @@ export async function server(): Promise<Server> {
     build: __BUILD__,
     game,
     replay: (seed, moves) => game.replay(seed, RANKED, moves),
+    replayFox: async (day, moves) => (await daily())(day, moves),
     now: Date.now,
   }
 }

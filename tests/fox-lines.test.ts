@@ -1,9 +1,33 @@
 import { describe, expect, test } from 'bun:test'
-import { FOX_RUNS, place, smooth, solo } from '../src/engine/fox-run'
+import { FOX_RUNS } from '../src/engine/isola'
+import { solo as tour } from '../src/engine/fox-run'
+import { LINES } from '../src/engine/fox-index'
+import type { Records } from '../src/engine/fox-best'
+import type { Resort } from '../src/engine/resort'
+import { place, smooth } from '../src/engine/fox-line'
 import { E } from '../src/engine/module'
 import { heightAt } from '../src/engine/resort'
 import { foxRider } from './fox'
 import { made, resort } from './hill'
+
+test('a long descent fits in the same 512 samples and still meets every bend', () => {
+  const points: [number, number][] = Array.from({ length: 193 }, (_, i) => [i * 17, Math.sin(i) * 8])
+  expect(() => smooth([])).toThrow()
+  expect(() => smooth([...points, ...points, ...points])).toThrow()
+  const line = smooth(points)
+  expect(line.length / 2).toBeLessThanOrEqual(512)
+  const stride = (line.length - 2) / (points.length - 1)
+  expect(stride).toBeGreaterThanOrEqual(4)
+  for (const [i, [x, z]] of points.entries()) {
+    expect(line[i * stride]).toBe(x)
+    expect(line[i * stride + 1]).toBe(Math.fround(z))
+  }
+})
+
+// Exercise all the original paths as one named line.
+function solo(name: string, map: Resort, storage: Records, random: () => number) {
+  return tour(name, map, { storage, random, runs: FOX_RUNS, lines: LINES.filter((l) => l.id === 'isola') })
+}
 
 function memory() {
   const values = new Map<string, string>()

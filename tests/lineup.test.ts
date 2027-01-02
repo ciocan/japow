@@ -1,7 +1,8 @@
 // Test the input the player uses, then measure the rider. A key mapped
 // to the right bit is no use if a different mode ignores that bit.
 import { expect, test } from 'bun:test'
-import { FOX_RUNS, prepare } from '../src/engine/fox-run'
+import { FOX_RUNS } from '../src/engine/isola'
+import { prepare } from '../src/engine/fox-line'
 import { RULES, type Mode } from '../src/engine/mode'
 import { E, M, RIDING, type Game } from '../src/engine/module'
 import { dailySeed } from '../src/engine/records'

@@ -26,6 +26,12 @@ _Avoid_: Level, map (that is the file it is made from)
 A ride on a resort behind the fox, from a high place to a clearing above a lift. Each line has its own turns and best score. Follow the paw prints for points. The paw by the score turns gold within two metres. Carves and tricks there score double.
 _Avoid_: Race, course, mission
 
+**Line**:
+A named way to follow the fox, with a choice of turns through the same part of a resort. Looking at the line shows the turns the rider will get. Ride again keeps the same turns, birds and five rolls.
+
+**Daily fox run**:
+The line the fox takes for everyone on the same date. The turns, birds and five rolls are the same all day. Its top ten is separate from the daily mountain.
+
 **Centre**:
 The middle of the paw prints. Stay within 75 cm for three seconds for two extra points per metre. The ring around the paw fills as you ride.
 _Avoid_: Perfect line, streak

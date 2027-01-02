@@ -2,7 +2,7 @@
 
 import { Database } from 'bun:sqlite'
 import { afterEach, expect, setDefaultTimeout, spyOn, test } from 'bun:test'
-import { SEASON, TOP, ordinal, placeOn, standing, type Boards, type Score } from '../src/engine/board'
+import { SEASON, TOP, ordinal, placeOn, placeIn, standing, type Boards, type Score } from '../src/engine/board'
 import { POWDER_BOARD, RANKED } from '../src/engine/mode'
 import { FORWARD_STANCE, OVER, RAIL_LINE, RIDING, RIGHT_FOOT, RUN, TRAINING } from '../src/engine/module'
 import { nickname } from '../src/engine/nickname'
@@ -25,6 +25,7 @@ import { clamp, loadGame, start } from './ride'
 
 setDefaultTimeout(30_000)
 const schema = await Bun.file(new URL('../migrations/0001_runs.sql', import.meta.url)).text(),
+  foxSchema = await Bun.file(new URL('../migrations/0002_fox.sql', import.meta.url)).text(),
   page = await loadGame(),
   judge = await loadGame()
 
@@ -43,6 +44,7 @@ const NOON = Date.UTC(2026, 11, 26, 12)
 async function setUp() {
   const db = new Database(':memory:')
   db.run(schema)
+  db.run(foxSchema)
   const kept = new Map<string, Uint8Array>(),
     clock = { now: NOON },
     row = db.query('SELECT key FROM secret').get() as { key: string }
@@ -392,4 +394,91 @@ test('Romanian swear words are refused, and the good words around them are not',
   const good =
     'Popular|Manipulator|Populatie|Scapula|Future|Futurama|Curve|Curcubeu|Muierea|Communist|Curtis|Securea|Cacatua'
   for (const n of good.split('|')) expect([n, nickname(n).name]).toEqual([n, n])
+})
+
+// The ticket names a date. Only the server chooses its line, snow, birds and rolls.
+test('a Daily fox run has its own top ten and never takes a place on the mountain', async () => {
+  const all = await setUp()
+  const day = '2026-12-26'
+  const { server, db } = all
+  const { run } = await honest(all, 1, day)
+  let checked = 0
+  server.replayFox = (date, moves) => {
+    checked++
+    expect(date).toBe(day)
+    return Promise.resolve({ ended: true, score: run.shown, metres: 1130, frames: moves.length / 4, how: 0, flock: 9 })
+  }
+  expect(await finish(server, { ...run, fox: true })).toEqual({ place: { today: 1, ever: null } })
+  expect(checked).toBe(1)
+  expect(all.replays()).toBe(0)
+  expect(await boards(server, day, true)).toEqual({ day, fox: true, today: [], ever: [] })
+  expect(await name(server, run.ticket, 'Yuki')).toEqual({ ok: true })
+  const fox = await boards(server, day, true)
+  expect(fox.today).toHaveLength(1)
+  expect(fox.today[0]).toMatchObject({ name: 'Yuki', score: run.shown })
+  expect(fox.ever).toEqual([])
+  expect(placeIn(fox, run.shown, day)).toEqual({ today: 2, ever: null })
+  expect(await boards(server, day)).toEqual({ day, today: [], ever: [] })
+  expect((await boards(server, '2026-12-27', true)).today).toEqual([])
+  expect(await finish(server, run)).toEqual({ why: 'bad' })
+  const regular = (await honest(all, 1, day)).run
+  expect(await finish(server, regular)).toEqual({ place: { today: 1, ever: 1 } })
+  expect(await name(server, regular.ticket, 'Hana')).toEqual({ ok: true })
+  expect((await boards(server, day, true)).today).toEqual(fox.today)
+  expect((await boards(server, day)).ever.map((e) => e.name)).toEqual(['Hana'])
+  db.run('UPDATE runs SET season = 1')
+  expect((await archive(server.db, pastList(1, null))).scores.map((e) => e.name)).toEqual(['Hana'])
+})
+
+for (const [bad, reason] of [
+  ['date', 'a missing date'],
+  ['unfinished', 'an early finish'],
+  ['extra', 'extra moves'],
+  ['points', 'a mismatched score'],
+]) {
+  test('the Daily fox run rejects ' + reason, async () => {
+    const all = await setUp()
+    const day = '2026-12-26'
+    const { server } = all
+    const { run } = await honest(all, 1, day)
+    server.replayFox = (_, moves) =>
+      Promise.resolve({
+        ended: bad !== 'unfinished',
+        score: run.shown + Number(bad === 'points'),
+        metres: 1084,
+        frames: moves.length / 4 - Number(bad === 'extra'),
+        how: 0,
+        flock: 0,
+      })
+    expect(await finish(server, { ...run, fox: true, day: bad === 'date' ? null : day })).toEqual({ why: 'bad' })
+    expect(await name(server, run.ticket, 'Kiri')).toEqual({ ok: false, why: 'late' })
+    expect((await boards(server, day, true)).today).toEqual([])
+  })
+}
+test('a date that rolls over to March cannot start a second board', () => {
+  expect(isDay('2027-02-29', Date.UTC(2027, 2, 1))).toBe(false)
+  expect(isDay('2028-02-29', Date.UTC(2028, 1, 29))).toBe(true)
+})
+
+test('adding the Daily fox run leaves earlier names and scores on the same boards', async () => {
+  const existing = new Database(':memory:')
+  try {
+    existing.run(schema)
+    existing
+      .query(
+        "INSERT INTO runs (id,at,season,build,seed,device,secs,shown,score,name,day) VALUES ('old',1,1,'first',1,'desktop',10,99,99,'Snow','2026-07-10'),('later',2,?, 'second',1,'mobile',14,151,151,'Rain','2026-12-26')",
+      )
+      .run(SEASON)
+    existing.run(foxSchema)
+    const db = d1(existing)
+    expect((await archive(db, pastList(1, '2026-07-10'))).scores.map((s) => s.name)).toEqual(['Snow'])
+    const lists = await boards({ db }, '2026-12-26')
+    expect(lists.today).toEqual(lists.ever)
+    expect(lists.ever.map((s) => s.name)).toEqual(['Rain'])
+    expect((await boards({ db }, '2026-12-26', true)).today).toEqual([])
+    expect(existing.query('SELECT COUNT(*) AS n FROM runs WHERE fox=0').get()).toEqual({ n: 2 })
+    expect(() => existing.run("UPDATE runs SET fox=1,day=NULL WHERE id='later'")).toThrow()
+  } finally {
+    existing.close(true)
+  }
 })

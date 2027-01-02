@@ -56,7 +56,7 @@ test "a hundred metres pays the same in one go or in small steps" {
 }
 
 test "a section gets each point once and a trick belongs to the landing" {
-    let t = FoxScore.default()
+    let t = FoxScore { split1: 360.0, split2: 860.0, split3: 1300.0, ..FoxScore.default() }
     t.advance(359.0, 0.0, 359.0, true, 0)
     let score = t.bank(359.0, 0.0)
     assert score == 1436.0 && t.first == score
@@ -121,7 +121,7 @@ test "close is still gold, but only the centre starts the three seconds" {
 }
 
 test "the price of each fall comes from the points left, including the centre" {
-    let t = FoxScore.default()
+    let t = FoxScore { split1: 360.0, split2: 860.0, split3: 1300.0, ..FoxScore.default() }
     t.advance(100.0, 0.0, 100.0, true, 0)
     assert t.bank(100.0, 0.0) == 400.0
     assert t.fall() == 400.0

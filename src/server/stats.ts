@@ -38,7 +38,7 @@ const KNOWN = new Map<unknown, { where: readonly string[]; what: readonly string
   Object.entries({
     open: { where: PAGES, what: ['new', 'back'] },
     start: { where: RIDES, what: ['new', 'daily', ''] },
-    end: { where: RUNS, what: [...Object.keys(FALL), ''] },
+    end: { where: [...RUNS, 'fox'], what: [...Object.keys(FALL), ''] },
     quit: { where: RIDES, what: [''] },
     press: { where: PAGES, what: BUTTONS },
     frames: { where: RIDES, what: [''] },
@@ -68,9 +68,10 @@ function known(sent: unknown): Event[] {
     may = KNOWN.get(event)
   if (typeof where !== 'string' || typeof what !== 'string') return []
   if (!may?.where.includes(where) || !may.what.includes(what)) return []
+  if (where === 'fox' && event === 'end' && what !== '') return []
   const clean: Event = { event: event as What, where, what }
   for (const name of NUMBERS) {
-    if (where === 'practice' && (name === 'score' || name === 'metres')) continue
+    if ((where === 'practice' || where === 'fox') && (name === 'score' || name === 'metres')) continue
     const n = rest[name]
     if (n === undefined) continue
     if (typeof n !== 'number' || !(n >= 0 && n < HIGHEST)) return []

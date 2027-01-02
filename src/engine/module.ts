@@ -22,7 +22,7 @@ import {
   U,
   UNI,
 } from './layout.gen'
-import type { Point, Jumps } from './fox-run'
+import type { Point, Jumps, Splits } from './fox-line'
 import type { LiftMap, Resort } from './resort'
 
 export * from './layout.gen'
@@ -158,6 +158,7 @@ interface Exports {
   jp_guide: (state: number) => number
   jp_aim: (state: number, ahead: number, risky: number) => number
   jp_drop_in: (state: number) => number
+  jp_fox_record: (state: number) => void
   jp_fox_run: (
     state: number,
     line: number,
@@ -171,6 +172,9 @@ interface Exports {
     third: number,
     fourth: number,
     last: number,
+    split1: number,
+    split2: number,
+    split3: number,
   ) => number
   jp_fox_birds: (state: number, out: number, n: number) => number
   jp_fox_score: (state: number, out: number, n: number) => void
@@ -199,6 +203,7 @@ interface Exports {
   jp_frame: (...args: number[]) => void
   jp_observe?: (...args: number[]) => void
   jp_replay: (...args: number[]) => number
+  jp_fox_replay: (...args: number[]) => number
   jp_texture: (kind: number, at: number, n: number) => void
   jp_voice: (kind: number, hz: number, rate: number, at: number, n: number) => void
   jp_decay: (rate: number, at: number, n: number) => void
@@ -299,7 +304,7 @@ const NO_EVENTS: readonly GameEvent[] = Object.freeze([])
 export class Game {
   readonly e: Exports
   private readonly at = {} as Record<BufferName, number>
-  private readonly state: number
+  readonly state: number
   private probe = 0
   private seen?: ArrayBuffer
   private layers: number[] = [] // the map of a resort in the module's memory: where each layer is and its length
@@ -433,12 +438,19 @@ export class Game {
   }
 
   /** Put the line and all the birds on the mountain just once, after startHill. */
-  foxRun(line: Float32Array, birds: Float32Array, [x, z]: Point, jumps: Jumps = [0, 0, 0, 0, 0]) {
+  foxRun(
+    line: Float32Array,
+    birds: Float32Array,
+    [x, z]: Point,
+    jumps: Jumps = [0, 0, 0, 0, 0],
+    splits: Splits = [0, 0, 0],
+    daily = false,
+  ) {
     const { stage } = this
     if (line.length + birds.length > stage.length) return 0
     stage.set(line)
     stage.set(birds, line.length)
-    return this.e.jp_fox_run(
+    const waiting = this.e.jp_fox_run(
       this.state,
       stage.byteOffset,
       line.length,
@@ -447,7 +459,10 @@ export class Game {
       x,
       z,
       ...jumps,
+      ...splits,
     )
+    if (waiting && daily) this.e.jp_fox_record(this.state)
+    return waiting
   }
 
   /** The next call that uses the stage replaces these vertices. */

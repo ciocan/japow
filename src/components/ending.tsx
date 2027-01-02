@@ -43,7 +43,7 @@ function Share({ of: e }: { of: Ending }) {
 }
 
 /** Asks for a nickname when a run has made the leaderboard. */
-function Sign({ place, onSign }: { place: Place; onSign: Props['onSign'] }) {
+export function Sign({ place, onSign }: { place: Place; onSign: Props['onSign'] }) {
   const [typed, setTyped] = useState(lastName),
     [said, setSaid] = useState(''),
     [busy, setBusy] = useState(false)

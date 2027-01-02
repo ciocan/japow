@@ -3,6 +3,8 @@
 
 import { BOARD_TABS, type Device } from './board'
 
+export const FOX_RESORTS = ['fox-rusutsu', 'fox-hirafu'] as const
+
 /** Every button that is counted, by its ID on the page. tests/stats.test.ts finds the ones that are missing. */
 export const BUTTONS = [
   'about-link',
@@ -20,6 +22,17 @@ export const BUTTONS = [
   'fox-ghost-toggle',
   'fox-go',
   'fox-how',
+  'fox-today',
+  ...FOX_RESORTS,
+  'fox-list',
+  'fox-lines',
+  'fox-choose',
+  'fox-back',
+  'fox-free',
+  'fox-switch',
+  'fox-start',
+  'fox-race',
+  'fox-retry',
   'fox-look',
   'full',
   'go',

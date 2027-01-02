@@ -14,7 +14,7 @@ import {
   type Score,
   type Signed,
 } from '../engine/board'
-import type { Game, Replayed } from '../engine/module'
+import { MOVE, type Game, type Replayed } from '../engine/module'
 import { nickname } from '../engine/nickname'
 import { unpack } from '../engine/recording'
 import { dailySeed } from '../engine/records'
@@ -48,15 +48,24 @@ export interface Server {
   build: string
   game: Pick<Game, 'e' | 'measure' | 'columns'>
   replay: (seed: number, moves: Uint8Array) => Replayed
+  replayFox?: (day: string, moves: Uint8Array) => Promise<Replayed>
   now: () => number
 }
 
-const VISIBLE = 'FROM runs WHERE season = ? AND name IS NOT NULL AND hidden = 0'
+const NAMED = 'FROM runs WHERE season = ? AND name IS NOT NULL AND hidden = 0'
+const VISIBLE = NAMED + ' AND fox = 0'
 const LIST = `SELECT id, name, score, device ${VISIBLE}`
 const BEST = `ORDER BY score DESC, at LIMIT ${TOP}`
 
 /** The lists for one date. */
-export async function boards({ db }: Pick<Server, 'db'>, day: string): Promise<Boards> {
+export async function boards({ db }: Pick<Server, 'db'>, day: string, fox = false): Promise<Boards> {
+  if (fox) {
+    const { results } = await db
+      .prepare(`SELECT id, name, score, device ${NAMED} AND fox = 1 AND day = ? ${BEST}`)
+      .bind(SEASON, day)
+      .all()
+    return { day, fox: true, today: results as Entry[], ever: [] }
+  }
   const [today, ever] = await Promise.all([
     db.prepare(`${LIST} AND day = ? ${BEST}`).bind(SEASON, day).all(),
     db.prepare(`${LIST} ${BEST}`).bind(SEASON).all(),
@@ -94,6 +103,7 @@ export async function archive(db: Db, { season, day }: ReturnType<typeof pastLis
 export function isDay(day: unknown, now: number, secs = 0): day is string {
   if (typeof day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(day)) return false
   const from = Date.parse(`${day}T00:00:00Z`)
+  if (!Number.isFinite(from) || new Date(from).toISOString().slice(0, 10) !== day) return false
   return now > from - 14 * HOUR && now < from + 36 * HOUR + secs * 1000 + HOUR
 }
 
@@ -109,6 +119,7 @@ export async function begin(s: Server, signed: string | null) {
 }
 
 export interface Run {
+  fox?: boolean
   ticket: string
   day: string | null
   device: Device
@@ -122,6 +133,7 @@ export async function finish(s: Server, run: Run): Promise<Finished> {
   const now = s.now(),
     ticket = await read(run.ticket, s.key, now)
   if (!ticket || run.packed.length > MOST || !Number.isSafeInteger(run.shown) || run.shown < 0) return { why: 'bad' }
+  if (run.fox && (run.day === null || !s.replayFox)) return { why: 'bad' }
   let moves: Uint8Array
   try {
     moves = await unpack(s.game, run.packed)
@@ -132,34 +144,41 @@ export async function finish(s: Server, run: Run): Promise<Finished> {
     waited = (now - (ticket.started || ticket.issued)) / 1000
   if (secs > waited + SLACK || (run.day !== null && !isDay(run.day, now, secs))) return { why: 'bad' }
 
-  const seed = run.day === null ? ticket.seed : dailySeed(s.game, run.day),
+  // A resort always starts on seed 1. Its date chooses the survey, path and five jumps.
+  const seed = run.fox ? 1 : run.day === null ? ticket.seed : dailySeed(s.game, run.day),
     // Neither proves anything: a long pause looks slow, and a nervous thumb looks jumpy.
     marks = [waited > secs * 1.5 + 30 && 'slow', turns > 14 && 'jitter'].filter(Boolean).join(' ')
   const kept = await s.db
     .prepare(
-      `INSERT INTO runs (id, at, season, build, seed, day, device, secs, shown, marks)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
+      `INSERT INTO runs (id, at, season, build, seed, day, device, secs, shown, marks, fox)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
     )
-    .bind(ticket.id, now, SEASON, run.build, seed, run.day, run.device, secs, run.shown, marks)
+    .bind(ticket.id, now, SEASON, run.build, seed, run.day, run.device, secs, run.shown, marks, Number(!!run.fox))
     .run()
   if (!kept.meta.changes) return { why: 'bad' } // the ticket has been used
   await s.files.put(`runs/${run.build}/${ticket.id}`, run.packed, {
-    customMetadata: { seed: String(seed), day: run.day ?? '', device: run.device, shown: String(run.shown) },
+    customMetadata: {
+      ...(run.fox ? { fox: '1' } : {}),
+      seed: String(seed),
+      day: run.day ?? '',
+      device: run.device,
+      shown: String(run.shown),
+    },
   })
   if (run.build !== s.build) return { why: 'old' }
 
-  const lists = await boards(s, run.day ?? ''),
+  const lists = await boards(s, run.day ?? '', run.fox),
     place = (score: number) => ({
       today: run.day === null ? null : placeOn(lists.today, score),
-      ever: placeOn(lists.ever, score),
+      ever: run.fox ? null : placeOn(lists.ever, score),
     })
   if (!placed(place(run.shown))) return { place: NOWHERE }
 
-  const again = s.replay(seed, moves),
+  const again = run.fox ? await s.replayFox!(run.day!, moves) : s.replay(seed, moves),
     score = Math.floor(again.score)
   if (!again.ended || score !== run.shown)
     console.warn({ message: 'replay differs', id: ticket.id, shown: run.shown, score, ended: again.ended })
-  if (!again.ended) return { why: 'bad' }
+  if (!again.ended || (run.fox && (again.frames * MOVE !== moves.length || score !== run.shown))) return { why: 'bad' }
   await s.db
     .prepare('UPDATE runs SET score = ?, metres = ?, how = ? WHERE id = ?')
     .bind(score, Math.floor(again.metres), again.how, ticket.id)

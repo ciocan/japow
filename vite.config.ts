@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -8,6 +9,10 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
 const port = { port: 4173, strictPort: true }
+
+// Only the judge fetches these cropped surveys. The script skips unchanged mountains.
+const courses = () => execFileSync('bun', ['tools/fox-terrain.ts'], { stdio: 'inherit' })
+courses()
 
 // The page and the server have to ride on the same module, so both know which one they were built with.
 const wasm = readFileSync('src/engine/japow.wasm'),
@@ -28,6 +33,12 @@ export default defineConfig({
         const ride = resolve(server.config.root, 'src/engine/japow.wasm')
         const rebuild = (file: string) => {
           if (file === ride && !readFileSync(ride).equals(wasm)) void server.restart()
+          if (
+            /\/(?:fox-(?:terrain|index|book|line|rusutsu|hirafu)\.ts|resort\.wasm|(?:resort|scenery|survey)\.ts|(?:hirafu|rusutsu)\.bin)$/.test(
+              file,
+            )
+          )
+            courses()
         }
         server.watcher.on('add', rebuild).on('change', rebuild)
       },

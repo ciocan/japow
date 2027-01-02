@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { FOX_RUNS } from '../src/engine/fox-run'
+import { FOX_RUNS } from '../src/engine/isola'
 import { BACK, E, FRONT, GRAB, JUMP, M, SPIN_LEFT, SPIN_RIGHT } from '../src/engine/module'
 import { foxRider } from './fox'
 import { sleevesOf } from './gloves'

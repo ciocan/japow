@@ -1,54 +1,29 @@
 import { Fragment, memo, type ReactNode, useState } from 'react'
 import type { Home } from '../engine/fox-run'
+import { ordinal } from '../engine/board'
 import { shortcut } from '../engine/menu'
-import { BigButton } from './big-button'
+import type { Choice } from '../engine/fox-book'
+import { FoxMarks } from './fox-buttons'
 import { Modal } from './modal'
 import { SMALL } from './small-button'
 
-const FOX_BUTTON =
-  'focus-ring pointer-events-auto relative flex h-[54px] w-[228px] shrink-0 touch-manipulation items-center justify-center gap-2 rounded-2xl bg-linear-to-b from-[#ffdb74] to-yuzu px-3 font-pop text-[18px] whitespace-nowrap text-ai shadow-[0_4px_0_#b5551e,0_8px_15px_#0f225044] active:translate-y-[3px] active:shadow-none'
-
-function FoxLabel() {
-  return (
-    <>
-      <svg aria-hidden="true" viewBox="0 0 42 38" className="size-9 shrink-0 overflow-visible">
-        <path
-          d="M5 17Q2 8 4 2Q11 4 16 10Q21 9 26 10Q31 4 38 2Q40 8 37 17L40 25Q29 28 24 34Q21 36 18 34Q13 28 2 25Z"
-          className="fill-fox stroke-ai stroke-[2.4] [stroke-linejoin:round]"
-        />
-        <path d="m7 7 6 5-5 3zm28 0-6 5 5 3z" className="fill-ai" />
-        <path d="M5 24Q14 20 21 29Q28 20 37 24Q29 26 24 32Q21 35 18 32Q13 26 5 24Z" fill="white" />
-        <path
-          d="M12 19q1 0 3 2m15-2q-1 0-3 2m-8 9h4l-2 2z"
-          className="fill-ai stroke-ai stroke-[2.5] [stroke-linecap:round] [stroke-linejoin:round]"
-        />
-      </svg>
-      Follow the fox
-    </>
-  )
-}
-
-/** From the title or the ordinary resort, skip the map. On the fox
- *  run map itself, fly down to the waiting rider. */
-export function FoxDrop({ onGo }: { onGo?: () => void }) {
-  return onGo ? (
-    <button id="drop" type="button" {...shortcut('X')} className={FOX_BUTTON} onClick={onGo}>
-      <FoxLabel />
-    </button>
-  ) : (
-    <a id="fox-go" {...shortcut('X')} href="/rusutsu?fox=go" className={FOX_BUTTON}>
-      <FoxLabel />
-    </a>
-  )
-}
-
 /** RunHud updates the numbers as the board moves. */
-export const FoxHud = memo(function FoxHud({ line }: { line: number }) {
+export const FoxHud = memo(function FoxHud({ line, choice }: { line: number; choice: Choice }) {
   return (
     <>
       <div
+        key={choice.line.id}
+        className="fox-arrival pointer-events-none absolute top-[calc(var(--top)+132px)] left-1/2 hidden w-max max-w-[74vw] -translate-x-1/2 text-center font-pop text-[17px] leading-snug ink-[4px] group-data-[screen=riding]/app:block landscape:top-auto landscape:bottom-(--bottom) short:text-[16px]"
+      >
+        {choice.day ? 'Daily fox run · ' : ''}
+        {choice.line.name}
+      </div>
+      <div
         id="fox-flock"
         data-line={line}
+        data-course={choice.line.id}
+        data-path={choice.path}
+        data-day={choice.day}
         className="pointer-events-none absolute top-(--top) left-1/2 hidden -translate-x-1/2 flex-col items-center font-pop leading-[1.15] text-white tabular-nums group-data-[screen=riding]/app:flex"
       >
         <div
@@ -149,12 +124,12 @@ const ROLLS = [
   ['Add a grab', 'Hold the flick', 'Hold Shift'],
 ] as const
 
-export function FoxGuide({ line }: { line: number }) {
+export function FoxGuide({ line }: { line: string }) {
   const [open, setOpen] = useState(false)
   return (
     <>
       <div id="fox-tip" className="col-span-full text-center text-[17px] font-black leading-snug text-white ink-[4px]">
-        <strong className="block text-yuzu">Line {line} · Each bird adds 2%</strong>
+        <strong className="block text-yuzu">{line} · Each bird adds 2%</strong>
         <span>
           Gold paw doubles carves and tricks.
           <br />
@@ -230,10 +205,15 @@ export function FoxGuide({ line }: { line: number }) {
 
 interface Props {
   line: number
+  choice: Choice
   home: Home
+  onRetry: () => void
+  onLines: () => void
   onAgain: () => void
   onGhost?: () => void
   onLook: () => void
+  onTop: () => void
+  place: number | null
 }
 
 const POINTS = ['Distance', 'Tracks', 'Carves', 'Tricks']
@@ -244,7 +224,7 @@ function points({ points, centre = 0, lost = 0 }: Home['card']) {
 }
 
 const DETAILS = ['Distance', 'Tracks', 'Centre', 'Carves', 'Tricks', 'Falls']
-const SECTIONS = ['First pitch', 'Open turns', 'Trees', 'Finish']
+const SECTIONS = ['First pitch', 'Second', 'Third', 'Finish']
 const number = (n: number) => (n < 0 ? '−' : '') + Math.abs(n).toLocaleString('en')
 
 function Change({ by }: { by: number }) {
@@ -296,7 +276,7 @@ function Table({ title, labels, run, best }: { title: string; labels: string[]; 
   )
 }
 
-function Scorecard({ home, line }: Pick<Props, 'home' | 'line'>) {
+function Scorecard({ home, choice }: Pick<Props, 'home' | 'choice'>) {
   const [open, setOpen] = useState(false)
   const { card, score, previous, prior } = home
   const difference = previous > 0 && <Change by={score - previous} />
@@ -304,12 +284,12 @@ function Scorecard({ home, line }: Pick<Props, 'home' | 'line'>) {
     <>
       <DetailButton id="fox-compare" onOpen={() => setOpen(true)}>
         Scorecard
-        {difference}
+        {!choice.day && difference}
       </DetailButton>
       {open && (
         <Modal
           id="fox-card"
-          title={`Line ${line} scorecard`}
+          title={`${choice.line.name} scorecard`}
           onClose={() => {
             setOpen(false)
             // Enter starts the next line once the rider has read the score.
@@ -318,9 +298,16 @@ function Scorecard({ home, line }: Pick<Props, 'home' | 'line'>) {
         >
           <header className="text-center font-black">
             <h2 className="flex items-center justify-center gap-[.45em] font-pop leading-tight font-normal tabular-nums">
-              Line {line} <strong className="font-normal text-yuzu">{number(score)}</strong> {difference}
+              {choice.line.name} <strong className="font-normal text-yuzu">{number(score)}</strong> {difference}
             </h2>
-            <p>{previous ? `Previous best ${number(previous)}` : 'First finish on this line'}</p>
+            <p>
+              {previous
+                ? `Best on these turns ${number(previous)}`
+                : home.first
+                  ? 'First finish on this line'
+                  : 'First finish on these turns'}
+            </p>
+            <FoxMarks progress={home} label="Marks on this run" />
           </header>
           <div className="grid w-full max-w-[390px] gap-5">
             <Table title="Section" labels={SECTIONS} run={card.sections} best={prior?.sections} />
@@ -333,8 +320,9 @@ function Scorecard({ home, line }: Pick<Props, 'home' | 'line'>) {
 }
 
 /** Leave the snow between the rider and the fox clear while the birds come down. */
-export function FoxHome({ line, home, onAgain, onGhost, onLook }: Props) {
-  const { birds, best, record, score, accuracy, card } = home
+export function FoxHome({ line, choice, home, onAgain, onRetry, onLines, onGhost, onLook, onTop, place }: Props) {
+  const { birds, best, record, score, accuracy, card, next } = home
+  const resort = next.resort === 'rusutsu' ? 'Rusutsu' : 'Grand Hirafu'
   return (
     <>
       <section
@@ -343,12 +331,13 @@ export function FoxHome({ line, home, onAgain, onGhost, onLook }: Props) {
         className="pointer-events-none absolute inset-x-0 top-[max(9%,var(--top)+52px)] bottom-(--bottom) flex flex-col items-center justify-between text-center motion-safe:animate-rise landscape:inset-y-(--bottom) landscape:right-auto landscape:left-[max(var(--side),6vw)] landscape:w-[max(228px,27vw)] landscape:justify-center landscape:gap-[clamp(22px,6vh,54px)]"
       >
         <header aria-live="polite">
+          {choice.day && <p className="text-[16px] font-black text-white ink-[4px]">Daily fox run</p>}
           <h1 className="font-pop text-[clamp(41px,13vmin,72px)] leading-[1.2] font-normal text-yuzu ink-[.16em] landscape:text-[clamp(30px,5vw,62px)]">
             <span className="sr-only">Score </span>
             {score.toLocaleString('en')}
           </h1>
           <p className="mt-2 text-[clamp(17px,4.7vmin,25px)] font-black text-white ink-[4.5px]">
-            Line {line} · {record ? 'New best!' : `Best ${best.toLocaleString('en')}`}
+            {choice.line.name} · {record ? 'New best!' : `Best ${best.toLocaleString('en')}`}
           </p>
           <div
             id="fox-summary"
@@ -377,23 +366,50 @@ export function FoxHome({ line, home, onAgain, onGhost, onLook }: Props) {
             )}
           </dl>
         </header>
-        <div className="flex flex-col items-center gap-5">
-          <BigButton id="again" onClick={onAgain}>
-            Next line
-          </BigButton>
-          <div id="fox-actions" className="flex items-center gap-3">
-            {onGhost && (
-              <button id="fox-ghost" {...shortcut('G')} type="button" className={SMALL} onClick={onGhost}>
-                Ride with ghost
-              </button>
-            )}
-            <button id="fox-look" {...shortcut('O')} type="button" className={SMALL} onClick={onLook}>
-              Look around
+        <div id="fox-actions" className="grid w-[min(90vw,312px)] grid-cols-2 gap-3">
+          <button
+            type="button"
+            className="focus-ring pointer-events-auto relative col-span-full flex min-h-14 cursor-pointer touch-manipulation flex-col items-center justify-center rounded-[17px] bg-linear-to-b from-[#ffdf88] to-yuzu px-2 py-2 text-ai shadow-[0_4px_0_#b5551e,0_8px_15px_#0f225044] active:translate-y-0.5 active:shadow-none"
+            {...shortcut('Enter')}
+            id="again"
+            onClick={onAgain}
+          >
+            <strong className="font-pop text-[20px] leading-tight font-normal">Next line</strong>
+            <span className="mt-1 text-[15px] leading-tight font-black">
+              {next.name} · {next.resort === choice.line.resort ? next.style : resort} · {next.difficulty}
+            </span>
+          </button>
+          <button id="fox-retry" type="button" {...shortcut('R')} className={SMALL} onClick={onRetry}>
+            Ride again
+          </button>
+          {onGhost && (
+            <button id="fox-ghost" {...shortcut('G')} type="button" className={SMALL} onClick={onGhost}>
+              Ride with ghost
             </button>
-          </div>
+          )}
+          <button id="fox-choose" type="button" {...shortcut('L')} className={SMALL} onClick={onLines}>
+            Choose a line
+          </button>
+          <button id="fox-look" {...shortcut('O')} type="button" className={SMALL} onClick={onLook}>
+            Look around
+          </button>
         </div>
       </section>
-      <Scorecard home={home} line={line} />
+      <div id="fox-recap" className="flex items-center gap-3 landscape:flex-col landscape:items-end">
+        {choice.day && (
+          <button
+            type="button"
+            id="top"
+            {...shortcut('T')}
+            aria-haspopup="dialog"
+            onClick={onTop}
+            className={`focus-ring pointer-events-auto relative flex min-h-11 cursor-pointer touch-manipulation items-center justify-center rounded-2xl px-4 font-black shadow-[0_3px_0_#0f225060] ${place ? 'bg-yuzu text-ai' : 'bg-ai text-white'}`}
+          >
+            {place ? 'Save ' + ordinal(place) : 'Top 10'}
+          </button>
+        )}
+        <Scorecard home={home} choice={choice} />
+      </div>
     </>
   )
 }
