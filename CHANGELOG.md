@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/ciocan/japow/compare/v0.6.0...v0.6.1) (2027-01-02)
+
+
+### Bug fixes
+
+* keep all six riders and the group buttons in view on small phones ([a4a2636](https://github.com/ciocan/japow/commit/a4a2636af0915a27a7d520a91ea3ae21c2ed282c))
+
 ## [0.6.0](https://github.com/ciocan/japow/compare/v0.5.0...v0.6.0) (2027-01-02)
 
 
