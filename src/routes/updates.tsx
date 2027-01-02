@@ -3,7 +3,7 @@ import { Updates } from '../components/updates'
 
 const TITLE = 'Japow updates',
   SUMMARY =
-    'What’s new in Japow, from carving and tricks to lifts and real resorts. Read the latest changes and look up past season scores.'
+    'What’s new in Japow. Follow the fox with friends, see what changed on the mountain and look up past season scores.'
 
 export const Route = createFileRoute('/updates')({
   head: () => ({

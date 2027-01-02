@@ -319,11 +319,31 @@ label:has(> #opening)::after {
   background: rgb(92 18 12 / 36%);
   box-shadow: 0 1px 0 #fffa;
 }
-:is(#back, #about a:not(#play), #updates nav a, #first > a, #app > a)[data-key]::after {
+:is(#back, #about a:not(#play), #updates nav a, #updates #friends-link, #first > a, #app > a)[data-key]::after {
   position: static;
   display: inline-grid;
   vertical-align: middle;
   margin-left: 8px;
+}
+/* The keys sit beside the labels here. Give both labels room before wrapping the pair. */
+#updates #fox-buttons {
+  width: 424px;
+  flex-wrap: wrap;
+}
+#updates #fox-buttons a {
+  flex: 1 0 auto;
+  width: auto;
+  padding-inline: 12px;
+  font-size: 16px;
+}
+#updates :is(#friends-link, #fox-buttons a)::after {
+  margin-left: 4px;
+}
+@media (max-width: 495px) {
+  #updates #fox-buttons {
+    width: 328px;
+    flex-direction: column;
+  }
 }
 #app[data-held] #again::after,
 #app[data-screen='riding'] #sound::after {

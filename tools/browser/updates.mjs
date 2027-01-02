@@ -12,6 +12,9 @@ async (page) => {
   })
   let reads = 0, downloads = 0, offline = true
   page.on('pageerror', (e) => problems.push(e.name))
+  page.on('websocket', (socket) => {
+    if (new URL(socket.url()).pathname === '/ws/fox') problems.push('Opened a group before Create group')
+  })
   page.on('response', (r) => {
     if (r.headers()['content-type']?.includes('application/wasm')) downloads++
   })
@@ -32,6 +35,8 @@ async (page) => {
     text: document.querySelectorAll('meta[name=description]').length,
     days: [...document.querySelectorAll('#updates time')].map(e=>e.dateTime),
     picture: document.querySelector('#season-2 img')?.naturalWidth,
+    friends: document.querySelector('#ride-with-friends img')?.naturalWidth,
+    invite: document.querySelector('#ride-with-friends #friends-link[aria-keyshortcuts="W"]')?.getAttribute('href'),
     fox: document.querySelector('#fox-runs img')?.naturalWidth,
     foxStarts: document.querySelectorAll('#fox-runs #fox-go, #fox-runs #fox-today').length,
     standings: document.querySelector('#season-scores')?.closest('article')?.id,
@@ -42,16 +47,32 @@ async (page) => {
   expect(head.viewport.length === 1 && !head.viewport[0].includes('user-scalable'), 'zoom')
   expect(head.days.length >= 5 && head.days.join() === [...head.days].sort().reverse().join(), 'publication order')
   expect(head.picture > 0 && head.ids.length === new Set(head.ids).size, 'picture and anchors')
+  expect(head.friends > 0 && head.invite === '/friends', 'missing friends picture or invitation link')
   expect(head.fox > 0 && head.foxStarts === 2, 'missing fox picture or starts')
   expect(head.standings === 'season-2', 'the season still holds the archive')
   expect(reads === 0 && downloads === 0, 'loading the notes asked for scores or a ride')
+  // Reveal the keyboard shortcuts even on a touch screen.
+  await press('Tab')
   for (const [width, height] of [[320,568],[390,844],[568,320],[844,390],[1440,900]]) {
     await page.setViewportSize({width,height})
     await page.evaluate(()=>scrollTo(0,0))
     const fits = await page.evaluate(() => {
-      const links = [...document.querySelectorAll('#updates nav a, #season-scores, #play')].map(e=>e.getBoundingClientRect())
+      const links = [...document.querySelectorAll('#updates nav a, #friends-link, #season-scores, #play')].map(e=>e.getBoundingClientRect())
+      const photo = document.querySelector('#ride-with-friends img')?.getBoundingClientRect()
+      const heading = document.getElementById('ride-with-friends-heading')?.getBoundingClientRect()
+      if (!photo || !heading || heading.left < photo.left + photo.width * .48 ||
+          heading.right > photo.right || heading.bottom > photo.bottom) return false
       const article = document.getElementById('fox-runs')
       if (!article) return false
+      const starts = [...article.querySelectorAll('#fox-buttons a')]
+      if (starts.some(button => {
+        if (getComputedStyle(button, '::after').display === 'none') return true
+        const label = document.createRange()
+        label.selectNodeContents(button.lastChild)
+        const box = button.getBoundingClientRect()
+        const text = label.getBoundingClientRect()
+        return text.left < box.left + 5 || text.right > box.right - 5 || button.scrollWidth > button.clientWidth
+      })) return false
       const next = article.nextElementSibling.getBoundingClientRect()
       const a = article.querySelector('#fox-go').getBoundingClientRect()
       const b = article.querySelector('#fox-today').getBoundingClientRect()
@@ -92,5 +113,23 @@ async (page) => {
   await title()
   expect(downloads === 1, 'returning from Updates downloaded the game again')
   expect((await page.locator('#best').count())===0,'past best on title')
+  await press('u')
+  await wait('#updates')
+  await press('w')
+  await wait('#group-create')
+  expect(page.url() === root + '/friends', 'W should open a new group without an invitation')
+  await page.setViewportSize({width:390,height:844})
+  await page.goto(root + '/updates#ride-with-friends')
+  await wait('#ride-with-friends')
+  await page.tap('#friends-link')
+  await wait('#group-create')
+  expect(page.url() === root + '/friends', 'the friends link on a phone')
+  // A press near the top must still hit the button when the finger lifts.
+  await page.goto(root + '/updates')
+  await page.evaluate(() => document.fonts.ready)
+  const link = await page.locator('#friends-link').boundingBox()
+  await page.mouse.click(link.x + link.width / 2, link.y + 1)
+  await wait('#group-create')
+  expect(page.url() === root + '/friends', 'press near the top of the friends button')
   return {checked, problems}
 }

@@ -1,5 +1,6 @@
 import fox from './assets/fox-runs.webp?url'
-import powder from './assets/season-2.webp?url'
+import friends from './assets/ride-with-friends.webp?url'
+import carve from './assets/season-2.webp?url'
 
 interface Update {
   id: string
@@ -13,6 +14,31 @@ interface Update {
 
 // Newest first. Keep each id so a shared link still finds the same update.
 export const UPDATES: Update[] = [
+  {
+    id: 'ride-with-friends',
+    day: '2027-01-02',
+    title: 'Ride with friends',
+    picture: { src: friends, alt: 'Three riders in yellow, purple and mint jackets carve along the fox’s paw prints.' },
+    text: 'Follow the fox with up to five friends. Watch each other carve and jump. The dots on the small map match your jackets.',
+    changes: [
+      [
+        'Start together',
+        'Pick one of 32 lines at Rusutsu or Grand Hirafu. Create a private group and share the link. Everyone presses Ready, then the host starts the run.',
+      ],
+      [
+        'Share the turns',
+        'Drop in a moment apart and ride the same five jumps. Each rider gets their own fox and birds. You can pass each other without knocking anyone over.',
+      ],
+      [
+        'Highest score wins',
+        'Carve on the prints and link tricks for points. Once the first rider finishes, the others have one minute to get down. Only finishers place.',
+      ],
+      [
+        'Vote on the next run',
+        'Choose Ride again to keep the turns and jumps or New line for a different ride. Group scores stay off the leaderboard and don’t change your personal bests.',
+      ],
+    ],
+  },
   {
     id: 'fox-runs',
     day: '2027-01-02',
@@ -46,7 +72,7 @@ export const UPDATES: Update[] = [
       ],
       [
         'Daily fox run',
-        'Everyone gets the same line, birds and jumps for the day. See the top ten on the leaderboard. Scores on other fox runs stay on this device.',
+        'Everyone gets the same line, birds and jumps for the day. See the top ten on the leaderboard. Scores on other solo fox runs stay on this device.',
       ],
     ],
   },
@@ -55,7 +81,7 @@ export const UPDATES: Update[] = [
     day: '2027-01-01',
     title: 'Season 2',
     season: 2,
-    picture: { src: powder, alt: 'A rider in a yellow jacket cuts a deep turn through fresh powder.' },
+    picture: { src: carve, alt: 'A rider in yellow brushes the snow with one glove as the red board carves a turn.' },
     text: 'Carving, braking and landing all feel different this season. The leaderboards and your personal bests start fresh. Your Season 1 best stays in the browser you used.',
     changes: [
       [
