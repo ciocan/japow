@@ -125,7 +125,7 @@ Starting a clean carve on the other edge soon enough that it builds on the last 
 _Avoid_: Combo, streak
 
 **Skid**:
-The short moment after crossing the edge limit when the board drifts sideways and the rider can still recover.
+The short moment when the board drifts sideways and the rider can still save it. A crooked butter can start a skid even on a resort, where long carves have no edge limit.
 _Avoid_: Slide (that is riding a rail), slip, wobble
 
 **Save**:
