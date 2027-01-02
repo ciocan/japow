@@ -713,6 +713,7 @@ export class Renderer {
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
     this.tracks?.()
+    this.crowd?.crossing(this.use)
     if (this.ghost?.opacity) {
       const ghost = this.use('ghost')
       gl.uniform4fv(ghost.uBones, this.ghost.body)

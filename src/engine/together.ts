@@ -115,12 +115,42 @@ export class Together {
     return t >= 0 ? { lift, t } : null
   }
 
+  /** Compare the interpolated position with both lines of sight in this picture. */
+  private clearView({ x, y, z }: Readout) {
+    const f = this.game.uni,
+      ex = f[U.eye],
+      ey = f[U.eye + 1],
+      ez = f[U.eye + 2],
+      ox = ex + f[U.org],
+      oy = ey + f[U.org + 1],
+      oz = ez + f[U.org + 2]
+    // The first bone of the fox is already relative to the camera origin.
+    const fx = f[U.fox + 3] - ex,
+      fy = f[U.fox + 7] - ey,
+      fz = f[U.fox + 11] - ez
+    for (const r of this.others.all.values()) {
+      if (!r.here) continue
+      r.opacity = this.work.e.jp_clear_view(
+        x - ox,
+        y - oy,
+        z - oz,
+        fx,
+        fy,
+        fz,
+        r.at[0] - ox,
+        r.at[1] - oy,
+        r.at[2] - oz,
+      )
+    }
+  }
+
   /** After it, `ms` later than the last one. `riding` is off for a frame that nobody rode. */
   after(ms: number, riding: boolean, hud: Readout) {
     const now = this.live.now(),
       { game } = this,
       mine = this.mine(hud)
     this.others.step(now, ms, game.uni[U.misc + 3], mine)
+    if (this.detach) this.clearView(hud)
     const { x, z } = hud
     this.crowd.puffs = this.snow.step(this.others, now, ms, x, z, this.renderer.quality.spray)
     this.tags.step(game.uni)

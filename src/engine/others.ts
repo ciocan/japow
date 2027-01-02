@@ -45,6 +45,7 @@ interface Way {
 export class Other {
   /** Whether there is a body to draw, and whether they sit in a cabin that hides it. */
   here = false
+  opacity = 1
   inside = false
   seated = false
   kit = 0

@@ -153,3 +153,24 @@ test "riders stay visible when the nearest cross a detail boundary" {
         assert crowd(s, positions, 0, 3, 13, mut out) == 16
     }
 }
+
+test "a friend crossing the camera clears the board without fading the next turn" {
+    // All three positions are relative to the camera. The fox is off to one side.
+    assert clear_view(0.0,-2.0,-5.0, 5.0,-3.0,-11.0, 0.0,-2.0,-5.0) == 0.0
+    assert clear_view(0.0,-2.0,-5.0, 5.0,-3.0,-11.0, 0.0,-1.7,-2.0) == 0.0
+    assert clear_view(0.0,-2.0,-5.0, 5.0,-3.0,-11.0, -1.8,-1.7,-2.0) == 1.0
+    // At the same distance on the other side the friend is crossing the fox.
+    let right = clear_view(0.0,-2.0,-5.0, 5.0,-3.0,-11.0, 1.8,-1.7,-2.0)
+    assert right > 0.15 && right < 1.0
+    assert clear_view(0.0,-2.0,-5.0, 5.0,-3.0,-11.0, 0.0,-3.1,-9.0) == 1.0
+    let edge = clear_view(0.0,-2.0,-5.0, 5.0,-3.0,-11.0, -0.85,-1.7,-2.0)
+    assert edge > 0.0 && edge < 1.0
+}
+
+test "a friend can jump over the line of sight to the fox" {
+    let crossing = clear_view(0.0,-2.0,-5.0, 5.0,-3.0,-10.0, 4.0,-2.9,-8.0)
+    assert crossing > 0.0 && crossing < 0.2
+    assert clear_view(0.0,-2.0,-5.0, 5.0,-3.0,-10.0, 4.0,0.2,-8.0) == 1.0
+    assert clear_view(0.0,-2.0,-5.0, 5.0,-3.0,-10.0, 4.0,-6.0,-8.0) == 1.0
+    assert clear_view(0.0,-2.0,-5.0, 5.0,-3.0,-10.0, 6.0,-3.0,-12.0) == 1.0
+}

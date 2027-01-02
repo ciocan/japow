@@ -35,7 +35,14 @@ export class Tags {
       ey = oy + f[U.eye + 1],
       ez = oz + f[U.eye + 2]
     for (const r of this.others.all.values()) {
-      if (r.here && !r.inside && r.name && Math.hypot(r.at[0] - ex, r.at[1] - ey, r.at[2] - ez) < REACH) near.push(r)
+      if (
+        r.here &&
+        !r.inside &&
+        r.opacity > 0.2 &&
+        r.name &&
+        Math.hypot(r.at[0] - ex, r.at[1] - ey, r.at[2] - ez) < REACH
+      )
+        near.push(r)
       else {
         const tag = tags.get(r.id)
         if (tag) tag.style.opacity = '0'
@@ -72,7 +79,7 @@ export class Tags {
     for (let i = 0; i < near.length; i++) {
       const r = near[i],
         o = i * ROW,
-        opacity = rows[o + 2]
+        opacity = rows[o + 2] * r.opacity
       let tag = tags.get(r.id)
       if (!opacity) {
         if (tag) tag.style.opacity = '0'

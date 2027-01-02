@@ -37,7 +37,7 @@ export class Snow {
   }
 
   private follow(r: Other) {
-    if (!r.here || r.seated) {
+    if (!r.here || r.seated || r.opacity < 0.2) {
       this.previous.delete(r)
       return
     }

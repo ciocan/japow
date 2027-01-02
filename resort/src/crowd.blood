@@ -54,3 +54,27 @@ pub fn crowd(s: Scene, points: [f64], high: u32, medium: u32, low: u32, mut out:
     }
     count.to_u32()
 }
+
+// Shortest distance between the ray to a target and a friend's body.
+// Both start as lines. Stop at the boots and helmet, then at the target.
+priv fn past_rider(tx: f64, ty: f64, tz: f64, x: f64, y: f64, z: f64) -> f64 {
+    let length = tx*tx + tz*tz
+    let along = if length > 0.0001 { std.num.clamp((tx*x + tz*z)/length, 0.0, 1.0) } else { 0.0 }
+    let h = std.num.clamp(ty*along, y+0.12, y+1.65)
+    let t = std.num.clamp((tx*x+ty*h+tz*z)/std.num.max(0.0001, length+ty*ty), 0.0, 1.0)
+    let dx = x-tx*t
+    let dy = h-ty*t
+    let dz = z-tz*t
+    // Fade over the last 60 cm before the two jackets touch.
+    let u = std.num.clamp((std.f64.sqrt(dx*dx+dy*dy+dz*dz)-0.55)/0.60, 0.0, 1.0)
+    u*u*(3.0-2.0*u)
+}
+
+@export("jp_clear_view")
+pub fn clear_view(px: f64, py: f64, pz: f64, fx: f64, fy: f64, fz: f64, x: f64, y: f64, z: f64) -> f64 {
+    let board = past_rider(px, py+0.12, pz, x, y, z)
+    let head = past_rider(px, py+1.50, pz, x, y, z)
+    // Keep a trace of a friend in front of the fox so an overtake is still visible.
+    let fox = past_rider(fx, fy+0.45, fz, x, y, z)
+    std.num.min(std.num.min(board, head), 0.15+0.85*fox)
+}
