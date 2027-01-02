@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.5.0](https://github.com/ciocan/japow/compare/v0.4.1...v0.5.0) (2027-01-02)
+
+
+### Features
+
+* follow the fox, link tricks and compare your best ride with a ghost ([0e5c1e8](https://github.com/ciocan/japow/commit/0e5c1e826de260db02819e7a46dbf94e41b984fe))
+* link carves for more points and carry speed along the fox's tracks ([2df7bb4](https://github.com/ciocan/japow/commit/2df7bb4f375d6ac2b5eae14397498a6d062080ea))
+* pick from 32 fox runs and post a checked score on the Daily fox run ([2778cfc](https://github.com/ciocan/japow/commit/2778cfce492bc62a69dde1409a63ad39614e821b))
+* weave 20 fox runs through the trees and show the wooded stretches on the map ([ada933f](https://github.com/ciocan/japow/commit/ada933f13539670a7a329afee3e8bccae448553d))
+
+
+### Bug fixes
+
+* keep the fox, tracks and ghost in view on phones and after a graphics reset ([84532c5](https://github.com/ciocan/japow/commit/84532c56e62d16d879c5b398acbe1cab496ad52f))
+* release the edge sound and let riders trick again after a resort skid ([33c78bf](https://github.com/ciocan/japow/commit/33c78bf482b71efa171263c13431caa44abeda3f))
+
 ## [0.4.1](https://github.com/ciocan/japow/compare/v0.4.0...v0.4.1) (2027-01-01)
 
 
