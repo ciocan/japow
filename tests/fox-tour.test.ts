@@ -152,11 +152,12 @@ for (const [resort, there, runs] of [
         for (const [w, h] of [
           [390, 844],
           [844, 390],
+          [667, 375],
           [1440, 900],
         ]) {
           const tall = w < h
           const panel = {
-            offsetWidth: tall ? w : Math.min(378, Math.round(w * 0.37)),
+            offsetWidth: tall ? w : Math.min(378, Math.max(302, Math.round(w * 0.37))),
             offsetHeight: tall ? Math.round(h * 0.48) : h - 75,
           }
           const orbit = chart.focus(w, h, w / h, panel)!
@@ -230,6 +231,18 @@ test.skipIf(!west.made)('the jump layout remembered for a ghost is the one the r
   expect(other.status()?.ghost).toBe(true)
   expect(other.start(true)).toEqual(original)
   expect(other.status()?.ghost).toBe(true)
+
+  // A new route can keep its name and jump numbers. The old rider would cut through the trees.
+  const changed = rusutsu.map((r) => (r.id === pathId(choice.line, choice.path) ? { ...r, revision: 99 } : r))
+  const moved = solo('rusutsu', west.resort, { runs: changed, storage, random: () => 0 })
+  const menu = moved.menu(choice.line.id)
+  expect(menu.entries[menu.index].best).toBe(20)
+  expect(menu.entries[menu.index].ghost).toBeUndefined()
+  moved.start(false, true, choice)
+  expect(moved.status()?.ghost).toBeUndefined()
+  const slower = moved.finish(0, 0, 0, { points: [0, 0, 0, 0], sections: [0, 0, 0, 0], rolls: moved.rolls })
+  expect(slower?.ghost).toBeUndefined()
+  expect(slower?.home?.prior).toBeUndefined()
 
   // Keep the high score if an old scorecard has lost the draw for its five jumps.
   const key = 'japow-fox-ride-v1-' + pathId(choice.line, choice.path)

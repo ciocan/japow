@@ -184,7 +184,10 @@ test('a tour takes a few lines together on each mountain without missing a line'
       }
       expect(++together).toBeLessThanOrEqual(3)
       if (!last) expect(line.difficulty).toBe('Easy')
-      if (i === 1) expect(changes).toBe(1)
+      if (i === 1) {
+        expect(changes).toBe(1)
+        expect(Boolean(line.trees)).not.toBe(Boolean(last?.trees))
+      }
       if (i < 3) expect(line.difficulty).not.toBe('Hard')
       if (i < 6) expect(line.style).not.toBe(last?.style)
       last = line

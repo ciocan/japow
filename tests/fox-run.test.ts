@@ -7,6 +7,7 @@ import { heightAt, padRadius, platform, pressedAt } from '../src/engine/resort'
 import { D, E, U, GRAB, PRACTICE, CONTACT } from '../src/engine/module'
 import { liftAxes, made, resort, turn, toward } from './hill'
 import { foxRider } from './fox'
+import { forest } from './fox-woods'
 
 const run = FOX_RUNS[0]
 const line = smooth(run.points)
@@ -95,32 +96,7 @@ describe.skipIf(!made)('the downhill line on Mount Isola', () => {
   })
 
   test('several stretches take the fox between the trunks', () => {
-    const { distance } = rider!
-    const length = distance.at(-1)!
-    const trunks = resort.trees
-    let woods = 0,
-      visits = 0,
-      clear = 100
-    for (let s = 0; s < length; s += 2) {
-      const [x, z] = place(line, s, 0)
-      let left = false,
-        right = false
-      if (pressedAt(resort, x, z) < 0.4) {
-        const [u, v] = place(line, s + 2, 0)
-        for (let i = 0; i < trunks.x.length && !(left && right); i++) {
-          const dx = trunks.x[i] - x,
-            dz = trunks.z[i] - z
-          if (dx * dx + dz * dz > 18 * 18) continue
-          if (dx * (v - z) - dz * (u - x) < 0) left = true
-          else right = true
-        }
-      }
-      if (left && right) {
-        woods += 2
-        if (clear > 40) visits++
-        clear = 0
-      } else clear += 2
-    }
+    const { woods, visits } = forest(resort)(line)
     expect(woods).toBeGreaterThan(360)
     expect(visits).toBeGreaterThanOrEqual(3)
   })

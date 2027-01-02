@@ -67,13 +67,14 @@ async (page) => {
   }
   check(changes > 0 && changes < 24, 'A full tour loaded ' + changes + ' more maps')
   console.log(tried.size + ' lines finished, ' + changes + ' changes of resort')
-  for (const [resort, count] of [['rusutsu', 17], ['hirafu', 15]]) {
+  for (const [resort, count, woods] of [['rusutsu', 17, 11], ['hirafu', 15, 9]]) {
     await page.goto(base + '/' + resort + '?fox')
     await screen('above')
     await page.waitForSelector('#fox-lines')
     const list = page.locator('#fox-lines label')
     const marked = await page.locator('#fox-lines [aria-label="Finished"]').count()
     const cards = await list.allTextContents()
+    check(cards.filter(t => /(2[0-9]|30)% in trees/.test(t)).length === woods, 'Missing the share of a line in the trees')
     check(marked === count && cards.length === count && cards.every(t => t.includes('Best ')), 'Missing finishes or bests')
     const progress = await page.locator('#fox-panel').innerText()
     check(progress.includes('32 of 32') && progress.includes(count + '/' + count), 'Wrong count on this map')

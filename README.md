@@ -74,9 +74,11 @@ Enter skips the rest of a lift ride, M turns the sound on and off, and P pauses 
 
 ### Fox runs
 
-Choose **Follow the fox** or press X to start beside the fox. From the title, try both resorts. Then take a few lines together on each mountain. Picking a line on a map keeps you at that resort. The fox starts on easier ground and favours lines you have tried least. **Drop in** still starts the ordinary ride.
+Choose **Follow the fox** or press X to start beside the fox. The first two suggestions from the title show both resorts, one line in the trees and one in the open. Then take a few lines together on each mountain. Picking a line on a map keeps you at that resort. The fox starts on easier ground and favours lines you have tried least. **Drop in** still starts the ordinary ride.
 
 Open [Rusutsu](http://localhost:4173/rusutsu?fox) or [Grand Hirafu](http://localhost:4173/hirafu?fox) and choose **Fox runs** or press L. Pick a line on the mountain or in the list. Use the arrows, Home and End, then Enter. Press R to change resorts. Esc goes back. All 17 lines at Rusutsu and 15 at Grand Hirafu are open from the start. Each has two ways down. Isola Woods has four. Follow the orange paw prints and cross the checkered line before the lift. The time does not matter.
+
+On 11 lines at Rusutsu and 9 at Grand Hirafu, the fox spends 20 to 30% of the distance in the trees. The tree beside a name shows the percentage for the turns drawn on the map. Try [Bambi](http://localhost:4173/rusutsu?fox=go#line=bambi) or [King](http://localhost:4173/hirafu?fox=go#line=king) first. Both have room for wide turns. On [Birch Hollow](http://localhost:4173/rusutsu?fox=go#line=woods) the trees come closer.
 
 The fox waits if you get behind. Each new metre along the line is worth a point. Stay within 2 m of the prints for three more. The paw turns gold there and clean carves and landed tricks score double. A 180 lands for 50 points on the prints. The extra points taper off over the next 3 m. Ride at least 6 m farther before the next move can score. A fall, a second pass over the same ground or riding more than 12 m away earns nothing.
 
@@ -217,6 +219,8 @@ The [engine review](docs/engine-review.md) covers the ride, drawing and the [Blo
 - `src/site.ts` has the words and the picture that a link to Japow shows in chats and on social sites. `public/sitemap.xml` lists the pages for search engines, so a new page has to be added there.
 
 `game/way.blood` moves the fox and counts the birds. `game/leap.blood` sends the fox over the five rolls. `game/fox_score.blood` keeps the score. `game/paws.blood` lays the tracks and the finish on the snow. `src/engine/fox-book.ts` chooses the line. The title uses only the names and figures in `src/engine/fox-index.ts`. On the mountain `src/engine/fox-run.ts` loads the turns and perches from `fox-rusutsu.ts` and `isola.ts` or from `fox-hirafu.ts`.
+
+The optional `glade` on a path marks two point indices and the room in metres on either side. `tools/resort/glades.ts` leaves gaps only in the trees added between measured crowns. After moving a glade or its turns, bake that resort again before checking the rides.
 
 For a change to the turns, the surveys or the way the board rides, run `bun tools/fox-check.ts` on its own. It rides all 66 paths with each set of five jumps. It checks steering, late thumbs, both choices at every group of birds and two landing speeds. Following the prints without braking should stay above 30 km/h after the first six seconds. Pass one or more path IDs to check a smaller set, as in `bun tools/fox-check.ts bambi bambi-2`.
 

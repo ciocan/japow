@@ -19,6 +19,9 @@ import {
   type Start,
   shadows,
 } from '../../src/engine/resort'
+import { runs as hirafu } from '../../src/engine/fox-hirafu'
+import { runs as rusutsu } from '../../src/engine/fox-rusutsu'
+import { glades } from './glades'
 import { dice } from '../../tests/ride'
 import { Grid, OWN, site, things, toMap, writePng } from './geo'
 import type { Point } from './site'
@@ -462,8 +465,8 @@ const kindAt = (x: number, z: number) =>
   patches.find(({ rings, box }) => x >= box[0] && z >= box[1] && x <= box[2] && z <= box[3] && holds(rings, x, z))
     ?.name ?? ''
 
-const roll = dice(20261227),
-  trees: Tree[] = []
+const roll = dice(20261227)
+let trees: Tree[] = []
 {
   // Buckets of 8 m, to ask for neighbours.
   const bins = new Map<number, Tree[]>(),
@@ -519,6 +522,11 @@ const roll = dice(20261227),
       h = spot(wood, x, z)
     if (h > 3.5) add(x, z, h * mix(0.75, 1.05, roll()), 3.5 + 0.2 * h)
   }
+  trees = glades(
+    trees,
+    seen,
+    [...rusutsu, ...hirafu].filter((run) => run.resort === site.name),
+  )
   console.log(`trees: ${seen} on peaks of the canopy, ${trees.length} in all`)
 }
 

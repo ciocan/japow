@@ -8,6 +8,10 @@ export interface FoxRun {
   resort: string
   to: string
   points: Point[]
+  /** Raise when a detour or new jump layouts would put an old ghost off the line. */
+  revision?: number
+  /** Where to leave gaps in the added trees at bake time. Two point indices, then metres either side. */
+  glade?: [from: number, to: number, room: number]
   /** Keep landmarks for an old scorecard. Otherwise count four equal sections. */
   splits?: Splits
   /** Five rolls per ride, in metres from the start. */
