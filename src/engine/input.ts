@@ -110,7 +110,7 @@ export class Input {
       e.clientY,
       e.timeStamp,
     )
-    if (import.meta.env.DEV && side === 'right' && !this.air) this.game.foxFlick(this.controls)
+    if (side === 'right' && !this.air) this.game.foxFlick(this.controls)
   }
 
   private move(e: PointerEvent) {

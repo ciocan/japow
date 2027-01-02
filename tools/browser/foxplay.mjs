@@ -30,6 +30,77 @@ async (page) => {
     return { id:data.course, day:data.day, path:data.path, jumps:game.foxJumps.join(),
       length:Math.round(game.way.long), solo:!window.japow.together&&game.way.on }
   })
+  // A loaded ghost still needs a draw. Move the board to one side to let it come into view.
+  const drawn = async (ghost) => {
+    const seen = await page.evaluate(race => {
+      const {renderer:r,game,step,input} = window.japow
+      if (race) {
+        const take = input.take
+        input.take = () => ({steer:0.32, hold:0, flags:0})
+        for (let i=0;i<180&&r.ghost.opacity<0.7;i++) step(1/60)
+        input.take = take
+      }
+      const gl=r.gl
+      const use=r.use, arrays=gl.drawArrays, elements=gl.drawElements
+      let pass='', paws=0, ghost=0
+      r.use = name => { pass=name; return use(name) }
+      gl.drawArrays = function (...args) {
+        if (pass==='paws') paws+=args[2]
+        return arrays.apply(this,args)
+      }
+      gl.drawElements = function (...args) {
+        if (pass==='ghost') ghost+=args[1]
+        return elements.apply(this,args)
+      }
+      try {
+        r.draw(game,1/60)
+        return {paws,ghost,opacity:r.ghost.opacity}
+      } finally {
+        r.use=use
+        gl.drawArrays=arrays
+        gl.drawElements=elements
+      }
+    },ghost)
+    if(seen.paws<3)problems.push('Missing paw prints')
+    if(ghost&&(seen.opacity<=0||!seen.ghost))problems.push('Hidden ghost at '+seen.opacity)
+  }
+  // Bring the rider to the first arrows. The browser supplies the right thumb.
+  const diagonal = async () => {
+    const session=await page.context().newCDPSession(page)
+    await page.evaluate(()=>{
+      const {game,input,renderer,step}=window.japow
+      const lip=game.foxJumps[0], take=input.take.bind(input)
+      let brake=false
+      input.take=()=>{
+        const h=game.hud,f=game.way.fox
+        const angle=Math.atan2(f.x-h.x,h.z-f.z)-h.dir
+        const turn=Math.atan2(Math.sin(angle),Math.cos(angle))
+        const flat=game.way.along>=lip-5.5
+        brake=!flat && game.way.along<lip-9 && h.speed>(brake?13:15) && Math.abs(turn)<(brake ? .14 : .08)
+        return {steer:flat?0:Math.max(-1,Math.min(1,turn*2.2)),hold:brake?2:0,flags:brake?32:0}
+      }
+      for(let i=0;i<60*90&&game.way.along<lip-2;i++)step(1/60)
+      if(Math.abs(game.way.along-lip)>3||input.air)throw Error('Missed the first arrows')
+      renderer.draw(game,1/60)
+      window.flick=0
+      input.take=dt=>{
+        const c=take(dt)
+        if(c.flags) window.flick=c.flags
+        return c
+      }
+    })
+    const send=(type,x,y)=>session.send('Input.dispatchTouchEvent',{
+      type,touchPoints:type==='touchEnd'?[]:[{id:1,x,y}]
+    })
+    await send('touchStart',298,538)
+    await send('touchMove',242,483)
+    await send('touchEnd')
+    await session.detach()
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
+    // Jump, backflip and a spin to the left.
+    const flick=await page.evaluate(()=>window.flick)
+    if(flick!==(1|2|8))problems.push('Missing diagonal flick '+flick)
+  }
   const follow = () => page.evaluate(() => {
     const {game,input,renderer,step}=window.japow
     input.take=()=>{
@@ -80,6 +151,8 @@ async (page) => {
     const first=await where()
     check(first.solo&&first.id==='king'&&!first.day,'The wrong line started')
     await photo(width+'-start')
+    await drawn(false)
+    if(touch)await diagonal()
     const score=await follow()
     await screen('count')
     check(score>0,'Missing points')
@@ -106,6 +179,7 @@ async (page) => {
     const ghost=await where()
     check(ghost.solo&&ghost.id===first.id,'Ghost changed lines')
     check(await page.evaluate(()=>window.japow.renderer.ghost?.on),'Missing saved ghost')
+    await drawn(true)
     await photo(width+'-ghost')
     await follow()
     await screen('count')

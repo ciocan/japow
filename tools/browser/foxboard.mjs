@@ -50,6 +50,25 @@ async page => {
   const score=await page.evaluate(()=>window.japow.game.hud.score)
   ensure(score>0,'Missing daily score')
   await shot('score')
+  for(const [width,height]of [[320,568],[568,280],[844,280]]){
+    await page.setViewportSize({width,height})
+    await page.waitForTimeout(300)
+    await page.evaluate(()=>{
+      const boxes=[]
+      for(const el of document.querySelectorAll('#fox-home h1,#fox-home p,#fox-summary,#fox-results,#fox-home button,#fox-recap button,#full,#sound')){
+        const box=el.getBoundingClientRect()
+        if(!box.height)continue
+        if(box.top<0||box.left<0||box.right>innerWidth||box.bottom>innerHeight)
+          throw Error('Finish clipped '+(el.id||el.tagName)+' at '+innerWidth)
+        for(const other of boxes)
+          if(box.bottom>other.top&&box.top<other.bottom&&box.right>other.left&&box.left<other.right)
+            throw Error('Finish overlaps '+(el.id||el.tagName)+' at '+innerWidth)
+        boxes.push(box)
+      }
+    })
+    await shot('score-'+width)
+  }
+  await page.setViewportSize({width:390,height:844})
   await press('t')
   await page.waitForSelector('#board[open]')
   await page.waitForSelector('#standing',{timeout:45000})

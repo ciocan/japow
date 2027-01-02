@@ -77,6 +77,30 @@ for (const item of LINES) {
     }
   })
   for (const run of lines) {
+    test.skipIf(!made)(run.id + ' shows the fox beside the helmet for the first second', () => {
+      const { line, birds, finish, start, jumps, splits } = prepare(run, resort)
+      for (const aspect of [390 / 844, 844 / 390, 1.6]) {
+        game.startHill(start.x, start.z, start.dir)
+        expect(game.foxRun(line, birds, finish, jumps, splits)).toBe(30)
+        let hidden = 0
+        for (let i = 0; i < 60; i++) {
+          game.fillHill()
+          game.observe(1 / 60, 0, 0, 0, aspect, 'none')
+          const { fox } = game.way,
+            u = game.uni,
+            head = U.rider + 24
+          const helmet = picture(
+            game,
+            [0, 4, 8].map((row) => u[head + row + 3] + 1.615 * u[head + row + 1]),
+          )
+          const face = picture(game, [fox.x - u[U.org], fox.y + 0.55 - u[U.org + 1], fox.z - u[U.org + 2]])
+          // The same space for the ears as on Isola, in fractions of the picture height.
+          const behind = Math.abs(helmet.x - face.x) * aspect < 0.074 && face.y < helmet.y + 0.065
+          if (behind || face.depth <= 0 || Math.max(Math.abs(face.x), Math.abs(face.y)) > 0.8) hidden++
+        }
+        expect(hidden).toBe(0)
+      }
+    })
     test.skipIf(!made)(run.id + ' keeps the fox in view for four seconds before the rider steers', () => {
       const { line, birds, finish, start, jumps, splits } = prepare(run, resort)
       game.startHill(start.x, start.z, start.dir)

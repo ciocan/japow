@@ -1,5 +1,5 @@
 // Buffers for the ground and the skyline. WebGL takes a copy before the survey reuses its scratch space.
-import { QUADS, RAYS, RINGS, SECTORS } from './layout.gen'
+import { BANDS, QUADS, RAYS, RINGS, SECTORS } from './layout.gen'
 import type { Country, Resort } from './resort'
 import type { Workspace } from './resort-module'
 import { survey } from './survey'
@@ -70,7 +70,10 @@ export function country(map: Resort) {
     triangles = new Uint32Array(work.buffer, verts.byteOffset + verts.byteLength, indices),
     grid = put(far, work.buffer, triangles.byteOffset + triangles.byteLength),
     v = new Float32Array(vertices * SECTORS),
-    ix = new Uint32Array(indices * SECTORS)
+    ix = new Uint32Array(indices * SECTORS),
+    row = (RAYS / SECTORS) * 6,
+    boxes = new Float32Array(work.buffer, triangles.byteOffset, BANDS * 6),
+    bounds = new Float32Array(SECTORS * boxes.length)
   about.set([...extent(far), ...extent(peak)])
   for (let i = 0; i < SECTORS; i++) {
     work.e.jp_country(
@@ -89,7 +92,14 @@ export function country(map: Resort) {
       indices,
     )
     v.set(verts, i * vertices)
-    ix.set(triangles, i * indices)
+    // Keep neighbours in a band together so one draw can cross whole sectors.
+    for (let j = 0; j < BANDS; j++) {
+      const first = Math.floor((j * (RINGS - 1)) / BANDS) * row,
+        end = Math.floor(((j + 1) * (RINGS - 1)) / BANDS) * row
+      ix.set(triangles.subarray(first, end), first * SECTORS + i * (end - first))
+    }
+    work.e.jp_sky_bounds(verts.byteOffset, verts.length, RINGS, boxes.byteOffset, boxes.length)
+    bounds.set(boxes, i * boxes.length)
   }
   // Reuse the last sector for the light seen from above. Its centre
   // covers 30 km at the present spacing and costs at most 256 KiB.
@@ -97,7 +107,7 @@ export function country(map: Resort) {
   if (side * side * 4 > grid.byteOffset - verts.byteOffset) throw new Error('No room for the skyline light')
   const relief = new Uint8Array(work.buffer, verts.byteOffset, side * side * 4)
   work.e.jp_relief(at, scratch, grid.byteOffset, grid.length, side, relief.byteOffset, relief.length)
-  return { v, ix, sector: indices, side, relief }
+  return { v, ix, bounds, sector: indices, side, relief }
 }
 
 export function summit(peak: Country, base: number, work: Workspace) {
@@ -110,5 +120,7 @@ export function summit(peak: Country, base: number, work: Workspace) {
     grid = put(peak, work.buffer, ix.byteOffset + ix.byteLength)
   new Float64Array(work.buffer, start, 4).set(extent(peak))
   work.e.jp_summit(start, grid.byteOffset, grid.length, base, v.byteOffset, n, ix.byteOffset, m)
-  return { v, ix, x: x0 + ((cols - 1) * step) / 2, z: z0 + ((cols - 1) * step) / 2 }
+  work.e.jp_sky_bounds(v.byteOffset, n, cols, start, 6)
+  const bounds = new Float32Array(work.buffer, start, 6).slice()
+  return { v, ix, bounds, x: x0 + ((cols - 1) * step) / 2, z: z0 + ((cols - 1) * step) / 2 }
 }

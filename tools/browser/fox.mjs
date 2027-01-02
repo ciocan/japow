@@ -65,7 +65,14 @@ async (page) => {
       const { FOX_RUNS } = await import('/src/engine/isola.ts')
       const {place, smooth} = await import('/src/engine/fox-line.ts')
       const { game, input } = window.japow
-      let brake = false, grab = 0, path
+      let brake = false, grab = 0, path, bird
+      // The fox can be past a bend by the time the board gets to the first bird.
+      // Aim for the single bird just as the long ride in tools/fox-check does.
+      window.aimAtBird = (run) => {
+        const at = run.spots[0][0]
+        bird = [at, ...place(smooth(run.points), at, 0)]
+        return at
+      }
       window.rideRolls = () => {
         path = smooth(FOX_RUNS[Number(document.getElementById('fox-flock').dataset.line) - 1].points)
         window.rolls = game.foxJumps
@@ -77,7 +84,15 @@ async (page) => {
         const s = game.way.along
         // Only aim at the saved line during the ride with the ghost.
         // After the map the fox may choose a different line.
-        const [x, z] = window.rolls ? place(path, s + 6 + h.speed * 0.35, 0) : [f.x, f.z]
+        let [x, z] = window.rolls ? place(path, s + 6 + h.speed * 0.35, 0) : [f.x, f.z]
+        if (bird) {
+          const [at, bx, bz] = bird
+          if (s >= at + 6) bird = undefined
+          else if (s >= at - 45 && (bx - h.x) * Math.sin(h.dir) + (h.z - bz) * Math.cos(h.dir) >= 1.9) {
+            x = bx
+            z = bz
+          }
+        }
         const turn = Math.atan2(x - h.x, h.z - z) - h.dir
         const a = Math.atan2(Math.sin(turn), Math.cos(turn))
         const lip = window.rolls?.[0] ?? Infinity
@@ -103,9 +118,48 @@ async (page) => {
     check((await page.locator('#fox-start').innerText()).includes('Isola Woods'), 'the map needs a clear start')
     await page.waitForTimeout(1400)
     await shot(width, 'above')
+    if (width === 390) {
+      // Hold a still map, try the next line, then return to the first.
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      const paints = () => page.evaluate(async () => {
+        const { renderer } = window.japow
+        const draw = renderer.above
+        let n = 0
+        renderer.above = function (game) { n++; draw.call(this, game) }
+        for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame)
+        renderer.above = draw
+        return n
+      })
+      await paints()
+      check(await paints() === 0, 'the still map kept drawing')
+      const moved = await page.evaluate(async () => {
+        const { game, U } = window.japow
+        const before = game.uni.slice(U.view, U.view + 16)
+        document.querySelectorAll('#fox-lines label')[1].click()
+        for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame)
+        return before.some((v, i) => v !== game.uni[U.view + i])
+      })
+      check(moved, 'choosing a line did not wake the map')
+      await press('Home')
+      await page.waitForFunction(() => document.querySelector('#fox-lines input')?.checked)
+      await paints()
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
+    }
+    // The flight has left the line list, but the rider has not touched down yet.
+    await page.evaluate(() => {
+      window.freeRideShown = false
+      const app = document.getElementById('app')
+      const watch = new MutationObserver(() => {
+        if (app.dataset.screen !== 'above') watch.disconnect()
+        else if (document.getElementById('drop')?.offsetWidth || document.getElementById('back')?.offsetWidth)
+          window.freeRideShown = true
+      })
+      watch.observe(app, { childList: true, subtree: true, attributeFilter: ['data-screen'] })
+    })
     if (width === 390) await page.tap('#fox-start')
     else await press('Enter')
     await shows('riding')
+    check(!await page.evaluate(() => window.freeRideShown), 'the free ride appeared during the flight')
     await page.waitForTimeout(430)
     check(await read() === '0', 'should start empty')
     check(await page.evaluate(()=>{
@@ -479,7 +533,7 @@ async (page) => {
       const before = await page.evaluate(() => window.japow.game.foxJumps.join())
       const firstBird = await page.evaluate(async (id) => {
         const { runs } = await import('/src/engine/fox-rusutsu.ts')
-        return runs[Number(id) - 1].spots[0][0]
+        return window.aimAtBird(runs[Number(id) - 1])
       }, retry)
       await ride(firstBird + 10)
       await press('p')

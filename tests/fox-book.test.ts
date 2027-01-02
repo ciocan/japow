@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { LINES } from '../src/engine/fox-index'
 import { FoxBook, dailyFox, dailyRolls, pathId, type FoxLine } from '../src/engine/fox-book'
 
 const lines: FoxLine[] = [
@@ -164,5 +165,35 @@ test('all four paths on Isola come up before the first one repeats, even across 
       }
       expect(paths.size).toBe(line.paths)
     }
+  }
+})
+
+test('a tour takes a few lines together on each mountain without missing a line', () => {
+  for (const word of [0, 0.1, 0.25, 0.43, 0.51, 0.62, 0.89, 0.99999]) {
+    const storage = memory()
+    let last: FoxLine | undefined,
+      changes = 0,
+      together = 0
+    const seen = new Set<string>()
+    for (let i = 0; i < LINES.length; i++) {
+      const book = new FoxBook(LINES, storage, () => word)
+      const line = book.choose()
+      if (last && last.resort !== line.resort) {
+        changes++
+        together = 0
+      }
+      expect(++together).toBeLessThanOrEqual(3)
+      if (!last) expect(line.difficulty).toBe('Easy')
+      if (i === 1) expect(changes).toBe(1)
+      if (i < 3) expect(line.difficulty).not.toBe('Hard')
+      if (i < 6) expect(line.style).not.toBe(last?.style)
+      last = line
+      seen.add(line.id)
+      book.start(book.pick(line), 5)
+      book.finish(line, 75, true, true)
+    }
+    expect(seen.size).toBe(LINES.length)
+    expect(changes).toBeGreaterThanOrEqual(9)
+    expect(changes).toBeLessThanOrEqual(18)
   }
 })

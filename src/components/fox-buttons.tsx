@@ -36,7 +36,10 @@ export function FoxButtons({ day }: { day: string | null }) {
       <a
         id="fox-go"
         {...shortcut('X')}
-        className={gold + ' flex-1 text-[16px] max-[350px]:text-[14px]'}
+        className={
+          gold +
+          ' flex-1 px-1 text-center text-[16px] whitespace-nowrap max-[350px]:gap-1 max-[350px]:text-[14px] [&>svg]:size-7 max-[350px]:[&>svg]:size-6'
+        }
         href="/rusutsu?fox=any"
         onClick={(e) => {
           e.currentTarget.href = anywhere(new FoxBook(LINES).choose())
@@ -48,7 +51,7 @@ export function FoxButtons({ day }: { day: string | null }) {
       <a
         id="fox-today"
         {...shortcut('Y')}
-        className={gold + ' w-[38%] text-center text-[14px] text-balance max-[350px]:text-[14px]'}
+        className={gold + ' w-[38%] px-1 text-center text-[14px] whitespace-nowrap max-[350px]:text-[13px]'}
         href={day ? daily(day) : '/rusutsu?fox=daily'}
         onClick={(e) => {
           e.currentTarget.href = daily(today())

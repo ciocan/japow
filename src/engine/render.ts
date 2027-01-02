@@ -48,8 +48,8 @@ interface Mesh {
 
 export class Renderer {
   readonly gl: WebGL2RenderingContext
-  readonly film: Exposure
-  private readonly manualDepth: boolean
+  film!: Exposure
+  private manualDepth = false
   readonly p: Record<string, Pass> = {}
   level = 0
   private readonly settings: number
@@ -95,7 +95,7 @@ export class Renderer {
   constructor(
     readonly canvas: HTMLCanvasElement,
     private readonly game: Game,
-    lifts = false,
+    private readonly lifts = false,
   ) {
     const gl = canvas.getContext('webgl2', {
       alpha: false,
@@ -106,14 +106,22 @@ export class Renderer {
     })
     if (!gl) throw new Error('This browser has no WebGL2.')
     this.gl = gl
-    this.film = new Exposure(gl)
-    this.textures(game)
+    this.settings = game.reserve(9 * 8)
+    this.drift = game.reserve(game.e.jp_drift_size())
+    this.prepare()
+  }
+
+  /** A restored context keeps the canvas but loses every program and buffer. */
+  prepare() {
+    this.film = new Exposure(this.gl)
+    this.textures(this.game)
     this.manualDepth = this.checkShadow()
     this.programs()
     this.terrain()
-    this.models(game, lifts)
-    this.settings = game.reserve(9 * 8)
-    this.drift = game.reserve(game.e.jp_drift_size())
+    this.models(this.game, this.lifts)
+    this.closeReady = false
+    this.freshTrail = true
+    this.freshEye = true
     this.resize()
   }
 
@@ -552,7 +560,8 @@ export class Renderer {
     this.elements(this.bodies[1].count)
   }
 
-  draw(game: Game, dt: number) {
+  /** The view from above needs these shadows, but none of the picture behind the map. */
+  shade(game: Game, dt: number) {
     const gl = this.gl,
       f = game.uni,
       d = game.draws,
@@ -636,6 +645,16 @@ export class Renderer {
     gl.bindTexture(gl.TEXTURE_2D, this.shadowTexture)
     gl.activeTexture(gl.TEXTURE2)
     gl.bindTexture(gl.TEXTURE_2D, this.shadowTexture)
+  }
+
+  draw(game: Game, dt: number) {
+    this.shade(game, dt)
+    const gl = this.gl,
+      f = game.uni,
+      d = game.draws,
+      p = game.picture,
+      puffs = d[D.puffs],
+      level = this.quality
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.film.target)
 
     // Solid things, near ones first.
@@ -693,14 +712,12 @@ export class Renderer {
     // Snow in the air.
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
-    if (import.meta.env.DEV) {
-      this.tracks?.()
-      if (this.ghost?.opacity) {
-        const ghost = this.use('ghost')
-        gl.uniform4fv(ghost.uBones, this.ghost.body)
-        gl.uniform1f(ghost.uFade, this.ghost.opacity)
-        this.riderBody(0)
-      }
+    this.tracks?.()
+    if (this.ghost?.opacity) {
+      const ghost = this.use('ghost')
+      gl.uniform4fv(ghost.uBones, this.ghost.body)
+      gl.uniform1f(ghost.uFade, this.ghost.opacity)
+      this.riderBody(0)
     }
     this.hill?.glass(this.use)
     if (puffs) {

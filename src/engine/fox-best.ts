@@ -81,7 +81,11 @@ export class FoxBest {
     this.id = id
     this.recording.reset()
     this.ghost.load(saved?.frames ?? null, on)
-    const rolls = saved?.card?.rolls
+    return this.rolls(id)
+  }
+
+  rolls(id: string) {
+    const rolls = this.cache.get(id)?.card?.rolls
     return Number.isInteger(rolls) ? rolls : undefined
   }
 

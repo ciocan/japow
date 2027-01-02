@@ -1,3 +1,4 @@
+import fox from './assets/fox-runs.webp?url'
 import powder from './assets/season-2.webp?url'
 
 interface Update {
@@ -12,6 +13,39 @@ interface Update {
 
 // Newest first. Keep each id so a shared link still finds the same update.
 export const UPDATES: Update[] = [
+  {
+    id: 'fox-runs',
+    day: '2027-01-02',
+    title: 'Fox runs',
+    picture: { src: fox, alt: 'An orange fox races down the snow just ahead of a rider.' },
+    text: 'Follow the fox through the trees and carve along its paw prints. Drop in straight away or open Fox runs on a resort map. There are 17 lines at Rusutsu and 15 at Grand Hirafu.',
+    changes: [
+      [
+        'Stay on the prints',
+        'Carves and tricks count double while the paw is gold. Stay within 75 cm of the centre for three seconds to earn two extra points per metre.',
+      ],
+      [
+        'One bird or two',
+        'Stay on the prints for one bird or turn out for a pair. Each bird in the flock adds 2% to the points you earn.',
+      ],
+      [
+        'Link tricks',
+        'Two gold arrows mark each of the five rolls. Let the board come flat, then try a spin, flip and grab together. Link different tricks within eight seconds for up to ×3. A scoring carve restarts the clock.',
+      ],
+      [
+        'Stay on your feet',
+        'A fall costs 15% of your score or 500 points, whichever is more. Your score can’t go below zero. The chain breaks and half the flock flies ahead. You can catch those birds again.',
+      ],
+      [
+        'Beat your ghost',
+        'Choose Ride again to keep the same turns, birds and jumps. Race your best ride in blue or try the next line. A tick marks each line you’ve finished.',
+      ],
+      [
+        'Daily fox run',
+        'Everyone gets the same line, birds and jumps for the day. See the top ten on the leaderboard. Scores on other fox runs stay on this device.',
+      ],
+    ],
+  },
   {
     id: 'season-2',
     day: '2027-01-01',
@@ -62,7 +96,7 @@ export const UPDATES: Update[] = [
     id: 'real-resorts',
     day: '2026-12-27',
     title: 'Two real mountains',
-    text: 'Pick a place to start at Rusutsu or Grand Hirafu. Explore the pistes, take a lift back up and choose another way down. There’s no score at a resort.',
+    text: 'Pick a place to start at Rusutsu or Grand Hirafu. Explore the pistes, take a lift back up and choose another way down. A free ride has no score.',
   },
   {
     id: 'season-1',

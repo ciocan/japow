@@ -122,6 +122,7 @@ export function layout() {
     'RINGS',
     'RAYS',
     'SECTORS',
+    'BANDS',
     'QUADS',
     'NEIGHBOURS',
     'PARTS',

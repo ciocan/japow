@@ -7,6 +7,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { watchSurveys } from './tools/fox-files'
 
 const port = { port: 4173, strictPort: true }
 
@@ -31,14 +32,12 @@ export default defineConfig({
       configureServer(server) {
         // Refresh both __BUILD__ and the judge before the page starts the new ride.
         const ride = resolve(server.config.root, 'src/engine/japow.wasm')
+        const survey = watchSurveys(server.config.root, courses, () =>
+          server.config.logger.error('Could not rebuild the fox runs. Waiting for the next change.'),
+        )
         const rebuild = (file: string) => {
           if (file === ride && !readFileSync(ride).equals(wasm)) void server.restart()
-          if (
-            /\/(?:fox-(?:terrain|index|book|line|rusutsu|hirafu)\.ts|resort\.wasm|(?:resort|scenery|survey)\.ts|(?:hirafu|rusutsu)\.bin)$/.test(
-              file,
-            )
-          )
-            courses()
+          survey(file)
         }
         server.watcher.on('add', rebuild).on('change', rebuild)
       },
