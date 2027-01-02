@@ -55,6 +55,16 @@ export interface Listener {
   note: (n: Note) => void
 }
 
+/** A private group uses the same clock, socket and pose batching as a public resort. */
+export interface PrivateRide {
+  join: () => Uint8Array<ArrayBuffer>
+  welcome: (id: number) => void
+  message: (b: ArrayBuffer) => void
+  move: (b: Uint8Array<ArrayBuffer>) => Uint8Array<ArrayBuffer> | null
+  /** Milliseconds to the next try, or null to stop. */
+  closed: (code: number, tries: number) => number | null
+}
+
 type State =
   | 'new'
   | 'calling'
@@ -80,6 +90,7 @@ export class Live {
   private tries = 0
   private seen: number // when the player last did something
   private began = 0
+  private heard = 0
   private pinged = 0
   private pings = 0
   private readonly sent = new Map<number, number>()
@@ -97,6 +108,7 @@ export class Live {
     private name: string,
     private readonly to: Listener,
     private readonly world = WORLD,
+    private readonly group?: PrivateRide,
   ) {
     this.seen = world.now()
   }
@@ -146,12 +158,29 @@ export class Live {
     if (!this.on) return
     this.waiting.push(p)
     if (this.waiting.length < 2) return
-    this.send(wire.move(this.waiting), true)
+    this.move(wire.move(this.waiting), true)
     this.waiting = []
+  }
+
+  /** A change of line must leave every pose from the last run behind. */
+  clear() {
+    this.waiting = []
+    this.last = {}
+    this.still = false
+  }
+
+  command(b: Uint8Array<ArrayBuffer>) {
+    if (this.group && this.on) this.send(b)
+  }
+
+  private move(b: Uint8Array<ArrayBuffer>, spare = false) {
+    const packet = this.group ? this.group.move(b) : b
+    if (packet) this.send(packet, spare)
   }
 
   /** The rider sits on a chair. */
   chair(lift: number, departed: number, at: ArrayLike<number>) {
+    if (this.group) return
     this.waiting = []
     this.last = { chair: [lift, wire.low(departed), at] }
     if (this.on) this.send(wire.chair(...this.last.chair!))
@@ -165,7 +194,7 @@ export class Live {
 
   /** Ask for a dot for everybody on the mountain. */
   watch(on: boolean) {
-    if (on === this.watching) return
+    if (this.group || on === this.watching) return
     this.watching = on
     if (this.on) this.send(wire.dots(on))
   }
@@ -202,11 +231,14 @@ export class Live {
     s.binaryType = 'arraybuffer'
     // After `hangUp` it is no longer this one, and nobody listens to what it still has to say.
     s.addEventListener('open', () => {
-      if (this.socket === s) this.send(wire.hello(this.colour, this.name))
+      if (this.socket === s) this.send(this.group?.join() ?? wire.hello(this.colour, this.name))
     })
     s.addEventListener('message', ({ data }) => {
-      const m = this.socket === s && data instanceof ArrayBuffer ? wire.read(data) : null
+      if (this.socket !== s || !(data instanceof ArrayBuffer)) return
+      this.heard = this.world.now()
+      const m = wire.read(data)
       if (m) this.hear(m)
+      else if (this.on) this.group?.message(data)
     })
     s.addEventListener('close', ({ code }) => {
       if (this.socket !== s) return
@@ -228,6 +260,12 @@ export class Live {
     if (this.state === 'done') return
     if (this.state === 'on') this.to.lost()
     this.waiting = []
+    if (this.group) {
+      const ms = this.group.closed(code, this.tries++)
+      if (ms === null) this.stop()
+      else this.retry(ms)
+      return
+    }
     // Nobody is there to see it, so wait until somebody is.
     if (code === 4000 && this.world.now() - this.seen > PING_S * 1000) {
       this.state = 'away'
@@ -243,9 +281,13 @@ export class Live {
       this.name = ''
       this.to.note('name')
     }
-    this.state = 'waiting'
     const ms = (AGAIN[code] ?? TROUBLE)(this.world.random(), this.tries)
     if (!AGAIN[code]) this.tries++
+    this.retry(ms)
+  }
+
+  private retry(ms: number) {
+    this.state = 'waiting'
     const mine = this.began
     this.later(ms, () => {
       if (this.state === 'waiting' && this.began === mine) this.call()
@@ -258,6 +300,7 @@ export class Live {
       this.tries = 0
       this.clocks = []
       this.sent.clear()
+      this.group?.welcome(m.id)
       this.off = m.unix - this.world.now()
       this.pinged = this.world.now()
       for (let i = 0; i < FIRST_PINGS; i++) this.later(i * FIRST_MS, () => this.ping())
@@ -300,7 +343,7 @@ export class Live {
     else if (pose) {
       // Nobody was put anywhere since the last time.
       this.last.pose = { ...pose, time: wire.low(this.now()), flags: pose.flags & ~wire.MOVED }
-      this.send(wire.move([{ ...this.last.pose, flags: pose.flags }]))
+      this.move(wire.move([{ ...this.last.pose, flags: pose.flags }]))
     }
   }
 
@@ -311,17 +354,23 @@ export class Live {
       if (now - this.pinged >= PING_S * 1000) this.ping()
       if (this.still) this.repeat()
     }
-    if (this.state === 'calling' && now - this.began > WELCOME_S * 1000) {
+    // A mobile handover can leave the old socket open without even a Pong.
+    if (
+      (this.state === 'calling' && now - this.began > WELCOME_S * 1000) ||
+      (this.group && this.on && now - this.heard > (PING_S + 5) * 1000)
+    ) {
       this.hangUp()
+      this.state = 'calling'
       this.closed(1006)
     }
     if (
+      !this.group &&
       (this.state === 'on' || this.state === 'calling' || this.state === 'waiting') &&
       now - this.seen >= AWAY_S * 1000
     ) {
       this.hangUp()
       this.state = 'away'
     }
-    this.later(1000, () => this.tick())
+    if (this.state !== 'done') this.later(1000, () => this.tick())
   }
 }

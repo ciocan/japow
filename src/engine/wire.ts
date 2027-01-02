@@ -102,7 +102,7 @@ export const dots = (on: boolean) => new Uint8Array([5, on ? 1 : 0])
 // ── To the page ──────────────────────────────────────────────────────────────
 
 /** Reads one number after the other. Past the end it throws, and `read` answers that. */
-class Reader {
+export class Reader {
   private i = 0
   private readonly v: DataView
   constructor(private readonly b: ArrayBufferLike) {

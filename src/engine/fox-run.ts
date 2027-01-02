@@ -40,8 +40,9 @@ export async function paths(resort: string) {
 }
 
 /** Open while the resort loads. Closing a tab during either download must also release the ghosts. */
-export async function visit(resort: string, signal: AbortSignal) {
+export async function visit(resort: string, signal: AbortSignal, shared?: number) {
   const runs = await paths(resort)
+  if (shared !== undefined) return { runs, shared }
   const saved = await archive([...runs.map((r) => r.id), 'daily-' + today()])
   if (signal.aborted) saved?.close()
   else if (saved) signal.addEventListener('abort', saved.close, { once: true })
@@ -50,6 +51,7 @@ export async function visit(resort: string, signal: AbortSignal) {
 
 type Options = {
   runs: FoxRun[]
+  shared?: number
   saved?: Archive
   storage?: Records
   random?: () => number
@@ -60,7 +62,13 @@ function slot({ line, path, day }: Choice) {
   return day ? 'daily-' + day : pathId(line, path)
 }
 
-export function solo(resort: string, map: Resort, { runs, saved, storage, random, lines = LINES }: Options) {
+// A private group leaves the rider's solo choices, best scores and ghosts alone.
+const temporary: Records = { getItem: () => null, setItem() {} }
+export function solo(resort: string, map: Resort, { runs, saved, storage, random, shared, lines = LINES }: Options) {
+  if (shared !== undefined) {
+    storage = temporary
+    saved = undefined
+  }
   const here = lines.filter((l) => l.resort === resort)
   const book = new FoxBook(lines, storage, random)
   const best = new FoxBest(storage, saved)
@@ -128,7 +136,9 @@ export function solo(resort: string, map: Resort, { runs, saved, storage, random
     const savedSet = best.begin(slot(current), replay || (same && best.ghost.on), run.revision)
     // Retry keeps the jumps. With a ghost they are the five jumps on the recorded ride.
     const recorded = replay && !current.day && savedSet !== undefined && run.rolls[savedSet] ? savedSet : undefined
-    if (!again) set = book.start(current, run.rolls.length, recorded)
+    // The low bits choose the turns. Use different bits for the five rolls.
+    if (shared !== undefined) set = (shared >>> 8) % run.rolls.length
+    else if (!again) set = book.start(current, run.rolls.length, recorded)
     else if (recorded !== undefined) set = recorded
     // A fresh draw can move the jumps on the same path. Save that ghost for the finish.
     if (best.ghost.ready && set !== savedSet) best.ghost.load(null)

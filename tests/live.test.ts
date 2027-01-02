@@ -2,6 +2,8 @@
 
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { type Heard, Live, type Note, type Socket, type World } from '../src/engine/live'
+import { Friends, places } from '../src/engine/friends'
+import { CREATE, hex, type Rider } from '../src/engine/friend-wire'
 import { FALLING, MOVED, type Pose } from '../src/engine/wire'
 
 let time = 0,
@@ -32,12 +34,16 @@ class Fake implements Socket {
     this.ended = time
   }
   // What the other side does.
-  accept(skew = 0) {
+  packet(data: ArrayBuffer) {
+    this.told.message!({ data })
+  }
+  accept(skew = 0, id = 0) {
     this.readyState = 1
     this.told.open!(null)
     const b = new DataView(new ArrayBuffer(14))
     b.setUint8(0, 0x81)
     b.setUint8(1, 1)
+    b.setUint16(2, id, true)
     b.setBigUint64(4, BigInt(time + skew), true)
     this.told.message!({ data: b.buffer })
   }
@@ -406,4 +412,156 @@ test('a browser that will not open a socket is no trouble', () => {
   pass(60_000, () => one.here())
   expect(one.on).toBe(false)
   one.stop()
+})
+
+function connect() {
+  const friends = new Friends(
+    'ws://here/ws/fox',
+    { key: CREATE, ticket: '55'.repeat(16), build: '77'.repeat(6), line: 2, colour: 2, name: '' },
+    world,
+  )
+  friends.live.start()
+  newest().accept(0, 1)
+  return friends
+}
+
+// A group of two with the host second in the starting order.
+function list(number = 1, riding = true) {
+  const packet = new Uint8Array(45 + 2 * 13),
+    v = new DataView(packet.buffer)
+  packet[0] = 0x90
+  packet.fill(34, 1, 17)
+  v.setUint32(17, number, true)
+  v.setUint32(21, 4215678, true)
+  packet.set([2, 1, +riding], 25)
+  v.setBigUint64(28, BigInt(time + 4000), true)
+  v.setBigUint64(36, BigInt(time + 484000), true)
+  packet.set([2, 1, 2, 1, riding ? 2 : 0, 1], 44)
+  packet.set([2, 1, 1, riding ? 2 : 0, 0], 58)
+  newest().packet(packet.buffer)
+}
+
+const rider = (score: number, status: Rider['status'] = 'finished'): Rider => ({
+  score,
+  status,
+  id: 1,
+  name: '',
+  colour: 0,
+  connected: true,
+  metres: 0,
+  order: 0,
+  vote: 0,
+})
+
+describe('the private group connection', () => {
+  test('the invite and ticket stay inside the socket and a dead connection can come back', () => {
+    const f = connect()
+    const first = newest()
+    expect(first.url).toBe('ws://here/ws/fox')
+    expect(hex(first.kind(0x10)[0].b.slice(8, 24))).toBe(CREATE)
+    expect(first.kind(1)).toHaveLength(0)
+    list()
+    expect(f.get().me?.id).toBe(1)
+    expect(f.choice.line.id).toBe('white')
+    expect(f.go()).toBe(false)
+    pass(4599)
+    expect(f.go()).toBe(false)
+    pass(1)
+    expect(f.go()).toBe(true)
+    expect(f.due()).toBe(true)
+    expect(f.due()).toBe(false)
+    f.live.pose(pose())
+    f.live.pose(pose())
+    f.live.chair(1, time, [1, 1, 1])
+    f.live.watch(true)
+    expect(first.kind(2)).toHaveLength(0)
+    expect(first.kind(3)).toHaveLength(0)
+    expect(first.kind(5)).toHaveLength(0)
+    expect(first.kind(0x18)[0].b.slice(0, 7)).toEqual(new Uint8Array([0x18, 1, 0, 0, 0, 2, 2]))
+    first.drop(1006)
+    expect(f.get().online).toBe(false)
+    f.finish(4401)
+    pass(501)
+    const second = newest()
+    expect(first).not.toBe(second)
+    second.accept(0, 1)
+    const joined = second.kind(0x10)[0].b
+    expect(hex(joined.slice(8, 24))).toBe('22'.repeat(16))
+    expect(joined.slice(24, 40)).toEqual(first.kind(0x10)[0].b.slice(24, 40))
+    list()
+    list()
+    expect(second.kind(0x15)).toHaveLength(1)
+    expect(new DataView(second.kind(0x15)[0].b.buffer).getUint32(5, true)).toBe(4401)
+    expect(f.due()).toBe(false)
+    f.leave()
+    expect(second.kind(0x19)).toHaveLength(1)
+    expect(second.ended).toBe(time)
+    pass(30000)
+    expect(jobs).toHaveLength(0)
+  })
+
+  test('a change of line drops the old pose, launch and finish', () => {
+    const f = connect()
+    list()
+    f.prepared()
+    f.riding(true)
+    f.live.pose(pose())
+    list(2, false)
+    expect(f.get().ready).toBe(false)
+    expect(f.get().riding).toBe(false)
+    f.finish(1100)
+    list(2)
+    f.live.pose(pose())
+    expect(newest().kind(0x18)).toHaveLength(0)
+    expect(newest().kind(0x15)).toHaveLength(0)
+    f.live.pose(pose())
+    expect(newest().kind(0x18)[0].b[1]).toBe(2)
+    f.finish()
+    f.finish(3100)
+    expect(newest().kind(0x16)).toHaveLength(1)
+    expect(newest().kind(0x15)).toHaveLength(0)
+  })
+
+  test('private places survive a network switch with the earlier socket still open', () => {
+    const f = connect()
+    list()
+    newest().drop(1006)
+    pass(501)
+    newest().drop(4008)
+    pass(1501)
+    newest().accept(0, 1)
+    list()
+    expect(sockets.length).toBe(3)
+    expect(f.get().online).toBe(true)
+    expect(f.get().error).toBeUndefined()
+  })
+
+  test.each([4001, 4002, 4003, 4004, 4006, 4007])('the group says why it stopped on %i and stops trying', (code) => {
+    const f = connect()
+    newest().drop(code)
+    expect(f.get().error).toBeTruthy()
+    pass(60000)
+    expect(sockets.length).toBe(1)
+    expect(jobs).toHaveLength(0)
+  })
+
+  test('a silent socket does not leave a phone stuck in the group', () => {
+    const f = connect()
+    list()
+    pass(21000)
+    expect(f.get().online).toBe(false)
+    expect(sockets.length).toBeGreaterThan(1)
+  })
+
+  test('only finishers place and a tie stands', () => {
+    const board = places([rider(10), rider(220, 'out'), rider(90), rider(90), rider(100, 'riding'), rider(0, 'next')])
+    expect(board.map(({ place, rider }) => [place, rider.score])).toEqual([
+      [1, 90],
+      [1, 90],
+      [3, 10],
+      [0, 100],
+      [0, 220],
+      [0, 0],
+    ])
+  })
 })

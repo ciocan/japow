@@ -266,7 +266,7 @@ fn friends(out: &mut String) {
         ("Finish", Action::Finish(76543), "76543".into()),
         ("Out", Action::Out, "null".into()),
         ("Vote", Action::Vote(2), "2".into()),
-        ("Move", Action::Move(poses), format!("\\\"{}\\\"", hex(&moved))),
+        ("Move", Action::Move(poses), format!(r#""{}""#, hex(&moved))),
     ] {
         let turn = Turn { number: 751, action };
         let bytes = turn.encode();
