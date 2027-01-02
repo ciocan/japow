@@ -42,6 +42,7 @@ export const BUTTONS = [
   'group-line',
   'group-leave',
   'group-back',
+  'group-reload',
   'group-ready',
   'group-start',
   'group-stop',
