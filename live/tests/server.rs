@@ -400,3 +400,87 @@ async fn visitors_who_say_nothing_are_few_and_do_not_stay() {
         server.stop().await;
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_full_group_shares_one_line_and_stays_out_of_the_resort() {
+    use japow_live::friends::wire::{Action, Join, NEW, Turn};
+    let server = start(settings()).await;
+    let (mut public, _) = Page::join(&server, "").await;
+    let mut group = NEW;
+    let mut pages = Vec::new();
+    for id in 1..=7 {
+        let mut page = Page::open_at(&server, "fox", dial()).await;
+        let join = Join { group, ticket: [id; 16], name: "".into(), build: [34; 6], line: 7, colour: 2 };
+        page.writer.send(join.encode()).await.unwrap();
+        if id == 7 {
+            assert_eq!(page.closed().await, Close::Six as u16);
+            break;
+        }
+        let ToPage::Welcome { id: given, .. } = page.next().await else { panic!("expected a welcome") };
+        assert_eq!(given, u16::from(id));
+        let list = timeout(Duration::from_secs(2), page.reader.next()).await.unwrap().unwrap();
+        assert_eq!(list[0], 0x90);
+        if id == 1 {
+            group = list[1..17].try_into().unwrap()
+        }
+        assert_ne!(group, NEW);
+        assert_eq!(&list[1..17], group);
+        assert_eq!(list[25], 7);
+        assert_eq!(list[44], id);
+        page.writer.send(Turn { number: 1, action: Action::Ready(true) }.encode()).await.unwrap();
+        pages.push(page);
+    }
+    let host = &mut pages[0];
+    // Wait until all six are ready. Each rider in this example has a zero byte name.
+    timeout(Duration::from_secs(3), async {
+        loop {
+            let list = host.reader.next().await.unwrap();
+            if list[44] == 6 && list[45..].chunks_exact(13).all(|p| p[3] == 1) {
+                break;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    host.writer.send(Turn { number: 1, action: Action::Start }.encode()).await.unwrap();
+    let mut shared = None;
+    for page in &mut pages {
+        let list = timeout(Duration::from_secs(3), async {
+            loop {
+                let b = page.reader.next().await.unwrap();
+                if b[27] == 1 {
+                    break b;
+                }
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(&list, shared.get_or_insert(list.clone()));
+        let f = page.frame().await;
+        assert_eq!(f.new.len(), 5);
+        assert!(f.moves.is_empty());
+    }
+    public.send(FromPage::Ping(9)).await;
+    assert!(matches!(public.next().await, ToPage::Pong { number: 9, riders: 1, .. }));
+    // The host gives up their place immediately. No public page can use these messages.
+    pages[0].writer.send(vec![0x19]).await.unwrap();
+    assert_eq!(pages[0].closed().await, 1000);
+    public.writer.send(Turn { number: 1, action: Action::Start }.encode()).await.unwrap();
+    assert_eq!(public.closed().await, Close::Broken as u16);
+    drop(pages);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn a_group_is_invitation_only() {
+    use japow_live::friends::wire::Join;
+    let server = start(settings()).await;
+    let mut page = Page::open_at(&server, "fox", dial()).await;
+    let join = Join { group: [1; 16], ticket: [2; 16], name: "".into(), build: [14; 6], line: 1, colour: 0 };
+    page.writer.send(join.encode()).await.unwrap();
+    assert_eq!(page.closed().await, Close::Expired as u16);
+    let mut wrong = Page::open_at(&server, "fox", dial()).await;
+    wrong.send(FromPage::Hello { colour: 4, name: "".into() }).await;
+    assert_eq!(wrong.closed().await, Close::Broken as u16);
+    server.stop().await;
+}

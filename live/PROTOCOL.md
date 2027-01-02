@@ -6,14 +6,14 @@ Everything is little-endian. `i24` is a signed 24-bit number. A position is x, y
 
 ## Connect
 
-The addresses are `wss://live.japow.run/ws/rusutsu` and `wss://live.japow.run/ws/hirafu`. Messages are binary, one message each, with no compression.
+The public addresses are `wss://live.japow.run/ws/rusutsu` and `wss://live.japow.run/ws/hirafu`. Private fox runs use [`/ws/fox`](#a-fox-run-with-friends). Messages are binary, one message each, with no compression.
 
 1. Open the WebSocket, and send Hello within 5 s.
 2. Wait for Welcome. It comes with the server's next tick, so after up to 100 ms.
 3. Send 5 Pings, and set the clock from the answers.
 4. Send Moves. The rider is visible to others from the first Move or Chair, not from Hello.
 
-When the connection drops, the rider is gone for everyone. The next connection is a new rider with a new ID.
+On a public resort, when the connection drops, the rider is gone for everyone. The next connection is a new rider with a new ID.
 
 The server refuses a handshake with 404 for any other name, 403 for an origin that is not in its settings, and 426 without an upgrade. A browser does not tell the page which one it was. It only reports `1006`.
 
@@ -116,12 +116,45 @@ The way through the internet comes on top, once from the other rider to the serv
 | `4003` | The server is full, or too many connections from one address | Try again in 30 s                 |
 | `4004` | A broken message, or too many                                | Not come back by itself           |
 | `4005` | The page reads too slowly                                    | Come back after 5 s               |
+| `4006` | The invitation has expired                                   | Ask for a new link                |
+| `4007` | Six riders have a place                                      | Try after one leaves              |
+| `4008` | The old connection is still open                             | Try again shortly                 |
 
 A browser reports `1006` when the network goes away or the server refuses the handshake. A page that has stopped reading altogether can also get it in place of `4005`, because the Close cannot reach it. The server cannot send a reason then. We suggest coming back after 5 s, and waiting longer each time it happens again.
 
+## A fox run with friends
+
+Open `/ws/fox` and send Join in place of Hello. The same limits and origin checks apply. The 16 random bytes of an invitation travel in the link after the # and inside the socket. Keep them out of the request, analytics and logs. A separate 16 byte ticket belongs to one page and never goes to another. Send the same ticket to return within 30 seconds. Leave gives up a place at once. The first friend still online becomes the host if the host goes away. When the last place is gone the link expires.
+
+Only this group sees these riders. Welcome gives a rider their ID from 1 to 6. The Group message that follows gives the invitation, the line, the draw for the turns and five rolls, the assigned jackets and all the scores. Each change of line or retry gets a new number. An old number has no effect. Use Ping and Pong as usual to set the clock. In a private group the count in Pong is zero. Read Group for the count instead.
+
+| Page          | Contents after the first byte                                                                                     |
+| ------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Join `10`     | `u8` line, 6 bytes of build, 16 bytes of invitation (all zeros to create), 16 bytes of ticket, then a whole Hello |
+| Ready `11`    | `u32` number, `u8` ready, 0 or 1                                                                                  |
+| Pick `12`     | `u32` number, `u8` line                                                                                           |
+| Start `13`    | `u32` number                                                                                                      |
+| Progress `14` | `u32` number, `u16` metres, `u32` score                                                                           |
+| Finish `15`   | `u32` number, `u32` score                                                                                         |
+| Out `16`      | `u32` number                                                                                                      |
+| Vote `17`     | `u32` number, `u8` choice, 1 for the same ride or 2 for a new line                                                |
+| Move `18`     | `u32` number, then a whole Move                                                                                   |
+| Leave `19`    | Nothing                                                                                                           |
+
+These tags are in hex. Lines follow the index in `src/engine/fox-index.ts`. Rusutsu has 0 to 16 and Hirafu has 17 to 31. Members need the same build. Only the host can pick or start. Picking a line clears all the ready marks. Start takes at least two people online, all ready. Each board goes 600 ms after the one ahead. The first starts after 4 s. The lowest score from the last run goes first. A newcomer waits for the next run if this one has started.
+
+**Group, `90`.** The server sends a complete list on a change and twice a second during the ride. Frames are the same as on a public resort. Every rider can see the other five.
+
+| Contents | Order                                                                                                                                                                   |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Group    | 16 bytes of invitation, `u32` number, `u32` draw, `u8` line, `u8` host ID, `u8` phase, `u64` start and `u64` deadline in Unix ms, `u8` count, then that many riders     |
+| Rider    | `u8` ID, `u8` colour, `u8` connected, `u8` status, `u8` order from 0, `u8` vote (0 until cast), `u16` metres, `u32` score, `u8` length in bytes, then the name in UTF-8 |
+
+Phases from 0 are waiting, riding and results. Rider states from 0 are waiting, ready, riding, finished, out and waiting for the next run. Only finishers place. Scores come from each page and stay in this group. A run ends after 8 minutes or 60 seconds after the first finish, whichever comes first. The first vote starts 15 seconds for the rest. The most votes wins when all have voted or time runs out. A tie picks a new line. A zero deadline means no clock is running.
+
 ## Examples
 
-Three of each message. The bytes are in hex. The JSON has the same message with its raw numbers: positions in 1/256 m, and the 80 bytes of a pose in hex. `tests/examples.rs` makes them and checks that they are still right.
+Three of each public message and one of each private one. The bytes are in hex. The JSON has the same message with its raw numbers: positions in 1/256 m, and the 80 bytes of a pose in hex. `tests/examples.rs` makes them and checks that they are still right.
 
 The poses are made up. The first is a rider standing straight, with the pelvis 893 mm above the board and no bone turned. A bone without a turn is `00 02 08 20`: the number `0x20080200`, where w is left out and x, y and z are 512, because 511.5 rounds up.
 
@@ -522,6 +555,166 @@ The highest:
 
 ```json
 { "type": "pong", "number": 4294967295, "unix": 1798416040123, "riders": 5000 }
+```
+
+### Friends
+
+Join:
+
+```
+10 07 34 34 34 34 34 34 22 22 22 22 22 22 22 22 22 22 22 22 22 22 22 22 55 55 55 55 55 55 55 55
+55 55 55 55 55 55 55 55 01 01 02 06 e9 9b aa e5 ad 90
+```
+
+```json
+{
+  "type": "join",
+  "line": 7,
+  "colour": 2,
+  "name": "雪子",
+  "build": "343434343434",
+  "key": "22222222222222222222222222222222",
+  "ticket": "55555555555555555555555555555555"
+}
+```
+
+Ready:
+
+```
+11 ef 02 00 00 01
+```
+
+```json
+{ "type": "ready", "number": 751, "data": 1 }
+```
+
+Pick:
+
+```
+12 ef 02 00 00 0c
+```
+
+```json
+{ "type": "pick", "number": 751, "data": 12 }
+```
+
+Start:
+
+```
+13 ef 02 00 00
+```
+
+```json
+{ "type": "start", "number": 751, "data": null }
+```
+
+Progress:
+
+```
+14 ef 02 00 00 af 01 67 28 00 00
+```
+
+```json
+{ "type": "progress", "number": 751, "data": [431, 10343] }
+```
+
+Finish:
+
+```
+15 ef 02 00 00 ff 2a 01 00
+```
+
+```json
+{ "type": "finish", "number": 751, "data": 76543 }
+```
+
+Out:
+
+```
+16 ef 02 00 00
+```
+
+```json
+{ "type": "out", "number": 751, "data": null }
+```
+
+Vote:
+
+```
+17 ef 02 00 00 02
+```
+
+```json
+{ "type": "vote", "number": 751, "data": 2 }
+```
+
+Move:
+
+```
+18 ef 02 00 00 02 01 53 64 f2 b9 01 01 00 00 07 00 00 09 00 00 03 03 03 03 03 03 03 03 03 03 03
+03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03
+03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03
+03 03 03 03 03
+```
+
+```json
+{ "type": "move", "number": 751, "data": \"02015364f2b9010100000700000900000303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303\" }
+```
+
+Leave:
+
+```
+19
+```
+
+```json
+{ "type": "leave" }
+```
+
+Group:
+
+```
+90 22 22 22 22 22 22 22 22 22 22 22 22 22 22 22 22 ef 02 00 00 be e3 d3 cd 07 01 01 7b 64 f2 b9
+a2 01 00 00 db 4e f3 b9 a2 01 00 00 02 01 02 01 03 01 00 8e 03 ff 2a 01 00 06 e9 9b aa e5 ad 90
+02 03 00 02 00 00 af 01 67 28 00 00 00
+```
+
+```json
+{
+  "type": "group",
+  "key": "22222222222222222222222222222222",
+  "number": 751,
+  "draw": 3453215678,
+  "line": 7,
+  "host": 1,
+  "phase": "riding",
+  "start": 1798416000123,
+  "until": 1798416060123,
+  "riders": [
+    {
+      "id": 1,
+      "colour": 2,
+      "name": "雪子",
+      "connected": true,
+      "status": "finished",
+      "order": 1,
+      "vote": 0,
+      "metres": 910,
+      "score": 76543
+    },
+    {
+      "id": 2,
+      "colour": 3,
+      "name": "",
+      "connected": false,
+      "status": "riding",
+      "order": 0,
+      "vote": 0,
+      "metres": 431,
+      "score": 10343
+    }
+  ]
+}
 ```
 
 <!-- The examples end here. -->
