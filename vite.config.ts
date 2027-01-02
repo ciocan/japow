@@ -7,7 +7,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
-import { watchSurveys } from './tools/fox-files'
+import { groupBuild, groupFiles, watchSurveys } from './tools/fox-files.ts'
 
 const port = { port: 4173, strictPort: true }
 
@@ -18,18 +18,13 @@ courses()
 // The page and the server have to ride on the same module, so both know which one they were built with.
 const wasm = readFileSync('src/engine/japow.wasm'),
   build = createHash('sha256').update(wasm).digest('hex').slice(0, 12)
-// A shared draw means the same route even if one page still has an older copy of the game.
-const fox = createHash('sha256').update(wasm)
-for (const file of ['fox-index.ts', 'fox-rusutsu.ts', 'fox-hirafu.ts', 'isola.ts', 'fox-line.ts', 'resort.wasm']) {
-  fox.update(readFileSync('src/engine/' + file))
-}
-for (const map of ['rusutsu', 'hirafu']) fox.update(readFileSync('public/resorts/' + map + '.bin'))
+const fox = groupBuild(wasm, readFileSync)
 // The server's own copy, with an empty section called "judge" on the end. The bundler merges files that are the same,
 // and Cloudflare's plugin then takes the server's module for the page's file and drops it.
 writeFileSync('src/server/judge.wasm', Buffer.concat([wasm, Buffer.from('\x00\x06\x05judge', 'latin1')]))
 
 export default defineConfig({
-  define: { __BUILD__: JSON.stringify(build), __FOX_BUILD__: JSON.stringify(fox.digest('hex').slice(0, 12)) },
+  define: { __BUILD__: JSON.stringify(build), __FOX_BUILD__: JSON.stringify(fox) },
   server: port,
   preview: port,
   plugins: [
@@ -38,12 +33,17 @@ export default defineConfig({
       configureServer(server) {
         // Refresh both __BUILD__ and the judge before the page starts the new ride.
         const ride = resolve(server.config.root, 'src/engine/japow.wasm')
+        const group = new Set(groupFiles.map((file) => resolve(server.config.root, file)))
         const survey = watchSurveys(server.config.root, courses, () =>
           server.config.logger.error('Could not rebuild the fox runs. Waiting for the next change.'),
         )
         const rebuild = (file: string) => {
-          if (file === ride && !readFileSync(ride).equals(wasm)) void server.restart()
-          survey(file)
+          if (!survey(file)) return
+          if (
+            (file === ride && !readFileSync(ride).equals(wasm)) ||
+            (group.has(file) && groupBuild(wasm, readFileSync) !== fox)
+          )
+            void server.restart()
         }
         server.watcher.on('add', rebuild).on('change', rebuild)
       },

@@ -71,7 +71,20 @@ async (page) => {
     await arrange(p, i)
     await p.goto(link)
     await p.waitForSelector('#group-join')
-    if (i === 1) await layout(p, 'join')
+    if (i === 1) {
+      await layout(p, 'join')
+      // This tab has been open since before a change to the turns. Reloading gets the new draw.
+      await p.evaluate(() => {
+        window.__FOX_BUILD__ = window.__FOX_BUILD__ === '111111111111' ? '222222222222' : '111111111111'
+      })
+      await p.keyboard.press('Enter')
+      await p.waitForSelector('#group-reload')
+      await count(page, 1)
+      await layout(p, 'reload')
+      await p.keyboard.press('Enter')
+      await p.waitForSelector('#group-join')
+      check(p.url() === link, 'Reload lost the invitation')
+    }
     await p.fill('#group-name', guests[i])
     await p.keyboard.press('Enter')
     return p

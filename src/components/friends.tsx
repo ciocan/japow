@@ -546,12 +546,22 @@ function Room({ client, leave }: { client: Friends; leave: () => void }) {
         <Back onLeave={leave} />
         <div className="group-sheet">
           <Banner>Fox run</Banner>
-          <output>{error || 'Connecting…'}</output>
-          {error && (
+          <output>{error?.message ?? 'Connecting…'}</output>
+          {error?.reload ? (
+            <button
+              id="group-reload"
+              type="button"
+              className="group-main"
+              {...shortcut('Enter')}
+              onClick={() => location.reload()}
+            >
+              Reload Japow
+            </button>
+          ) : error ? (
             <button id="group-back" type="button" className="group-main" {...shortcut('Enter')} onClick={leave}>
               Go back
             </button>
-          )}
+          ) : null}
         </div>
       </div>
     )

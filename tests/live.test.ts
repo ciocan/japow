@@ -539,7 +539,9 @@ describe('the private group connection', () => {
   test.each([4001, 4002, 4003, 4004, 4006, 4007])('the group says why it stopped on %i and stops trying', (code) => {
     const f = connect()
     newest().drop(code)
-    expect(f.get().error).toBeTruthy()
+    const problem = f.get().error
+    expect(problem?.message).toBeTruthy()
+    expect(!!problem?.reload).toBe(code === 4001 || code === 4004)
     pass(60000)
     expect(sockets.length).toBe(1)
     expect(jobs).toHaveLength(0)

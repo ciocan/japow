@@ -15,11 +15,13 @@ import {
 import { Live, type Listener, type World } from './live'
 import { low, type Newcomer } from './wire'
 
+type Problem = { message: string; reload?: boolean }
+
 type View = {
   group?: Group
   me?: Rider
   online: boolean
-  error?: string
+  error?: Problem
   ready: boolean
   trouble?: string
   riding: boolean
@@ -46,13 +48,13 @@ export function places(riders: Rider[]) {
 
 export const riderName = (r: Newcomer) => r.name || 'Rider ' + r.id
 
-const closed: Record<number, string> = {
-  4001: 'You and your friends need the same version. Reload Japow.',
-  4002: 'Please try another name.',
-  4003: 'The mountain is full. Try again in a minute.',
-  4004: 'The group could not take this message. Reload Japow.',
-  4006: 'This group has closed. Ask for a new link.',
-  4007: 'All six places are taken. Try again after someone leaves.',
+const closed: Partial<Record<number, Problem>> = {
+  4001: { message: 'You and your friends need the same version.', reload: true },
+  4002: { message: 'Please try another name.' },
+  4003: { message: 'The mountain is full. Try again in a minute.' },
+  4004: { message: 'The group could not read this message.', reload: true },
+  4006: { message: 'This group has closed. Ask for a new link.' },
+  4007: { message: 'All six places are taken. Try again after someone leaves.' },
 }
 
 /** One socket for the whole visit, even when the next run is on the other mountain. */
@@ -111,7 +113,7 @@ export class Friends {
           const error =
             closed[code] ??
             (!this.state.group && tries >= 3
-              ? 'Could not reach the group. Check your connection and try again.'
+              ? { message: 'Could not reach the group. Check your connection and try again.' }
               : undefined)
           this.update({ online: false, error })
           if (error) return null
