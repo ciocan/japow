@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test'
+import type { Archive } from '../src/engine/fox-archive'
 import { FoxBest } from '../src/engine/fox-best'
 import { Ghost, FoxRecording, encodeRide, decodeRide } from '../src/engine/fox-ghost'
-import { FOX_RUNS } from '../src/engine/fox-run'
+import { FOX_RUNS } from '../src/engine/isola'
 import { U } from '../src/engine/module'
 import { made } from './hill'
 import { foxRider } from './fox'
@@ -177,6 +178,64 @@ describe.skipIf(!made)('a ghost of the best fox run', () => {
     }
     best.begin(id, true)
     expect(best.ghost.on).toBe(true)
+  })
+
+  test('a full mountain of ghosts leaves the small scorecards in local storage', () => {
+    const { game, begin, step } = rider!
+    const store = memory()
+    const rows = new Map<string, { score: number; bytes: Uint8Array<ArrayBuffer> }>()
+    const archive: Archive = {
+      read: (id, score) => (rows.get(id)?.score === score ? rows.get(id)?.bytes : null),
+      keep(id, score, bytes) {
+        rows.set(id, { score, bytes })
+        return Promise.resolve()
+      },
+      close() {},
+    }
+    const best = new FoxBest(store, archive)
+    begin()
+    for (let i = 0; i < 80; i++) {
+      const id = 'test-' + i
+      best.begin(id, false)
+      for (let j = 0; j < 20; j++) {
+        step()
+        best.step(game.hud, game.uni)
+      }
+      best.finish(i + 1, { points: [i + 1, 0, 0, 0], sections: [i + 1, 0, 0, 0], rolls: i % 3 })
+    }
+    expect(rows.size).toBe(80)
+    expect([...store.data.values()].join('').length).toBeLessThan(20000)
+    const next = new FoxBest(store, archive)
+    for (let i = 0; i < 80; i++) {
+      expect(next.begin('test-' + i, true)).toBe(i % 3)
+      expect(next.ghost.on).toBe(true)
+    }
+    rows.get('test-1')!.bytes.fill(255)
+    rows.get('test-2')!.score = 999
+    const broken = new FoxBest(store, archive)
+    expect(broken.info('test-1')).toEqual({ score: 2, ghost: false })
+    expect(broken.info('test-2')).toEqual({ score: 3, ghost: false })
+    expect(broken.info('test-3')).toEqual({ score: 4, ghost: true })
+  })
+
+  test('a new date replaces the daily ghost without replacing the line best', () => {
+    const { game, begin, step } = rider!
+    const store = memory()
+    const best = new FoxBest(store)
+    for (const id of ['one', 'daily-2027-01-01', 'daily-2027-01-02']) {
+      best.begin(id, true)
+      expect(best.ghost.on).toBe(false)
+      begin()
+      for (let j = 0; j < 20; j++) {
+        step()
+        best.step(game.hud, game.uni)
+      }
+      expect(best.finish(50).record).toBe(true)
+    }
+    const reload = new FoxBest(store)
+    expect(reload.info('daily-2027-01-01')).toEqual({ score: 0, ghost: false })
+    expect(reload.info('daily-2027-01-02')).toEqual({ score: 50, ghost: true })
+    expect(reload.info('one')).toEqual({ score: 50, ghost: true })
   })
 
   test('a missing or damaged recording cannot pass for the best ride', () => {

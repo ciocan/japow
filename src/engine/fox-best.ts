@@ -1,9 +1,13 @@
 import type { Readout } from './module'
-import { Ghost, FoxRecording, decodeRide, encodeRide } from './fox-ghost'
+import type { Archive } from './fox-archive'
+import { Ghost, FoxRecording, decodeRide, encodeRide, readFrames } from './fox-ghost'
 
 export type Scorecard = { points: number[]; sections: number[]; rolls?: number; centre?: number; lost?: number }
 type Best = { score: number; frames: Uint8Array<ArrayBuffer> | null; card?: Scorecard }
 const KEY = 'japow-fox-ride-v1-'
+function cardKey(id: string) {
+  return KEY + (id.startsWith('daily-') ? 'daily' : id)
+}
 
 function addsUp(row: unknown, total: number, losses: number): row is number[] {
   if (!Array.isArray(row) || row.length !== 4) return false
@@ -40,16 +44,20 @@ export class FoxBest {
   private recording = new FoxRecording()
   private cache = new Map<string, Best>()
   private id = ''
-  constructor(private storage?: Records) {}
+  constructor(
+    private storage?: Records,
+    private archive?: Archive,
+  ) {}
 
   private read(id: string, score: number) {
     const kept = this.cache.get(id)
     if (kept && kept.score >= score) return kept
     if (!score) return undefined
     try {
-      const row: unknown = JSON.parse((this.storage ?? localStorage).getItem(KEY + id) ?? 'null')
+      const row: unknown = JSON.parse((this.storage ?? localStorage).getItem(cardKey(id)) ?? 'null')
       if (row && typeof row === 'object' && 'score' in row && row.score === score) {
-        const frames = 'frames' in row ? decodeRide(row.frames) : null
+        if (id.startsWith('daily-') && (!('id' in row) || row.id !== id)) return undefined
+        const frames = readFrames(this.archive?.read(id, score)) ?? ('frames' in row ? decodeRide(row.frames) : null)
         const card = 'card' in row && valid(row.card, score) ? row.card : undefined
         if (frames || card) return { score, frames, card }
       }
@@ -59,11 +67,17 @@ export class FoxBest {
     return undefined
   }
 
-  begin(id: string, on: boolean) {
+  info(id: string) {
     const { best } = keepBest(id, 0, this.storage)
     const saved = this.read(id, best)
     if (saved) this.cache.set(id, saved)
     else this.cache.delete(id)
+    return { score: saved?.score ?? best, ghost: !!saved?.frames }
+  }
+
+  begin(id: string, on: boolean) {
+    this.info(id)
+    const saved = this.cache.get(id)
     this.id = id
     this.recording.reset()
     this.ghost.load(saved?.frames ?? null, on)
@@ -92,12 +106,20 @@ export class FoxBest {
       const frames = this.recording.finish()
       winner = { score, frames, card }
       this.cache.set(id, winner)
-      try {
-        const row = { score, card, frames: frames && encodeRide(frames) }
-        ;(this.storage ?? localStorage).setItem(KEY + id, JSON.stringify(row))
-      } catch {
-        // A full or private browser can still play the best on this page.
+      const write = (include: boolean) => {
+        try {
+          const row = { id, score, card, frames: include && frames ? encodeRide(frames) : undefined }
+          ;(this.storage ?? localStorage).setItem(cardKey(id), JSON.stringify(row))
+        } catch {
+          // A full or private browser can still play the best on this page.
+        }
       }
+      write(!this.archive)
+      if (frames && this.archive)
+        void this.archive.keep(id, score, frames).catch(() => {
+          // While the write was waiting, the player may have beaten this score.
+          if (keepBest(id, 0, this.storage).best === score) write(true)
+        })
     }
     this.id = ''
     this.ghost.load(winner?.frames ?? null)
@@ -128,6 +150,7 @@ function compare(id: string, score: number, storage?: Records, earlier = 0) {
   }
   const last = Math.max(earlier, saved.get(id) ?? 0)
   if (score > last) {
+    if (id.startsWith('daily-')) for (const old of saved.keys()) if (old.startsWith('daily-')) saved.delete(old)
     saved.set(id, score)
     try {
       ;(storage ?? localStorage).setItem(KEPT, JSON.stringify(Object.fromEntries(saved)))

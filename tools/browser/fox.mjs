@@ -53,10 +53,17 @@ async (page) => {
     await page.setViewportSize({ width, height })
     await page.goto('http://localhost:4173/rusutsu?fox' + (width === 390 ? '&live' : ''))
     await shows('above')
-    check(await page.evaluate(() => !window.japow.together && window.japow.game.way.on && !document.querySelector('#nick')), 'expected a solo start')
+    await page.locator('#fox-start').waitFor()
+    check(await page.evaluate(() => !window.japow.together && !window.japow.game.way.on && !document.querySelector('#nick')), 'expected a solo map before the start')
+    check(await page.locator('#fox-lines input').count() === 17, 'missing a Rusutsu line')
+    await press('Home')
+    await page.waitForFunction(()=>document.querySelector('#fox-lines input')?.checked)
+    check(await page.evaluate(()=>document.activeElement?.id!=='fox-lines'), 'the whole list covered the progress marks')
+
     await page.evaluate(async () => {
       const { BACK, GRAB, JUMP, SPIN_LEFT, SPIN_RIGHT } = await import('/src/engine/module.ts')
-      const { FOX_RUNS, place, smooth } = await import('/src/engine/fox-run.ts')
+      const { FOX_RUNS } = await import('/src/engine/isola.ts')
+      const {place, smooth} = await import('/src/engine/fox-line.ts')
       const { game, input } = window.japow
       let brake = false, grab = 0, path
       window.rideRolls = () => {
@@ -93,19 +100,33 @@ async (page) => {
       }
     })
     await page.waitForFunction(() => getComputedStyle(document.getElementById('white')).opacity === '0')
-    check((await page.locator('#drop').innerText()).trim() === 'Follow the fox', 'the map needs a clear start')
+    check((await page.locator('#fox-start').innerText()).includes('Isola Woods'), 'the map needs a clear start')
+    await page.waitForTimeout(1400)
     await shot(width, 'above')
-    if (width === 390) await page.tap('#drop')
+    if (width === 390) await page.tap('#fox-start')
     else await press('Enter')
     await shows('riding')
     await page.waitForTimeout(430)
     check(await read() === '0', 'should start empty')
+    check(await page.evaluate(()=>{
+      const a=document.querySelector('.fox-arrival').getBoundingClientRect()
+      const v=document.getElementById('run-speed').parentElement.getBoundingClientRect()
+      return a.bottom<v.top || a.top>v.bottom || a.right<v.left || a.left>v.right
+    }), 'the line name covers the speed')
+    check(await page.evaluate(()=>{
+      const a=document.querySelector('.fox-arrival').getBoundingClientRect()
+      return [...document.querySelectorAll('#pads > div > span')].every(e=>{
+        const b=e.getBoundingClientRect()
+        return !b.width||a.bottom+3<b.top||a.top>b.bottom+3||a.right+3<b.left||a.left>b.right+3
+      })
+    }), 'the line name covers the thumb instructions')
     await shot(width, 'start')
     const current = await line()
     check(/^[1-4]$/.test(current), 'missing line number')
     // Aim at the prints themselves for the first three seconds.
     await page.evaluate(async () => {
-      const { FOX_RUNS, place, smooth } = await import('/src/engine/fox-run.ts')
+      const { FOX_RUNS } = await import('/src/engine/isola.ts')
+      const {place, smooth} = await import('/src/engine/fox-line.ts')
       const { game, input } = window.japow
       const run=FOX_RUNS[Number(document.getElementById('fox-flock').dataset.line)-1]
       const path=smooth(run.points), follow=input.take
@@ -166,7 +187,7 @@ async (page) => {
     await shows('paused')
     const kept = await read()
     check(+kept > 0, 'no birds on the way')
-    check(await page.locator('#fox-tip').isVisible() && (await page.locator('#fox-tip').innerText()).includes('Line ' + current), 'no line or scoring on pause')
+    check(await page.locator('#fox-tip').isVisible() && (await page.locator('#fox-tip').innerText()).includes('Isola Woods'), 'no line or scoring on pause')
     await page.waitForFunction(() => getComputedStyle(document.getElementById('run-hud')).opacity === '0')
     await shot(width, 'scoring')
     const frozen=await score()
@@ -223,15 +244,15 @@ async (page) => {
     check(summary.includes(birds + ' birds') && summary.includes(result.accuracy + '% on track'), 'missing birds or accuracy')
     check(await page.locator('#fox-home').getAttribute('data-line') === current, 'wrong line at the finish')
     check(await page.evaluate(async (n) => {
-      const {FOX_RUNS}=await import('/src/engine/fox-run.ts')
+      const {FOX_RUNS}=await import('/src/engine/isola.ts')
       const id=FOX_RUNS[Number(document.getElementById('fox-home').dataset.line)-1].id
       const { game, input } = window.japow
       return !input.active && !game.foxTracks() && game.way.home && game.hud.speed < 0.1 &&
         game.foxBirds().filter((b) => b.state === 5).length === n &&
         JSON.parse(localStorage.getItem('japow-fox-score'))[id] >= game.hud.score &&
-        !localStorage.getItem('japow-fox') && !localStorage.getItem('japow-stats')
+        !localStorage.getItem('japow-fox')
     }, birds), 'the count did not settle locally')
-    if (width === 390) check((await page.locator('#fox-home p').textContent()) === 'Line ' + current + ' · New best!', 'first record missing')
+    if (width === 390) check((await page.locator('#fox-home p').textContent()) === 'Isola Woods · New best!', 'first record missing')
     await page.waitForFunction(() => document.querySelector('#fox-home')?.getAnimations({ subtree: true }).every((a) => a.playState === 'finished'))
     await shot(width, 'count')
     const openCard = async () => {
@@ -241,6 +262,7 @@ async (page) => {
       check(await page.locator('#fox-card #close').evaluate(b=>b===document.activeElement),'keyboard left the card')
     }
     const closeCard = async () => {
+      check(await page.locator('#fox-card [aria-label="Marks on this run"] > span').count()===3, 'missing marks')
       if(width===390)await page.tap('#fox-card #close')
       else await press('Escape')
       await page.locator('#fox-card').waitFor({state:'detached'})
@@ -254,7 +276,7 @@ async (page) => {
       await closeCard()
     }
     const best = await page.evaluate(async () => {
-      const {FOX_RUNS}=await import('/src/engine/fox-run.ts')
+      const {FOX_RUNS}=await import('/src/engine/isola.ts')
       const id=FOX_RUNS[Number(document.getElementById('fox-home').dataset.line)-1].id
       const {score,card}=JSON.parse(localStorage.getItem('japow-fox-ride-v1-'+id))
       return {score,card}
@@ -276,7 +298,7 @@ async (page) => {
     await shows('riding')
     check(await line()===current && await page.evaluate(()=>window.japow.renderer.ghost.on),'ghost did not start on the same line')
     await page.evaluate(async({card})=>{
-      const {FOX_RUNS}=await import('/src/engine/fox-run.ts')
+      const {FOX_RUNS}=await import('/src/engine/isola.ts')
       const run=FOX_RUNS[Number(document.getElementById('fox-flock').dataset.line)-1]
       if(window.japow.game.foxJumps.join()!==run.rolls[card.rolls].join())throw Error('wrong jumps for the ghost')
     },best)
@@ -366,13 +388,13 @@ async (page) => {
     },best)
     await shot(width,'compare')
     await closeCard()
-    if (width === 390) await page.tap('#again')
-    else await press('Enter')
-    await shows('riding')
-    check(await read() === '0' && await score() < 30 && await page.evaluate(() => window.japow.game.way.waiting === 30), 'could not go again')
-    check(await line()!==current,'Again repeated a line')
     // Miss the first turn and brake. The guide should point the way back until it comes into view.
     if (width === 390) {
+      // The first bend on Isola is always to the left. The suggested line can start either way.
+      const saved = await page.evaluate(() => window.japow.game.foxJumps.join())
+      await page.tap('#fox-retry')
+      await shows('riding')
+      check(await line() === current && await page.evaluate(() => window.japow.game.foxJumps.join()) === saved, 'retry changed the tracks')
       await page.evaluate(async () => {
         const { GRAB } = await import('/src/engine/module.ts')
         const { input, step } = window.japow
@@ -411,7 +433,20 @@ async (page) => {
         for (let i = 0; i < 230; i++) step(1 / 60)
       })
       check(!await hint.isVisible(), 'the hint stayed over the guide')
+      await press('p')
+      await shows('paused')
+      await press('r')
+      await shows('riding')
+      await ride(2200,720)
+      await shows('count')
     }
+    const offered = (await page.locator('#again span').first().innerText()).split(' · ')[0]
+    if (width === 390) await page.tap('#again')
+    else await press('Enter')
+    await shows('riding')
+    check(await read() === '0' && await score() < 30 && await page.evaluate(() => window.japow.game.way.waiting === 30), 'could not go again')
+    check(await line()!==current,'Again repeated a line')
+    check((await page.locator('.fox-arrival').textContent()).trim()===offered,'the next line was not the one offered')
     await press('o')
     await shows('above')
     if (width === 390) {
@@ -442,7 +477,11 @@ async (page) => {
     if (width === 390) {
       const retry = await line()
       const before = await page.evaluate(() => window.japow.game.foxJumps.join())
-      await ride(110)
+      const firstBird = await page.evaluate(async (id) => {
+        const { runs } = await import('/src/engine/fox-rusutsu.ts')
+        return runs[Number(id) - 1].spots[0][0]
+      }, retry)
+      await ride(firstBird + 10)
       await press('p')
       await shows('paused')
       check(+await read() > 0, 'expected a bird before starting over')
@@ -453,8 +492,7 @@ async (page) => {
       check(await page.evaluate(() => window.japow.game.foxJumps.join()) === before, 'Start over moved the jumps')
     }
   }
-  // The regular title and map count visits. Open them after the solo ride
-  // so its check for an empty stats key runs in a fresh browser.
+  // The title can move to either mountain. A resort keeps the rider on its own slopes.
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height })
     const map = width === 844

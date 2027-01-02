@@ -165,7 +165,7 @@ pub fn hill_lift(mut g: Game, which: u32, line: [f32], about: [f64]) {
     g.lift.all[k].base = platform(g.lift.all[k].line[0], on, about, 17)
     g.lift.all[k].summit = platform(g.lift.all[k].line[n - 1], on.mul(-1.0), about, 31)
     g.lift.posts[k].load(about)
-    if k + 1 > g.lift.count { g.lift.count = k + 1 }
+    if k == 0 || k + 1 > g.lift.count { g.lift.count = k + 1 }
     g.lift.ride = -1.0
     g.lift.off = 0.0
     g.lift.coasting = false

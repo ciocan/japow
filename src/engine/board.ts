@@ -3,7 +3,7 @@
 /** Raise this when changes to the ride or points make old scores unfair. Personal bests start over too. */
 export const SEASON = 2
 export const TOP = 10
-export const BOARD_TABS = ['tab-today', 'tab-ever', 'tab-past'] as const
+export const BOARD_TABS = ['tab-today', 'tab-ever', 'tab-past', 'tab-fox'] as const
 export type Device = 'mobile' | 'desktop'
 
 export interface Score {
@@ -16,6 +16,8 @@ export interface Entry extends Score {
 }
 /** The daily mountain of one date, and every mountain this season. Best first. */
 export interface Boards {
+  /** The Daily fox run has its own ten places and no season standings. */
+  fox?: boolean
   day: string
   today: Entry[]
   ever: Entry[]
@@ -38,7 +40,10 @@ export function placeOn(list: Pick<Entry, 'score'>[], score: number) {
 /** Where a run stands, as far as these lists know. */
 export function placeIn(boards: Boards | null, score: number, day: string | null): Place {
   if (!boards) return NOWHERE
-  return { today: day === boards.day ? placeOn(boards.today, score) : null, ever: placeOn(boards.ever, score) }
+  return {
+    today: day === boards.day ? placeOn(boards.today, score) : null,
+    ever: boards.fox ? null : placeOn(boards.ever, score),
+  }
 }
 
 export const placed = (p: Place) => p.today !== null || p.ever !== null

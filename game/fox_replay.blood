@@ -1,0 +1,89 @@
+namespace japow
+
+// A Daily fox run must see the same trees as the picture. Keep the 50 m buckets,
+// 90 m circle and 12 m move from jp_near in resort/src/trees.blood.
+priv fn fox_cell(v: f64, n: u64) -> u64 {
+    std.num.clamp(v / 50.0, 0.0, n.to_f64()).to_u64()
+}
+
+priv fn Game.plant_fox(mut g: Game, first: [u32], wood: [f32], mut stage: [f32], wide: u64) -> bool {
+    if wide == 0 || first.len() <= wide || (first.len()-1) % wide != 0 { return false }
+    let deep = (first.len()-1) / wide
+    let x = g.r.p.x.to_f64()
+    let z = g.r.p.z.to_f64()
+    let u = x - g.ground.hill.x0.to_f64()
+    let v = z - g.ground.hill.z0.to_f64()
+    let end = std.num.min(fox_cell(u + 90.0, wide) + 1, wide)
+    let last = std.num.min(fox_cell(v + 90.0, deep) + 1, deep)
+    let n: u64 = 0
+    for j in fox_cell(v - 90.0, deep)..last {
+        for i in fox_cell(u - 90.0, wide)..end {
+            let at = j * wide + i
+            let stop = first[at+1].to_u64()
+            if stop * 7 > wood.len() { return false }
+            for k in first[at].to_u64()..stop {
+                let p = k * 7
+                let a = wood[p].to_f64() - x
+                let b = wood[p+2].to_f64() - z
+                if a*a + b*b >= 8100.0 || n >= STRIPS * PER * 7 { continue }
+                if n+7 > stage.len() { return false }
+                for m in 0..7u64 { stage[n+m] = wood[p+m] }
+                n += 7
+            }
+        }
+    }
+    g.plant_trees(stage[0..n])
+    true
+}
+
+/// Only a ride that reaches home on the last recorded step can rank.
+/// The server has already chosen the mountain, path, birds and five rolls.
+@export("jp_fox_replay")
+pub fn fox_replay(mut g: Game, mut stage: [f32], left: u32, top: u32, width: u32, height: u32,
+    heights: [u16], across: [i16], groom: [u8], wide: u32, first: [u32], wood: [f32], moves: [u8], mut out: [f32]) -> u32 {
+    if out.len() < 5 { return 0 }
+    for i in 0..5u64 { out[i] = 0.0 }
+    let count = moves.len() / MOVE
+    let h = g.ground.hill
+    let w = width.to_u64()
+    let d = height.to_u64()
+    let x0 = left.to_u64()
+    let z0 = top.to_u64()
+    if !g.hill() || !g.on_way() || g.way.home || h.ready != 0 || moves.len() % MOVE != 0 || count == 0 || count > MAX_FRAMES ||
+        w < 4 || d < 4 || w+x0 > h.cols.to_u64() || d+z0 > h.rows.to_u64() ||
+        heights.len() < w*d || across.len() < w*d || groom.len() < w*d { return 0 }
+    // Sun and sky shade the picture only. Their values never reach the board.
+    let map = Map { heights, across, groom, sun: groom, sky: groom, wide: w, offset: z0*w+x0 }
+    let planted = V3.default()
+    let used: u32 = 0
+    g.judging = true
+    for i in 0..count {
+        let o = i * MOVE
+        let ticks = moves[o].to_u32() + moves[o+1].to_u32() * 256
+        let keys = moves[o+3].to_u32()
+        if ticks < 5 || ticks > 500 || moves[o+2] == 128 || (keys & 3) == 3 { break }
+        let p = g.r.p
+        // Reject a short crop before the moving window reaches its edge.
+        if !h.covers(p, x0, z0, w, d) { break }
+        g.fill_map(map)
+        let dx = p.x.to_f64() - planted.x.to_f64()
+        let dz = p.z.to_f64() - planted.z.to_f64()
+        if i == 0 || dx*dx + dz*dz >= 144.0 {
+            if !g.plant_fox(first, wood, mut stage, wide.to_u64()) { break }
+            planted = p
+        }
+        let dt = ticks.to_f32()/TICK.to_f32()
+        let steer = turn_at(moves[o+2]).to_f32() / LOCK.to_f32()
+        g.advance(mut stage[0..0], dt, steer, (keys & 3).to_f32(), keys >> 2)
+        used += 1
+        if !g.on_way() || g.way.home || g.chair() >= 0.0 { break }
+    }
+    g.judging = false
+    if used.to_u64() == count && g.on_way() && g.way.home {
+        out[0] = 1.0
+        out[1] = g.score
+        out[2] = g.way.s
+        out[4] = g.flock.to_f32()
+    }
+    used
+}

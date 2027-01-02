@@ -150,7 +150,7 @@ export function Paused({
   retryLabel,
 }: {
   real: boolean
-  fox?: number
+  fox?: string
   ghost?: boolean
   onGhost: () => void
   vibration: boolean | null
@@ -167,7 +167,7 @@ export function Paused({
     >
       <div className="flex flex-col items-center gap-6 short:gap-3">
         <h2 className={HEADING}>Paused</h2>
-        {import.meta.env.DEV && fox && <FoxGuide line={fox} />}
+        {fox && <FoxGuide line={fox} />}
         <Guide />
         {real && (
           <dl
@@ -188,7 +188,7 @@ export function Paused({
           Keep riding
         </BigButton>
         <div className="flex items-center justify-center gap-3" id="ride-settings">
-          {import.meta.env.DEV && fox && ghost !== undefined && (
+          {fox && ghost !== undefined && (
             <button
               id="fox-ghost-toggle"
               type="button"

@@ -191,6 +191,9 @@
   #board :is([role='tablist'], #close) {
     grid-area: 1 / 1;
   }
+  #board [role='tablist'] {
+    margin-inline-end: 104px;
+  }
   #board #close {
     justify-self: end;
   }
@@ -200,6 +203,51 @@
   }
   #board #best-runs li {
     height: 28px;
+  }
+}
+
+/* Keep the name, all ten places and Back in reach while signing a fox run. */
+#board:has(> #fox-ranking) > section {
+  min-height: 0;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+@media (max-height: 660px) {
+  #board[open]:has(> #fox-ranking) {
+    gap: 8px;
+    padding-block: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-bottom));
+  }
+  #fox-ranking #sign {
+    margin-top: 0;
+  }
+  #fox-ranking + section #best-runs li {
+    height: clamp(24px, 100dvh / 10 - 28px, 34px);
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) and (min-width: 550px) {
+  #board[open]:has(> #fox-ranking) {
+    display: grid;
+    grid-template-columns: minmax(266px, min(44%, 304px)) minmax(0, 360px);
+    grid-template-rows: 1fr auto auto 1fr;
+    justify-items: center;
+    justify-content: center;
+  }
+  #fox-ranking {
+    grid-area: 2 / 1;
+  }
+  #fox-ranking ~ #close {
+    grid-area: 3 / 1;
+    justify-self: center;
+  }
+  #fox-ranking + section {
+    grid-area: 1 / 2 / -1;
+    max-height: 100%;
+  }
+  #fox-ranking + section #best-runs {
+    display: block;
+  }
+  #fox-ranking + section #best-runs li {
+    height: clamp(22px, (100dvh - var(--top) - var(--bottom) - 38px) / 10, 34px);
   }
 }
 
@@ -582,13 +630,28 @@ label:has(> #opening)::after {
   }
 }
 /* Keep the rider and the waiting flock in view. */
-#fox-compare {
+#fox-recap {
   position: absolute;
   top: var(--top);
   left: var(--side);
 }
+#fox-recap #top::after {
+  top: -5px;
+  right: -3px;
+  translate: none;
+}
+@media (orientation: portrait) and (max-width: 430px) {
+  #fox-recap:has(#top) {
+    gap: 7px;
+  }
+  #fox-recap:has(#top) button {
+    font-size: 15px;
+    padding-inline: clamp(8px, calc(8vw - 17px), 16px);
+    gap: 4px;
+  }
+}
 @media (orientation: landscape) {
-  #fox-compare {
+  #fox-recap {
     inset: auto var(--side) var(--bottom) auto;
   }
 }
@@ -676,6 +739,15 @@ label:has(> #opening)::after {
 #fox-card p {
   margin-top: 6px;
   color: var(--color-shade);
+}
+#fox-card header > div {
+  margin-top: 6px;
+}
+@media (orientation: landscape) and (max-height: 440px) {
+  #fox-card {
+    gap: 12px;
+    font-size: 15px;
+  }
 }
 #fox-card :is(th, td) {
   padding-block: clamp(3px, 0.6vh, 7px);
@@ -771,13 +843,6 @@ label:has(> #opening)::after {
     margin: 0;
   }
 }
-#fox-home #again {
-  white-space: nowrap;
-}
-#fox-actions button {
-  min-height: 44px;
-  padding-inline: 14px;
-}
 #fox-ghost {
   background: #d3f6ff;
 }
@@ -795,14 +860,12 @@ label:has(> #opening)::after {
   font-size: 15px;
 }
 @media (max-width: 375px), (orientation: landscape) and (max-width: 1050px) {
-  #fox-actions button,
   #ride-settings:has(#fox-ghost-toggle) button {
     padding-inline: 9px;
     font-size: 15px;
   }
 }
 @media (orientation: landscape) and (max-width: 660px) {
-  #fox-actions button,
   #ride-settings:has(#fox-ghost-toggle) button {
     padding-inline: 7px;
     font-size: 13px;
@@ -830,39 +893,85 @@ label:has(> #opening)::after {
     gap: 1px 18px;
   }
 }
-@media (orientation: landscape) and (max-height: 435px) {
-  #fox-home {
-    top: max(8px, env(safe-area-inset-top));
-    bottom: max(8px, env(safe-area-inset-bottom));
-    gap: clamp(14px, 5vh, 22px);
+
+.fox-arrival {
+  color: var(--color-yuzu);
+  animation: greet 3.2s ease-out both;
+}
+@keyframes greet {
+  0%,
+  64% {
+    opacity: 1;
   }
-  #fox-home > div {
-    gap: 12px;
+  100% {
+    opacity: 0;
+    transform: translateY(-12px);
   }
 }
-@media (orientation: landscape) and (max-height: 359px) {
+
+#fox-home #again {
+  white-space: normal;
+}
+#fox-home #fox-actions button:not(#again) {
+  min-height: 45px;
+  padding-inline: 5px;
+  white-space: normal;
+  font-size: clamp(14px, 4vw, 16px);
+  line-height: 1.15;
+}
+#fox-actions #again {
+  padding-inline: 5px;
+}
+#fox-home #again span {
+  font-size: 14px;
+}
+@media (orientation: landscape) and (max-height: 520px) {
   #fox-home {
-    width: 213px;
-    left: var(--side);
-    gap: 23px;
+    inset: max(8px, env(safe-area-inset-top)) auto max(8px, env(safe-area-inset-bottom)) var(--side);
+    width: clamp(228px, 35%, 304px);
+    justify-content: center;
+    gap: clamp(9px, 3vh, 16px);
+  }
+  #fox-home h1 {
+    font-size: 30px;
+  }
+  #fox-home #fox-actions {
+    width: 100%;
+    gap: 9px;
+  }
+  #fox-home #fox-actions button:not(#again) {
+    font-size: clamp(13px, 1.7vw, 15px);
+    padding-block: 4px;
+    min-height: 41px;
+  }
+  #fox-home #again {
+    min-height: 50px;
+    height: auto;
+    width: 100%;
+    padding-block: 5px;
+  }
+  #fox-home #again strong {
+    font-size: 18px;
+  }
+  #fox-home #again span {
+    font-size: 13px;
   }
   #fox-results {
     grid-template-columns: repeat(2, auto max-content);
-    column-gap: 8px;
+    column-gap: 9px;
     font-size: 14px;
   }
-  #fox-home #again {
-    height: 50px;
-    width: 178px;
-    font-size: 25px;
+  #fox-home header p {
+    font-size: 16px;
   }
-  #fox-home > div {
-    gap: 8px;
+}
+@media (orientation: landscape) and (min-height: 521px) {
+  #fox-home {
+    width: max(275px, 28vw);
+    gap: min(4vh, 36px);
   }
-  #fox-actions button {
-    height: 36px;
-    min-height: 36px;
-  }
+}
+@media (orientation: landscape) and (max-height: 359px) {
   #fox-home header p,
   #fox-home header div,
   #fox-results {
@@ -875,17 +984,39 @@ label:has(> #opening)::after {
   #fox-flock > div + div {
     font-size: 14px;
   }
-  #fox-line {
-    font-size: 19px;
+}
+
+/* Keep the selected lift above the name field and the three starts. */
+@media (max-height: 740px) {
+  #app:has(#first) #places {
+    top: auto;
+    bottom: calc(50% + 50px);
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  #app:has(#first) #places {
+    inset: calc(var(--top) + 76px) var(--side) auto auto;
+    translate: none;
+  }
+}
+@media (orientation: landscape) and (max-width: 600px) {
+  #fox-here a {
+    padding-inline: 8px;
+    font-size: 14px;
+  }
+}
+@media (orientation: landscape) and (max-height: 340px) {
+  #first > div:has(#fox-here) form {
+    justify-self: start;
+    margin-left: 24px;
   }
 }
 
-/* The local fox run adds a fourth choice. Keep the two starts
-   side by side on a short map, clear of the name above them. */
+/* Keep both starts above the bottom of a short phone. */
 @media (orientation: landscape) and (max-height: 414px) {
-  #first > div:has(#fox-go) {
+  #first > div:has(#fox-here) {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: auto auto;
     justify-items: center;
     gap: 12px;
   }
@@ -935,18 +1066,48 @@ label:has(> #opening)::after {
   #title > div:has(#fox-go) {
     display: contents;
   }
-  #title #fox-go {
-    grid-area: 4 / 1;
-    width: min(100%, 212px);
-    margin-top: 12px;
-    font-size: clamp(14px, 2.7vw, 17px);
-  }
   #title:has(#fox-go) #go {
     grid-area: 2 / 3;
   }
   #title:has(#fox-go) > div > div {
     grid-area: 3 / 3 / 5;
     flex-direction: column;
+  }
+}
+@media (orientation: landscape) and (max-width: 1030px) {
+  #fox-buttons {
+    gap: 8px;
+  }
+  #fox-buttons a {
+    padding-inline: 6px;
+    font-size: clamp(13px, 1.7vw, 16px);
+  }
+  #fox-buttons svg {
+    width: 26px;
+  }
+}
+@media (orientation: landscape) and (max-width: 850px) {
+  #fox-buttons a {
+    padding-inline: 4px;
+  }
+  #fox-buttons svg {
+    width: 22px;
+  }
+  #fox-buttons #fox-today {
+    width: 34%;
+  }
+}
+@media (orientation: landscape) and (max-height: 360px) and (max-width: 720px) {
+  #title #fox-buttons {
+    grid-area: 4 / 1;
+    flex-direction: column;
+    margin-top: 12px;
+  }
+  #fox-buttons #fox-today,
+  #title #fox-buttons #fox-go {
+    width: 100%;
+    margin: 0;
+    min-height: 42px;
   }
 }
 @media (orientation: portrait) and (max-height: 880px) {

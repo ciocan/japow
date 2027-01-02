@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { BOARD_TABS } from '../src/engine/board'
 import { recognise } from '../src/engine/browser'
 import { RULES, type Mode } from '../src/engine/mode'
-import { BUTTONS, MOST, type Batch, type Event } from '../src/engine/stats'
+import { BUTTONS, FOX_RESORTS, MOST, type Batch, type Event } from '../src/engine/stats'
 import { check, write, type Point } from '../src/server/stats'
 import { report, type Row } from '../tools/stats'
 
@@ -536,11 +536,25 @@ test('every mode that is counted gets through to the server', () => {
   expect(RULES.resort.stats).toBe('rides')
 })
 
+test('fox run stats count a finish without the score, distance or line', () => {
+  for (const what of ['new', 'daily']) {
+    expect(check(batch({ event: 'start', where: 'fox', what })).events).toEqual([
+      { event: 'start', where: 'fox', what },
+    ])
+  }
+  expect(
+    check(batch({ event: 'end', where: 'fox', what: '', score: 4218, metres: 984, line: 'a line' })).events,
+  ).toEqual([{ event: 'end', where: 'fox', what: '' }])
+  expect(check(batch({ event: 'end', where: 'fox', what: 'landing' })).events).toEqual([])
+})
+
 test('every button with an ID is counted', () => {
-  const found = new Set<string>(BOARD_TABS)
+  const found = new Set<string>([...BOARD_TABS, ...FOX_RESORTS])
   for (const file of readdirSync('src/components').filter((f) => f.endsWith('.tsx'))) {
     const text = readFileSync(`src/components/${file}`, 'utf8')
-    for (const [, id] of text.matchAll(/<(?:button|BigButton|DetailButton|Link|Away|Game|a)\s+[^>]*?\bid="([\w-]+)"/g))
+    for (const [, id] of text.matchAll(
+      /<(?:button|BigButton|DetailButton|fieldset|Link|Away|Game|a)\s+[^>]*?\bid="([\w-]+)"/g,
+    ))
       found.add(id)
   }
   expect<string[]>([...BUTTONS].sort()).toEqual([...found].sort())

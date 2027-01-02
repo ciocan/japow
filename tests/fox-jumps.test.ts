@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { FOX_RUNS, place } from '../src/engine/fox-run'
+import { FOX_RUNS } from '../src/engine/isola'
+import { place } from '../src/engine/fox-line'
 import { BACK, E, GRAB, JUMP, SPIN_RIGHT } from '../src/engine/module'
 import { heightAt } from '../src/engine/resort'
 import { made, resort, turn } from './hill'

@@ -12,6 +12,10 @@ const text = (value: unknown, most: number) => {
   return value
 }
 const field = (from: unknown, key: string) => (from as Record<string, unknown> | null)?.[key]
+const challenge = (value: unknown) => {
+  if (value !== undefined && typeof value !== 'boolean') throw new Error('bad request')
+  return value === true
+}
 const date = (value: unknown) => {
   if (!isDay(value, Date.now())) throw new Error('bad request')
   return value
@@ -20,14 +24,15 @@ const date = (value: unknown) => {
 /** Start a run on the ticket the page has, if any. Returns it stamped, the ticket for the next run, and the lists. Or
  *  null for a player who starts too many. */
 export const beginRun = createServerFn({ method: 'POST' })
-  .validator((data: { ticket: string | null; day: string }) => ({
+  .validator((data: { ticket: string | null; day: string; fox?: boolean }) => ({
+    fox: challenge(field(data, 'fox')),
     ticket: field(data, 'ticket') === null ? null : text(field(data, 'ticket'), 200),
     day: date(field(data, 'day')),
   }))
   .handler(async ({ data }) => {
     if (await hasty()) return null
     const s = await server(),
-      [tickets, lists] = await Promise.all([begin(s, data.ticket), boards(s, data.day)])
+      [tickets, lists] = await Promise.all([begin(s, data.ticket), boards(s, data.day, data.fox)])
     return { ...tickets, boards: lists }
   })
 
@@ -43,11 +48,14 @@ export const finishRun = createServerFn({ method: 'POST' })
       device = data.get('device'),
       pass = data.get('pass')
     if (!(packed instanceof Blob) || (device !== 'mobile' && device !== 'desktop')) throw new Error('bad request')
+    const fox = data.get('fox')
+    if (fox !== null && (fox !== '1' || !day)) throw new Error('bad request')
     const build = text(data.get('build'), 12)
     if (!/^[0-9a-f]{12}$/.test(build)) throw new Error('bad request')
     return {
       ticket: text(data.get('ticket'), 200),
       day: day || null,
+      fox: fox === '1',
       device,
       build,
       shown: Number(data.get('shown')),
@@ -74,8 +82,11 @@ export const nameRun = createServerFn({ method: 'POST' })
   })
 
 export const readBoards = createServerFn({ method: 'GET' })
-  .validator((data: { day: string }) => ({ day: date(field(data, 'day')) }))
-  .handler(async ({ data }) => ((await hasty()) ? null : boards({ db: database() }, data.day)))
+  .validator((data: { day: string; fox?: boolean }) => ({
+    day: date(field(data, 'day')),
+    fox: challenge(field(data, 'fox')),
+  }))
+  .handler(async ({ data }) => ((await hasty()) ? null : boards({ db: database() }, data.day, data.fox)))
 
 export const readArchive = createServerFn({ method: 'GET' })
   .validator((data: { season: number; day: string | null }) => pastList(field(data, 'season'), field(data, 'day')))

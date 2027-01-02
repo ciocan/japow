@@ -62,6 +62,20 @@ export function decodeRide(raw: unknown) {
   if (text.length < 2 * STRIDE || text.length % STRIDE) return null
   const bytes = new Uint8Array(text.length)
   for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i)
+  return readFrames(bytes)
+}
+
+export function readFrames(bytes: unknown) {
+  if (
+    !(bytes instanceof Uint8Array) ||
+    !(bytes.buffer instanceof ArrayBuffer) ||
+    bytes.byteOffset !== 0 ||
+    bytes.byteLength !== bytes.buffer.byteLength ||
+    bytes.length < 2 * STRIDE ||
+    bytes.length > SAMPLES * STRIDE ||
+    bytes.length % STRIDE
+  )
+    return null
   // Any packed pose can be drawn. Its time and place must make sense too.
   const data = new Float32Array(bytes.buffer)
   let last = -1
@@ -71,7 +85,7 @@ export function decodeRide(raw: unknown) {
     for (let k = 1; k <= 3; k++) if (!(Math.abs(data[i + k]) < 10000)) return null
     last = t
   }
-  return bytes
+  return bytes as Uint8Array<ArrayBuffer>
 }
 
 export class Ghost {

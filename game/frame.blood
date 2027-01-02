@@ -373,7 +373,7 @@ pub fn replay(mut g: Game, mut px: [f32], mut stage: [f32], seed: u32, mode: u32
 }
 
 /// Everything in a frame but the picture.
-priv fn Game.advance(mut g: Game, mut px: [f32], dt: f32, steer: f32, hold: f32, flags: u32) {
+fn Game.advance(mut g: Game, mut px: [f32], dt: f32, steer: f32, hold: f32, flags: u32) {
     let time = clamp(dt, 0.0005, 0.05)
     g.nevents = 0
     g.time += time

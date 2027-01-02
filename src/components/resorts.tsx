@@ -1,6 +1,8 @@
 import { Link } from '@tanstack/react-router'
 import { shortcut } from '../engine/menu'
 import { PLACES, type Place } from '../resorts'
+import { FOX_RESORTS } from '../engine/stats'
+import { LINES } from '../engine/fox-index'
 import { BIG } from './big-button'
 import { Away, Back, LINK, PAGE } from './links'
 import { useVisit } from './use-visit'
@@ -39,17 +41,27 @@ function Card({ place: { name, where, about, facts, picture, shows, to }, number
             </div>
           ))}
         </dl>
-        <p className="mt-auto text-center">
+        <div className="mt-auto flex flex-wrap items-center justify-center gap-5">
           {to ? (
-            <Link id={`ride-${id}`} to={to} {...shortcut(String(number))} className={`${BIG} inline-block`}>
-              Ride {name}
-            </Link>
+            <>
+              <Link id={`ride-${id}`} to={to} {...shortcut(String(number))} className={`${BIG} inline-block`}>
+                Ride {name}
+              </Link>
+              <a
+                id={FOX_RESORTS[number - 1]}
+                {...shortcut(number === 1 ? 'X' : 'F')}
+                href={to + '?fox'}
+                className="focus-ring relative inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-yuzu px-4 font-pop text-[17px] text-ai shadow-[0_4px_0_#b5551e]"
+              >
+                {LINES.filter((l) => '/' + l.resort === to).length} fox runs
+              </a>
+            </>
           ) : (
             <span className="inline-block rounded-[22px] border-3 border-dashed border-ai/35 px-9 py-4 font-pop text-[21px] leading-none text-ai/75">
               Coming soon
             </span>
           )}
-        </p>
+        </div>
       </div>
     </article>
   )
@@ -67,7 +79,8 @@ export function Resorts() {
             Real resorts
           </h1>
           <p className="mt-5 text-[19px] leading-normal">
-            Mountains you can go to, with their own slopes, forests and lifts. No points and no gates. You just ride.
+            Ride anywhere on two real mountains, or follow a fox through the trees. Stay on its tracks, carve and land
+            tricks to score.
           </p>
         </header>
         <div className="mt-14 grid items-stretch gap-x-9 gap-y-16 md:grid-cols-2">

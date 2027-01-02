@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import { FOX_RUNS, keepBest, perches, place, smooth } from '../src/engine/fox-run'
+import { FOX_RUNS } from '../src/engine/isola'
+import { keepBest } from '../src/engine/fox-best'
+import { perches, place, smooth } from '../src/engine/fox-line'
 import { RULES, resortMode } from '../src/engine/mode'
 import { heightAt, padRadius, platform, pressedAt } from '../src/engine/resort'
 import { D, E, U, GRAB, PRACTICE, CONTACT } from '../src/engine/module'
@@ -1015,13 +1017,14 @@ describe.skipIf(!made)('the finish above the No.4 Quad', () => {
   })
 })
 
-test('the local test needs a fox run on this mountain and never counts a visit', () => {
-  expect(resortMode('rusutsu', '?fox', true)).toBe('fox')
-  expect(resortMode('rusutsu', '?live&fox', true)).toBe('fox')
-  expect(resortMode('rusutsu', '?fox', false)).toBe('resort')
-  expect(resortMode('rusutsu', '?live', true)).toBe('resort')
-  expect(resortMode('hirafu', '?fox', true)).toBe('resort')
-  expect(RULES.fox.stats).toBeNull()
+test('the two resorts offer fox runs and still open onto the free ride', () => {
+  for (const name of ['rusutsu', 'hirafu']) {
+    for (const search of ['?fox', '?fox=go', '?fox=daily', '?fox=any', '?live&fox'])
+      expect(resortMode(name, search)).toBe('fox')
+    for (const search of ['', '?live', '?foxes']) expect(resortMode(name, search)).toBe('resort')
+  }
+  expect(resortMode('other', '?fox')).toBe('resort')
+  expect(RULES.fox.stats).toBe('rides')
 })
 
 test('the best score belongs to one run in this browser, and a tie is no record', () => {

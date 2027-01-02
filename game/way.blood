@@ -47,7 +47,7 @@ pub fn Game.on_way(g: Game) -> bool { g.way.n > 0 }
 
 /// Start after jp_start, before the first turn. A bad line leaves the rider free.
 @export("jp_fox_run")
-pub fn fox_run(mut g: Game, line: [f32], birds: [f32], x: f32, z: f32, first: f32, second: f32, third: f32, fourth: f32, last: f32) -> u32 {
+pub fn fox_run(mut g: Game, line: [f32], birds: [f32], x: f32, z: f32, first: f32, second: f32, third: f32, fourth: f32, last: f32, a: f32, b: f32, c: f32) -> u32 {
     if !g.hill() || !g.live() || g.on_way() { return 0 }
     let n = line.len() / 2
     if n < 2 || n > STEPS || line.len() % 2 != 0 { return 0 }
@@ -66,6 +66,12 @@ pub fn fox_run(mut g: Game, line: [f32], birds: [f32], x: f32, z: f32, first: f3
     }
     let lips = [first, second, third, fourth, last]
     if !rolls_fit(lips, g.way.along[n - 1]) { return 0 }
+    let length = g.way.along[n - 1]
+    let splits = [length * 0.25, length * 0.5, length * 0.75]
+    if a != 0.0 || b != 0.0 || c != 0.0 {
+        if !(a > 0.0 && b > a && c > b && c < length) { return 0 }
+        splits = [a, b, c]
+    }
     g.way.lips = lips
     g.way.jump = Leap.default()
     g.end_combo()
@@ -81,7 +87,11 @@ pub fn fox_run(mut g: Game, line: [f32], birds: [f32], x: f32, z: f32, first: f3
     g.way.settled = 0
     g.way.end = v3(x, 0.0, z)
     let off = g.way.locate(g.r.p)
-    g.way.tally = FoxScore { far: g.way.s, off, next: g.way.s + 6.0, ..FoxScore.default() }
+    g.way.tally = FoxScore {
+        far: g.way.s, off, next: g.way.s + 6.0,
+        split1: splits[0], split2: splits[1], split3: splits[2],
+        ..FoxScore.default()
+    }
     g.score = 0.0
     for i in 0..birds.len() / 3 {
         g.hatch(v3(birds[i*3], birds[i*3+1], birds[i*3+2]), 1)
@@ -225,8 +235,15 @@ pub fn fox_birds(g: Game, mut out: [f32]) -> u32 {
     n.to_u32()
 }
 
+/// Begin recording only on a complete Daily fox run. All free rides stay private.
+@export("jp_fox_record")
+pub fn fox_record(mut g: Game) {
+    if g.hill() && g.on_way() && !g.way.home { g.unranked = false }
+}
+
 /// Carry on as a free ride. The birds that were following fly away.
 priv fn Game.leave_way(mut g: Game) {
+    g.unranked = true
     g.scatter(g.flock)
     for i in 0..BIRDS {
         if g.birds[i].state != 3 { g.birds[i].state = 0 }

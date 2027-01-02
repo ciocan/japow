@@ -3,6 +3,7 @@
 // arrows, + and -, and W, A, S and D do the same. A click or a tap on a place or a name starts a ride there. With the
 // keyboard that is Enter, for the name chosen with Tab and the arrows or for the ring in the middle.
 
+import type { FoxMap } from './fox-map'
 import { find } from './hud'
 import { reserved } from './menu'
 import { survey } from './survey'
@@ -136,6 +137,19 @@ export class Overview {
   private tap: { x: number; y: number } | null = null // where a finger came down, until it moves
   private sight: Omit<ReturnType<typeof aim>, 'view'> | null = null
   private aspect = 1
+  private chart: FoxMap | null = null
+
+  routes(chart: FoxMap | null) {
+    this.chart = chart
+    this.ring.hidden = true
+    this.choose(null)
+    for (const l of this.labels) {
+      l.at.hidden = !!chart
+      l.box = null
+    }
+    const places = find('places')
+    places.inert = !!chart
+  }
 
   constructor(
     private readonly view: HTMLCanvasElement,
@@ -253,6 +267,11 @@ export class Overview {
 
   /** Ride from what is under a point of the screen. */
   private pick(x: number, y: number) {
+    if (this.chart) {
+      const r = this.view.getBoundingClientRect()
+      this.chart.pick(x - r.left, y - r.top)
+      return
+    }
     const name = this.under(x, y)
     if (name) {
       this.go(name.from)
@@ -276,6 +295,7 @@ export class Overview {
       'focus',
       () => {
         moved()
+        if (this.chart) return
         if (!this.chosen && this.ring.hidden) this.next(1)
         else this.light(this.chosen)
       },
@@ -353,7 +373,7 @@ export class Overview {
     window.addEventListener(
       'keydown',
       (e) => {
-        if (reserved(e)) return
+        if (reserved(e) || this.chart) return
         if (e.target === places) {
           const key = e.key
           if (key === 'ArrowUp' || key === 'ArrowDown' || key === 'Home' || key === 'End') {
@@ -419,8 +439,19 @@ export class Overview {
 
   /** Move the camera on and hand it to the shaders. Returns false when the ride can go on. */
   step(dt: number, aspect: number): boolean {
-    const { now, goal, game, kept } = this
+    const { now, game, kept } = this
     if (!kept) return false
+    const focus = this.chart?.focus(
+      this.view.clientWidth,
+      this.view.clientHeight,
+      aspect,
+      document.getElementById('fox-panel'),
+    )
+    if (focus && !this.leaving) {
+      focus.yaw = work.e.jp_short_turn(now.yaw, focus.yaw)
+      this.goal = focus
+    }
+    const goal = this.goal
     write(now, from)
     write(goal, to)
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -460,7 +491,7 @@ export class Overview {
     f.set([...a.right, a.tan, ...a.up, aspect, ...a.ahead], U.basis)
     // The ground is whole here. While riding, the fine snow around the rider takes the place of some of it.
     f.set([1, 0, 1, 0], U.hole)
-    this.write(a.view, org)
+    if (!this.chart) this.write(a.view, org)
     this.mark(a.view, org)
     return true
   }
@@ -476,6 +507,10 @@ export class Overview {
       people.width = wide
       people.height = tall
     } else ink.clearRect(0, 0, wide, tall)
+    if (this.chart) {
+      this.chart.draw(this.projection, ink, k, view, org)
+      return
+    }
     ink.lineWidth = 2 * k
     ink.strokeStyle = '#17326b'
     ink.fillStyle = '#ff7a59'

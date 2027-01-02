@@ -224,14 +224,14 @@ def archive(name, service, production=False):
         with open_store(db) as con:
             if not con.execute("SELECT 1 FROM sqlite_master WHERE name='runs'").fetchall():
                 continue
-            for key, seed, shown, secs, score, metres, how in con.execute(
-                "SELECT 'runs/' || build || '/' || id, seed, shown, secs, score, metres, how FROM runs"
+            for key, seed, shown, secs, score, metres, how, fox, day in con.execute(
+                "SELECT 'runs/' || build || '/' || id, seed, shown, secs, score, metres, how, fox, day FROM runs"
             ):
                 if key not in objects or not key.startswith("runs/" + build + "/"):
                     return record(service + "-scores", "failed", "Recording missing or wrong build")
                 moves = objects.pop(key).read_bytes()
                 runs.append(dict(packed=base64.b64encode(moves).decode(), seed=seed, shown=shown,
-                                 seconds=secs, score=score, metres=metres, how=how))
+                                 seconds=secs, score=score, metres=metres, how=how, foxDay=day if fox else None))
     if not runs or objects:
         return record(service + "-scores", "failed", "R2 and D1 must hold the same nonempty set")
     result = subprocess.run(["bun", "tools/browser/judge.ts"], cwd=root, env=env,

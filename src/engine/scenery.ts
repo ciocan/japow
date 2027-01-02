@@ -75,9 +75,9 @@ export class Scenery {
   private readonly scene: number
   private readonly view: Float32Array
   private readonly bounds: Float64Array
-  private readonly first: Uint32Array
+  readonly first: Uint32Array
   private readonly heights: Float64Array
-  private readonly wood: Float32Array
+  readonly wood: Float32Array
   private readonly order: Uint32Array
   private readonly near: Float32Array
   readonly counts: Uint32Array

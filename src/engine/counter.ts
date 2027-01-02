@@ -170,7 +170,8 @@ export class Counter {
   end({ what, metres, score }: { what: string; metres: number; score: number }) {
     if (!this.ride) return
     // Practice results stay on the device even if the player counts visits.
-    const result = this.where === 'practice' ? {} : { metres: Math.floor(metres), score: Math.floor(score) }
+    const result =
+      this.where === 'practice' || this.where === 'fox' ? {} : { metres: Math.floor(metres), score: Math.floor(score) }
     this.stop({ event: 'end', what, nth: ++this.ends, ...result })
     setTimeout(() => this.flush())
   }
@@ -204,6 +205,14 @@ export class Counter {
     if (this.listening || typeof window === 'undefined') return
     this.listening = true
     // On the way down, because some buttons are gone from the page once they have done their work.
+    // Count the choice, never the line or a position on the snow.
+    window.addEventListener(
+      'change',
+      (e) => {
+        if ((e.target as Element).closest('#fox-lines')) this.press('fox-lines')
+      },
+      true,
+    )
     window.addEventListener('click', (e) => this.press((e.target as Element).closest('button, a')?.id ?? ''), true)
     // A phone may never bring the page back, and does not say so.
     document.addEventListener('visibilitychange', () => document.hidden && this.flush(true))

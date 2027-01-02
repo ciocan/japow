@@ -52,6 +52,9 @@ pub struct FoxScore {
     last: FoxTrick
     lost: f32              // points taken off for falls
     next: f32              // fresh snow before the next move can earn points
+    split1: f32             // end of each section before the last, in metres
+    split2: f32
+    split3: f32
     first: f32
     piste: f32
     trees: f32
@@ -95,15 +98,14 @@ pub fn FoxScore.advance(mut t: FoxScore, s: f32, off: f32, travel: f32, up: bool
     base
 }
 
-/// The four lines pass the lift, enter the trees and come out at about
-/// the same distances. Count whole points only when they reach the score.
+/// Count whole points only when they reach the score.
 pub fn FoxScore.bank(mut t: FoxScore, s: f32, before: f32) -> f32 {
     let score = t.points()
     let got = score - before
     if got != 0.0 {
-        if s < 360.0 { t.first += got }
-        else if s < 860.0 { t.piste += got }
-        else if s < 1300.0 { t.trees += got }
+        if s < t.split1 { t.first += got }
+        else if s < t.split2 { t.piste += got }
+        else if s < t.split3 { t.trees += got }
         else { t.finish += got }
     }
     score

@@ -13,7 +13,10 @@ const typing = (e: KeyboardEvent) =>
 
 /** Keep the controls for riding out of forms, dialogs and browser shortcuts. */
 export const reserved = (e: KeyboardEvent) =>
-  typing(e) || (e.target instanceof Element && !!e.target.closest('input, dialog'))
+  typing(e) ||
+  (e.target instanceof Element && !!e.target.closest('input, dialog')) ||
+  // The target can be the page when a form inside a dialog has just gone away.
+  !!document.querySelector('dialog[open]')
 
 /** Use the visible button, link or field. The title stays mounted throughout a ride. */
 export function menu(e: KeyboardEvent) {

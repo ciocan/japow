@@ -63,12 +63,11 @@ export const RULES: Record<Mode, Rules> = {
   run: { flag: RUN + CONTACT, score: true, stats: null },
   // A real mountain, which needs the map that tools/resort/bake.ts makes.
   resort: { flag: RESORT + CONTACT, score: false, stats: 'rides' },
-  fox: { flag: RESORT + CONTACT, score: false, stats: null },
+  fox: { flag: RESORT + CONTACT, score: false, stats: 'rides' },
 }
 
-/** Only the local Rusutsu page offers the first fox run. */
-export function resortMode(map: string, search: string, dev: boolean): 'resort' | 'fox' {
-  return dev && map === 'rusutsu' && new URLSearchParams(search).has('fox') ? 'fox' : 'resort'
+export function resortMode(map: string, search: string): 'resort' | 'fox' {
+  return (map === 'rusutsu' || map === 'hirafu') && new URLSearchParams(search).has('fox') ? 'fox' : 'resort'
 }
 
 export function readMode(search: string): Mode {

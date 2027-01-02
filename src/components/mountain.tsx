@@ -7,7 +7,7 @@ import type { Size } from '../engine/minimap'
 import { keepName, lastName } from '../engine/name'
 import { NAME_MAX, nickname } from '../engine/nickname'
 import type { Place } from '../resorts'
-import { FoxDrop } from './fox-home'
+import { ResortFox } from './fox-buttons'
 import { BigButton } from './big-button'
 import { Arrow } from './links'
 import { SMALL } from './small-button'
@@ -132,7 +132,6 @@ function Nick({ note, onName }: { note: Note; onName: () => void }) {
 }
 
 interface FirstProps {
-  fox: boolean
   place: Place
   note: Note
   onGo: () => void
@@ -140,42 +139,26 @@ interface FirstProps {
 }
 
 /** The first look at the mountain: what it is called, and a way onto the snow. */
-function First({ place, fox, note, onGo, onName }: FirstProps) {
+function First({ place, note, onGo, onName }: FirstProps) {
   return (
     <div id="first" className="pointer-events-none absolute inset-0 hidden group-data-[screen=above]/app:block">
       <Leave />
       <header className="absolute inset-x-0 top-[calc(var(--top)+38px)] text-center md:right-auto md:left-(--side) md:text-left short:right-auto short:left-(--side) short:text-left">
         <h1 className={NAME}>{place.name}</h1>
-        <p className="mt-1.5 text-[16px] font-black text-white ink-[4.5px]">
-          {fox ? 'Fox run · Mount Isola' : place.sum}
-        </p>
+        <p className="mt-1.5 text-[16px] font-black text-white ink-[4.5px]">{place.sum}</p>
       </header>
       <div className="absolute inset-x-0 bottom-(--bottom) flex flex-col items-center gap-3.5 short:right-auto short:left-(--side)">
-        {fox ? (
-          <p className="mb-1 text-[20px] font-black text-white ink-[5px]">Carve on the prints for more points</p>
-        ) : (
-          <Nick note={note} onName={onName} />
-        )}
-        {import.meta.env.DEV && fox ? (
-          <FoxDrop onGo={onGo} />
-        ) : (
-          <>
-            <BigButton id="drop" onClick={onGo}>
-              Drop in
-            </BigButton>
-            {import.meta.env.DEV && place.map === 'rusutsu' && <FoxDrop />}
-          </>
-        )}
+        <Nick note={note} onName={onName} />
+        <BigButton id="drop" onClick={onGo}>
+          Drop in
+        </BigButton>
+        <ResortFox map={place.map} />
         <p className="text-[16px] font-black text-white ink-[4.5px]">
-          <span className="pointer-coarse:hidden group-data-keys/app:hidden!">
-            {fox ? 'or click the map for a free ride' : 'or click a run, a lift or any place'}
-          </span>
+          <span className="pointer-coarse:hidden group-data-keys/app:hidden!">or click a run, a lift or any place</span>
           <span className="hidden pointer-coarse:inline group-data-keys/app:hidden!">
-            {fox ? 'or tap the map for a free ride' : 'or tap a run, a lift or any place'}
+            or tap a run, a lift or any place
           </span>
-          <span className="hidden group-data-keys/app:inline">
-            {fox ? 'Tab to choose a free ride' : 'Tab to choose a run or lift'}
-          </span>
+          <span className="hidden group-data-keys/app:inline">Tab to choose a run or lift</span>
         </p>
       </div>
     </div>
@@ -185,6 +168,7 @@ function First({ place, fox, note, onGo, onName }: FirstProps) {
 interface Props {
   fox: FoxRide
   place: Place
+  choosing: boolean
   first: boolean // nobody has ridden yet
   minimap: Size
   note: Note
@@ -194,7 +178,7 @@ interface Props {
 }
 
 /** What only a real mountain has: the small map, and the view from above. */
-export function Mountain({ place, fox, first, minimap, note, onMinimap, onName, onAbove }: Props) {
+export function Mountain({ place, fox, first, choosing, minimap, note, onMinimap, onName, onAbove }: Props) {
   return (
     <>
       <Names />
@@ -234,8 +218,8 @@ export function Mountain({ place, fox, first, minimap, note, onMinimap, onName, 
           </svg>
         </button>
       </div>
-      {first ? (
-        <First place={place} fox={!!fox && !fox.home} note={note} onGo={() => onAbove(false)} onName={onName} />
+      {choosing ? null : first ? (
+        <First place={place} note={note} onGo={() => onAbove(false)} onName={onName} />
       ) : (
         <>
           <div

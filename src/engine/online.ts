@@ -24,8 +24,10 @@ export class Online {
   constructor(
     private readonly game: Game,
     private readonly onBoards: (boards: Boards) => void,
+    private readonly foxDay?: string,
   ) {
-    void this.ask(null)
+    // A Daily fox run goes straight into motion. Its date already determines the course.
+    if (!foxDay) void this.ask(null)
   }
 
   private keep(boards: Boards) {
@@ -36,10 +38,11 @@ export class Online {
   /** Have `ticket` stamped and get the next one. */
   private async ask(ticket: string | null) {
     try {
-      const got = await inTime(beginRun({ data: { ticket, day: today() } }), 15_000)
+      const got = await inTime(beginRun({ data: { ticket, day: this.foxDay ?? today(), fox: !!this.foxDay } }), 15_000)
       if (!got) return ticket
-      this.spare = got.next
       this.keep(got.boards)
+      if (this.foxDay) return got.next
+      this.spare = got.next
       return got.stamped
     } catch {
       return ticket // it still counts without its stamp
@@ -51,7 +54,7 @@ export class Online {
     const ticket = this.spare
     this.spare = null
     const stamped = this.ask(ticket)
-    this.run = ticket === null ? null : { ticket: stamped, day }
+    this.run = ticket === null && !this.foxDay ? null : { ticket: stamped, day: this.foxDay ?? day }
     return ticket === null ? undefined : Number(ticket.split('.')[1])
   }
 
@@ -63,6 +66,7 @@ export class Online {
       if (ticket === null) return null
       const form = new FormData()
       form.set('ticket', ticket)
+      if (this.foxDay) form.set('fox', '1')
       form.set('day', run.day ?? '')
       form.set('device', device)
       form.set('build', __BUILD__)
@@ -121,7 +125,7 @@ export class Online {
   /** Read the lists again. Returns false if they could not be reached. */
   async refresh() {
     try {
-      const boards = await inTime(readBoards({ data: { day: today() } }), 15_000)
+      const boards = await inTime(readBoards({ data: { day: this.foxDay ?? today(), fox: !!this.foxDay } }), 15_000)
       if (boards) this.keep(boards)
       return boards !== null
     } catch {
